@@ -339,7 +339,7 @@ test("the LMS Guide: four named tabs and no Ask tab; it opens on This page, with
     assert.equal(list?.props["aria-label"], guide().tabsLabel);
     const tabs = tabsOf(tree);
     assert.deepEqual(tabs.map((t) => textOf(t)), ["page", "topics", "walkthroughs", "helpdesk"].map((k) => guide().tabs[k]));
-    assert.ok(!/\bask\b|concept/i.test(tabs.map((t) => textOf(t)).join(" ")), "no Ask · Concept tab");
+    assert.ok(!/\bask\b|concept/i.test(tabs.map((t) => textOf(t)).join(" ")), "no Ask tab (no assistant)");
     assert.deepEqual(tabs.map((t) => t.props["aria-selected"]), [true, false, false, false], "it opens on This page");
     const panel = hostElements(tree).find((e) => e.props.role === "tabpanel")!;
     assert.equal(panel.props["aria-labelledby"], tabs[0]!.props.id);
