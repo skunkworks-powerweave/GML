@@ -484,6 +484,29 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 
 .gml-footer-icon { flex: none; margin-top: 1px; }
 
+/* The LMS Guide (components/help/HelpPanel): tabs, topic rows, and a bottom
+   sheet on a phone. */
+.gml-guide-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
+.gml-guide-tabs::-webkit-scrollbar { display: none; }
+.gml-guide-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--slate);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gml-guide-tab:hover { color: var(--ink); }
+.gml-guide-tab[aria-selected="true"] { color: var(--teal-deep); border-bottom-color: var(--teal); }
+.gml-guide-row:hover { background: var(--paper) !important; }
+@media (max-width: 768px) {
+  .gml-guide { top: 6vh !important; width: 100vw !important; border-left: 0 !important; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+}
+
 /* Link rows and tiles in pages (Home, My Teaching): a quiet hover. */
 .gml-row-link:hover, .gml-tile:hover { border-color: #aeb8c7 !important; text-decoration: none; }
 .gml-row-link:hover { background: #f9fafb !important; }

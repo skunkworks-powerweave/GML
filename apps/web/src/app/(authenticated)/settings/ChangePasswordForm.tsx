@@ -165,12 +165,14 @@ export function ChangePasswordForm({ required: requiredBySession = false }: { re
           type="submit"
           disabled={pending}
           style={{
-            padding: "6px 12px",
+            minHeight: 40,
+            padding: "8px 16px",
             border: "none",
-            borderRadius: 6,
-            background: "var(--ink)",
-            color: "var(--paper)",
-            fontSize: 12,
+            borderRadius: 8,
+            background: "var(--teal)",
+            color: "#ffffff",
+            fontSize: 14,
+            fontWeight: 600,
             cursor: pending ? "default" : "pointer",
             opacity: pending ? 0.6 : 1,
           }}

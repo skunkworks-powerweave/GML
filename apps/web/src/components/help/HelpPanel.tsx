@@ -23,6 +23,13 @@
 // The panel itself is a 'use client' island; the layout that mounts it stays
 // a server component (see app/(authenticated)/layout.tsx).
 //
+// Goldenmile design (2026-10): the panel is the "LMS Guide", in four tabs --
+// This page (the topics whose see-also route is the page open behind it),
+// Topics (search, the grouped dictionary and a topic's article), Walkthroughs
+// (step lists for the viewer's role, each with a link to the page) and
+// Helpdesk (the "Talk to a person" card). There is no Ask tab: no assistant,
+// no generated answers -- only the dictionary and people.
+//
 // Every word is the reader's language: the articles are help.entries.<slug>,
 // fetched when the panel first opens (useHelpEntries: they are most of the
 // namespace and most visits never open the panel, so they are not sent with
@@ -33,7 +40,8 @@
 // all: its reader is an administrator, and /api/helpdesk/tickets writes it in
 // each administrator's language.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { HELP, HELP_GROUPS, helpFor, searchHelp, type HelpText } from "@/lib/help";
 import { useHelpEntries } from "./useHelpEntries";
@@ -73,6 +81,48 @@ type HelpPanelProps = {
 // configured)" disabled stub: a broken wa.me link launches WhatsApp into
 // an error screen with no useful context. Email + in-app helpdesk-ticket
 // paths remain visible. `isUsableWhatsappContact` is the single gate.
+// The LMS Guide's walkthroughs (help.client.guide.walk.<group>.<id>):
+// the Platform Guide's teacher tasks T1-T8 and administrator tasks A1-A16,
+// written for the redesigned navigation. Each opens an existing page.
+export const WALKTHROUGHS: Record<"teacher" | "admin", ReadonlyArray<{ id: string; href: string; steps: number }>> = {
+  teacher: [
+    { id: "classes", href: "/teaching/classes", steps: 3 },
+    { id: "planSession", href: "/teaching/sessions", steps: 3 },
+    { id: "attendance", href: "/teaching/sessions", steps: 3 },
+    { id: "attendanceCsv", href: "/teaching/sessions", steps: 3 },
+    { id: "studentsCsv", href: "/teaching/students", steps: 3 },
+    { id: "video", href: "/teaching/sessions", steps: 3 },
+    { id: "sendApproval", href: "/teaching/sessions", steps: 3 },
+    { id: "progress", href: "/teaching/progress", steps: 3 },
+  ],
+  admin: [
+    { id: "places", href: "/admin", steps: 3 },
+    { id: "teachers", href: "/admin/data/teachers", steps: 3 },
+    { id: "students", href: "/admin", steps: 3 },
+    { id: "logins", href: "/admin/users", steps: 3 },
+    { id: "attendance", href: "/admin/data/session-attendance", steps: 3 },
+    { id: "training", href: "/admin/data/rtt-attendance", steps: 3 },
+    { id: "approvals", href: "/approvals", steps: 3 },
+    { id: "progress", href: "/progress/students", steps: 3 },
+  ],
+};
+
+type GuideTab = "page" | "topics" | "walkthroughs" | "helpdesk";
+const GUIDE_TABS: readonly GuideTab[] = ["page", "topics", "walkthroughs", "helpdesk"];
+
+/**
+ * The viewer's walkthrough set. The shells carry the signed-in role as
+ * data-viewer-role (the sidebar already shows it); a role without a set
+ * (mentor, observer) gets none.
+ */
+function viewerGroup(): "teacher" | "admin" | null {
+  // Optional calls: a minimal document (tests, an embedded webview) may have
+  // no querySelector, and opening the Guide must not depend on it.
+  if (typeof document === "undefined") return null;
+  const role = document.querySelector?.("[data-viewer-role]")?.getAttribute("data-viewer-role");
+  return role === "teacher" ? "teacher" : role === "super_admin" || role === "programme_admin" ? "admin" : null;
+}
+
 function isUsableWhatsappContact(phone: string | null | undefined): boolean {
   if (!phone) return false;
   const trimmed = phone.trim();
@@ -82,8 +132,11 @@ function isUsableWhatsappContact(phone: string | null | undefined): boolean {
 
 export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const t = useTranslations("help.client");
+  const tg = useTranslations("help.client.guide");
   const tAction = useTranslations("action");
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<GuideTab>(initialTopic ? "topics" : "page");
+  const [group, setGroup] = useState<"teacher" | "admin" | null>(null);
   // Fetched the first time the panel opens; null until then.
   const entries = useHelpEntries(open);
   const [topic, setTopic] = useState<string | null>(initialTopic);
@@ -97,6 +150,9 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<HelpOpenEventDetail>).detail;
       setTopic(detail?.topic ?? null);
+      // A topic opens on its article; otherwise the Guide opens on this page.
+      setTab(detail?.topic ? "topics" : "page");
+      setGroup(viewerGroup());
       setOpen(true);
     };
     window.addEventListener(HELP_OPEN_EVENT, onOpen);
@@ -119,6 +175,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
       const isQuestion = e.key === "?" || (e.shiftKey && e.key === "/") || (e.metaKey && e.key === "?");
       if (!isQuestion) return;
       e.preventDefault();
+      setGroup(viewerGroup());
       setOpen((prev) => !prev);
     };
     window.addEventListener("keydown", onKey);
@@ -130,7 +187,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     if (open) {
       lastFocusedRef.current = (document.activeElement as HTMLElement) ?? null;
       // Defer focus into the search input so the panel feels responsive.
-      const t = setTimeout(() => searchInputRef.current?.focus(), 30);
+      const t = setTimeout(() => (searchInputRef.current ?? (typeof document === "undefined" ? null : document.querySelector?.<HTMLElement>('[role="tab"][aria-selected="true"]')))?.focus(), 30);
       return () => clearTimeout(t);
     }
     lastFocusedRef.current?.focus?.();
@@ -168,9 +225,33 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const handleJump = useCallback((k: string | null) => {
     setTopic(k);
     setQuery("");
+    setTab("topics");
   }, []);
 
   const pageSlug = typeof window !== "undefined" ? window.location.pathname : "/";
+  // This page: the topics whose see-also route is the page behind the panel;
+  // where none is, the "Getting started" group.
+  const pageTopics = useMemo(() => {
+    const matched = Object.entries(HELP)
+      .filter(([, e]) => e.seeAlso?.some((r) => pageSlug === r || pageSlug.startsWith(`${r}/`)))
+      .map(([k]) => k);
+    return matched.length > 0 ? matched : [...(HELP_GROUPS.find((g) => g.id === "start")?.keys ?? [])];
+  }, [pageSlug]);
+
+  /** Left/Right/Home/End move between the tabs (the ARIA tabs pattern). */
+  const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const i = GUIDE_TABS.indexOf(tab);
+    const next =
+      e.key === "ArrowRight" ? GUIDE_TABS[(i + 1) % GUIDE_TABS.length]
+      : e.key === "ArrowLeft" ? GUIDE_TABS[(i - 1 + GUIDE_TABS.length) % GUIDE_TABS.length]
+      : e.key === "Home" ? GUIDE_TABS[0]
+      : e.key === "End" ? GUIDE_TABS[GUIDE_TABS.length - 1]
+      : null;
+    if (!next) return;
+    e.preventDefault();
+    setTab(next);
+    document.getElementById(`guide-tab-${next}`)?.focus();
+  };
 
   const onSendTicket = useCallback(async () => {
     setTicketState("sending");
@@ -209,6 +290,36 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     ? `mailto:${contact.email}?subject=${encodeURIComponent(t("panel.mailSubject", { page: pageSlug }))}&body=${encodeURIComponent(contextHint)}`
     : null;
 
+  const human = (
+    <HumanHelpCard waHref={waHref} mailHref={mailHref} onSendTicket={onSendTicket} ticketState={ticketState} />
+  );
+  const topicRow = (k: string, attrName: "data-help-row" | "data-help-page-row") =>
+    HELP[k] ? (
+      <button
+        key={k}
+        type="button"
+        {...{ [attrName]: "" }}
+        onClick={() => handleJump(k)}
+        className="gml-guide-row"
+        style={{
+          display: "block",
+          textAlign: "left",
+          width: "100%",
+          padding: "10px 12px",
+          border: "1px solid transparent",
+          background: "transparent",
+          borderRadius: 10,
+          cursor: "pointer",
+          color: "var(--ink)",
+        }}
+      >
+        <div style={{ fontSize: 14, fontWeight: 600 }}>{textOf(k).title}</div>
+        <div style={{ fontSize: 13, color: "var(--ink-3)", lineHeight: 1.45 }}>{textOf(k).short}</div>
+      </button>
+    ) : null;
+  const eyebrow = { fontSize: 11.5, color: "var(--slate-2)", textTransform: "uppercase" as const, letterSpacing: "0.1em", fontWeight: 600 };
+  const walks = group ? WALKTHROUGHS[group] : [];
+
   return (
     <>
       <div
@@ -217,7 +328,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
         style={{
           position: "fixed",
           inset: 0,
-          background: "rgba(28,24,22,0.42)",
+          background: "rgba(14, 22, 38, 0.38)",
           zIndex: 40,
         }}
       />
@@ -225,15 +336,16 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
         role="dialog"
         aria-label={tAction("help")}
         data-help-panel
+        className="gml-guide"
         style={{
           position: "fixed",
           right: 0,
           top: 0,
           bottom: 0,
-          width: "min(380px, 100vw)",
-          background: "var(--paper)",
+          width: "min(440px, 100vw)",
+          background: "var(--card-hi)",
           borderLeft: "1px solid var(--line)",
-          boxShadow: "var(--shadow-3, 0 20px 50px rgba(28,24,22,0.2))",
+          boxShadow: "var(--shadow-3)",
           zIndex: 41,
           display: "flex",
           flexDirection: "column",
@@ -242,257 +354,187 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
       >
         <header
           style={{
-            padding: "14px 16px 10px",
-            borderBottom: "1px solid var(--line)",
+            padding: "16px 18px 12px",
             display: "flex",
-            alignItems: "flex-start",
+            alignItems: "center",
             justifyContent: "space-between",
             gap: 8,
           }}
         >
-          <div>
-            <div
-              style={{
-                fontSize: 10,
-                color: "var(--ink-3)",
-                textTransform: "uppercase",
-                letterSpacing: "0.08em",
-              }}
-            >
-              {tAction("help")}
-            </div>
-            <h2
-              style={{
-                fontFamily: "var(--serif)",
-                fontSize: 20,
-                letterSpacing: "-0.01em",
-                margin: "2px 0 0",
-              }}
-            >
-              {words ? words.title : t("panel.browse")}
-            </h2>
-          </div>
+          <h2 style={{ fontFamily: "var(--serif)", fontSize: 24, fontWeight: 500, color: "var(--navy)", margin: 0 }}>{tg("title")}</h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label={t("panel.closeLabel")}
-            style={{
-              border: "1px solid var(--line)",
-              background: "var(--card-hi)",
-              padding: "4px 8px",
-              borderRadius: "var(--r-2)",
-              cursor: "pointer",
-              fontSize: 13,
-              color: "var(--ink-2)",
-            }}
+            className="btn btn-sm"
           >
             {t("panel.close")}
           </button>
         </header>
 
-        <div style={{ padding: "10px 16px 0" }}>
-          <input
-            ref={searchInputRef}
-            type="search"
-            placeholder={t("panel.search")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={t("panel.searchLabel")}
-            data-help-search
-            style={{
-              width: "100%",
-              padding: "8px 10px",
-              border: "1px solid var(--line)",
-              background: "var(--paper)",
-              borderRadius: "var(--r-2)",
-              fontSize: 13,
-              color: "var(--ink)",
-            }}
-          />
+        <div role="tablist" aria-label={tg("tabsLabel")} className="gml-guide-tabs">
+          {GUIDE_TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`guide-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`guide-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              onKeyDown={onTabKey}
+              className="gml-guide-tab"
+            >
+              {tg(`tabs.${id}`)}
+            </button>
+          ))}
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px 16px", minHeight: 0 }}>
-          {!entries ? (
-            <p role="status" style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
+        <div
+          role="tabpanel"
+          id={`guide-panel-${tab}`}
+          aria-labelledby={`guide-tab-${tab}`}
+          style={{ flex: 1, overflowY: "auto", padding: "14px 18px 18px", minHeight: 0 }}
+        >
+          {tab === "helpdesk" ? (
+            human
+          ) : tab === "walkthroughs" ? (
+            <div style={{ display: "grid", gap: 10 }}>
+              <p style={{ fontSize: 14, color: "var(--ink-3)", margin: 0 }}>{walks.length > 0 ? tg("walkIntro") : tg("walkNone")}</p>
+              {walks.map((w) => (
+                <details key={w.id} className="card" style={{ padding: "12px 14px" }} data-help-walk={w.id}>
+                  <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, color: "var(--ink)" }}>
+                    {tg(`walk.${group}.${w.id}.title`)}
+                  </summary>
+                  <ol style={{ margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 6, fontSize: 14, color: "var(--ink-2)", lineHeight: 1.5 }}>
+                    {Array.from({ length: w.steps }, (_, i) => (
+                      <li key={i}>{tg(`walk.${group}.${w.id}.step${i + 1}`)}</li>
+                    ))}
+                  </ol>
+                  <div style={{ marginTop: 10 }}>
+                    <Link href={w.href} onClick={() => setOpen(false)} className="btn btn-sm btn-primary">
+                      {tg("open")}
+                    </Link>
+                  </div>
+                </details>
+              ))}
+            </div>
+          ) : !entries ? (
+            <p role="status" style={{ fontSize: 14, color: "var(--ink-3)", marginTop: 4 }}>
               {t("panel.loading")}
             </p>
-          ) : query.trim().length > 0 ? (
-            <div>
-              <div
-                style={{
-                  fontSize: 10,
-                  color: "var(--ink-3)",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.08em",
-                  marginBottom: 6,
-                }}
-              >
-                {t("panel.results", { count: results.length })}
-              </div>
-              {results.map(({ key, text: e }) => (
-                <button
-                  key={key}
-                  type="button"
-                  data-help-result
-                  onClick={() => handleJump(key)}
-                  style={{
-                    display: "block",
-                    textAlign: "left",
-                    width: "100%",
-                    padding: "8px 10px",
-                    border: "1px solid transparent",
-                    background: "transparent",
-                    borderRadius: "var(--r-2)",
-                    cursor: "pointer",
-                    color: "var(--ink)",
-                  }}
-                >
-                  <div style={{ fontWeight: 500, fontSize: 13 }}>{e.title}</div>
-                  <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.4 }}>{e.short}</div>
-                </button>
-              ))}
-              {results.length === 0 && (
-                <div style={{ fontSize: 12, color: "var(--ink-3)", padding: 8 }}>
-                  {t("panel.noResults")}
-                </div>
-              )}
+          ) : tab === "page" ? (
+            <div style={{ display: "grid", gap: 4 }}>
+              <p style={{ fontSize: 14, color: "var(--ink-3)", margin: "0 0 6px" }}>{tg("pageIntro")}</p>
+              {pageTopics.map((k) => topicRow(k, "data-help-page-row"))}
             </div>
-          ) : entry && words ? (
-            <>
-              <p style={{ fontSize: 13, color: "var(--ink-2)", margin: 0, lineHeight: 1.55 }}>{words.short}</p>
-              {words.long ? (
-                <p style={{ fontSize: 13, color: "var(--ink-2)", marginTop: 10, lineHeight: 1.6 }}>{words.long}</p>
-              ) : null}
-
-              {entry.related && entry.related.length > 0 ? (
-                <>
-                  <div
-                    style={{
-                      fontSize: 10,
-                      color: "var(--ink-3)",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.08em",
-                      marginTop: 16,
-                      marginBottom: 6,
-                    }}
-                  >
-                    {t("panel.related")}
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                    {entry.related.map((rk) =>
-                      helpFor(rk) ? (
-                        <button
-                          key={rk}
-                          type="button"
-                          data-help-related
-                          onClick={() => handleJump(rk)}
-                          style={{
-                            padding: "4px 10px",
-                            border: "1px solid var(--line)",
-                            background: "var(--card-hi)",
-                            borderRadius: 99,
-                            fontSize: 12,
-                            color: "var(--ink-2)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {textOf(rk).title}
-                        </button>
-                      ) : null,
-                    )}
-                  </div>
-                </>
-              ) : null}
-
-              <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "16px 0" }} />
-              <button
-                type="button"
-                onClick={() => handleJump(null)}
-                style={{
-                  border: "1px solid var(--line)",
-                  background: "var(--card-hi)",
-                  padding: "6px 10px",
-                  borderRadius: "var(--r-2)",
-                  fontSize: 12,
-                  color: "var(--ink-2)",
-                  cursor: "pointer",
-                }}
-              >
-                {t("panel.back")}
-              </button>
-
-              <HumanHelpCard
-                waHref={waHref}
-                mailHref={mailHref}
-                onSendTicket={onSendTicket}
-                ticketState={ticketState}
-              />
-            </>
           ) : (
             <>
-              <p style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
-                {/* This promised "dotted-underline words anywhere on the page";
-                    no page renders one (HelpTip has no call sites). */}
-                {t("panel.intro")}
-              </p>
-              <HumanHelpCard
-                waHref={waHref}
-                mailHref={mailHref}
-                onSendTicket={onSendTicket}
-                ticketState={ticketState}
+              <input
+                ref={searchInputRef}
+                type="search"
+                placeholder={t("panel.search")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={t("panel.searchLabel")}
+                data-help-search
+                className="text"
+                style={{ marginBottom: 12 }}
               />
-              {HELP_GROUPS.map((g) => (
-                <div key={g.id} style={{ marginTop: 16 }}>
-                  <div
-                    style={{
-                      fontSize: 10,
-                      color: "var(--ink-3)",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.08em",
-                      marginBottom: 4,
-                    }}
-                  >
-                    {t(`groups.${g.id}`)}
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    {g.keys.map((k) =>
-                      HELP[k] ? (
-                        <button
-                          key={k}
-                          type="button"
-                          data-help-row
-                          onClick={() => handleJump(k)}
-                          style={{
-                            display: "block",
-                            textAlign: "left",
-                            width: "100%",
-                            padding: "6px 8px",
-                            border: "1px solid transparent",
-                            background: "transparent",
-                            borderRadius: "var(--r-2)",
-                            cursor: "pointer",
-                            color: "var(--ink)",
-                          }}
-                        >
-                          <div style={{ fontSize: 12.5, fontWeight: 500 }}>{textOf(k).title}</div>
-                          <div style={{ fontSize: 11.5, color: "var(--ink-3)", lineHeight: 1.4 }}>
-                            {textOf(k).short}
-                          </div>
-                        </button>
-                      ) : null,
-                    )}
-                  </div>
+              {query.trim().length > 0 ? (
+                <div>
+                  <div style={{ ...eyebrow, marginBottom: 6 }}>{t("panel.results", { count: results.length })}</div>
+                  {results.map(({ key, text: e }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      data-help-result
+                      onClick={() => handleJump(key)}
+                      className="gml-guide-row"
+                      style={{
+                        display: "block",
+                        textAlign: "left",
+                        width: "100%",
+                        padding: "10px 12px",
+                        border: "1px solid transparent",
+                        background: "transparent",
+                        borderRadius: 10,
+                        cursor: "pointer",
+                        color: "var(--ink)",
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{e.title}</div>
+                      <div style={{ fontSize: 13, color: "var(--ink-3)", lineHeight: 1.45 }}>{e.short}</div>
+                    </button>
+                  ))}
+                  {results.length === 0 && (
+                    <div style={{ fontSize: 13, color: "var(--ink-3)", padding: 8 }}>
+                      {t("panel.noResults")}
+                    </div>
+                  )}
                 </div>
-              ))}
+              ) : entry && words ? (
+                <>
+                  <h3 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)", margin: "0 0 8px" }}>{words.title}</h3>
+                  <p style={{ fontSize: 14, color: "var(--ink-2)", margin: 0, lineHeight: 1.6 }}>{words.short}</p>
+                  {words.long ? (
+                    <p style={{ fontSize: 14, color: "var(--ink-2)", marginTop: 10, lineHeight: 1.65 }}>{words.long}</p>
+                  ) : null}
+
+                  {entry.related && entry.related.length > 0 ? (
+                    <>
+                      <div style={{ ...eyebrow, marginTop: 16, marginBottom: 6 }}>{t("panel.related")}</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {entry.related.map((rk) =>
+                          helpFor(rk) ? (
+                            <button
+                              key={rk}
+                              type="button"
+                              data-help-related
+                              onClick={() => handleJump(rk)}
+                              className="chip chip-indigo"
+                              style={{ cursor: "pointer", fontSize: 12.5 }}
+                            >
+                              {textOf(rk).title}
+                            </button>
+                          ) : null,
+                        )}
+                      </div>
+                    </>
+                  ) : null}
+
+                  <hr style={{ border: "none", borderTop: "1px solid var(--line)", margin: "16px 0" }} />
+                  <button type="button" onClick={() => handleJump(null)} className="btn btn-sm">
+                    {t("panel.back")}
+                  </button>
+
+                  {human}
+                </>
+              ) : (
+                <>
+                  <p style={{ fontSize: 14, color: "var(--ink-3)", marginTop: 0 }}>
+                    {/* This promised "dotted-underline words anywhere on the page";
+                        no page renders one (HelpTip has no call sites). */}
+                    {t("panel.intro")}
+                  </p>
+                  {HELP_GROUPS.map((g) => (
+                    <div key={g.id} style={{ marginTop: 16 }}>
+                      <div style={{ ...eyebrow, marginBottom: 4 }}>{t(`groups.${g.id}`)}</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>{g.keys.map((k) => topicRow(k, "data-help-row"))}</div>
+                    </div>
+                  ))}
+                </>
+              )}
             </>
           )}
         </div>
 
         <footer
           style={{
-            padding: "10px 16px",
+            padding: "10px 18px",
             borderTop: "1px solid var(--line)",
-            fontSize: 11,
+            fontSize: 12,
             color: "var(--ink-3)",
             display: "flex",
             justifyContent: "space-between",
@@ -501,20 +543,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
         >
           <span>
             {t.rich("panel.shortcut", {
-              kbd: (chunks) => (
-                <kbd
-                  style={{
-                    padding: "1px 6px",
-                    border: "1px solid var(--line)",
-                    borderRadius: 4,
-                    background: "var(--card-hi)",
-                    fontFamily: "var(--mono, monospace)",
-                    fontSize: 10,
-                  }}
-                >
-                  {chunks}
-                </kbd>
-              ),
+              kbd: (chunks) => <kbd className="kbd">{chunks}</kbd>,
             })}
           </span>
         </footer>
@@ -545,17 +574,17 @@ function HumanHelpCard({
     <div
       data-help-human
       style={{
-        background: "var(--lichen-soft, var(--card-hi))",
-        border: "1px solid var(--line)",
-        borderRadius: "var(--r-3, 8px)",
-        padding: 14,
+        background: "var(--teal-tint-2)",
+        border: "1px solid #cfe3e3",
+        borderRadius: 12,
+        padding: 16,
         marginTop: 18,
         display: "grid",
         gap: 8,
       }}
     >
-      <div style={{ fontWeight: 600, fontSize: 13 }}>{t("title")}</div>
-      <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.5 }}>
+      <div style={{ fontWeight: 600, fontSize: 15, color: "var(--ink)" }}>{t("title")}</div>
+      <div style={{ fontSize: 13.5, color: "var(--ink-2)", lineHeight: 1.5 }}>
         {t("body")}
       </div>
       <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
@@ -607,11 +636,13 @@ function HumanHelpCard({
 const btnStyle = {
   display: "block",
   textAlign: "left" as const,
-  padding: "8px 10px",
-  border: "1px solid var(--line)",
-  background: "var(--paper)",
-  borderRadius: "var(--r-2, 6px)",
-  fontSize: 12.5,
+  minHeight: 40,
+  padding: "10px 12px",
+  border: "1px solid var(--line-2)",
+  background: "var(--card-hi)",
+  borderRadius: 8,
+  fontSize: 14,
+  fontWeight: 600,
   color: "var(--ink)",
   cursor: "pointer",
   textDecoration: "none" as const,

@@ -100,7 +100,7 @@ export async function MobileShell({
   const t = await getTranslations("home.chrome");
   const bellBadge = formatBellBadge(unreadCount ?? 0);
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--paper)", paddingBottom: 80 }}>
+    <div data-viewer-role={user.role} style={{ minHeight: "100dvh", background: "var(--paper)", paddingBottom: 80 }}>
       {/* Skips the header's account controls. A phone with a keyboard or a
           switch device tabs through them otherwise. */}
       <SkipLink />

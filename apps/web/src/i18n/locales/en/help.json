@@ -46,6 +46,122 @@
     },
     "headbtn": {
       "label": "Help on {title}"
+    },
+    "guide": {
+      "title": "LMS Guide",
+      "tabsLabel": "Guide sections",
+      "tabs": {
+        "page": "This page",
+        "topics": "Topics",
+        "walkthroughs": "Walkthroughs",
+        "helpdesk": "Helpdesk"
+      },
+      "pageIntro": "Help for the page you are on.",
+      "walkIntro": "Step by step, for the tasks you do most.",
+      "walkNone": "There are no walkthroughs for your role. Browse the topics, or ask the helpdesk.",
+      "open": "Open the page",
+      "walk": {
+        "teacher": {
+          "classes": {
+            "title": "See your classes",
+            "step1": "Open My teaching, then Classes.",
+            "step2": "Your classes are the ones an administrator linked to you.",
+            "step3": "A class missing? Ask your programme administrator to link it."
+          },
+          "planSession": {
+            "title": "Plan a session",
+            "step1": "Open My teaching, then Classroom sessions.",
+            "step2": "Fill in Plan a session: class, subject, date, time, status and topic.",
+            "step3": "Save it. It opens as a draft that only you see until you send it."
+          },
+          "attendance": {
+            "title": "Take attendance",
+            "step1": "Open the session from Classroom sessions.",
+            "step2": "In Attendance, mark each student Present, Absent, Late or Excused, or use Mark all present.",
+            "step3": "Save attendance. Nobody is pre-selected, and a list with anyone unmarked is not saved."
+          },
+          "attendanceCsv": {
+            "title": "Attendance from a CSV file",
+            "step1": "On the session's Attendance card, download the roster CSV.",
+            "step2": "Fill the status column: present, absent, late or excused.",
+            "step3": "Upload the file. Any wrong row is listed with its line number."
+          },
+          "studentsCsv": {
+            "title": "Add students in bulk",
+            "step1": "Open My teaching, then Students.",
+            "step2": "Download the template and fill in name, roll number, section and class.",
+            "step3": "Upload it. A student already on the list is reported, not added twice."
+          },
+          "video": {
+            "title": "Upload a lesson video",
+            "step1": "Open the session, then Upload a video in its Videos card.",
+            "step2": "Choose an MP4 and start the upload. It carries on if the connection drops.",
+            "step3": "It shows transcoding, then ready, and plays on the session and class pages."
+          },
+          "sendApproval": {
+            "title": "Send a session for approval",
+            "step1": "Set the session's status to Complete or Cancelled.",
+            "step2": "Mark every student's attendance (a cancelled session needs none).",
+            "step3": "Send it from the Approval panel. It waits for an administrator."
+          },
+          "progress": {
+            "title": "Review your students' progress",
+            "step1": "Open My teaching, then Progress.",
+            "step2": "See sessions held, attendance and marks for each class.",
+            "step3": "Students below 75% attendance are marked Low attendance."
+          }
+        },
+        "admin": {
+          "places": {
+            "title": "Set up districts, zones and schools",
+            "step1": "Open Management, then All tables.",
+            "step2": "Add Districts, then Zones, then Schools: each needs the one before it.",
+            "step3": "Or import each table from a CSV file."
+          },
+          "teachers": {
+            "title": "Add teachers and their classes",
+            "step1": "In People & Accounts, open Teachers and add each teacher with their school.",
+            "step2": "Add Classes under All tables, then link a teacher to a class in Teachers' classes.",
+            "step3": "The class then appears in that teacher's My teaching."
+          },
+          "students": {
+            "title": "Add students",
+            "step1": "Open Management, All tables, then Learners.",
+            "step2": "Pick the class and type the name; school and grade come from the class.",
+            "step3": "Or import a CSV file that names only the class."
+          },
+          "logins": {
+            "title": "Give someone a login",
+            "step1": "Open People & Accounts.",
+            "step2": "Create an account: email, name, role and a generated password; link it to their teacher record.",
+            "step3": "Give them the password; they choose their own when they first sign in."
+          },
+          "attendance": {
+            "title": "Record sessions and attendance",
+            "step1": "Add classroom sessions under Management, All tables.",
+            "step2": "Record students' attendance under Schools & Classes, Student attendance.",
+            "step3": "A session's page then shows how many were present."
+          },
+          "training": {
+            "title": "Training attendance",
+            "step1": "Add the training session under All tables, RTT Sessions.",
+            "step2": "Open RTT Training, then Training attendance.",
+            "step3": "Pick the session, the teacher and the status."
+          },
+          "approvals": {
+            "title": "Approve teachers' work",
+            "step1": "Open Approvals.",
+            "step2": "Open an item a teacher sent.",
+            "step3": "Approve it, or send it back with a comment; the teacher sees the result."
+          },
+          "progress": {
+            "title": "Review student progress",
+            "step1": "Open RTT Training, then Student progress.",
+            "step2": "Open a class to see one row per student.",
+            "step3": "Students below 75% attendance are marked Low attendance."
+          }
+        }
+      }
     }
   },
   "ticket": {

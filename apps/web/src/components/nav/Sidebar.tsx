@@ -180,7 +180,7 @@ export async function Sidebar({ role, activeId, counts, unreadCount = 0, locked 
     // The navy column runs the page's full height; the sidebar inside it stays
     // in view (sticky) while the page scrolls.
     <div className="gml-sidebar-col" style={{ background: "var(--navy)" }}>
-    <aside className="sidebar gml-sidebar" style={{ ...ON_NAVY, background: "var(--navy)", color: "#ffffff" }}>
+    <aside className="sidebar gml-sidebar" data-viewer-role={role} style={{ ...ON_NAVY, background: "var(--navy)", color: "#ffffff" }}>
       {/* Brand. Not a link: every link in the sidebar is a nav item. */}
       <div className="gml-sidebar-brand">
         <span className="gml-brand-mark" aria-hidden="true">
