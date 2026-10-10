@@ -17,7 +17,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,7 +51,14 @@ function parseCsv(text) {
   return rows;
 }
 
-const bundle = (locale) => JSON.parse(read(`apps/web/src/i18n/locales/${locale}.json`));
+/** The whole bundle, as the app loads it: the top-level file plus one entry per namespace file. */
+const bundle = (locale) => {
+  const out = JSON.parse(read(`apps/web/src/i18n/locales/${locale}.json`));
+  for (const f of readdirSync(resolve(root, `apps/web/src/i18n/locales/${locale}`))) {
+    if (f.endsWith(".json")) out[f.slice(0, -5)] = JSON.parse(read(`apps/web/src/i18n/locales/${locale}/${f}`));
+  }
+  return out;
+};
 const at = (tree, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), tree);
 
 function register() {
