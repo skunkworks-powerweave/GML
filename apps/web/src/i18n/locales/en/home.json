@@ -117,13 +117,10 @@
     },
     "quick": {
       "label": "Quick actions",
-      "planSession": "Plan a session",
-      "markAttendance": "Mark attendance",
-      "uploadVideo": "Upload a video"
+      "markAttendance": "Mark attendance"
     },
     "continue": {
-      "label": "Continue learning",
-      "button": "Continue"
+      "label": "Continue learning"
     }
   },
   "inbox": {

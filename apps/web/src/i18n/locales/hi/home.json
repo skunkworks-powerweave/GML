@@ -117,13 +117,10 @@
     },
     "quick": {
       "label": "त्वरित कार्य",
-      "planSession": "सत्र की योजना बनाएँ",
-      "markAttendance": "उपस्थिति दर्ज करें",
-      "uploadVideo": "वीडियो अपलोड करें"
+      "markAttendance": "उपस्थिति दर्ज करें"
     },
     "continue": {
-      "label": "सीखना जारी रखें",
-      "button": "जारी रखें"
+      "label": "सीखना जारी रखें"
     }
   },
   "inbox": {

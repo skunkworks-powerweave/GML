@@ -771,8 +771,12 @@ export default async function DashboardPage() {
   // FieldMap is only meaningful for programme + super admins.
   const showFieldMap = role === "super_admin" || role === "programme_admin";
   const fieldMapSchools = showFieldMap ? await getFieldMapSchools() : [];
-  // Render only from here: the quick actions' and the Continue card's labels.
+  // Render only from here: the quick actions' and the Continue card's labels,
+  // existing keys wherever the words are the same.
   const tNav = await getTranslations("nav");
+  const tTeaching = await getTranslations("teaching");
+  const tVideo = await getTranslations("video");
+  const tRtt = await getTranslations("rtt");
 
   return (
     <div>
@@ -830,7 +834,14 @@ export default async function DashboardPage() {
       <div className="page-body" style={{ display: "grid", gap: 20 }}>
         {/* A teacher's everyday starting points: pages she already has, one
             tap from Home. */}
-        {role === "teacher" ? <QuickActions t={t} tNav={tNav} /> : null}
+        {role === "teacher" ? (
+          <QuickActions
+            t={t}
+            tNav={tNav}
+            planLabel={tTeaching("sessions.planTitle")}
+            uploadLabel={tVideo("sessionVideos.upload")}
+          />
+        ) : null}
 
         <section
           style={{
@@ -875,7 +886,9 @@ export default async function DashboardPage() {
           </article>
 
           <div style={{ display: "grid", gap: 18, alignContent: "start", minWidth: 0 }}>
-            {role === "teacher" ? <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} /> : null}
+            {role === "teacher" ? (
+              <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} />
+            ) : null}
             <article className="card card-hi">
               <header style={{ padding: "18px 20px 10px" }}>
                 <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
@@ -945,13 +958,13 @@ function TodoRow({ text, href }: { text: string; href: string }) {
 }
 
 /** Home's quick actions for a teacher: links to pages she already has. */
-function QuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
+function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav: Translate; planLabel: string; uploadLabel: string }) {
   const actions = [
-    { href: "/teaching/sessions", icon: "calPlus", label: t("quick.planSession"), primary: true },
+    { href: "/teaching/sessions", icon: "calPlus", label: planLabel, primary: true },
     { href: "/teaching/classes", icon: "school", label: tNav("classes") },
     { href: "/teaching/sessions", icon: "checkSq", label: t("quick.markAttendance") },
     { href: "/teaching/progress", icon: "chart", label: tNav("studentProgress") },
-    { href: "/uploads", icon: "upload", label: t("quick.uploadVideo") },
+    { href: "/uploads", icon: "upload", label: uploadLabel },
   ];
   return (
     <nav aria-label={t("quick.label")}>
@@ -1011,7 +1024,7 @@ function QuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
 }
 
 /** The navy "Continue learning" card: the current RTT phase, and the way back in. */
-function ContinueLearning({ t, title }: { t: Translate; title: string }) {
+function ContinueLearning({ t, title, button }: { t: Translate; title: string; button: string }) {
   return (
     <article
       style={{
@@ -1035,7 +1048,7 @@ function ContinueLearning({ t, title }: { t: Translate; title: string }) {
       </svg>
       <div style={{ position: "relative", marginTop: 6 }}>
         <Link href="/rtt" className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
-          {t("continue.button")}
+          {button}
           <Icon name="arrow" size={16} stroke={1.8} />
         </Link>
       </div>
