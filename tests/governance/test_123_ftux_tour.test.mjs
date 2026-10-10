@@ -82,11 +82,43 @@ test("spec 123 — FTUXTour reads role + ftuxSeenAt props and mirrors prototype 
     /ftuxSeenAt:\s*string\s*\|\s*null/,
     "FTUXTour must accept a `ftuxSeenAt: string | null` prop",
   );
-  // …and the prototype's role aliasing rule (help.jsx lines 484-485).
-  assert.match(
+  // The super admin had the programme admin's tour (help.jsx lines 484-485).
+  // Since the Goldenmile navigation (2026-10) its sidebar shows a few
+  // destinations instead, so it has its own steps -- at those destinations --
+  // and the programme admin's tour is unchanged.
+  assert.doesNotMatch(
     src,
     /FTUX_TOURS\.super_admin\s*=\s*FTUX_TOURS\.programme_admin/,
-    "super_admin must alias to programme_admin (per help.jsx)",
+    "super_admin's sidebar is not programme_admin's any more: its tour must be its own",
+  );
+  const tourOf = (role) => src.match(new RegExp(`\\n  ${role}: \\[([\\s\\S]*?)\\n  \\],`))?.[1] ?? "";
+  const anchorsOf = (role) => [...tourOf(role).matchAll(/data-help-anchor='([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(
+    anchorsOf("programme_admin"),
+    ["nav-repo", "nav-tbl-teachers", "nav-audit", "topbar-help"],
+    "the programme admin's tour is unchanged",
+  );
+  const nav = read("apps/web/src/config/nav.ts");
+  const primarySrc = nav.slice(nav.indexOf("export const PRIMARY_NAV"));
+  const primary = primarySrc.match(/\n  super_admin: \[([\s\S]*?)\n  \],/)?.[1] ?? "";
+  const primaryIds = [...primary.matchAll(/id: "([^"]+)"/g)].map((m) => m[1]);
+  // Items the list names by constant (MORE_ITEM, the More / /menu entry).
+  for (const [, name] of primary.matchAll(/^\s*([A-Z_]+),?$/gm)) {
+    const id = nav.match(new RegExp(`const ${name}\\b[^=]*=\\s*\\{\\s*id:\\s*"([^"]+)"`))?.[1];
+    if (id) primaryIds.push(id);
+  }
+  assert.ok(anchorsOf("super_admin").length >= 4, "the super admin's tour has its steps");
+  for (const anchor of anchorsOf("super_admin")) {
+    if (anchor === "topbar-help") continue;
+    assert.ok(
+      primaryIds.includes(anchor.replace(/^nav-/, "")),
+      `super_admin's tour points at ${anchor}, which is not in its PRIMARY_NAV (${primaryIds})`,
+    );
+  }
+  // The same key copy as the programme admin's (adminRepository ... adminHelp).
+  assert.deepEqual(
+    [...tourOf("super_admin").matchAll(/key: "([^"]+)"/g)].map((m) => m[1]),
+    ["adminRepository", "adminTables", "adminAudit", "adminHelp"],
   );
   // The observer does NOT alias to the mentor any more: that tour opened with
   // "Your mentees live here", pointing at an item observers do not have. Every

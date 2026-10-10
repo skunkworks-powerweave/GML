@@ -38,19 +38,66 @@ function sidebarLabels(html: string): Map<string, string> {
   return out;
 }
 
+/** href -> visible label, from /menu as `role` sees it in `locale`. */
+async function menuLabels(role: string, locale: string): Promise<{ items: Map<string, string>; html: string }> {
+  (globalThis as Record<string, unknown>).__gmlTestSession = {
+    user: { id: "00000000-0000-4000-8000-000000000001", email: "t@example.test", name: "T", image: null, role },
+  };
+  try {
+    const { default: MenuPage } = await import("../../apps/web/src/app/(authenticated)/menu/page.tsx");
+    resetRequest();
+    request.locale = locale as typeof request.locale;
+    const html = await render(await MenuPage());
+    const items = new Map<string, string>();
+    for (const m of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+      const label = m[2].match(/<span style="flex:1">([^<]*)<\/span>/)?.[1];
+      if (label !== undefined) items.set(m[1].replace(/&amp;/g, "&"), label.replace(/&amp;/g, "&"));
+    }
+    return { items, html };
+  } finally {
+    delete (globalThis as Record<string, unknown>).__gmlTestSession;
+  }
+}
+
+/**
+ * The Goldenmile navigation (2026-10): a teacher's and a super admin's sidebar
+ * show a few destinations (PRIMARY_NAV) and More; their whole NAV_BY_ROLE, with
+ * every heading and role-specific label, is on /menu. So for those two roles
+ * the NAV_BY_ROLE checks below read /menu, and their sidebar is checked
+ * against PRIMARY_NAV the same way.
+ */
+const REDESIGNED = new Set(["teacher", "super_admin"]);
+
 test("F126: every sidebar item and heading, for every role, renders its own label in the user's language", async () => {
-  const { NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
+  const { NAV_BY_ROLE, PRIMARY_NAV } = await import("../../apps/web/src/config/nav.ts");
   const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
   const en = loadMessages("en");
   // A Set: a missing key is reported once, not once per locale.
   const wrong = new Set<string>();
   for (const role of Object.keys(NAV_BY_ROLE) as Array<keyof typeof NAV_BY_ROLE>) {
     for (const locale of SUPPORTED_LOCALES) {
+      const bundle = loadMessages(locale);
+      if (REDESIGNED.has(role)) {
+        // The sidebar: each PRIMARY_NAV item, by its own key.
+        resetRequest();
+        request.locale = locale;
+        const side = sidebarLabels(await render(h(Sidebar, { role })));
+        for (const item of PRIMARY_NAV[role]!) {
+          const expected = (bundle.nav as Strings)[item.labelKey];
+          if (typeof (en.nav as Strings)[item.labelKey] !== "string") wrong.add(`${role}: no nav key "${item.labelKey}" (${item.id})`);
+          else if (side.get(item.id) !== expected) wrong.add(`${role}/${locale}: sidebar ${item.id} shows "${side.get(item.id)}", expected "${expected}"`);
+          else if (locale !== "en" && expected === (en.nav as Strings)[item.labelKey] && item.labelKey !== "rttShort") {
+            wrong.add(`${role}/${locale}: sidebar ${item.id} is still English ("${expected}")`);
+          }
+        }
+      }
+      // NAV_BY_ROLE: the sidebar's for most roles, /menu's for the redesigned two.
       resetRequest();
       request.locale = locale;
-      const bundle = loadMessages(locale);
-      const html = await render(h(Sidebar, { role }));
-      const items = sidebarLabels(html);
+      const menu = REDESIGNED.has(role) ? await menuLabels(role, locale) : null;
+      const html = menu ? menu.html : await render(h(Sidebar, { role }));
+      const byHref = menu?.items;
+      const items = byHref ? null : sidebarLabels(html);
       const headings = openingTags(html, "nav").map((t) => attr(t, "aria-label"));
       for (const section of NAV_BY_ROLE[role]) {
         if (typeof (en.navSection as Strings)[section.section] !== "string") {
@@ -59,7 +106,7 @@ test("F126: every sidebar item and heading, for every role, renders its own labe
           wrong.add(`${role}/${locale}: heading navSection.${section.section} is not rendered in ${locale}`);
         }
         for (const item of section.items) {
-          const shown = items.get(item.id);
+          const shown = byHref ? byHref.get(item.href) : items!.get(item.id);
           if (typeof (en.nav as Strings)[item.labelKey] !== "string") {
             wrong.add(`${role}: no nav key "${item.labelKey}" (${item.id})`);
             continue;
@@ -86,12 +133,21 @@ test("F126: in English the role-specific wording survives (a mentor's teach-back
   assert.equal(mentor.get("videos"), "Video library");
   assert.equal(mentor.get("mentorship"), "My mentees");
   assert.equal(mentor.get("observation"), "Observation cycles");
-  const admin = sidebarLabels(await render(h(Sidebar, { role: "super_admin" })));
-  assert.equal(admin.get("videos"), "Video library");
-  assert.equal(admin.get("observation"), "Classroom Observation");
-  const teacher = sidebarLabels(await render(h(Sidebar, { role: "teacher" })));
-  assert.equal(teacher.get("rtt"), "My phase");
-  assert.equal(teacher.get("observation"), "My observations");
+  // The redesigned roles keep their NAV_BY_ROLE wording on /menu (More)...
+  const admin = (await menuLabels("super_admin", "en")).items;
+  assert.equal(admin.get("/videos"), "Video library");
+  assert.equal(admin.get("/observation"), "Classroom Observation");
+  const teacher = (await menuLabels("teacher", "en")).items;
+  assert.equal(teacher.get("/rtt"), "My phase");
+  assert.equal(teacher.get("/observation"), "My observations");
+  // ...and their sidebar says the design's words for the same pages.
+  resetRequest();
+  const teacherSide = sidebarLabels(await render(h(Sidebar, { role: "teacher" })));
+  assert.equal(teacherSide.get("rtt"), "RTT Training");
+  assert.equal(teacherSide.get("observation"), "My observations");
+  const adminSide = sidebarLabels(await render(h(Sidebar, { role: "super_admin" })));
+  assert.equal(adminSide.get("programmes"), "Programmes");
+  assert.equal(adminSide.get("users"), "People & Accounts");
 });
 
 // ── D-6: two kinds of attendance, told apart in the admin menu ───────────────
@@ -110,10 +166,15 @@ test("D-6: an admin's menu names training attendance and student attendance apar
   const { ADMIN_ENTITIES } = await import("../../apps/web/src/admin/registry.ts");
   for (const role of ["super_admin", "programme_admin"] as const) {
     resetRequest();
-    const shown = sidebarLabels(await render(h(Sidebar, { role })));
+    // A super admin's menu of tables is /menu (More); its sidebar is the
+    // design's few destinations. Same items, keyed by id here either way.
+    const items = NAV_BY_ROLE[role].flatMap((s) => s.items);
+    const shown =
+      role === "super_admin"
+        ? new Map([...(await menuLabels(role, "en")).items].map(([href, label]) => [items.find((i) => i.href === href)?.id ?? href, label]))
+        : sidebarLabels(await render(h(Sidebar, { role })));
     assert.equal(shown.get("tbl-attendance"), "Training attendance", `${role}: the RTT table's item`);
     assert.equal(shown.get("tbl-student-attendance"), "Student attendance", `${role}: the student table's item`);
-    const items = NAV_BY_ROLE[role].flatMap((s) => s.items);
     assert.equal(items.find((i) => i.id === "tbl-attendance")?.href, "/admin/data/rtt-attendance");
     assert.equal(items.find((i) => i.id === "tbl-student-attendance")?.href, "/admin/data/session-attendance");
     // The word on its own meant either; no admin item is just "Attendance".

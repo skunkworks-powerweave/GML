@@ -202,20 +202,45 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
   }
 });
 
+/** Every anchor a step's selector names ("[data-help-anchor='a'], [data-help-anchor='b']"). */
+const stepAnchors = (target: string) => [...target.matchAll(/data-help-anchor='([^']+)'/g)].map((m) => m[1]!);
+
 test("F128: on a phone the tour points at the bottom tabs, which carry the sidebar's anchors", async () => {
   const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
   const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
   for (const [role, expected] of [
     ["mentor", ["nav-mentorship", "nav-observation", "nav-repo"]],
-    ["teacher", ["nav-rtt", "nav-observation", "nav-uploads"]],
+    // The Goldenmile tabs (2026-10): Home, Teaching, RTT, Inbox, More.
+    ["teacher", ["nav-rtt", "nav-teaching", "nav-more"]],
     ["programme_admin", ["nav-repo"]],
+    // Home, Approvals, Schools, People, More.
+    ["super_admin", ["nav-repo", "nav-users", "nav-more"]],
   ] as const) {
     const html = await render(h(BottomTabs, { role }));
     const anchors = [...html.matchAll(/data-help-anchor="([^"]+)"/g)].map((m) => m[1]);
     assert.equal(new Set(anchors).size, anchors.length, `${role}: an anchor on two tabs would spotlight whichever comes first`);
     for (const a of expected) assert.ok(anchors.includes(a), `${role}: the ${a} tab must carry its anchor`);
-    const targets = (FTUX_TOURS as Record<string, Array<{ target: string }>>)[role].map((s) => s.target.match(/'([^']+)'/)![1]);
+    const targets = (FTUX_TOURS as Record<string, Array<{ target: string }>>)[role].flatMap((s) => stepAnchors(s.target));
     for (const a of expected) assert.ok(targets.includes(a), `${role}: ${a} is a step of this role's tour`);
+  }
+});
+
+test("the redesigned tours (teacher, super admin) have a target on a phone AND on a desktop at every step", async () => {
+  // A step names its desktop item and, where a phone has no tab for it, the
+  // More tab that leads there; querySelector takes the first on the page.
+  const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
+  const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
+  const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
+  for (const role of ["teacher", "super_admin"] as const) {
+    const anchorsIn = (html: string) => new Set([...html.matchAll(/data-help-anchor="([^"]+)"/g)].map((m) => m[1]));
+    const phone = anchorsIn(await render(h(BottomTabs, { role })));
+    const desktop = anchorsIn(await render(h(Sidebar, { role })));
+    for (const step of (FTUX_TOURS as Record<string, Array<{ target: string; key: string }>>)[role]) {
+      const named = stepAnchors(step.target).filter((a) => a !== "topbar-help");
+      if (named.length === 0) continue; // the help button: in both shells (MobileHelpFAB, Topbar)
+      assert.ok(named.some((a) => phone.has(a)), `${role}/${step.key}: nothing on the phone's tab bar to point at (${named})`);
+      assert.ok(desktop.has(named[0]!), `${role}/${step.key}: the desktop sidebar must have ${named[0]}, the step's first target`);
+    }
   }
 });
 
@@ -236,13 +261,21 @@ test("every first-run tour points only at navigation its own role has", async ()
   // here", pointed at a My mentees item observers do not have. And the
   // mentor's "Pending video reviews" step pointed at the Video library.
   const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
-  const { NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
+  const { NAV_BY_ROLE, PRIMARY_NAV } = await import("../../apps/web/src/config/nav.ts");
   for (const [role, steps] of Object.entries(FTUX_TOURS)) {
-    const anchors = new Set(NAV_BY_ROLE[role as keyof typeof NAV_BY_ROLE].flatMap((s) => s.items.map((i) => `nav-${i.id}`)));
+    // The navigation the role's sidebar renders: PRIMARY_NAV for the two
+    // redesigned roles (teacher, super_admin), NAV_BY_ROLE for the others.
+    const primary = PRIMARY_NAV[role as keyof typeof PRIMARY_NAV];
+    const anchors = new Set(
+      primary
+        ? primary.map((i) => `nav-${i.id}`)
+        : NAV_BY_ROLE[role as keyof typeof NAV_BY_ROLE].flatMap((s) => s.items.map((i) => `nav-${i.id}`)),
+    );
     for (const s of steps) {
-      const anchor = s.target.match(/data-help-anchor='([^']+)'/)?.[1];
-      if (anchor === "topbar-help") continue;
-      assert.ok(anchor && anchors.has(anchor), `${role}: "${tourCopy(s.key).title}" points at ${anchor}, which that role's navigation lacks`);
+      for (const anchor of stepAnchors(s.target)) {
+        if (anchor === "topbar-help") continue;
+        assert.ok(anchors.has(anchor), `${role}: "${tourCopy(s.key).title}" points at ${anchor}, which that role's navigation lacks`);
+      }
     }
   }
   const mentorReview = FTUX_TOURS.mentor.find((s) => /review/i.test(tourCopy(s.key).title));
