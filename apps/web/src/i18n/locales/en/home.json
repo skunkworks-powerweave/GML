@@ -114,6 +114,16 @@
       "leh": "Leh",
       "kargilMap": "KARGIL",
       "lehMap": "LEH"
+    },
+    "quick": {
+      "label": "Quick actions",
+      "planSession": "Plan a session",
+      "markAttendance": "Mark attendance",
+      "uploadVideo": "Upload a video"
+    },
+    "continue": {
+      "label": "Continue learning",
+      "button": "Continue"
     }
   },
   "inbox": {

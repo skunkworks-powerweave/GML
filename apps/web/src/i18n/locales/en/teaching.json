@@ -219,7 +219,13 @@
     "csvIntro": "Download the roster, fill in the status column for each student (present, absent, late or excused) and upload it here. A student the file leaves out stays unmarked.",
     "downloadRoster": "Download roster CSV",
     "uploadCsv": "Upload attendance CSV",
-    "uploadCsvSubmit": "Upload"
+    "uploadCsvSubmit": "Upload",
+    "steps": {
+      "label": "Session progress",
+      "plan": "Plan",
+      "video": "Video",
+      "notNeeded": "Not needed"
+    }
   },
   "approval": {
     "title": "Approval",

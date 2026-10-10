@@ -25,7 +25,7 @@ export const fieldGrid: CSSProperties = {
   gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
 };
 
-export const mutedText: CSSProperties = { fontSize: 12, color: "var(--ink-3)" };
+export const mutedText: CSSProperties = { fontSize: 13, color: "var(--ink-3)" };
 
 /** A row of buttons or links that wraps on a narrow screen. */
 export const wrapRow: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" };
@@ -37,10 +37,10 @@ export const listRow: CSSProperties = {
   gap: 8,
   alignItems: "center",
   justifyContent: "space-between",
-  padding: "10px 12px",
+  padding: "12px 14px",
   border: "1px solid var(--line)",
-  borderRadius: "var(--r-2)",
-  background: "var(--paper)",
+  borderRadius: 10,
+  background: "var(--card-hi)",
   minWidth: 0,
 };
 
@@ -48,15 +48,26 @@ export function PageHeader({ label, title, intro, back }: { label: string; title
   return (
     <div className="page-header">
       {back ? (
-        <Link href={back.href} className="btn btn-sm btn-ghost" style={{ marginBottom: 8, marginLeft: -8, display: "inline-flex" }}>
+        <Link href={back.href} className="btn btn-sm btn-ghost" style={{ marginBottom: 8, marginLeft: -10, display: "inline-flex", color: "var(--teal-deep)" }}>
           ← {back.text}
         </Link>
       ) : null}
       <div className="label">{label}</div>
-      <h1 className="serif" style={{ fontSize: 28, marginTop: 4, overflowWrap: "anywhere" }}>
+      <h1
+        style={{
+          margin: "6px 0 0",
+          fontFamily: "var(--serif)",
+          fontWeight: 500,
+          fontSize: "clamp(26px, 4vw, 32px)",
+          lineHeight: 1.15,
+          letterSpacing: "-0.01em",
+          color: "var(--navy)",
+          overflowWrap: "anywhere",
+        }}
+      >
         {title}
       </h1>
-      {intro ? <p style={{ color: "var(--ink-3)", marginTop: 4 }}>{intro}</p> : null}
+      {intro ? <p style={{ color: "var(--ink-3)", margin: "8px 0 0", fontSize: 15, maxWidth: 760 }}>{intro}</p> : null}
     </div>
   );
 }
@@ -64,13 +75,13 @@ export function PageHeader({ label, title, intro, back }: { label: string; title
 export function Card({ title, sub, children, id }: { title: string; sub?: string; children: ReactNode; id?: string }) {
   return (
     <section className="card card-hi" style={{ minWidth: 0 }} id={id}>
-      <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-        <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+      <header style={{ padding: "16px 18px 12px", borderBottom: "1px solid var(--paper-2)" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, lineHeight: 1.2, color: "var(--navy)" }}>
           {title}
         </h2>
-        {sub ? <div style={{ ...mutedText, fontSize: 11, marginTop: 2 }}>{sub}</div> : null}
+        {sub ? <div style={{ ...mutedText, marginTop: 4 }}>{sub}</div> : null}
       </header>
-      <div style={{ padding: 14, display: "grid", gap: 12, minWidth: 0 }}>{children}</div>
+      <div style={{ padding: "14px 18px 18px", display: "grid", gap: 12, minWidth: 0 }}>{children}</div>
     </section>
   );
 }
@@ -78,15 +89,15 @@ export function Card({ title, sub, children, id }: { title: string; sub?: string
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
-      <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>{label}</span>
       {children}
-      {hint ? <span style={{ ...mutedText, fontSize: 11 }}>{hint}</span> : null}
+      {hint ? <span style={{ ...mutedText, fontSize: 12, color: "var(--ink-4)" }}>{hint}</span> : null}
     </label>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p style={{ ...mutedText, fontSize: 13, margin: 0 }}>{children}</p>;
+  return <p style={{ ...mutedText, fontSize: 14, margin: 0 }}>{children}</p>;
 }
 
 const STATE_CHIP: Record<string, string> = {
@@ -109,8 +120,8 @@ export async function NoTeacherRecord() {
     <div>
       <PageHeader label={t("hub.label")} title={t("noTeacher.title")} />
       <div className="page-body">
-        <section className="card card-hi" style={{ padding: 16 }}>
-          <p style={{ fontSize: 14, color: "var(--ink-2)", margin: 0 }}>{t("noTeacher.body")}</p>
+        <section className="card card-hi" style={{ padding: "16px 18px" }}>
+          <p style={{ fontSize: 15, color: "var(--ink-2)", margin: 0 }}>{t("noTeacher.body")}</p>
         </section>
       </div>
     </div>
@@ -170,7 +181,7 @@ export async function ApprovalPanel({
         <StateChip t={t} state={state} />
       </div>
       {latest?.comment && latest.status !== "pending" ? (
-        <div role="note" style={{ padding: 10, borderRadius: "var(--r-2)", background: "var(--rust-soft)", fontSize: 13 }}>
+        <div role="note" style={{ padding: "10px 12px", borderRadius: 10, background: "var(--amber-tint)", color: "var(--ink)", fontSize: 14 }}>
           <div className="label">{t("approval.comment", { name: latest.decidedBy ?? t("approval.anApprover") })}</div>
           <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{latest.comment}</p>
         </div>
@@ -200,7 +211,7 @@ export async function ApprovalPanel({
       ) : null}
       {history.length > 0 ? (
         <details>
-          <summary style={{ cursor: "pointer", fontSize: 13 }}>{t("approval.history", { count: history.length })}</summary>
+          <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 600, color: "var(--teal-deep)" }}>{t("approval.history", { count: history.length })}</summary>
           <ol style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 8 }}>
             {history.map((h, i) => (
               <li key={i} style={{ ...listRow, display: "grid", gap: 4 }}>
@@ -225,7 +236,7 @@ export async function ApprovalPanel({
 /** The banner an approver sees over a teacher's record. */
 export function ApproverBanner({ t, teacher }: { t: Translate; teacher: string }) {
   return (
-    <div role="note" className="card" style={{ padding: 12, background: "var(--indigo-soft)", fontSize: 13 }}>
+    <div role="note" className="card" style={{ padding: "12px 14px", background: "var(--teal-tint-2)", borderColor: "#cfe3e3", fontSize: 14 }}>
       {t("approval.readOnlyBanner", { teacher })}
     </div>
   );

@@ -219,7 +219,13 @@
     "csvIntro": "रोस्टर डाउनलोड करें, हर विद्यार्थी के लिए status कॉलम भरें (present, absent, late या excused) और यहाँ अपलोड करें। जो विद्यार्थी फ़ाइल में नहीं है, वह अचिह्नित रहता है।",
     "downloadRoster": "रोस्टर CSV डाउनलोड करें",
     "uploadCsv": "उपस्थिति CSV अपलोड करें",
-    "uploadCsvSubmit": "अपलोड करें"
+    "uploadCsvSubmit": "अपलोड करें",
+    "steps": {
+      "label": "सत्र की प्रगति",
+      "plan": "योजना",
+      "video": "वीडियो",
+      "notNeeded": "आवश्यक नहीं"
+    }
   },
   "approval": {
     "title": "स्वीकृति",

@@ -37,6 +37,7 @@ import {
   sessionSubmitBlocker,
 } from "@/lib/teaching/records";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Stepper, type Step } from "@/components/ui/Stepper";
 import { SessionVideosCard } from "@/components/video/SessionVideosCard";
 import { videosOfSessions } from "@/lib/video/session-videos";
 import { MobileDetailFrame } from "@/components/shells";
@@ -164,6 +165,35 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     [t("fields.notes"), s.notes],
   ];
 
+  // Where the session stands, as the design's four steps: Plan, Attendance,
+  // Video, Approval. From what this page already loaded; a cancelled session
+  // takes no attendance (DV-01), and its step says so.
+  const stepDone = {
+    plan: !!(s.lessonId || s.topic),
+    attendance: s.total > 0,
+    video: videos.length > 0,
+  };
+  const approvalDone = s.state === "approved";
+  const firstOpen = (["plan", "attendance", "video"] as const).find(
+    (k) => !stepDone[k] && !(k === "attendance" && s.status === "cancelled"),
+  );
+  const stepState = (k: "plan" | "attendance" | "video"): Step["state"] =>
+    k === "attendance" && s.status === "cancelled" ? "skipped" : stepDone[k] ? "done" : k === firstOpen && !approvalDone && s.state !== "pending" ? "active" : "todo";
+  const steps: Step[] = [
+    { label: t("session.steps.plan"), state: stepState("plan") },
+    {
+      label: t("session.attendanceTitle"),
+      state: stepState("attendance"),
+      hint: s.status === "cancelled" ? t("session.steps.notNeeded") : s.total > 0 ? t("sessions.attendanceCount", { attended: s.attended, total: s.total }) : undefined,
+    },
+    { label: t("session.steps.video"), state: stepState("video") },
+    {
+      label: t("approval.title"),
+      state: approvalDone ? "done" : s.state === "pending" || !firstOpen ? "active" : "todo",
+      hint: t(`state.${s.state}`),
+    },
+  ];
+
   const body = (
     <div>
       <PageHeader
@@ -173,6 +203,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         back={approver ? { href: "/approvals", text: t("approval.queue") } : { href: "/teaching/sessions", text: t("sessions.title") }}
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        <div className="card card-hi" style={{ padding: "14px 18px" }}>
+          <Stepper steps={steps} label={t("session.steps.label")} />
+        </div>
         {approver ? <ApproverBanner t={t} teacher={s.teacherName ?? ""} /> : null}
         <ApprovalPanel
           t={t}

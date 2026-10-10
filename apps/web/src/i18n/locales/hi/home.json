@@ -114,6 +114,16 @@
       "leh": "लेह",
       "kargilMap": "कारगिल",
       "lehMap": "लेह"
+    },
+    "quick": {
+      "label": "त्वरित कार्य",
+      "planSession": "सत्र की योजना बनाएँ",
+      "markAttendance": "उपस्थिति दर्ज करें",
+      "uploadVideo": "वीडियो अपलोड करें"
+    },
+    "continue": {
+      "label": "सीखना जारी रखें",
+      "button": "जारी रखें"
     }
   },
   "inbox": {

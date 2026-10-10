@@ -48,14 +48,14 @@ export default async function TeachingHubPage() {
     <div>
       <PageHeader label={t("hub.label")} title={t("hub.title")} intro={t("hub.intro", { name: teacher.name })} />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <section style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <section style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))" }}>
           {SECTIONS.map((s) => (
-            <Link key={s.key} href={s.href} className="card card-hi" style={{ padding: 14, color: "var(--ink)", textDecoration: "none", display: "block" }}>
-              <div className="label">{t(`hub.stats.${s.key}`)}</div>
-              <div className="serif" style={{ fontSize: 30, marginTop: 6 }}>
+            <Link key={s.key} href={s.href} className="card card-hi gml-row-link" style={{ padding: "14px 16px", color: "var(--ink)", textDecoration: "none", display: "block" }}>
+              <div style={{ fontSize: 13, color: "var(--ink-3)" }}>{t(`hub.stats.${s.key}`)}</div>
+              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, marginTop: 6, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
                 {counts[s.key]}
               </div>
-              <div style={{ ...mutedText, fontSize: 11, marginTop: 2 }}>{t(`hub.links.${s.key}`)} →</div>
+              <div style={{ ...mutedText, fontWeight: 600, color: "var(--teal-deep)", marginTop: 6 }}>{t(`hub.links.${s.key}`)} →</div>
             </Link>
           ))}
         </section>

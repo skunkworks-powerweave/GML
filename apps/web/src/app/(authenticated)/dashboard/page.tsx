@@ -70,6 +70,7 @@ import { greetingKey, PROGRAMME_TIME_ZONE } from "./greeting";
 import { FieldMapSection } from "./FieldMap";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
+import { Icon } from "@/components/nav/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -770,27 +771,27 @@ export default async function DashboardPage() {
   // FieldMap is only meaningful for programme + super admins.
   const showFieldMap = role === "super_admin" || role === "programme_admin";
   const fieldMapSchools = showFieldMap ? await getFieldMapSchools() : [];
+  // Render only from here: the quick actions' and the Continue card's labels.
+  const tNav = await getTranslations("nav");
 
   return (
     <div>
       <div className="page-header">
-        <div className="label">{t("roleDashboard", { role: roleLabel })}</div>
-        <h1 className="serif" style={{ fontSize: 30, marginTop: 4 }}>
-          {t("headline", { greeting, name: firstName })}
-        </h1>
-        {/* The phase comes from the phases table, by date.
-            This line used to read "Term 2 Week 7 of 12 · RTT Phase 2" for every
-            user on every date, hardcoded -- so the dashboard confidently
-            reported a programme position that was fixed at whatever was true on
-            the day it was typed, and would still say Week 7 in the middle of
-            Phase 3 two years later.
+        {/* The date line (and the phase and role) over the greeting, as the
+            Goldenmile Home has it. */}
+        <p style={{ margin: 0, fontSize: 13, color: "var(--slate)" }}>
+          {/* The phase comes from the phases table, by date.
+              This line used to read "Term 2 Week 7 of 12 · RTT Phase 2" for every
+              user on every date, hardcoded -- so the dashboard confidently
+              reported a programme position that was fixed at whatever was true on
+              the day it was typed, and would still say Week 7 in the middle of
+              Phase 3 two years later.
 
-            The phase IS derivable: phases carries start_date and end_date.
-            "Term 2 Week 7 of 12" is NOT -- the terms table has a name and a
-            sequence and no dates at all, so there is nothing to compute a week
-            number from. Rather than swap one invented number for another, that
-            half is dropped. */}
-        <p style={{ color: "var(--ink-3)", marginTop: 6 }}>
+              The phase IS derivable: phases carries start_date and end_date.
+              "Term 2 Week 7 of 12" is NOT -- the terms table has a name and a
+              sequence and no dates at all, so there is nothing to compute a week
+              number from. Rather than swap one invented number for another, that
+              half is dropped. */}
           {t("subtitle", {
             date: new Date().toLocaleDateString(intl, {
               weekday: "long",
@@ -807,24 +808,45 @@ export default async function DashboardPage() {
             role: roleLabel,
           })}
         </p>
+        <h1
+          style={{
+            margin: "10px 0 0",
+            fontFamily: "var(--serif)",
+            fontWeight: 500,
+            fontSize: "clamp(27px, 4vw, 36px)",
+            lineHeight: 1.15,
+            letterSpacing: "-0.01em",
+            color: "var(--navy)",
+            textWrap: "balance",
+          }}
+        >
+          {t("headline", { greeting, name: firstName })}
+        </h1>
+        <div className="label" style={{ marginTop: 8 }}>
+          {t("roleDashboard", { role: roleLabel })}
+        </div>
       </div>
 
-      <div className="page-body" style={{ display: "grid", gap: 18 }}>
+      <div className="page-body" style={{ display: "grid", gap: 20 }}>
+        {/* A teacher's everyday starting points: pages she already has, one
+            tap from Home. */}
+        {role === "teacher" ? <QuickActions t={t} tNav={tNav} /> : null}
+
         <section
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-            gap: 14,
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
+            gap: 12,
           }}
         >
           {stats.map((s) => (
-            <article key={s.label} className="card card-hi" style={{ padding: 14 }}>
-              <div className="label">{s.label}</div>
-              <div className="serif" style={{ fontSize: 32, marginTop: 6 }}>
+            <article key={s.label} className="card card-hi" style={{ padding: "14px 16px" }}>
+              <div style={{ fontSize: 13, color: "var(--ink-3)" }}>{s.label}</div>
+              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, marginTop: 6, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
                 {s.value}
               </div>
               {s.hint ? (
-                <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.hint}</div>
+                <div style={{ fontSize: 12, color: "var(--ink-4)", marginTop: 4 }}>{s.hint}</div>
               ) : null}
             </article>
           ))}
@@ -833,17 +855,17 @@ export default async function DashboardPage() {
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
         <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <article className="card card-hi">
-            <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-              <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+            <header style={{ padding: "18px 20px 12px" }}>
+              <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
                 {role === "teacher" ? tDash("whatsNext") : tDash("today")}
               </h2>
-              <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+              <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
                 {role === "teacher" ? t("queueTeacher") : t("queueOthers")}
               </div>
             </header>
-            <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
               {todos.length === 0 ? (
-                <div style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                <div style={{ padding: "4px 8px 8px", fontSize: 14, color: "var(--ink-3)" }}>
                   {t("nothingPending")}
                 </div>
               ) : (
@@ -852,30 +874,33 @@ export default async function DashboardPage() {
             </div>
           </article>
 
-          <article className="card card-hi">
-            <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-              <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
-                {tDash("confidentiality")}
-              </h2>
-              <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
-                {tDash("reminderForViewer")}
+          <div style={{ display: "grid", gap: 18, alignContent: "start", minWidth: 0 }}>
+            {role === "teacher" ? <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} /> : null}
+            <article className="card card-hi">
+              <header style={{ padding: "18px 20px 10px" }}>
+                <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
+                  {tDash("confidentiality")}
+                </h2>
+                <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
+                  {tDash("reminderForViewer")}
+                </div>
+              </header>
+              <div style={{ padding: "0 20px 18px" }}>
+                {/* What is true. This said "downloads are disabled": playback
+                    links are bearer URLs that work until they expire, and the
+                    anti-download guard deters rather than prevents. */}
+                <p style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.55, margin: 0 }}>
+                  {t("confidentialityNote")}
+                </p>
+                <Link
+                  href="/inbox"
+                  style={{ fontSize: 14, fontWeight: 600, color: "var(--teal-deep)", display: "inline-block", marginTop: 12 }}
+                >
+                  {t("notificationsLink")}
+                </Link>
               </div>
-            </header>
-            <div style={{ padding: 14 }}>
-              {/* What is true. This said "downloads are disabled": playback
-                  links are bearer URLs that work until they expire, and the
-                  anti-download guard deters rather than prevents. */}
-              <p style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.5 }}>
-                {t("confidentialityNote")}
-              </p>
-              <Link
-                href="/inbox"
-                style={{ fontSize: 12, color: "var(--indigo)", display: "inline-block", marginTop: 10 }}
-              >
-                {t("notificationsLink")}
-              </Link>
-            </div>
-          </article>
+            </article>
+          </div>
         </section>
 
         {showFieldMap ? <FieldMapSection schools={fieldMapSchools} /> : null}
@@ -890,21 +915,130 @@ function TodoRow({ text, href }: { text: string; href: string }) {
   return (
     <Link
       href={href}
+      className="gml-row-link"
       style={{
         display: "flex",
-        justifyContent: "space-between",
         alignItems: "center",
-        padding: "8px 10px",
+        gap: 12,
+        padding: "12px 12px",
         border: "1px solid var(--line)",
-        borderRadius: "var(--r-2)",
-        background: "var(--paper)",
-        fontSize: 13,
-        color: "var(--ink-2)",
+        borderRadius: 10,
+        background: "var(--card-hi)",
+        fontSize: 14,
+        fontWeight: 600,
+        color: "var(--ink)",
         textDecoration: "none",
       }}
     >
-      <span>{text}</span>
-      <span style={{ fontSize: 12, color: "var(--ink-3)" }}>→</span>
+      <span
+        aria-hidden="true"
+        style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: 32, borderRadius: 8, background: "var(--teal-tint-2)", color: "var(--teal-deep)" }}
+      >
+        <Icon name="checkSq" size={17} stroke={1.7} />
+      </span>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
+      <span aria-hidden="true" style={{ flex: "none", display: "inline-flex", color: "var(--teal-deep)" }}>
+        <Icon name="arrow" size={16} stroke={1.8} />
+      </span>
     </Link>
+  );
+}
+
+/** Home's quick actions for a teacher: links to pages she already has. */
+function QuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
+  const actions = [
+    { href: "/teaching/sessions", icon: "calPlus", label: t("quick.planSession"), primary: true },
+    { href: "/teaching/classes", icon: "school", label: tNav("classes") },
+    { href: "/teaching/sessions", icon: "checkSq", label: t("quick.markAttendance") },
+    { href: "/teaching/progress", icon: "chart", label: tNav("studentProgress") },
+    { href: "/uploads", icon: "upload", label: t("quick.uploadVideo") },
+  ];
+  return (
+    <nav aria-label={t("quick.label")}>
+      <ul
+        style={{
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
+          gap: 12,
+        }}
+      >
+        {actions.map((a) => (
+          <li key={a.label} style={{ minWidth: 0 }}>
+            <Link
+              href={a.href}
+              className={a.primary ? "gml-tile gml-tile-primary" : "gml-tile"}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                gap: 14,
+                minHeight: 96,
+                height: "100%",
+                padding: "14px 16px",
+                borderRadius: 12,
+                border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
+                background: a.primary ? "var(--teal)" : "var(--card-hi)",
+                color: a.primary ? "#ffffff" : "var(--ink)",
+                fontSize: 14.5,
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: a.primary ? "rgba(255, 255, 255, 0.16)" : "var(--teal-tint-2)",
+                  color: a.primary ? "#ffffff" : "var(--teal-deep)",
+                }}
+              >
+                <Icon name={a.icon} size={17} stroke={1.7} />
+              </span>
+              <span>{a.label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** The navy "Continue learning" card: the current RTT phase, and the way back in. */
+function ContinueLearning({ t, title }: { t: Translate; title: string }) {
+  return (
+    <article
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        display: "grid",
+        gap: 10,
+        padding: "18px 20px 20px",
+        borderRadius: 12,
+        background: "var(--navy)",
+        color: "#ffffff",
+      }}
+    >
+      <div style={{ fontSize: 11.5, letterSpacing: "0.12em", textTransform: "uppercase", color: "#afc0db" }}>{t("continue.label")}</div>
+      {/* The current phase's label is data (the phases table), shown as stored. */}
+      <div style={{ fontFamily: "var(--serif)", fontSize: 24, fontWeight: 500, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+        {title}
+      </div>
+      <svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", height: 90, pointerEvents: "none" }}>
+        <path d="M0 70 L60 40 L100 58 L170 18 L230 60 L290 34 L350 62 L400 44 L400 90 L0 90 Z" fill="rgba(255,255,255,0.05)" />
+      </svg>
+      <div style={{ position: "relative", marginTop: 6 }}>
+        <Link href="/rtt" className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
+          {t("continue.button")}
+          <Icon name="arrow" size={16} stroke={1.8} />
+        </Link>
+      </div>
+    </article>
   );
 }

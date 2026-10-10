@@ -340,6 +340,8 @@ input.text:focus, textarea.text:focus, select.text:focus {
 .gml-sidebar-heading { padding: 0 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #8c9ab3; }
 .gml-sidebar a:not([aria-current="page"]):hover { background: rgba(255, 255, 255, 0.08) !important; }
 .gml-sidebar a:hover { text-decoration: none; }
+/* An icon keeps its size when a long label wraps beside it. */
+.gml-sidebar svg, .gml-topbar svg, .m-bottomnav svg { flex: none; }
 .gml-sidebar a:focus-visible, .gml-sidebar button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .gml-sidebar-mountains { position: absolute; left: 0; bottom: 0; width: 100%; height: 150px; pointer-events: none; }
 .gml-sidebar-foot { position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 8px 12px 16px; }
@@ -439,7 +441,9 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0 28px;
+  /* The first tab's text lines up with the page's own gutter (main 32px +
+     .page-header 32px), less the tab's 12px. */
+  padding: 0 52px;
   background: var(--card-hi);
   border-bottom: 1px solid var(--line);
 }
@@ -466,8 +470,18 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 
 .gml-footer-icon { flex: none; margin-top: 1px; }
 
+/* Link rows and tiles in pages (Home, My Teaching): a quiet hover. */
+.gml-row-link:hover, .gml-tile:hover { border-color: #aeb8c7 !important; text-decoration: none; }
+.gml-row-link:hover { background: #f9fafb !important; }
+.gml-tile-primary:hover { background: var(--teal-deep) !important; border-color: var(--teal-deep) !important; }
+
 /* Page shell helpers */
 .page-header { padding: 28px 32px 8px; }
+/* Page titles and card headings in the design's navy Newsreader, wherever a
+   page sets them (most set the face and size inline; the weight is the
+   design's 500 through font-synthesis below the body rule). */
+.page-header h1 { color: var(--navy); font-weight: 500; line-height: 1.15; letter-spacing: -0.01em; }
+.card h2.serif, .card h3.serif, .card-hi h2.serif { color: var(--navy); font-weight: 500; }
 .page-body { padding: 20px 32px 80px; }
 /* Below tablet width the shell's own <main> padding is the side gutter
    (MobileShell 16px, DesktopShell 28px); 32px more on top left a 360px phone
