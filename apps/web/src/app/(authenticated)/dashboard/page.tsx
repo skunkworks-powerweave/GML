@@ -889,6 +889,7 @@ export default async function DashboardPage() {
             {role === "teacher" ? (
               <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} />
             ) : null}
+            {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} /> : null}
             <article className="card card-hi">
               <header style={{ padding: "18px 20px 10px" }}>
                 <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
@@ -1020,6 +1021,81 @@ function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav:
         ))}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * An administrator's quick actions (the Goldenmile admin Home): the pages
+ * they reach most, each one already in their menu, under its menu label.
+ */
+function AdminQuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
+  const actions = [
+    { href: "/approvals", icon: "approvals", label: tNav("approvals"), primary: true },
+    { href: "/repo/schools", icon: "school", label: tNav("schoolsClasses") },
+    { href: "/admin/users", icon: "userPlus", label: tNav("peopleAccounts") },
+    { href: "/admin/data/rtt-attendance", icon: "table", label: tNav("trainingAttendance") },
+    { href: "/progress/students", icon: "chart", label: tNav("studentProgress") },
+    { href: "/admin", icon: "grid", label: tNav("allTables") },
+  ];
+  return (
+    <article className="card card-hi">
+      <header style={{ padding: "18px 20px 6px" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
+      </header>
+      <nav aria-label={t("quick.label")} style={{ padding: "10px 20px 20px" }}>
+        <ul
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+            gap: 10,
+          }}
+        >
+          {actions.map((a) => (
+            <li key={a.href} style={{ minWidth: 0 }}>
+              <Link
+                href={a.href}
+                className={a.primary ? "gml-tile gml-tile-primary" : "gml-tile"}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  minHeight: 84,
+                  height: "100%",
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
+                  background: a.primary ? "var(--teal)" : "var(--card-hi)",
+                  color: a.primary ? "#ffffff" : "var(--ink)",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    width: 30,
+                    height: 30,
+                    borderRadius: 8,
+                    background: a.primary ? "rgba(255, 255, 255, 0.16)" : "var(--teal-tint-2)",
+                    color: a.primary ? "#ffffff" : "var(--teal-deep)",
+                  }}
+                >
+                  <Icon name={a.icon} size={16} stroke={1.7} />
+                </span>
+                <span style={{ overflowWrap: "anywhere" }}>{a.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </article>
   );
 }
 
