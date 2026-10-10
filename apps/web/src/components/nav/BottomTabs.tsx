@@ -1,15 +1,19 @@
-// Mobile bottom tab bar. Ports `mobile-shell.jsx::MobBottomNav`.
+// Mobile bottom tab bar. Ports `mobile-shell.jsx::MobBottomNav`; the
+// Goldenmile design (2026-10) gives it a white bar with a teal pill behind the
+// current tab's icon. Teacher and super_admin get the design's five tabs
+// (PRIMARY_TABS: four destinations and More); every other role keeps
+// TABS_BY_ROLE.
 //
 // Spec 125 — tab labels translate via next-intl: each tab names its `nav.*`
 // key (MobileTab.labelKey, config/nav.ts). There is no English fallback.
 //
 // Spec 128 — mobile bottom tabs also surface live counts when relevant. The
-// `inbox` tab gets a tiny red dot when unread > 0, the `observe` tab gets a
-// chip when cycles are in flight. We render a single small badge per tab
-// (mobile real-estate is tight) and tolerate `counts` being absent.
+// `inbox` tab gets a badge when unread > 0, the `observe` tab gets a chip when
+// cycles are in flight. We render a single small badge per tab (mobile
+// real-estate is tight) and tolerate `counts` being absent.
 
 import { getLocale, getTranslations } from "next-intl/server";
-import { TABS_BY_ROLE } from "@/config/nav";
+import { PRIMARY_TABS, TABS_BY_ROLE } from "@/config/nav";
 import type { NavCounts } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { ActiveNavLink } from "./ActiveNavLink";
@@ -34,7 +38,10 @@ type BottomTabsProps = {
  * carries the same data-help-anchor (`nav-<id>`). The first-run tour targets
  * those anchors; a phone renders no sidebar, so without them every step but
  * the last had nothing to point at. The two shells never render together, so
- * no anchor appears twice on a page. `inbox` has no sidebar item.
+ * no anchor appears twice on a page. `inbox` has no sidebar item. The
+ * redesigned roles' tabs (PRIMARY_TABS) share their ids with the sidebar but
+ * for Home, so only `home` is looked up for them; and a redesigned `repo` tab
+ * is the sidebar's `repo` item too.
  */
 const TAB_HELP_ANCHOR: Record<string, string> = {
   home: "dashboard",
@@ -67,18 +74,24 @@ const TAB_BADGE: Record<string, (c: NavCounts, unread: number) => number | undef
   observe: (c) => c.cycles,
   pairings: (c) => c.mentees,
   inbox: (_, unread) => (unread > 0 ? unread : undefined),
+  approvals: (c) => c.approvals,
 };
 
 export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
-  const tabs = TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher;
+  const primary = PRIMARY_TABS[role];
+  const tabs = primary ?? TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher;
   const tNav = await getTranslations("nav");
   const t = await getTranslations("home");
-  // Label size per script. 10px was set for every locale, which is small but
-  // legible in Latin and not in Tibetan, whose stacked glyphs need both more
-  // size and more line height; Devanagari's matras sit between the two.
+  // Label size per script. Latin is 11px on the design's five tabs and stays
+  // 10px where a role has six; Tibetan's stacked glyphs need both more size
+  // and more line height; Devanagari's matras sit between the two.
   const locale = await getLocale();
   const label =
-    locale === "bo" ? { fontSize: 12, lineHeight: 1.4 } : locale === "hi" ? { fontSize: 11, lineHeight: 1.3 } : { fontSize: 10 };
+    locale === "bo"
+      ? { fontSize: 12, lineHeight: 1.4 }
+      : locale === "hi"
+        ? { fontSize: 11, lineHeight: 1.3 }
+        : { fontSize: tabs.length > 5 ? 10 : 11, lineHeight: 1.15 };
   return (
     <nav
       className="m-bottomnav"
@@ -94,10 +107,10 @@ export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, loc
         zIndex: 20,
         display: "grid",
         gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
+        padding: "4px 4px 0",
         background: "var(--card-hi)",
         borderTop: "1px solid var(--line)",
-        boxShadow: "var(--shadow-2)",
-        paddingBottom: "env(safe-area-inset-bottom, 0)",
+        paddingBottom: "max(6px, env(safe-area-inset-bottom, 0px))",
       }}
     >
       {/* Why the tabs are dimmed, for a screen reader (each locked tab points
@@ -124,59 +137,53 @@ export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, loc
             kind="tab"
             serverActive={activeTab === tab.id}
             href={tab.href}
-            data-help-anchor={TAB_HELP_ANCHOR[tab.id] ? `nav-${TAB_HELP_ANCHOR[tab.id]}` : undefined}
+            data-help-anchor={primary ? `nav-${TAB_HELP_ANCHOR[tab.id] ?? tab.id}` : TAB_HELP_ANCHOR[tab.id] ? `nav-${TAB_HELP_ANCHOR[tab.id]}` : undefined}
             aria-disabled={locked || undefined}
             aria-describedby={locked ? "nav-locked-note-tabs" : undefined}
-            // The 3px bar and the weight change are visual only; the current
-            // tab is stated by aria-current (ActiveNavLink).
+            // The pill and the weight change are visual only; the current tab
+            // is stated by aria-current (ActiveNavLink).
             style={{
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
               gap: 3,
-              padding: "8px 0 10px",
-              color: "var(--ink-3)",
+              minHeight: 54,
+              padding: "4px 2px",
+              color: "var(--slate)",
               ...label,
-              fontWeight: 400,
+              fontWeight: 500,
+              textAlign: "center",
               textDecoration: "none",
               position: "relative",
               // The tabs, not the bar: a translucent fixed bar would show the
               // page scrolling behind it.
               opacity: locked ? 0.5 : undefined,
             }}
-            activeStyle={{ color: "var(--ink)", fontWeight: 500 }}
+            activeStyle={{ color: "var(--teal-deep)", fontWeight: 700 }}
           >
-            {/* The bar over the current tab: globals.css draws it from the
-                link's aria-current, which follows client navigation. */}
+            {/* The pill behind the current tab's icon: globals.css draws it
+                from the link's aria-current, which follows client navigation. */}
             <span
               className="m-tab-indicator"
-              style={{
-                position: "absolute",
-                top: 0,
-                width: 32,
-                height: 3,
-                borderRadius: "0 0 3px 3px",
-              }}
-            />
-            <span style={{ position: "relative", display: "inline-flex" }}>
-              <Icon name={tab.icon} size={20} stroke={1.5} />
+              style={{ position: "relative", display: "grid", placeItems: "center", width: 48, height: 28, borderRadius: 999 }}
+            >
+              <Icon name={tab.icon} size={21} stroke={1.7} />
               {badgeLabel != null ? (
                 <span
                   data-testid={`bottomtab-badge-${tab.id}`}
                   style={{
                     position: "absolute",
                     top: -4,
-                    right: -10,
-                    minWidth: 14,
-                    height: 14,
+                    left: "calc(50% + 6px)",
+                    minWidth: 17,
+                    height: 17,
                     padding: "0 4px",
                     borderRadius: 999,
-                    background: tab.id === "inbox" ? "var(--saffron)" : "var(--ink)",
-                    color: "var(--paper)",
-                    fontSize: 9,
-                    fontWeight: 600,
-                    fontFamily: "var(--mono)",
+                    background: "var(--error)",
+                    color: "#ffffff",
+                    fontSize: 10,
+                    fontWeight: 700,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -187,7 +194,7 @@ export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, loc
                 </span>
               ) : null}
             </span>
-            <span>{tNav(tab.labelKey)}</span>
+            <span style={{ maxWidth: 76 }}>{tNav(tab.labelKey)}</span>
           </ActiveNavLink>
         );
       })}

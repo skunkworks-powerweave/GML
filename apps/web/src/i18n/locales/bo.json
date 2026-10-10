@@ -48,7 +48,21 @@
     "approvals": "ཆོག་མཆན།",
     "attendanceMarking": "སྦྱོང་བརྡར་ཚོགས་འཛུལ་འགོད།",
     "grading": "སྐར་རིམ།",
-    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།"
+    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།",
+    "home": "གཙོ་ངོས།",
+    "myTeaching": "ངའི་སློབ་ཁྲིད།",
+    "rttTraining": "RTT སྦྱོང་བརྡར།",
+    "schoolsClasses": "སློབ་གྲྭ་དང་འཛིན་གྲྭ།",
+    "peopleAccounts": "མི་སྣ་དང་རྩིས་ཐོ།",
+    "programmes": "ལས་གཞི།",
+    "management": "དོ་དམ།",
+    "more": "གཞན།",
+    "teachingShort": "སློབ་ཁྲིད།",
+    "peopleShort": "མི་སྣ།",
+    "rttShort": "RTT",
+    "loginAccounts": "ནང་འཛུལ་རྩིས་ཐོ།",
+    "collapseMenu": "དཀར་ཆག་བསྡུ།",
+    "expandMenu": "དཀར་ཆག་རྒྱ་བསྐྱེད།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",

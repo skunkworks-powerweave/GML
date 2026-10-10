@@ -1,8 +1,10 @@
-// /menu — the role's whole navigation, for a phone. The tab bar holds five
-// or six destinations and a phone renders no sidebar, so everything else (a
-// mentee's pairing and forms, the review queue, Forms & quizzes, the
-// repository pages) had no mobile route (FR-28). The same items and labels as
-// the desktop sidebar (NAV_BY_ROLE: each item's and section's own key).
+// /menu — the role's whole navigation. On a phone the tab bar holds five or
+// six destinations and there is no sidebar, so everything else (a mentee's
+// pairing and forms, the review queue, Forms & quizzes, the repository pages)
+// had no mobile route (FR-28). It is also "More" for the two roles whose
+// sidebar the Goldenmile design cut down to a few destinations (teacher,
+// super_admin): every page they had in the menu is still listed here. The
+// same items and labels as NAV_BY_ROLE: each item's and section's own key.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -26,36 +28,53 @@ export default async function MenuPage() {
   const sections = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.teacher;
 
   return (
-    <main>
+    <div>
       <div className="page-header">
-        <h1 className="serif" style={{ fontSize: 24 }}>{tNav("menu")}</h1>
+        <h1 style={{ fontFamily: "var(--serif)", fontWeight: 500, fontSize: 30, lineHeight: 1.15, color: "var(--navy)" }}>{tNav("menu")}</h1>
       </div>
-      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 760 }}>
         {sections.map((section) => {
           const sectionLabel = tSection(section.section);
           return (
             <nav key={section.section} aria-label={sectionLabel}>
-              <div className="label" style={{ marginBottom: 6 }}>{sectionLabel}</div>
-              <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              <div className="label" style={{ marginBottom: 8 }}>{sectionLabel}</div>
+              <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0, overflow: "hidden" }}>
                 {section.items.map((item, i) => {
                   return (
-                    <li key={item.id} style={{ borderTop: i === 0 ? "none" : "1px solid var(--line)" }}>
+                    <li key={item.id} style={{ borderTop: i === 0 ? "none" : "1px solid var(--paper-2)" }}>
                       <Link
                         href={item.href}
                         style={{
                           display: "flex",
                           alignItems: "center",
                           gap: 12,
-                          minHeight: 48,
+                          minHeight: 52,
                           padding: "0 14px",
                           color: "var(--ink)",
                           textDecoration: "none",
                           fontSize: 15,
+                          fontWeight: 500,
                         }}
                       >
-                        <Icon name={item.icon} size={18} />
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            display: "grid",
+                            placeItems: "center",
+                            flex: "none",
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: "var(--teal-tint-2)",
+                            color: "var(--teal-deep)",
+                          }}
+                        >
+                          <Icon name={item.icon} size={18} stroke={1.7} />
+                        </span>
                         <span style={{ flex: 1 }}>{tNav(item.labelKey)}</span>
-                        <Icon name="chev" size={14} />
+                        <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--slate-3)" }}>
+                          <Icon name="chevRight" size={16} stroke={1.8} />
+                        </span>
                       </Link>
                     </li>
                   );
@@ -65,6 +84,6 @@ export default async function MenuPage() {
           );
         })}
       </div>
-    </main>
+    </div>
   );
 }

@@ -10,9 +10,10 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { activeNavIdFor, activeTabIdFor } from "@/config/nav";
 import type { RoleName } from "@gml/shared/auth/roles";
+import { Icon } from "./Icon";
 
 type Props = {
   role: RoleName;
@@ -28,6 +29,8 @@ type Props = {
   /** Set while the menu is locked (Sidebar, BottomTabs). */
   "aria-disabled"?: boolean;
   "aria-describedby"?: string;
+  /** The label as a tooltip: the collapsed rail shows icons and short labels. */
+  title?: string;
   children: ReactNode;
 };
 
@@ -56,4 +59,61 @@ export function ActiveNavLink({ role, id, kind, serverActive, style, activeStyle
 function NavPendingHint() {
   const { pending } = useLinkStatus();
   return <span aria-hidden className="nav-pending-hint" data-pending={pending ? "true" : "false"} />;
+}
+
+const RAIL_KEY = "gml-nav-rail";
+const RAIL_EVENT = "gml:nav-rail";
+
+/** The saved choice; storage blocked or never set means open. */
+function readRail(): boolean {
+  try {
+    return window.localStorage.getItem(RAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function subscribeRail(onChange: () => void): () => void {
+  window.addEventListener(RAIL_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(RAIL_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/**
+ * Collapse the desktop sidebar to its 84px icon rail, and back. The choice is
+ * a per-device convenience, kept in localStorage and applied as
+ * <html data-nav-rail="1"> (globals.css draws the rail from it). A tablet-width
+ * window always shows the rail, and this button is hidden there. The server
+ * render is always the open sidebar.
+ */
+export function NavRailToggle({ collapseLabel, expandLabel }: { collapseLabel: string; expandLabel: string }) {
+  const rail = useSyncExternalStore(subscribeRail, readRail, () => false);
+  useEffect(() => {
+    if (rail) document.documentElement.setAttribute("data-nav-rail", "1");
+    else document.documentElement.removeAttribute("data-nav-rail");
+  }, [rail]);
+  const label = rail ? expandLabel : collapseLabel;
+  return (
+    <button
+      type="button"
+      className="gml-rail-toggle"
+      aria-label={label}
+      aria-expanded={!rail}
+      title={label}
+      onClick={() => {
+        try {
+          window.localStorage.setItem(RAIL_KEY, rail ? "0" : "1");
+        } catch {
+          // storage blocked: nothing to remember it in
+        }
+        window.dispatchEvent(new Event(RAIL_EVENT));
+      }}
+    >
+      <Icon name="panel" size={18} stroke={1.6} />
+      <span className="gml-rail-toggle-label">{label}</span>
+    </button>
+  );
 }

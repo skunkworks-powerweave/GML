@@ -48,7 +48,21 @@
     "approvals": "Approvals",
     "attendanceMarking": "Mark training attendance",
     "grading": "Grading",
-    "studentProgress": "Student progress"
+    "studentProgress": "Student progress",
+    "home": "Home",
+    "myTeaching": "My teaching",
+    "rttTraining": "RTT Training",
+    "schoolsClasses": "Schools & Classes",
+    "peopleAccounts": "People & Accounts",
+    "programmes": "Programmes",
+    "management": "Management",
+    "more": "More",
+    "teachingShort": "Teaching",
+    "peopleShort": "People",
+    "rttShort": "RTT",
+    "loginAccounts": "Login accounts",
+    "collapseMenu": "Collapse menu",
+    "expandMenu": "Expand menu"
   },
   "navSection": {
     "programme": "Programme",
