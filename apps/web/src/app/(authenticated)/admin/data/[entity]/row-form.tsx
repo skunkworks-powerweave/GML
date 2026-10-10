@@ -238,7 +238,7 @@ export function RowForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-60"
+          className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-sm text-white disabled:opacity-60"
         >
           {pending ? pendingLabel : submitLabel}
         </button>

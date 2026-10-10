@@ -179,9 +179,10 @@ export function CreateUserForm({
             padding: "9px 16px",
             borderRadius: "var(--r-2, 8px)",
             border: "none",
-            background: "var(--ink)",
-            color: "var(--paper)",
-            fontSize: 13,
+            background: "var(--teal)",
+            color: "#ffffff",
+            fontSize: 14,
+            fontWeight: 600,
             cursor: pending ? "default" : "pointer",
             opacity: pending ? 0.6 : 1,
           }}

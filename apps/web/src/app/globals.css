@@ -112,6 +112,20 @@
   --color-teal-tint: var(--teal-tint);
   --color-amber: var(--amber);
   --color-sand: var(--sand);
+  /* Tailwind's neutral greys, as the design's cool slates: the pages built
+     with utilities (border-neutral-200, text-neutral-500, bg-neutral-50...)
+     share the palette. 500 is AA text on white (5.9:1). */
+  --color-neutral-50: #f9fafb;
+  --color-neutral-100: #f2f4f7;
+  --color-neutral-200: #e2e6ed;
+  --color-neutral-300: #d5dbe4;
+  --color-neutral-400: #aeb8c7;
+  --color-neutral-500: #5b6577;
+  --color-neutral-600: #4f5b70;
+  --color-neutral-700: #2b3548;
+  --color-neutral-800: #1f2a40;
+  --color-neutral-900: #18233a;
+  --color-neutral-950: #0e1626;
   --font-sans: var(--sans);
   --font-serif: var(--serif);
   --font-mono: var(--mono);
@@ -481,6 +495,9 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
    page sets them (most set the face and size inline; the weight is the
    design's 500 through font-synthesis below the body rule). */
 .page-header h1 { color: var(--navy); font-weight: 500; line-height: 1.15; letter-spacing: -0.01em; }
+/* Every in-app page title, including the pages built with utilities
+   (text-2xl font-semibold): the design's Newsreader in navy. */
+#main-content h1 { font-family: var(--serif); font-weight: 500; color: var(--navy); letter-spacing: -0.01em; }
 .card h2.serif, .card h3.serif, .card-hi h2.serif { color: var(--navy); font-weight: 500; }
 .page-body { padding: 20px 32px 80px; }
 /* Below tablet width the shell's own <main> padding is the side gutter

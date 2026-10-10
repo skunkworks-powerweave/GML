@@ -161,7 +161,7 @@ export function RotateControls({ slug, label, recipients }: Props) {
               data-confirm-yes="true"
               disabled={pending}
               onClick={() => (asking === "rotate" ? doRotate() : void doShare())}
-              className="rounded-md bg-neutral-900 px-3 py-1 font-medium text-white disabled:opacity-50"
+              className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1 font-medium text-white disabled:opacity-50"
             >
               {asking === "rotate" ? t("yesRotate") : t("yesShare")}
             </button>

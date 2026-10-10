@@ -279,7 +279,7 @@ export function ImportCsv({
           onClick={onImport}
           disabled={!csv || busy}
           data-testid="import-csv-submit"
-          className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-40"
+          className="rounded-md border border-teal bg-teal px-3 py-1 text-xs text-white disabled:opacity-40"
         >
           {busy ? t("importCsv.importing") : t("importCsv.submit", { count: rowCount, n: String(rowCount) })}
         </button>

@@ -206,7 +206,7 @@ export default async function AuditViewer({
           <span className="text-xs text-neutral-500">{t("audit.filters.to")}</span>
           <input type="date" name="to" defaultValue={toDay ? sp.to : ""} className="rounded-md border border-neutral-300 px-2 py-1" />
         </label>
-        <button type="submit" className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white">{t("audit.filters.submit")}</button>
+        <button type="submit" className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-sm text-white">{t("audit.filters.submit")}</button>
         {exportTooLarge ? (
           <span
             role="status"

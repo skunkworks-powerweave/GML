@@ -828,7 +828,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           <div className="flex gap-2 pb-1">
             <button
               type="submit"
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs text-white"
+              className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-xs text-white"
             >
               {t("grid.applyFilters")}
             </button>
