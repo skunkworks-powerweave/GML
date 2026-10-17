@@ -689,6 +689,46 @@
     },
     "download": "Download as CSV"
   },
+  "ascendParticipant": {
+    "metaTitle": "ASCEND participant",
+    "eyebrow": "ASCEND participant",
+    "profile": "Profile",
+    "yes": "Yes",
+    "no": "No",
+    "login": {
+      "title": "Login",
+      "name": "Name",
+      "email": "Email",
+      "none": "No login is linked to this participant.",
+      "help": "Link an active member or teacher login that no other participant uses. A login cannot be linked to two participants, and an administrator's login cannot be linked at all.",
+      "pick": "Login to link",
+      "choose": "Choose a login",
+      "tooMany": "Too many free logins to list: paste the id of the login to link.",
+      "noneFree": "No active member or teacher login is free to link.",
+      "submit": "Link login"
+    },
+    "enrolments": {
+      "title": "Enrolments",
+      "none": "Not enrolled in any cohort yet.",
+      "enrolledOn": "Enrolled on {date}",
+      "endedOn": "ended on {date}"
+    },
+    "consent": {
+      "title": "Consent",
+      "none": "No consent form",
+      "review": "Open the consent forms"
+    },
+    "done": {
+      "linked": "Login linked."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "already_linked": "This participant already has a login, so nothing changed. Reload the page to see it.",
+      "bad_login": "That login cannot be linked. It must be an active member or teacher account.",
+      "login_taken": "That login is already linked to another participant.",
+      "failed": "Nothing was changed because the link could not be saved. Try again; if it keeps failing, tell IT."
+    }
+  },
   "programmeStaffRevoke": {
     "eyebrow": "Revoke a programme role",
     "summary": "{role}, {programme}, from {validFrom} to {validTo}.",

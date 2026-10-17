@@ -282,6 +282,12 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | `programme_enrolment.completion_recorded` | A programme admin recorded an open enrolment's outcome on `/admin/programmes/cohorts/[id]`: completed, or not completed with a reason. Written in the same transaction as the status change (`ended_on` is today, IST). No rule decides it (BQ-25); the indicators are the warnings shown beside the button, recomputed on the server. `entity_type` `programme_enrolment`, `entity_id` the enrolment, `user_id` the admin | `outcome`, `from` (the status before), `hasReason`, `indicators` (keys of the warnings shown: `missed`, `phasesOpen`, `tasksOpen`, `consent`) |
 | `programme.report_exported` | A programme admin downloaded a cohort's report from `/api/admin/programmes/cohorts/[id]/report` (each enrolment by name, its status and figures). `entity_type` `cohort`, `entity_id` the cohort | `rowCount` |
 
+## ascend_participant.* — a participant's login (spec 172, AS-06)
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `ascend_participant.login_linked` | A programme admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
+
 ## system_settings.* — platform-wide tunables (spec 124)
 
 | Action | Fires when | Metadata captured |
@@ -485,7 +491,7 @@ The one action of its own is the revoke at `/admin/certifications/[id]/revoke` (
 | `states.bulk_export` | The States CSV was downloaded. `entity_type` `states` | `rowCount`, `filename`, `truncated` |
 | `designations.bulk_import` | A designations CSV was imported. `entity_type` `designations` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
 | `designations.bulk_export` | The designations CSV was downloaded. `entity_type` `designations` | `rowCount`, `filename`, `truncated` |
-| `ascend_participants.view` | The ASCEND participants data table `/admin/data/ascend-participants` rendered (personal data: its rows and pickers name leaders). `entity_type` `ascend-participants`, `user_id` the reader | `rowCount`, `page`, `filters` (the filters applied), `skippedFilters` (those that could not apply) |
+| `ascend_participants.view` | The ASCEND participants data table `/admin/data/ascend-participants` rendered (personal data: its rows and pickers name leaders), or one participant's page `/admin/programmes/participants/[id]` (her profile, login and enrolments; a page that answers 404 writes nothing). `entity_type` `ascend-participants` for the table, or `ascend_participant` with `entity_id` the participant for her page; `user_id` the reader | The table: `rowCount`, `page`, `filters` (the filters applied), `skippedFilters` (those that could not apply). Her page: `route` |
 | `ascend_participants.bulk_import` | An ASCEND participants CSV was imported (school, zone, district, State, designation and login may be named; the place is filled in from the most specific one given). `entity_type` `ascend-participants` | `inserted`, `updated`, `skipped`, `updates` (field names changed per updated row, never values), `updatesTruncated` (only past 200 updates) |
 | `ascend_participants.bulk_export` | The ASCEND participants CSV was downloaded. `entity_type` `ascend-participants` | `rowCount`, `filename`, `truncated` |
 

@@ -985,6 +985,9 @@
           "en": "English",
           "hi": "Hindi"
         }
+      },
+      "actions": {
+        "open": "Open"
       }
     },
     "assignments": {
