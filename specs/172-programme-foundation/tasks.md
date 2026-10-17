@@ -62,7 +62,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 
 | Task | Status | Notes |
 |---|---|---|
-| RT-01..03, RT-07 Schema, triggers, backfill, transfer library, class links follow the school | IMPLEMENTED | 258ce45. Tests: `teacher-postings`, `teacher-transfer`. Upgrade check PASS |
+| RT-01..03, RT-07 Schema, triggers, backfill, transfer library, class links follow the school | IMPLEMENTED | 258ce45. Tests: `teacher-postings`, `teacher-transfer`. Upgrade check PASS. Grid, CSV and account-approval writes set `app.actor_id`, so trigger-made postings record who acted (506d351, DM-06; test `admin-teacher-postings`) |
 | RT-04..06 Postings page, registry entity, profile card (Sonnet) | IMPLEMENTED | eeede0d. Test: `admin-teacher-postings` (10). Login email on the profile shown to admins and the teacher herself only (BQ-15) |
 | RT-08 Content continuity after transfer | BLOCKED (BQ-09) | |
 
@@ -75,11 +75,11 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | RT-13 `_post/019` rules | IMPLEMENTED | ee9ef8f. Test: `training-delivery-rules` (6), incl. revoke-vs-staff races |
 | RT-14 Capability map, per-request context, `requireCapability` | IMPLEMENTED | eeede0d. Tests: `training-access`, `test_184` |
 | RT-15 Certifications entity + revoke action (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-certifications`. Who awards and expiry rules: BQ-18 |
-| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. Programme-role revoke page: a7fb71a, test `programme-role-revoke` |
+| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. Programme-role revoke page: a7fb71a, test `programme-role-revoke`. Allocation report (TA-09) on the cohort page and as an audited CSV: 5902a2e, 8436ceb, test `programme-allocation-report` |
 | RT-17 Trainer attendance | IMPLEMENTED | eeede0d, a93b143; no self-marking (dca5dac, review finding FLOW-4). Tests: `rtt-attendance-marking`, `cohort-attendance`. Assistants and an edit window wait on BQ-16 |
 | RT-18 `/training` workspace | IMPLEMENTED | eeede0d. Test: `training-workspace` |
 | RT-19 Merged nav | IMPLEMENTED | eeede0d, b2457e7 (My programmes). Test: `training-workspace` |
-| RT-20 Training observation form | IMPLEMENTED (part) | eeede0d. The calendar still shows the facilitator from session notes, not the staffed trainers (TA-01). Readers beyond the observer and admins wait on BQ-19 |
+| RT-20 Training observation form | IMPLEMENTED | eeede0d. The calendar names the staffed trainers, not session notes (0a1a771, TA-01; test `rtt-calendar-trainers`). Readers beyond the observer and admins wait on BQ-19 |
 | RT-21 Trainer access to RTT content | BLOCKED (BQ-40) | |
 
 ## R5 (ASCEND tracking)
@@ -93,7 +93,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | AS-05 Consent lifecycle + erasure runbook | IMPLEMENTED | b2457e7. Test: `consent-review`. Blocking or flag, retention and viewers: BQ-24 (flag only today; retention needs legal review) |
 | AS-06 ASCEND admin overview + participant detail + login link | IMPLEMENTED | Overview and cohort page (AR-01); `/admin/programmes/participants/[id]` (3416682): profile, login (compare-and-set link, audited in its transaction), enrolments, consent state. Entry points: the cohort roster and the data table's "Open". Enrolment of a participant from the grid: 39a70df. Tests: `admin-ascend-participant-detail`, `admin-programme-enrolments` |
 | AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Admins reach it from the sessions table (dca5dac, review finding FLOW-3). Test: `cohort-attendance`. Webinar minutes have no writer yet (FLOW-7, BQ-26) |
-| AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant` |
+| AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant`. The staff PII projection (SC-02) is `lib/programmes/visibility.ts`, used by every non-admin staff sheet; staff never see an email (de226a3; test `staff-pii-projection`, field by field) |
 | AS-09 Progress library (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-progress` |
 
 ## R6 (assignments)
@@ -110,7 +110,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | Task | Status | Notes |
 |---|---|---|
 | AR-01 Completion + cohort page | IMPLEMENTED | b2457e7. Test: `programme-completion`. Indicators warn, never block (BQ-25) |
-| AR-02 Reports | IMPLEMENTED (part) | Cohort CSV report (BOM, audited). Dashboard programme filter not done |
+| AR-02 Reports | IMPLEMENTED (part) | Cohort CSV report (BOM, audited). `/admin/programmes/reports`: programme x cohort x phase with programme, cohort, district and zone filters, and its filtered CSV (0b5ae9f, 8436ceb, 2fa4df0; test `programme-reports`, every figure against raw SQL). Not done: the dashboard programme filter, because the dashboard belongs to the pending redesign (P0-09) |
 | AR-03 Participation card | IMPLEMENTED | b2457e7. Test: `teacher-participation` |
 | AR-04 Migration 0050 | IMPLEMENTED | 895e890 |
 | AR-05 Mentoring UI | IMPLEMENTED | b2457e7. Test: `meeting-notifications` (updated to soft cancel) |
