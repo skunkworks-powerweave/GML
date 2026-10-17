@@ -50,42 +50,72 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 
 | Task | Status | Notes |
 |---|---|---|
-| F2-01 Migration 0045: programmes, cohorts, programme-scoped phases, enrolments | IMPLEMENTED | Commit 2da4900. Upgrade check PASS |
-| F2-02 RTT surfaces RTT-only (Sonnet) | IMPLEMENTED | Commit 6a123f2. Test: `programme-rtt-only` |
-| F2-03 Registry entities for the spine (Sonnet) | IMPLEMENTED | Commit 6a123f2. Test: `admin-programme-enrolments` |
-| F2-04 `member` assignable; member dashboard empty state | IN PROGRESS | `member` is a real role (F1-06). Admin account form and dashboard empty state still to check |
-| F2-05 RTT enrolment backfill + enrol-on-insert | BLOCKED (BQ-02/03) | Needed by R6 |
-| F2-06 Ledger check enforcing | NOT STARTED | |
+| F2-01 Migration 0045: programmes, cohorts, programme-scoped phases, enrolments | IMPLEMENTED | 2da4900. Upgrade check PASS |
+| F2-02 RTT surfaces RTT-only (Sonnet) | IMPLEMENTED | 6a123f2. Test: `programme-rtt-only` |
+| F2-03 Registry entities for the spine (Sonnet) | IMPLEMENTED | 6a123f2. Test: `admin-programme-enrolments` |
+| F2-04 `member` assignable; member dashboard | IMPLEMENTED | 7af7e0e. Test: `member-role` |
+| F2-05 RTT enrolment backfill + enrol-on-insert | BLOCKED (BQ-02/03) | RTT assignments and RTT completion records wait on it; ASCEND does not |
+| F2-06 Ledger check enforcing | IMPLEMENTED | 895e890. A foreign ledger row stops migrate before DDL. Test: `migrate-ledger`. IT must see `foreignLedgerRows: 0` from the production catalog check first |
 | F2-07 Bulk login creation + credential runbook | NOT STARTED | BQ-39 |
 
 ## R3 (posting history)
 
 | Task | Status | Notes |
 |---|---|---|
-| RT-01..03, RT-07 Schema, triggers, backfill, transfer library, class links follow the school | IMPLEMENTED | Commit 258ce45. Tests: `teacher-postings`, `teacher-transfer`. Upgrade check PASS |
-| RT-04..06 Postings page, registry entity, profile card (Sonnet) | IN PROGRESS | |
+| RT-01..03, RT-07 Schema, triggers, backfill, transfer library, class links follow the school | IMPLEMENTED | 258ce45. Tests: `teacher-postings`, `teacher-transfer`. Upgrade check PASS |
+| RT-04..06 Postings page, registry entity, profile card (Sonnet) | IMPLEMENTED | eeede0d. Test: `admin-teacher-postings` (10). Login email on the profile shown to admins and the teacher herself only (BQ-15) |
 | RT-08 Content continuity after transfer | BLOCKED (BQ-09) | |
 
 ## R4 (training delivery, BD-4)
 
 | Task | Status | Notes |
 |---|---|---|
-| RT-10, RT-12 Migration 0047 | IMPLEMENTED | Commit ee9ef8f. Upgrade check PASS (N-1 subset green) |
-| RT-11 RTT readers RTT-only | IMPLEMENTED | Calendar filters programme and cancelled; attendance and progress readers were already RTT-only through inner joins on the subject |
-| RT-13 `_post/019` rules | IMPLEMENTED | Commit ee9ef8f. Test: `training-delivery-rules` (6), including revoke-vs-staff races in both orders |
-| RT-14 Capability map, per-request context, `requireCapability` | IMPLEMENTED | `lib/training/access.ts`, `lib/guards.tsx`. Tests: `training-access`, `test_184` |
-| RT-15 Certifications entity + revoke action | NOT STARTED | BQ-18 for who awards and expiry; the database rules hold either way |
-| RT-16 Staffing entities | NOT STARTED | |
-| RT-17 Trainer attendance | IMPLEMENTED | A staffed trainer marks her own session; cancelled sessions take no marks. Assistants do not mark and there is no edit window until BQ-16 is answered. Enrolment roster for non-RTT sessions comes with AS-07. Test: `rtt-attendance-marking` |
-| RT-18 `/training` workspace | IMPLEMENTED | Test: `training-workspace` |
-| RT-19 Merged nav | IMPLEMENTED | `navFor` / `tabsFor`: Training only with a live programme role; otherwise identical. Test: `training-workspace` |
-| RT-20 Training observation form | IMPLEMENTED | Staffed observer only; submitted is final (database); audited in the transaction. Who else reads them waits on BQ-19. Test: `training-workspace` |
+| RT-10, RT-12 Migration 0047 | IMPLEMENTED | ee9ef8f. Upgrade check PASS |
+| RT-11 RTT readers RTT-only | IMPLEMENTED | ee9ef8f |
+| RT-13 `_post/019` rules | IMPLEMENTED | ee9ef8f. Test: `training-delivery-rules` (6), incl. revoke-vs-staff races |
+| RT-14 Capability map, per-request context, `requireCapability` | IMPLEMENTED | eeede0d. Tests: `training-access`, `test_184` |
+| RT-15 Certifications entity + revoke action (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-certifications`. Who awards and expiry rules: BQ-18 |
+| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. A revoke page for a programme role is a follow-up (a role ends by its end date or its certification) |
+| RT-17 Trainer attendance | IMPLEMENTED | eeede0d, a93b143. Assistants and an edit window wait on BQ-16 |
+| RT-18 `/training` workspace | IMPLEMENTED | eeede0d. Test: `training-workspace` |
+| RT-19 Merged nav | IMPLEMENTED | eeede0d, b2457e7 (My programmes). Test: `training-workspace` |
+| RT-20 Training observation form | IMPLEMENTED | eeede0d. Readers beyond the observer and admins wait on BQ-19 |
 | RT-21 Trainer access to RTT content | BLOCKED (BQ-40) | |
 
-## R5 to R7
+## R5 (ASCEND tracking)
 
-All tasks are NOT STARTED unless listed here. The order and IDs are in `plan.md` §G.2:
-- R5: AS-01..09.
-- R6: AS-10..12.
-- R7: AR-01..06.
-- QA: QR-01..07.
+| Task | Status | Notes |
+|---|---|---|
+| AS-01 Migration 0048 | IMPLEMENTED | c5b181e. Test: `ascend-schema`. Designations left empty (BQ-23) |
+| AS-02 `documents` bucket | IMPLEMENTED | c5b181e. BUCKETS, backup mirroring, health |
+| AS-03 `/api/documents` | IMPLEMENTED | c5b181e, b2457e7. Test: `documents-api` (4) |
+| AS-04 ASCEND entities (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-ascend-participants` (8) |
+| AS-05 Consent lifecycle + erasure runbook | IMPLEMENTED | b2457e7. Test: `consent-review`. Blocking or flag, retention and viewers: BQ-24 (flag only today; retention needs legal review) |
+| AS-06 ASCEND admin overview + participant detail + login link | IN PROGRESS | Overview and cohort page done (AR-01). A participant's own detail page and linking a login to her profile from it are still to do (the registry grid edits `user_id`) |
+| AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Test: `cohort-attendance` |
+| AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant` |
+| AS-09 Progress library (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-progress` |
+
+## R6 (assignments)
+
+| Task | Status | Notes |
+|---|---|---|
+| AS-10 Migration 0049 + `_post/021` | IMPLEMENTED | 895e890. Test: `assignments` (3) |
+| AS-11 Library + participant pages (Sonnet) + evidence files | IMPLEMENTED | b2457e7. Tests: `assignments`, `programmes-assignments` (7), `documents-api`. An admin grid for creating tasks: use the registry once an `assignments` entity is added (follow-up) |
+| AS-12 Approvals handler, admin review | IMPLEMENTED | b2457e7. Audited in the transaction |
+| AS-13 Trainer review | BLOCKED (BQ-17) | |
+
+## R7 (completion, reports, mentoring)
+
+| Task | Status | Notes |
+|---|---|---|
+| AR-01 Completion + cohort page | IMPLEMENTED | b2457e7. Test: `programme-completion`. Indicators warn, never block (BQ-25) |
+| AR-02 Reports | IMPLEMENTED (part) | Cohort CSV report (BOM, audited). Dashboard programme filter not done |
+| AR-03 Participation card | IMPLEMENTED | b2457e7. Test: `teacher-participation` |
+| AR-04 Migration 0050 | IMPLEMENTED | 895e890 |
+| AR-05 Mentoring UI | IMPLEMENTED | b2457e7. Test: `meeting-notifications` (updated to soft cancel) |
+| AR-06 Copy fixes | IMPLEMENTED (part) | Government-only and certification claims fixed in en/hi/bo help. Human-reviewed Hindi consent text pending |
+
+## QA
+
+All QR-01..07 tasks need staging (P0-02) except QR-03 and QR-07, which are NOT STARTED.

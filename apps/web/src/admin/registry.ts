@@ -45,6 +45,7 @@ import { approvalsEntity } from "./entities/approvals";
 import { accountRequestsEntity } from "./entities/account-requests";
 import { programmesEntity } from "./entities/programmes";
 import { cohortsEntity } from "./entities/cohorts";
+import { assignmentsEntity } from "./entities/assignments";
 import { programmeEnrolmentsEntity } from "./entities/programme-enrolments";
 import { enrolmentPhasesEntity } from "./entities/enrolment-phases";
 import { teacherPostingsEntity } from "./entities/teacher-postings";
@@ -111,6 +112,8 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // Test: tests/behaviour/admin-programme-enrolments.test.ts.
   programmes: programmesEntity,
   cohorts: cohortsEntity,
+  // Tasks for a programme or cohort (spec 172, AS-10/AS-11).
+  assignments: assignmentsEntity,
   "programme-enrolments": programmeEnrolmentsEntity,
   "enrolment-phases": enrolmentPhasesEntity,
   // A teacher's postings over time (migration 0046; spec 172 RT-05): closed postings only here,

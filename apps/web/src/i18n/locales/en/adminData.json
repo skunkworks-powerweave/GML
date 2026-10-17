@@ -979,6 +979,34 @@
           "hi": "Hindi"
         }
       }
+    },
+    "assignments": {
+      "label": "Assignments",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "phaseId": "Phase",
+        "kind": "Kind",
+        "title": "Title",
+        "instructions": "Instructions",
+        "dueOn": "Due on",
+        "requiresReview": "Needs review",
+        "requiredForCompletion": "Required for completion",
+        "active": "Open"
+      },
+      "help": {
+        "cohortId": "Leave blank to set it for every cohort of the programme.",
+        "requiresReview": "Off for a reflection: it is final once she sends it.",
+        "active": "Close a task instead of deleting it once anyone has attempted it."
+      },
+      "enum": {
+        "kind": {
+          "assignment": "assignment",
+          "reflection": "reflection",
+          "evidence_of_practice": "evidence of practice",
+          "capstone": "capstone"
+        }
+      }
     }
   },
   "grid": {
@@ -1095,7 +1123,8 @@
     "ascendNoInstitutionName": "Leave the institution name empty: it is only for a named institution.",
     "ascendJoinedInFuture": "The year cannot be later than this year.",
     "ascendRetirementBeforeJoined": "The expected retirement cannot be before the year the leader joined the role.",
-    "ascendDistrictNoState": "This district has no State yet. Set its State under Districts first."
+    "ascendDistrictNoState": "This district has no State yet. Set its State under Districts first.",
+    "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme"
   },
   "zod": {
     "required": "Required",
@@ -1216,7 +1245,8 @@
     "staffRoleRevoked": "This role was revoked, so it is history and is not edited. Add a new role if the person serves again.",
     "dutyUndeletable": "A session duty is never deleted. To remove it, edit the row and give the removal reason: the duty stays as history.",
     "dutyRemoved": "This duty was removed, so it is history and is not edited. Add a new duty if the person serves at the session again.",
-    "dutyKeepsPlace": "A duty keeps its session, role and responsibility. To change one, remove this duty (give a removal reason) and add another."
+    "dutyKeepsPlace": "A duty keeps its session, role and responsibility. To change one, remove this duty (give a removal reason) and add another.",
+    "assignmentHasAttempts": "{count, plural, one {Someone has attempted this task, so it is kept} other {# attempts were made at this task, so it is kept}}. Close it instead (Open off)."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",

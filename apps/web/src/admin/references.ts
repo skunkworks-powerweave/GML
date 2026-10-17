@@ -274,6 +274,7 @@ const COMPOSITE_LINKS: Record<string, Record<string, string>> = {
   enrolment_phases: { enrolmentId: "programme_enrolments", programmeId: "programmes", phaseId: "phases" },
   // Training delivery: each key is half of a composite foreign key, so Drizzle sees no single-column link.
   rtt_sessions: { cohortId: "cohorts", phaseId: "phases" },
+  assignments: { cohortId: "cohorts", phaseId: "phases" },
   programme_staff: { cohortId: "cohorts", certificationId: "certifications" },
   session_staff: { programmeStaffId: "programme_staff", userId: "users" },
   training_observations: {
