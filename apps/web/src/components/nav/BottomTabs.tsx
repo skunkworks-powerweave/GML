@@ -13,7 +13,7 @@
 // real-estate is tight) and tolerate `counts` being absent.
 
 import { getLocale, getTranslations } from "next-intl/server";
-import { PRIMARY_TABS, TABS_BY_ROLE } from "@/config/nav";
+import { PRIMARY_TABS, tabsFor } from "@/config/nav";
 import type { NavCounts } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { ActiveNavLink } from "./ActiveNavLink";
@@ -21,6 +21,10 @@ import { Icon } from "./Icon";
 
 type BottomTabsProps = {
   role: RoleName;
+  /** A live programme role: the tabs add Training (config/nav.ts tabsFor). */
+  training?: boolean;
+  /** A participant record: the tabs add My programmes. */
+  programmes?: boolean;
   activeTab?: string;
   /** Spec 128 — live count badges keyed by nav id (see chrome-counts). */
   counts?: NavCounts;
@@ -77,9 +81,9 @@ const TAB_BADGE: Record<string, (c: NavCounts, unread: number) => number | undef
   approvals: (c) => c.approvals,
 };
 
-export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
-  const primary = PRIMARY_TABS[role];
-  const tabs = primary ?? TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher;
+export async function BottomTabs({ role, training = false, programmes = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
+  const primary = Boolean(PRIMARY_TABS[role]);
+  const tabs = tabsFor(role, { training, programmes });
   const tNav = await getTranslations("nav");
   const t = await getTranslations("home");
   // Label size per script. Latin is 11px on the design's five tabs and stays

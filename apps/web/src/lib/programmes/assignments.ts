@@ -1,0 +1,155 @@
+// A participant's own task list and attempt pages (spec 172, R6: AS-11).
+//
+// Reads only. Everything starts from the signed-in login (ownEnrolmentWhere /
+// ownAttempt in ../assignments.ts, the one definition of "hers"); no id from a
+// URL or a form decides whose rows are read. The writes are ../assignments.ts.
+//
+// Takes the database as a parameter so the behaviour suite can run it.
+
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { assignmentSubmissionFiles, assignmentSubmissions, assignments, cohorts, files, programmeEnrolments, programmes } from "@gml/db/schema";
+import { ownAttempt, ownEnrolmentWhere } from "../assignments";
+import type { Db } from "../visibility";
+
+/** The enrolment is open: she may start attempts at its tasks (_post/021). */
+const isOpen = (status: string) => status === "active" || status === "paused";
+
+export type Attempt = { id: string; attempt: number; status: string; feedback: string | null };
+
+/** One task of one enrolment, with her latest attempt at it. */
+export type Task = {
+  assignmentId: string;
+  kind: string;
+  title: string;
+  dueOn: string | null;
+  requiresReview: boolean;
+  latest: Attempt | null;
+  /** Start (the next) attempt: open enrolment, open task, and none yet or the last was sent back. */
+  canStart: boolean;
+  nextAttempt: number;
+};
+
+export type EnrolmentTasks = { enrolmentId: string; programmeName: string; cohortLabel: string; status: string; tasks: Task[] };
+
+/**
+ * Her tasks, by enrolment: the active tasks of an open enrolment's programme
+ * (for every cohort or its own), and any task of a closed one -- or an
+ * inactive one -- that she has attempts at, read-only. Nothing else.
+ */
+export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]> {
+  const rows = await db
+    .select({
+      enrolmentId: programmeEnrolments.id,
+      status: programmeEnrolments.status,
+      programmeName: programmes.name,
+      cohortLabel: cohorts.label,
+      assignmentId: assignments.id,
+      kind: assignments.kind,
+      title: assignments.title,
+      dueOn: assignments.dueOn,
+      requiresReview: assignments.requiresReview,
+      active: assignments.active,
+    })
+    .from(programmeEnrolments)
+    .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
+    .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
+    .innerJoin(
+      assignments,
+      and(eq(assignments.programmeId, programmeEnrolments.programmeId), or(isNull(assignments.cohortId), eq(assignments.cohortId, programmeEnrolments.cohortId))),
+    )
+    .where(ownEnrolmentWhere(userId))
+    .orderBy(asc(programmes.name), asc(cohorts.label), sql`${assignments.dueOn} NULLS LAST`, asc(assignments.title));
+
+  const enrolmentIds = [...new Set(rows.map((r) => r.enrolmentId))];
+  const attempts = enrolmentIds.length
+    ? await db
+        .select({
+          id: assignmentSubmissions.id,
+          enrolmentId: assignmentSubmissions.enrolmentId,
+          assignmentId: assignmentSubmissions.assignmentId,
+          attempt: assignmentSubmissions.attempt,
+          status: assignmentSubmissions.status,
+          feedback: assignmentSubmissions.feedback,
+        })
+        .from(assignmentSubmissions)
+        .where(inArray(assignmentSubmissions.enrolmentId, enrolmentIds))
+        .orderBy(desc(assignmentSubmissions.attempt))
+    : [];
+  // Newest first, so the first one met for a (enrolment, task) is its latest.
+  const latest = new Map<string, Attempt>();
+  for (const a of attempts) {
+    const key = `${a.enrolmentId}:${a.assignmentId}`;
+    if (!latest.has(key)) latest.set(key, { id: a.id, attempt: a.attempt, status: a.status, feedback: a.feedback });
+  }
+
+  const out = new Map<string, EnrolmentTasks>();
+  for (const r of rows) {
+    const last = latest.get(`${r.enrolmentId}:${r.assignmentId}`) ?? null;
+    const open = isOpen(r.status);
+    if (!last && !(open && r.active)) continue;
+    const section = out.get(r.enrolmentId) ?? { enrolmentId: r.enrolmentId, programmeName: r.programmeName, cohortLabel: r.cohortLabel, status: r.status, tasks: [] };
+    section.tasks.push({
+      assignmentId: r.assignmentId,
+      kind: r.kind,
+      title: r.title,
+      dueOn: r.dueOn,
+      requiresReview: r.requiresReview,
+      latest: last,
+      canStart: open && r.active && (!last || last.status === "changes_requested"),
+      nextAttempt: (last?.attempt ?? 0) + 1,
+    });
+    out.set(r.enrolmentId, section);
+  }
+  return [...out.values()];
+}
+
+/**
+ * One of her attempts with its task, files and earlier attempts -- or null if it
+ * is not hers (ownAttempt), whoever's it is.
+ */
+export async function myAttempt(db: Db, userId: string, submissionId: string) {
+  const own = await ownAttempt(db, userId, submissionId);
+  if (!own) return null;
+  const [row] = await db
+    .select({
+      assignmentId: assignmentSubmissions.assignmentId,
+      enrolmentId: assignmentSubmissions.enrolmentId,
+      attempt: assignmentSubmissions.attempt,
+      feedback: assignmentSubmissions.feedback,
+      submittedAt: assignmentSubmissions.submittedAt,
+      decidedAt: assignmentSubmissions.decidedAt,
+      kind: assignments.kind,
+      title: assignments.title,
+      instructions: assignments.instructions,
+      dueOn: assignments.dueOn,
+      taskActive: assignments.active,
+      enrolmentStatus: programmeEnrolments.status,
+    })
+    .from(assignmentSubmissions)
+    .innerJoin(assignments, eq(assignments.id, assignmentSubmissions.assignmentId))
+    .innerJoin(programmeEnrolments, eq(programmeEnrolments.id, assignmentSubmissions.enrolmentId))
+    .where(eq(assignmentSubmissions.id, submissionId))
+    .limit(1);
+  const [evidence, others] = await Promise.all([
+    db
+      .select({ id: files.id, name: files.originalFilename })
+      .from(assignmentSubmissionFiles)
+      .innerJoin(files, eq(files.id, assignmentSubmissionFiles.fileId))
+      .where(eq(assignmentSubmissionFiles.submissionId, submissionId))
+      .orderBy(asc(assignmentSubmissionFiles.createdAt)),
+    db
+      .select({ id: assignmentSubmissions.id, attempt: assignmentSubmissions.attempt, status: assignmentSubmissions.status, feedback: assignmentSubmissions.feedback })
+      .from(assignmentSubmissions)
+      .where(and(eq(assignmentSubmissions.assignmentId, row!.assignmentId), eq(assignmentSubmissions.enrolmentId, row!.enrolmentId)))
+      .orderBy(asc(assignmentSubmissions.attempt)),
+  ]);
+  const latestAttempt = others.at(-1)!.attempt;
+  return {
+    ...own,
+    ...row!,
+    evidence,
+    earlier: others.filter((o) => o.attempt < row!.attempt),
+    /** Sent back, still the latest, and the task and enrolment are open: she may start the next. */
+    canStartNext: own.status === "changes_requested" && row!.attempt === latestAttempt && row!.taskActive && isOpen(row!.enrolmentStatus),
+  };
+}

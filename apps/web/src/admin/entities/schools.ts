@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { schools } from "@gml/db/schema";
+import { SCHOOL_MANAGEMENT, schools } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
 
 export const schoolsEntity: AdminEntity = {
@@ -12,6 +12,7 @@ export const schoolsEntity: AdminEntity = {
     { key: "zoneId" },
     { key: "contactPhone" },
     { key: "headTeacherName" },
+    { key: "management" },
     { key: "active" },
   ],
   formSchema: z.object({
@@ -26,8 +27,10 @@ export const schoolsEntity: AdminEntity = {
     address: z.string().max(500).optional().nullable(),
     contactPhone: z.string().max(32).optional().nullable(),
     headTeacherName: z.string().max(160).optional().nullable(),
+    // Government or private; blank until recorded (spec 172 TP-07).
+    management: z.enum(SCHOOL_MANAGEMENT).optional().nullable(),
     active: z.boolean().default(true),
   }),
-  formFields: ["name", "code", "zoneId", "address", "contactPhone", "headTeacherName", "active"],
+  formFields: ["name", "code", "zoneId", "address", "contactPhone", "headTeacherName", "management", "active"],
   describeRow: (r) => `school:${r.name ?? r.id}`,
 };

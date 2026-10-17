@@ -1,6 +1,34 @@
 import { z } from "zod";
-import { RECORD_APPROVAL_STATES, sessions } from "@gml/db/schema";
-import type { AdminEntity } from "../types";
+import { and, count, eq } from "drizzle-orm";
+import { RECORD_APPROVAL_STATES, sessions, videoSubmissions } from "@gml/db/schema";
+import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+
+/**
+ * A session with videos attached is not deleted from the grid. A video points
+ * at its session through context_id, which has no foreign key (it also points
+ * at cycles, meetings and teach-backs), so the delete would succeed and leave
+ * every such video attached to nothing: visible only to admins and the
+ * uploader, and with no way to re-attach it. Move or remove the videos first,
+ * the way a mentor meeting with a recording is not deletable.
+ *
+ * Read in the delete's own transaction (db is the tx), with the session row
+ * already locked. Refusal text: adminData.guard.sessionHasVideos.
+ * Test: tests/behaviour/admin-session-video-guard.test.ts.
+ */
+async function noAttachedVideos(
+  op: "update" | "delete",
+  before: Record<string, unknown>,
+  _next: Record<string, unknown> | undefined,
+  db: AdminDb,
+): Promise<AdminMessage | null> {
+  if (op !== "delete") return null;
+  const [row] = await db
+    .select({ n: count() })
+    .from(videoSubmissions)
+    .where(and(eq(videoSubmissions.contextType, "classroom_session"), eq(videoSubmissions.contextId, String(before.id))));
+  const n = row?.n ?? 0;
+  return n > 0 ? { key: "guard.sessionHasVideos", values: { count: n } } : null;
+}
 
 export const sessionsEntity: AdminEntity = {
   slug: "sessions",
@@ -57,5 +85,6 @@ export const sessionsEntity: AdminEntity = {
   // different section) on that day is another one. The time is not part of it:
   // a typed "09:00" is stored as "09:00:00", so the two would never compare equal.
   duplicateKey: ["classId", "subjectId", "scheduledDate", "teacherId", "section", "topic"],
+  guardMutation: noAttachedVideos,
   describeRow: (r) => `session:${r.scheduledDate}/${r.classId}`,
 };

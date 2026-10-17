@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { teachers } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
+import { rttPhase } from "../rules";
 
 export const teachersEntity: AdminEntity = {
   slug: "teachers",
@@ -53,13 +54,15 @@ export const teachersEntity: AdminEntity = {
     // empty result reads as "nobody is in Phase 2" rather than "this was never
     // filled in", which is how it went unnoticed.
     //
-    // Picked from /admin/data/phases by label. Nullable -- a teacher on the
-    // roster who has not started a phase yet is a real state.
+    // Picked from /admin/data/phases by label, RTT's phases only (another
+    // programme's phases are not RTT progress; rttPhase refuses one). Nullable --
+    // a teacher on the roster who has not started a phase yet is a real state.
     currentPhaseId: z.string().uuid().optional().nullable(),
     active: z.boolean().default(true),
   }),
   fields: {
     userId: { userRoles: ["teacher"] },
+    currentPhaseId: { rttOnly: true },
   },
   formFields: [
     "fullName",
@@ -74,5 +77,6 @@ export const teachersEntity: AdminEntity = {
   // A hand-made roster re-uploaded after a partial import (csv.ts). Phone
   // tells two same-named teachers at one school apart when both rows have it.
   duplicateKey: ["schoolId", "fullName", "phone"],
+  validate: rttPhase("currentPhaseId"),
   describeRow: (r) => `teacher:${r.fullName ?? r.id}`,
 };

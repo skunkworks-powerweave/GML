@@ -42,6 +42,7 @@ import { cache } from "react";
 import { db } from "@gml/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
+import { actorTrainingContext } from "@/lib/guards";
 import {
   mentorPairings,
   mentorMeetings,
@@ -58,6 +59,7 @@ import {
   users,
   auditLog,
   phases,
+  RTT_PROGRAMME_ID,
 } from "@gml/db/schema";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -407,6 +409,7 @@ const getMentorChrome = cache(async (userId: string) => {
             eq(mentorPairings.mentorId, mentorId),
             gte(mentorMeetings.scheduledAt, weekStart),
             lt(mentorMeetings.scheduledAt, weekEnd),
+            ne(mentorMeetings.status, "cancelled"),
           ),
         ),
     ),
@@ -437,6 +440,7 @@ const getMentorChrome = cache(async (userId: string) => {
             sql`EXISTS (
               SELECT 1 FROM ${mentorMeetings} m
               WHERE m.pairing_id = ${mentorPairings.id}
+                AND m.status <> 'cancelled'
                 AND m.scheduled_at <= now()
                 AND m.scheduled_at > COALESCE((
                   SELECT max(r.submitted_at) FROM ${feedbackResponses} r
@@ -537,6 +541,7 @@ async function getMentorTodos(t: Translate, userId: string): Promise<TodoRow[]> 
               eq(mentorPairings.mentorId, mentorId),
               gte(mentorMeetings.scheduledAt, dayStart),
               lt(mentorMeetings.scheduledAt, dayEnd),
+              ne(mentorMeetings.status, "cancelled"),
             ),
           )
           .orderBy(mentorMeetings.scheduledAt)
@@ -677,7 +682,7 @@ const getFieldMapSchools = cache(async () => {
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = session.user.role ?? "teacher";
+  const role = session.user.role;
   const tDash = await getTranslations("dashboard");
   const t = await getTranslations("home.dashboard");
   const tRole = await getTranslations("role");
@@ -723,6 +728,11 @@ export default async function DashboardPage() {
       gatedStat(t, t("stats.awaitingSignOff"), chrome.awaitingSignOff, t("stats.postFormIn"), "observation"),
     ];
     todos = await getObserverTodos(t, session.user.id);
+  } else if (role === "member") {
+    // spec 172: a member has no records of her own here; her work is her
+    // training duties, if she holds any.
+    const { duties } = await actorTrainingContext(session.user.id).catch(() => ({ duties: [] }));
+    todos = duties.length ? [{ text: t("todos.trainingSessions", { count: duties.length }), href: "/training" }] : [];
   } else {
     // teacher
     const chrome = await getTeacherChrome(session.user.id);
@@ -760,6 +770,7 @@ export default async function DashboardPage() {
     .from(phases)
     .where(
       and(
+        eq(phases.programmeId, RTT_PROGRAMME_ID),
         isNotNull(phases.startDate),
         lte(phases.startDate, new Date()),
         or(isNull(phases.endDate), gte(phases.endDate, new Date())),

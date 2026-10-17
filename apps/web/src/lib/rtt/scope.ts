@@ -28,7 +28,9 @@
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { districts, rttSubjects, schools, teachers, zones } from "@gml/db/schema";
-import type { Actor } from "@/lib/visibility";
+import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
+// Relative, not @/: the behaviour suite imports this module without the app's path alias.
+import { DENY_ALL, type Actor } from "../visibility";
 
 type Db = NodePgDatabase<Record<string, unknown>>;
 
@@ -47,7 +49,7 @@ export type Place = {
 
 export type RttScope = {
   isAdmin: boolean;
-  /** Everyone but a teacher: sees the whole programme, may choose a place. */
+  /** STAFF_ROLES: sees the whole programme, may choose a place. */
   isStaff: boolean;
   /** The place being shown; null means the whole programme. */
   place: Place | null;
@@ -102,13 +104,15 @@ export async function rttScope(
   requested: { district?: string; zone?: string } = {},
 ): Promise<RttScope> {
   const isAdmin = actor.role === "programme_admin" || actor.role === "super_admin";
-  const isStaff = actor.role !== "teacher";
+  const isStaff = hasAnyRole(actor.role, STAFF_ROLES);
   const active = isAdmin ? undefined : eq(rttSubjects.active, true);
 
   if (isStaff) {
     const place = await resolvePlace(db, requested);
     return { isAdmin, isStaff, place, currentPhaseId: null, subjectWhere: and(active, place ? subjectsIn(place) : undefined) };
   }
+  // Neither staff nor teacher (a role added later): no subjects until a grant gives some.
+  if (actor.role !== "teacher") return { isAdmin, isStaff, place: null, currentPhaseId: null, subjectWhere: DENY_ALL };
 
   const [home] = await db
     .select({

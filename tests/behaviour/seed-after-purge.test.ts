@@ -412,6 +412,15 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
     school_id: s, class_id: cls, subject_id: subject, teacher_id: dUsed, scheduled_date: "2026-09-01",
   });
   const ph = await r.add("phases", { label: `PR ${id}`, sequence: 902 });
+  // The idle demo teacher's programme enrolment and its phase row (migration 0045): the
+  // enrolment RESTRICTs its teacher, so the purge has to take both, phase row first.
+  const RTT = "00000000-0000-0000-0000-000000000101";
+  const enrolment = await r.add("programme_enrolments", {
+    programme_id: RTT, cohort_id: "00000000-0000-0000-0000-000000000201", teacher_id: dIdle,
+  });
+  const enrolmentPhase = await r.add("enrolment_phases", {
+    enrolment_id: enrolment, programme_id: RTT, phase_id: ph, status: "in_progress",
+  });
   const tm = await r.add("terms", { phase_id: ph, name: "Purge real term", sequence: 1 });
   const rs = await r.add("rtt_subjects", { term_id: tm, name: "Purge real subject" });
   const se = await r.add("rtt_sessions", { rtt_subject_id: rs, sequence: 1, title: "Purge real webinar" });
@@ -427,7 +436,7 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
       dLinked, linkedCycle, dDraft, pDraft, pairingDraft, dCycleDraft, draftCycle, cycleDraft,
       dUsed, usedCycle, session, attendance, us, usClass, learner,
     },
-    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds },
+    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase },
   };
 }
 
@@ -487,6 +496,11 @@ test(
           `the dry run must count the idle cycle's unsubmitted template among the rows removed:\n${out}`,
         );
         assert.ok(removed.includes(w.demoSchoolCode!), `the dry run must list the idle demo school as removed:\n${out}`);
+        assert.match(
+          removed,
+          /^\s*programme enrolments\s+1\b/m,
+          `the dry run must count the idle demo teacher's programme enrolment among the rows removed:\n${out}`,
+        );
 
         // A classroom session, an RTT mark, a class or a learner is someone's
         // work: it keeps its teacher or school, and the listing says so. It is
@@ -517,6 +531,7 @@ test(
         for (const [table, rowId] of [
           ["observation_cycles", w.gone.idleCycle], ["mentor_pairings", w.gone.pIdle], ["teachers", w.gone.dIdle],
           ["mentors", w.gone.mIdle], ["observation_forms", w.gone.template], ["schools", w.gone.ds],
+          ["programme_enrolments", w.gone.enrolment], ["enrolment_phases", w.gone.enrolmentPhase],
         ]) {
           assert.ok(await exists(c, table!, rowId!), `a dry run must change nothing, but ${table} ${rowId} is gone`);
         }
@@ -586,6 +601,8 @@ test(
           ["mentors", w.gone.mIdle, "a demo mentor with no login and no pairing left"],
           ["observation_forms", w.gone.template, "the idle demo cycle's unsubmitted template"],
           ["schools", w.gone.ds, `the demo school ${w.demoSchoolCode}, with no teacher and nothing entered at it`],
+          ["programme_enrolments", w.gone.enrolment, "the removed demo teacher's programme enrolment"],
+          ["enrolment_phases", w.gone.enrolmentPhase, "and its per-phase row"],
         ];
         for (const [table, rowId, what] of gone) {
           assert.ok(!(await exists(c, table, rowId)), `${what} must still be removed:\n${out}`);

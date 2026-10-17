@@ -9,6 +9,8 @@ type Person = { id: string; name: string };
 
 // Labels are admin.client.roles.<value>.
 const ROLE_OPTIONS: { value: RoleName; adminOnly?: boolean }[] = [
+  // spec 172: a trainer, observer of training, volunteer or ASCEND participant; their duties are granted as rows.
+  { value: "member" },
   { value: "teacher" },
   { value: "observer" },
   { value: "mentor" },

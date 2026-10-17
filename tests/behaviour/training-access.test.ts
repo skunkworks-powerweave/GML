@@ -1,0 +1,87 @@
+// Programme duties decide training access, read per request (spec 172, RT-14; ADR-07).
+//
+// The capability map's duty/role table must equal the database's
+// (public.duty_fits_role, _post/019), and a role, duty or certification that
+// ends stops granting on the very next read -- no token, no cache across requests.
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import "./_ui.js"; // the @/ alias and server-only stub
+import { needsDatabase, withClient, tag } from "./_harness.js";
+import { fixture } from "./_admin-fixture.js";
+import { closeAppDb } from "./_server-actions.js";
+
+const skip = needsDatabase();
+const webRequire = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+after(closeAppDb);
+const lib = () => import("../../apps/web/src/lib/training/access.ts");
+const appDb = () => (webRequire("@gml/db") as typeof import("@gml/db")).db;
+const DAY = 86_400_000;
+const day = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + n * DAY));
+
+test("the duty/role table equals the database's, and every duty has capabilities", { skip }, async () => {
+  const { DUTY_FITS_ROLE, DUTY_CAPABILITIES } = await lib();
+  const schema = webRequire("@gml/db/schema") as typeof import("@gml/db/schema");
+  assert.deepEqual(Object.keys(DUTY_FITS_ROLE).sort(), [...schema.SESSION_RESPONSIBILITIES].sort());
+  assert.deepEqual(Object.keys(DUTY_CAPABILITIES).sort(), [...schema.SESSION_RESPONSIBILITIES].sort());
+  await withClient(async (c) => {
+    for (const duty of schema.SESSION_RESPONSIBILITIES) {
+      for (const role of schema.STAFF_ROLES_IN_PROGRAMME) {
+        const { rows } = await c.query("SELECT public.duty_fits_role($1, $2) AS ok", [duty, role]);
+        assert.equal(rows[0].ok, (DUTY_FITS_ROLE[duty] as readonly string[]).includes(role), `${duty} <- ${role}`);
+      }
+    }
+  });
+});
+
+test("a duty grants only its capabilities on its own session, and stops on the next read once ended", { skip }, async () => {
+  const { trainingContext, dutyFor } = await lib();
+  await withClient(async (c) => {
+    const t = tag("access");
+    const f = fixture(c, t);
+    try {
+      const district = await f.row("districts", { name: `D ${t}`, code: t.slice(-12) });
+      const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
+      const school = await f.row("schools", { zone_id: zone, name: `S ${t}`, code: `s${t.slice(-11)}` });
+      const programme = await f.row("programmes", { code: `T${t.slice(-22)}`, name: `P ${t}`, workflow: "tracking" });
+      const cohort = await f.row("cohorts", { programme_id: programme, code: "C1", label: `C1 ${t}` });
+      const session = (n: number) =>
+        f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: n, title: `S${n} ${t}`, scheduled_at: new Date(Date.now() + n * DAY) });
+      const [s1, s2] = [await session(1), await session(2)];
+      const trainerUser = await f.user("member", "trainer");
+      const trainer = await f.row("programme_staff", { user_id: trainerUser, programme_id: programme, staff_role: "trainer" });
+      const duty = await f.row("session_staff", { rtt_session_id: s1, programme_staff_id: trainer, user_id: trainerUser, responsibility: "trainer" });
+      const observerUser = await f.user("member", "observer");
+      const observer = await f.row("programme_staff", { user_id: observerUser, programme_id: programme, staff_role: "training_observer" });
+      await f.row("session_staff", { rtt_session_id: s1, programme_staff_id: observer, user_id: observerUser, responsibility: "training_observer" });
+
+      const db = appDb();
+      const ctx = await trainingContext(db, trainerUser);
+      assert.deepEqual(ctx.staffIds, [trainer]);
+      assert.ok(dutyFor(ctx, "attendance.mark", s1), "the trainer marks her own session");
+      assert.equal(dutyFor(ctx, "attendance.mark", s2), null, "not a session she is not staffed on");
+      assert.equal(dutyFor(ctx, "observation.write", s1), null, "a trainer does not write observations");
+      const obs = await trainingContext(db, observerUser);
+      assert.ok(dutyFor(obs, "observation.write", s1));
+      assert.equal(dutyFor(obs, "attendance.mark", s1), null, "an observer does not mark attendance");
+
+      await c.query("UPDATE session_staff SET removed_at = now(), removed_by_user_id = NULL, removal_reason = 't' WHERE id = $1", [duty]);
+      assert.equal(dutyFor(await trainingContext(db, trainerUser), "attendance.mark", s1), null, "a removed duty grants nothing");
+      await c.query("UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [observer]);
+      assert.deepEqual(await trainingContext(db, observerUser), { staffIds: [], duties: [] }, "a revoked role grants nothing");
+
+      // An indigenous trainer's access rests on her certification, live today.
+      const teacherUser = await f.user("teacher", "dolkar");
+      const teacher = await f.row("teachers", { school_id: school, full_name: `Dolkar ${t}`, user_id: teacherUser });
+      const cert = await f.row("certifications", { user_id: teacherUser, teacher_id: teacher, kind: "indigenous_trainer", certified_on: day(-100) });
+      const indigenous = await f.row("programme_staff", { user_id: teacherUser, programme_id: programme, staff_role: "indigenous_trainer", certification_id: cert });
+      await f.row("session_staff", { rtt_session_id: s2, programme_staff_id: indigenous, user_id: teacherUser, responsibility: "trainer" });
+      assert.ok(dutyFor(await trainingContext(db, teacherUser), "attendance.mark", s2));
+      await c.query("UPDATE certifications SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [cert]);
+      assert.deepEqual(await trainingContext(db, teacherUser), { staffIds: [], duties: [] }, "a revoked certification ends her training access");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});

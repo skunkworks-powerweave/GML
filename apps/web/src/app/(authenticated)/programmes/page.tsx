@@ -1,0 +1,188 @@
+// /programmes -- an ASCEND participant's own view (spec 172, R5: AS-08).
+//
+// Her enrolments with their progress (lib/programmes/progress.ts), her
+// sessions with her own attendance mark, and her consent form. Tracking only
+// (BD-3): no course content is shown or hosted here.
+//
+// Whose data: the signed-in login's own ascend_participants row, found by
+// user_id. Nothing in the URL or a form names a participant, so there is no id
+// to change; a login with no row gets the 404 page. The consent file is
+// linked through /api/documents/[id], which decides again who may open it.
+
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { db } from "@gml/db";
+import { ASCEND_PROGRAMME_ID } from "@gml/db/schema";
+import { auth } from "@/auth";
+import { INTL_LOCALE, type Locale } from "@/i18n/config";
+import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
+import { myParticipant, participantSessions } from "@/lib/programmes/participant";
+import { consentFor, participantProgress } from "@/lib/programmes/progress";
+import { ConsentUpload } from "./consent-upload";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("programmes"))("metaTitle") };
+}
+
+/** A link a person typed is followed only if it is a web address. */
+const isWebLink = (s: string) => /^https?:\/\//i.test(s);
+
+export default async function ProgrammesPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+  const me = await myParticipant(db, session.user.id);
+  if (!me) notFound();
+
+  const t = await getTranslations("programmes");
+  const intl = INTL_LOCALE[(await getLocale()) as Locale];
+  const now = new Date();
+  const [enrolments, sessions, consent] = await Promise.all([
+    participantProgress(db, me.id, now),
+    participantSessions(db, me.id),
+    consentFor(db, me.id, ASCEND_PROGRAMME_ID),
+  ]);
+
+  const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
+  const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
+  const upcoming = sessions.filter((s) => !s.scheduledAt || s.scheduledAt >= now);
+  const earlier = sessions.filter((s) => s.scheduledAt && s.scheduledAt < now).reverse();
+  const manyCohorts = new Set(sessions.map((s) => s.cohort)).size > 1;
+
+  const sessionList = (rows: typeof sessions, past: boolean) => (
+    <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {rows.map((s, i) => (
+        <li key={s.id} data-session-id={s.id} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "grid", gap: 4 }}>
+          <div style={{ fontWeight: 500, fontSize: 13 }}>{s.title}</div>
+          <div style={{ fontSize: 11, color: "var(--ink-3)", display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <span className="mono">{s.scheduledAt ? when(s.scheduledAt) : t("sessions.unscheduled")}</span>
+            {manyCohorts ? <span>· {s.cohort}</span> : null}
+            {s.type ? <span className="chip">{t(`sessions.type.${s.type}`)}</span> : null}
+            {s.status === "cancelled" ? (
+              <span className="chip">{t("sessions.cancelled")}</span>
+            ) : s.mark || past ? (
+              <span className="chip" data-mark={s.mark ?? "unmarked"}>
+                {t("sessions.yourAttendance", { mark: t(`sessions.mark.${s.mark ?? "unmarked"}`) })}
+              </span>
+            ) : null}
+          </div>
+          {s.venue ? <div style={{ fontSize: 12 }}>{t("sessions.venue", { venue: s.venue })}</div> : null}
+          {s.link && s.status !== "cancelled" ? (
+            <div style={{ fontSize: 12, overflowWrap: "anywhere" }}>
+              {isWebLink(s.link) ? (
+                <a href={s.link} target="_blank" rel="noopener noreferrer">
+                  {t("sessions.link")}
+                </a>
+              ) : (
+                s.link
+              )}
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+
+  const stat = (label: string, value: number) => (
+    <div key={label} style={{ minWidth: 90 }}>
+      <div className="label">{label}</div>
+      <div className="serif" style={{ fontSize: 22 }}>
+        {value.toLocaleString(intl)}
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("title")}</h1>
+        <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("intro")}</p>
+        <p style={{ marginTop: 8 }}>
+          <Link href="/programmes/profile" className="btn btn-sm">
+            {t("profileLink")}
+          </Link>{" "}
+          <Link href="/programmes/assignments" className="btn btn-sm">
+            {t("tasksLink")}
+          </Link>
+        </p>
+      </div>
+      <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("noEnrolments")}</p> : null}
+        {enrolments.map((e) => (
+          <section key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
+              <h2 style={{ fontWeight: 500, fontSize: 15 }}>
+                {e.programmeName} · {e.cohortLabel}
+              </h2>
+              <span className="chip" data-status={e.status}>
+                {t(`enrolmentStatus.${e.status}`)}
+              </span>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+              {stat(t("stats.held"), e.sessions.held)}
+              {stat(t("stats.attended"), e.attended)}
+              {stat(t("stats.absent"), e.absent)}
+              {stat(t("stats.excused"), e.excused)}
+              {stat(t("stats.unmarked"), e.unmarked)}
+              {stat(t("stats.minutes"), e.minutesAttended)}
+              {stat(t("stats.upcoming"), e.sessions.scheduled)}
+              {stat(t("stats.cancelled"), e.sessions.cancelled)}
+            </div>
+            {e.phases.length ? (
+              <div style={{ display: "grid", gap: 4 }}>
+                <h3 className="label">{t("phases")}</h3>
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
+                  {e.phases.map((p) => (
+                    <li key={p.phaseId} data-phase-id={p.phaseId} style={{ fontSize: 13, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
+                      <span>{p.label}</span>
+                      <span className="chip" data-status={p.status}>
+                        {t(`phaseStatus.${p.status}`)}
+                      </span>
+                      {p.completedOn ? <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("completedOn", { date: day(p.completedOn) })}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ))}
+
+        <section className="card" data-consent={consent.state} style={{ padding: 14, display: "grid", gap: 8 }}>
+          <h2 className="label">{t("consent.title")}</h2>
+          <p style={{ fontSize: 13 }}>{t(`consent.${consent.state}`)}</p>
+          {consent.state === "rejected" && consent.reviewNote ? <p style={{ fontSize: 13 }}>{t("consent.reason", { note: consent.reviewNote })}</p> : null}
+          {consent.fileId ? (
+            // A plain link, not <Link>: prefetching would "view" (and audit) the file.
+            <a href={`/api/documents/${consent.fileId}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}>
+              {t("consent.view")}
+            </a>
+          ) : null}
+          {consent.state === "none" || consent.state === "rejected" ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              <h3 style={{ fontWeight: 500, fontSize: 13 }}>{t("consent.uploadTitle")}</h3>
+              <p style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("consent.uploadHelp")}</p>
+              <ConsentUpload participantId={me.id} programmeId={ASCEND_PROGRAMME_ID} />
+            </div>
+          ) : null}
+        </section>
+
+        {sessions.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("sessions.none")}</p> : null}
+        {upcoming.length ? (
+          <section style={{ display: "grid", gap: 6 }}>
+            <h2 className="label">{t("sessions.upcoming")}</h2>
+            {sessionList(upcoming, false)}
+          </section>
+        ) : null}
+        {earlier.length ? (
+          <section style={{ display: "grid", gap: 6 }}>
+            <h2 className="label">{t("sessions.earlier")}</h2>
+            {sessionList(earlier, true)}
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}

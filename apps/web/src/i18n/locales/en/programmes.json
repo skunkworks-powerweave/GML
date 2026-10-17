@@ -1,0 +1,204 @@
+{
+  "metaTitle": "My programmes",
+  "title": "My programmes",
+  "intro": "Your enrolments, sessions and progress. The course itself is taught outside this system; here we only record that you took part.",
+  "profileLink": "My profile",
+  "tasksLink": "My tasks",
+  "noEnrolments": "You are not enrolled in a cohort yet. An administrator enrols you.",
+  "enrolmentStatus": {
+    "active": "Active",
+    "paused": "Paused",
+    "withdrawn": "Withdrawn",
+    "completed": "Completed",
+    "not_completed": "Not completed"
+  },
+  "stats": {
+    "held": "Sessions held",
+    "upcoming": "Sessions to come",
+    "cancelled": "Cancelled",
+    "attended": "Attended",
+    "absent": "Absent",
+    "excused": "Excused",
+    "unmarked": "Not marked",
+    "minutes": "Minutes attended"
+  },
+  "phases": "Phases",
+  "phaseStatus": {
+    "not_started": "Not started",
+    "in_progress": "In progress",
+    "completed": "Completed",
+    "incomplete": "Incomplete",
+    "exempt": "Exempt"
+  },
+  "completedOn": "Completed {date}",
+  "sessions": {
+    "upcoming": "Upcoming sessions",
+    "earlier": "Earlier sessions",
+    "none": "No sessions have been scheduled for your cohort yet.",
+    "unscheduled": "Date to be set",
+    "cancelled": "Cancelled",
+    "venue": "Venue: {venue}",
+    "link": "Open the link",
+    "yourAttendance": "Your attendance: {mark}",
+    "type": {
+      "synchronous": "Live online",
+      "asynchronous": "Self-paced",
+      "webinar": "Webinar",
+      "quiz": "Quiz",
+      "in_person": "In person"
+    },
+    "mark": {
+      "present": "Present",
+      "late": "Late",
+      "absent": "Absent",
+      "excused": "Excused",
+      "unmarked": "Not marked"
+    }
+  },
+  "consent": {
+    "title": "Consent form",
+    "none": "No consent form has been received from you yet.",
+    "received": "Received. An administrator will check it.",
+    "verified": "Received and verified.",
+    "rejected": "The form you sent was not accepted. Please send it again.",
+    "reason": "Reason: {note}",
+    "view": "Open the form you sent",
+    "uploadTitle": "Send your consent form",
+    "uploadHelp": "A PDF, or a photo of the signed form (JPEG or PNG), up to 9 MB."
+  },
+  "tasks": {
+    "metaTitle": "My tasks",
+    "title": "My tasks",
+    "intro": "Tasks set for your programme. Open one to write your answer, add a link or files, and send it in.",
+    "back": "← My programmes",
+    "none": "There are no tasks for you yet.",
+    "closed": "This enrolment has ended. You can read your attempts here but not add to them.",
+    "due": "Due {date}",
+    "review": {
+      "yes": "A programme administrator reviews it",
+      "no": "Not reviewed"
+    },
+    "kind": {
+      "assignment": "Assignment",
+      "reflection": "Reflection",
+      "evidence_of_practice": "Evidence of practice",
+      "capstone": "Capstone"
+    },
+    "status": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "changes_requested": "Changes requested",
+      "rejected": "Rejected"
+    },
+    "notStarted": "Not started",
+    "attempt": "Attempt {n}",
+    "feedback": "Feedback: {text}",
+    "start": "Start",
+    "startNext": "Start attempt {n}",
+    "continue": "Continue",
+    "open": "Open",
+    "errors": {
+      "invalid": "That request could not be understood. Reload the page and try again.",
+      "not_found": "That is not available to you.",
+      "not_open": "This task is not open any more.",
+      "in_progress": "An attempt at this task is already in progress or waiting for review.",
+      "not_draft": "This attempt has already been sent and cannot be changed.",
+      "empty": "Write an answer, give a link or add a file before you send it.",
+      "invalid_link": "The link must be a web address starting with http:// or https://. Your answer was saved.",
+      "not_allowed": "This attempt cannot be sent right now. Add an answer, a link or a file and try again.",
+      "already_pending": "This attempt has already been sent for review."
+    }
+  },
+  "attempt": {
+    "metaTitle": "My attempt",
+    "back": "← My tasks",
+    "instructions": "The task",
+    "feedback": "Feedback",
+    "answer": "Your answer",
+    "answerHelp": "Write your answer here, give a link, or add files above. Save as often as you like: nothing is sent until you press Send.",
+    "linkLabel": "A link (optional)",
+    "linkHelp": "A web address starting with http:// or https://",
+    "noAnswer": "No written answer.",
+    "link": "Link:",
+    "filesTitle": "Your files",
+    "filesHelp": "A PDF, JPEG or PNG, up to 9 MB each. {max, plural, one {One file at most} other {Up to # files}}.",
+    "noFiles": "No files added.",
+    "file": "A file",
+    "save": "Save draft",
+    "submit": "Send",
+    "submitHelp": "Once it is sent, this attempt cannot be changed.",
+    "saved": "Your draft was saved.",
+    "sent": "Your attempt was sent.",
+    "earlier": "Earlier attempts",
+    "startNext": "Start attempt {n}"
+  },
+  "profile": {
+    "metaTitle": "My profile",
+    "title": "My profile",
+    "intro": "This is what is on record about you. To correct anything, ask your programme coordinator.",
+    "back": "← My programmes",
+    "notGiven": "Not given",
+    "notApplicable": "Not applicable",
+    "fields": {
+      "name": "Name",
+      "hindiName": "Name in Hindi",
+      "phone": "Phone",
+      "institution": "Where you work",
+      "zone": "Zone",
+      "district": "District",
+      "state": "State or Union Territory",
+      "designation": "Designation",
+      "roleJoinedYear": "Year you joined this role",
+      "expectedRetirementYear": "Expected year of retirement",
+      "leadershipYears": "Years in leadership",
+      "trainingLanguage": "Training language"
+    },
+    "language": {
+      "en": "English",
+      "hi": "Hindi"
+    }
+  },
+  "client": {
+    "consent": {
+      "choose": "Choose a file",
+      "takePhoto": "Take a photo",
+      "selected": "Selected: {name}",
+      "submit": "Send",
+      "sending": "Sending…",
+      "done": "Your form was sent.",
+      "pick": "Choose a file or take a photo first.",
+      "errors": {
+        "too_large": "That file is too large. The limit is 9 MB.",
+        "unsupported": "That file type is not accepted. Send a PDF, JPEG or PNG.",
+        "truncated": "The file looks incomplete. Please choose it again.",
+        "no_file": "No file was received. Please choose a file.",
+        "conflict": "A form was just sent from another device. Reload the page to see it.",
+        "storage": "The file could not be stored. Please try again in a moment.",
+        "rate_limited": "Too many attempts. Please wait a few minutes.",
+        "unknown": "The form could not be sent. Please try again."
+      }
+    },
+    "assignment": {
+      "choose": "Choose a file",
+      "takePhoto": "Take a photo",
+      "selected": "Selected: {name}",
+      "submit": "Add file",
+      "sending": "Sending…",
+      "done": "Your file was added.",
+      "pick": "Choose a file or take a photo first.",
+      "errors": {
+        "too_large": "That file is too large. The limit is 9 MB.",
+        "unsupported": "That file type is not accepted. Send a PDF, JPEG or PNG.",
+        "truncated": "The file looks incomplete. Please choose it again.",
+        "no_file": "No file was received. Please choose a file.",
+        "not_found": "This attempt could not be found. Reload the page.",
+        "not_draft": "This attempt has already been sent, so no more files can be added.",
+        "too_many": "There are already as many files as are allowed on this attempt.",
+        "storage": "The file could not be stored. Please try again in a moment.",
+        "rate_limited": "Too many attempts. Please wait a few minutes.",
+        "unknown": "The file could not be added. Please try again."
+      }
+    }
+  }
+}

@@ -22,7 +22,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { NAV_BY_ROLE, PRIMARY_NAV, type NavItem, type NavSection } from "@/config/nav";
+import { PRIMARY_NAV, sidebarFor, type NavItem, type NavSection } from "@/config/nav";
 import { applyNavCounts, type NavCounts } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { NetworkStatusServer } from "./NetworkStatusServer";
@@ -31,6 +31,10 @@ import { Icon } from "./Icon";
 
 type SidebarProps = {
   role: RoleName;
+  /** A live programme role: the menu adds Training (config/nav.ts navFor). */
+  training?: boolean;
+  /** A participant record: the menu adds My programmes. */
+  programmes?: boolean;
   /** Slug of the currently active route's nav id (best-effort highlight). */
   activeId?: string;
   /** Spec 128 — live count badges keyed by nav item id. Optional; falls back
@@ -57,14 +61,14 @@ const ON_NAVY = {
   "--rust": "#ffb4ab",
 } as CSSProperties;
 
-export async function Sidebar({ role, activeId, counts, unreadCount = 0, locked = false }: SidebarProps) {
+export async function Sidebar({ role, training = false, programmes = false, activeId, counts, unreadCount = 0, locked = false }: SidebarProps) {
   // Static config + live counts merge. When `counts` is absent (layout opted
   // out, or the chrome is rendered outside the authenticated route group),
   // applyNavCounts is a no-op and the prototype's seed numbers remain.
-  const primary = PRIMARY_NAV[role];
-  const baseSections: NavSection[] = primary
-    ? [{ section: "primary", items: primary }]
-    : (NAV_BY_ROLE[role] ?? NAV_BY_ROLE.teacher);
+  // The role's destinations (PRIMARY_NAV when it has them), plus Training and
+  // My programmes for a login holding those grants (spec 172, RT-19/AS-08).
+  const primary = Boolean(PRIMARY_NAV[role]);
+  const baseSections: NavSection[] = sidebarFor(role, { training, programmes });
   const sections = counts ? applyNavCounts(baseSections, counts) : baseSections;
   const tNav = await getTranslations("nav");
   const tSection = await getTranslations("navSection");

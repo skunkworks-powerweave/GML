@@ -238,6 +238,17 @@ is no other class to move them to first, since a school has one class per grade.
 
 ---
 
+## Erasing a consent form (spec 172, AS-05)
+
+A super admin erases a form on `/admin/programmes/consent` (tick "Delete the form for good", then Erase). In one transaction the consent row becomes `erased` (it stays, as the record that a consent existed and was erased), its `files` row is marked deleted, and `consent.erased` is audited; then the object is removed from the `documents` bucket. From that moment `/api/documents/<file id>` answers 410 to everyone.
+
+Two copies can outlive that, and both need a person:
+
+1. **The object, if its removal failed.** The app logs `consent <id> erased but its object was not removed`. Remove it by hand: in the Supabase dashboard, Storage → `documents` → the key in `files.object_key` for that consent's `file_id`.
+2. **The disaster-recovery mirror.** `scripts/backup.sh` mirrors every bucket with `rclone copy`, which never deletes, so the DR bucket still holds the form under `storage/documents/<key>`. Delete that object from the DR bucket as well, and note the date in the request that asked for the erasure. Database dumps keep the consent row (which holds no form content), not the file.
+
+How long consent forms are kept, and whether withdrawal must lead to erasure, are not decided yet (BQ-24: needs legal review under the DPDP Act 2023). Until then nothing is erased automatically.
+
 ## What is NOT monitored
 
 Stated so nobody assumes otherwise:

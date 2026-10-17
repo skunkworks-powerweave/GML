@@ -79,6 +79,10 @@ const CRUMB_KEY: Record<string, string> = {
   subjects: "subjects",
   teacher: "teacher",
   teachers: "teachers",
+  postings: "postings",
+  certifications: "certifications",
+  revoke: "revoke",
+  "programme-staff": "programmeStaff",
   online: "online",
   synchronous: "synchronous",
   asynchronous: "asynchronous",
@@ -89,6 +93,17 @@ const CRUMB_KEY: Record<string, string> = {
   // attendance and the grade scales and rubrics
   approvals: "approvals",
   attendance: "attendance",
+  // the staff workspace (spec 172)
+  training: "training",
+  consent: "consent",
+  cohorts: "cohorts",
+  submissions: "submissions",
+  programmes: "programmes",
+  // a participant's own view (spec 172, AS-08)
+  profile: "profile",
+  // a participant's own tasks and attempts (spec 172, AS-11)
+  assignments: "assignments",
+  observe: "observe",
   teaching: "teaching",
   classes: "classes",
   plans: "plans",
@@ -122,6 +137,9 @@ const CRUMB_KEY: Record<string, string> = {
 export const ROUTABLE: readonly string[] = [
   "/admin",
   "/admin/audit",
+  // A certification's revoke form (spec 172, RT-15); /admin/certifications itself is not a page.
+  "/admin/certifications/[id]/revoke",
+  "/admin/programme-staff/[id]/revoke",
   "/admin/data/[entity]",
   "/admin/forms",
   "/admin/forms/[id]",
@@ -135,6 +153,8 @@ export const ROUTABLE: readonly string[] = [
   "/admin/scorm",
   "/admin/scorm/[id]",
   "/admin/system-settings",
+  // A teacher's posting history (spec 172, RT-04); /admin/teachers itself is not a page.
+  "/admin/teachers/[id]/postings",
   "/admin/transcode-jobs",
   "/admin/users",
   "/admin/whatsapp-log",
@@ -144,6 +164,19 @@ export const ROUTABLE: readonly string[] = [
   // Admins marking teachers' RTT attendance (teaching-records design).
   "/attendance",
   "/attendance/[rttSessionId]",
+  // The staff workspace and a training observer's form (spec 172, RT-18/RT-20).
+  "/training",
+  "/training/observe/[sessionId]",
+  "/admin/programmes",
+  "/admin/programmes/consent",
+  "/admin/programmes/cohorts/[id]",
+  "/admin/programmes/submissions/[id]",
+  // An ASCEND participant's own progress and profile (spec 172, AS-08).
+  "/programmes",
+  "/programmes/profile",
+  // Her tasks and one attempt at a task (spec 172, AS-11).
+  "/programmes/assignments",
+  "/programmes/assignments/[submissionId]",
   "/dashboard",
   "/forms",
   "/forms/[slug]",

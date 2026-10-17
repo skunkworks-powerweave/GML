@@ -13,7 +13,7 @@ import { db } from "@gml/db";
 import { classes, mentorMeetings, mentorPairings, mentors, observationCycles, phases, rttSubjects, schools, sessions, subjects, teachers, terms } from "@gml/db/schema";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { hasAnyRole } from "@gml/shared/auth/roles";
+import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { assertCanAccessCycle, assertCanAccessPairing, isUuid, pairingClosed, sessionVideoAccess, type Actor } from "@/lib/authz";
 import { rttScope } from "@/lib/rtt/scope";
@@ -122,7 +122,8 @@ export async function assertContextAllowed(
       const [meeting] = await db
         .select({ pairingId: mentorMeetings.pairingId })
         .from(mentorMeetings)
-        .where(eq(mentorMeetings.id, contextId))
+        // A cancelled meeting takes no recording (spec 172, AR-05).
+        .where(and(eq(mentorMeetings.id, contextId), ne(mentorMeetings.status, "cancelled")))
         .limit(1);
       if (!meeting) notFound();
       if (pairingClosed(await assertCanAccessPairing(actor, meeting.pairingId))) {
@@ -255,7 +256,7 @@ export async function describeUploadTarget(
         .where(eq(observationCycles.id, id!))
         .limit(1);
       return described({
-        title: joined(t("context.title.lesson", { code: c!.code }), c!.topic, actor.role !== "teacher" && c!.teacherName),
+        title: joined(t("context.title.lesson", { code: c!.code }), c!.topic, hasAnyRole(actor.role, STAFF_ROLES) && c!.teacherName),
         audience: t("context.audience.cycle"),
         whatsappText: cycleCaption(c!.code),
       });
@@ -315,7 +316,7 @@ export async function describeUploadTarget(
         .limit(1);
       const date = await dateFormatter();
       return described({
-        title: joined(t("context.title.session", { grade: s!.grade, date: date(new Date(`${s!.date}T00:00:00+05:30`)) }), s!.subject, s!.topic, actor.role !== "teacher" && `${s!.school} · ${s!.teacherName}`),
+        title: joined(t("context.title.session", { grade: s!.grade, date: date(new Date(`${s!.date}T00:00:00+05:30`)) }), s!.subject, s!.topic, hasAnyRole(actor.role, STAFF_ROLES) && `${s!.school} · ${s!.teacherName}`),
         audience: t("context.audience.session"),
         whatsappText: null,
       });
@@ -427,7 +428,7 @@ export async function openUploadContexts(actor: Actor): Promise<{ options: Uploa
         .innerJoin(teachers, eq(teachers.id, mentorPairings.teacherId))
         // With or without a recording: a meeting can have several (the next
         // part of a long one, a replacement), and the pairing page lists each.
-        .where(and(eq(mentorPairings.status, "active"), lte(mentorMeetings.scheduledAt, new Date()), access.where))
+        .where(and(eq(mentorPairings.status, "active"), lte(mentorMeetings.scheduledAt, new Date()), ne(mentorMeetings.status, "cancelled"), access.where))
         .orderBy(desc(mentorMeetings.scheduledAt))
         .limit(10);
       const date = await dateFormatter();

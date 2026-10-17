@@ -228,6 +228,39 @@ export default async function AdminIndexPage() {
           <div className={GROUP_CARD}>
             <h3 className="label px-2 pb-1">{t("index.groups.learningTools")}</h3>
             <ul className="divide-y divide-[var(--paper-2)]">
+              {/* spec 172: the programmes (cohorts, completion, reports) and the ASCEND consent queue. */}
+              <li>
+                <Link href="/admin/programmes" className={ROW} style={ROW_STYLE}>
+                  <span className={ICON_BOX} style={ICON_BOX_STYLE}>
+                    <Icon name="layers" size={16} stroke={1.7} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{t("index.links.programmes.title")}</span>
+                    <span className="block text-[12.5px]" style={SUBTITLE_STYLE}>
+                      {t("index.links.programmes.hint")}
+                    </span>
+                  </span>
+                  <span className="inline-flex flex-none" style={CHEVRON_STYLE}>
+                    <Icon name="chevRight" size={16} stroke={1.8} />
+                  </span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin/programmes/consent" className={ROW} style={ROW_STYLE}>
+                  <span className={ICON_BOX} style={ICON_BOX_STYLE}>
+                    <Icon name="checkSq" size={16} stroke={1.7} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{t("index.links.consent.title")}</span>
+                    <span className="block text-[12.5px]" style={SUBTITLE_STYLE}>
+                      {t("index.links.consent.hint")}
+                    </span>
+                  </span>
+                  <span className="inline-flex flex-none" style={CHEVRON_STYLE}>
+                    <Icon name="chevRight" size={16} stroke={1.8} />
+                  </span>
+                </Link>
+              </li>
               {/* Forms & quizzes shipped. This was still rendered as a greyed-out
                   dashed placeholder reading "Lands in spec 073" while /admin/forms
                   and /admin/quizzes were both fully implemented and linked from the

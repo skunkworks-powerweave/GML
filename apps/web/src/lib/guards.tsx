@@ -1,9 +1,48 @@
 // Server-side guards. Use inside server components / server actions to assert
 // the current user has the required role; throws redirect or notFound otherwise.
 
-import { redirect } from "next/navigation";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
+import { db } from "@gml/db";
 import { auth } from "@/auth";
-import { hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { dutyFor, trainingContext, type Capability } from "@/lib/training/access";
+import { sql } from "drizzle-orm";
+
+/** The signed-in login's live programme duties, read once per request (spec 172, RT-14). */
+export const actorTrainingContext = cache((userId: string) => trainingContext(db, userId));
+
+/** Does the login have an ASCEND participant record (spec 172, AS-08: My programmes)? Once per request. */
+export const actorIsParticipant = cache(async (userId: string): Promise<boolean> => {
+  const { rows } = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM ascend_participants WHERE user_id = ${userId}) AS yes`);
+  return Boolean((rows[0] as { yes?: boolean } | undefined)?.yes);
+});
+
+/**
+ * The signed-in login holds a live duty granting `capability` on `sessionId`.
+ * Otherwise notFound(): a session someone is not staffed on does not exist for
+ * them (lib/authz.ts). Admins are not let through here -- each surface that
+ * also serves admins says so itself.
+ */
+export async function requireCapability(capability: Capability, sessionId: string) {
+  const session = await auth();
+  if (!session?.user) redirect("/login");
+  const duty = dutyFor(await actorTrainingContext(session.user.id), capability, sessionId);
+  if (!duty) notFound();
+  return { session, duty };
+}
+
+/**
+ * Who may take attendance at `sessionId` (spec 172, RT-17; Doc B: trainers
+ * record attendance for their own sessions): programme admins at any session,
+ * a trainer at a session she is staffed on, while that duty is live.
+ */
+export async function requireAttendanceMarker(sessionId: string) {
+  const session = await auth();
+  if (!session?.user) redirect("/login");
+  if (hasAnyRole(session.user.role, ADMIN_ROLES)) return { session, isAdmin: true };
+  return { session: (await requireCapability("attendance.mark", sessionId)).session, isAdmin: false };
+}
 
 export async function getSessionOrRedirect(nextPath = "/") {
   const session = await auth();

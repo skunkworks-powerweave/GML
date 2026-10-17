@@ -1,0 +1,126 @@
+// ASCEND, the education-leaders programme (spec 172, R5: AS-01; ADR-16, ADR-17; BD-3 tracking only).
+//
+//   designations         a reference list of professional positions (Principal,
+//                        ZEO, ...). A description of the person, never a
+//                        permission (D.2; tests/governance/test_184)
+//   ascend_participants  a leader's profile. A login is optional: a profile
+//                        can be imported and enrolled before its person has an
+//                        email (BQ-22). Linked to a users row once one exists
+//   consent_documents    the consent form a participant gave, stored as a
+//                        private file and only ever served through
+//                        /api/documents (AS-03)
+//
+// ASCEND content stays outside the LMS (BD-3): there are no ASCEND content
+// tables. Sessions, attendance, enrolments and phases are the shared ones.
+//
+// Where a leader works is one of three shapes (ascend_participants_institution_shape):
+// a school on the roster, a named institution (a DIET, an office), or none
+// ("na"). The zone, district and State are stored too, for a leader with no
+// school (a ZEO attached to a zone); composite FKs keep them consistent with
+// each other and with the school.
+
+import { sql } from "drizzle-orm";
+import { boolean, check, foreignKey, index, integer, pgTable, smallint, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { districts, schools, states, zones } from "./geography";
+import { users } from "./identity";
+import { programmes } from "./programmes";
+import { files } from "./videos";
+
+/** The ASCEND programme row, added by migration 0048 (as RTT's is by 0045). */
+export const ASCEND_PROGRAMME_ID = "00000000-0000-0000-0000-000000000102";
+
+export const INSTITUTION_KINDS = ["school", "institution", "na"] as const;
+export const TRAINING_LANGUAGES = ["en", "hi"] as const;
+export const CONSENT_STATUSES = ["received", "verified", "rejected", "superseded", "withdrawn", "erased"] as const;
+
+export const designations = pgTable("designations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  label: varchar("label", { length: 80 }).notNull().unique(),
+  sequence: integer("sequence").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+});
+
+export const ascendParticipants = pgTable(
+  "ascend_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
+    fullName: varchar("full_name", { length: 160 }).notNull(),
+    hindiName: varchar("hindi_name", { length: 160 }),
+    phone: varchar("phone", { length: 32 }),
+    institutionKind: varchar("institution_kind", { length: 16 }).notNull(),
+    schoolId: uuid("school_id"),
+    institutionName: varchar("institution_name", { length: 160 }),
+    zoneId: uuid("zone_id"),
+    districtId: uuid("district_id"),
+    stateId: uuid("state_id").references(() => states.id, { onDelete: "restrict" }),
+    designationId: uuid("designation_id").references(() => designations.id, { onDelete: "restrict" }),
+    designationDetail: varchar("designation_detail", { length: 120 }),
+    roleJoinedYear: smallint("role_joined_year"),
+    expectedRetirementYear: smallint("expected_retirement_year"),
+    leadershipYears: smallint("leadership_years"),
+    preferredTrainingLanguage: varchar("preferred_training_language", { length: 2 }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("ascend_participants_user_uq").on(t.userId).where(sql`${t.userId} IS NOT NULL`),
+    // The school is in the zone, the zone in the district, the district in the State.
+    foreignKey({ name: "ascend_participants_school_fk", columns: [t.schoolId, t.zoneId], foreignColumns: [schools.id, schools.zoneId] }).onDelete("restrict"),
+    foreignKey({ name: "ascend_participants_zone_fk", columns: [t.zoneId, t.districtId], foreignColumns: [zones.id, zones.districtId] }).onDelete("restrict"),
+    foreignKey({ name: "ascend_participants_district_fk", columns: [t.districtId, t.stateId], foreignColumns: [districts.id, districts.stateId] }).onDelete("restrict"),
+    index("ascend_participants_district_idx").on(t.districtId),
+    check(
+      "ascend_participants_institution_shape",
+      sql`(${t.institutionKind} = 'school' AND ${t.schoolId} IS NOT NULL AND ${t.zoneId} IS NOT NULL AND ${t.institutionName} IS NULL)
+       OR (${t.institutionKind} = 'institution' AND ${t.schoolId} IS NULL AND ${t.institutionName} IS NOT NULL)
+       OR (${t.institutionKind} = 'na' AND ${t.schoolId} IS NULL AND ${t.institutionName} IS NULL)`,
+    ),
+    // A zone needs its district, a district its State, so the composite FKs above always apply.
+    check("ascend_participants_place_check", sql`(${t.zoneId} IS NULL OR ${t.districtId} IS NOT NULL) AND (${t.districtId} IS NULL OR ${t.stateId} IS NOT NULL)`),
+    check(
+      "ascend_participants_years_check",
+      sql`(${t.roleJoinedYear} IS NULL OR ${t.roleJoinedYear} BETWEEN 1950 AND 2100)
+      AND (${t.expectedRetirementYear} IS NULL OR ${t.expectedRetirementYear} BETWEEN 1950 AND 2100)
+      AND (${t.roleJoinedYear} IS NULL OR ${t.expectedRetirementYear} IS NULL OR ${t.expectedRetirementYear} >= ${t.roleJoinedYear})
+      AND (${t.leadershipYears} IS NULL OR ${t.leadershipYears} BETWEEN 0 AND 60)`,
+    ),
+    check("ascend_participants_language_check", sql`${t.preferredTrainingLanguage} IS NULL OR ${t.preferredTrainingLanguage} IN ('en', 'hi')`),
+    check("ascend_participants_kind_check", sql`${t.institutionKind} IN ('school', 'institution', 'na')`),
+  ],
+);
+
+export const consentDocuments = pgTable(
+  "consent_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    participantId: uuid("participant_id").notNull().references(() => ascendParticipants.id, { onDelete: "restrict" }),
+    // The programme the consent is for; NULL = not tied to one (BQ-24).
+    programmeId: uuid("programme_id").references(() => programmes.id, { onDelete: "restrict" }),
+    fileId: uuid("file_id").notNull().unique().references(() => files.id, { onDelete: "restrict" }),
+    status: varchar("status", { length: 16 }).notNull().default("received"),
+    supersedesId: uuid("supersedes_id"),
+    uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: "date" }),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    reviewNote: varchar("review_note", { length: 240 }),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true, mode: "date" }),
+    erasedAt: timestamp("erased_at", { withTimezone: true, mode: "date" }),
+    erasedByUserId: uuid("erased_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: "consent_documents_supersedes_fk", columns: [t.supersedesId], foreignColumns: [t.id] }).onDelete("restrict"),
+    // One current consent per participant and programme (NULL programme counts as one).
+    uniqueIndex("consent_documents_current_uq")
+      .on(t.participantId, sql`coalesce(${t.programmeId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
+      .where(sql`${t.status} IN ('received', 'verified')`),
+    check("consent_documents_status_check", sql`${t.status} IN ('received', 'verified', 'rejected', 'superseded', 'withdrawn', 'erased')`),
+    check("consent_documents_reviewed_check", sql`${t.status} NOT IN ('verified', 'rejected') OR ${t.reviewedAt} IS NOT NULL`),
+    check("consent_documents_withdrawn_check", sql`${t.status} <> 'withdrawn' OR ${t.withdrawnAt} IS NOT NULL`),
+    check("consent_documents_erased_check", sql`(${t.status} = 'erased') = (${t.erasedAt} IS NOT NULL)`),
+  ],
+);

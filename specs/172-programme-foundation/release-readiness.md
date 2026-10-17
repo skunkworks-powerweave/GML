@@ -1,0 +1,71 @@
+# Release readiness 172
+
+**Status: NOT READY.** Nothing in spec 172 is merged, deployed or migrated anywhere except local scratch databases.
+
+## Phase 0 gates (no schema change may merge to `main` before these)
+
+| Gate | Owner | State |
+|---|---|---|
+| P0-01 What a merge to `main` deploys (Jenkins "GML-Staging"), and the rollback owner | DevOps | Open |
+| P0-02 Real staging (own Supabase, host, domain, GitHub env); QA moved off production | IT | Open |
+| P0-03 PR #23 merged (one pool per process) | Owner (a merge deploys) | Open. Merged locally on this branch |
+| P0-07 Upgrade check in CI | Lead | Implemented. CI not run until the branch is pushed |
+| P0-08 Migration guards | Lead | Implemented |
+
+## Other prerequisites
+
+- **P0-06:** IT runs the read-only catalog check against production (see `quickstart.md`). Not run.
+- **P0-09:** the redesign is pushed, reviewed, merged and released. Not done; the owner must approve.
+- **P0-10:** release runbook (mandatory pre-release backup, CSV freeze, rollback floors). Not written yet.
+- **P0-11:** owner sign-off on the MVP-blocking business questions (`decisions.md`). Pending.
+- **Backup and restore:** the drill covers the database only (`storage_verified:false`). A storage drill is planned in QR-06.
+
+## Behaviour changes in R1 that operators must know about
+
+- **Every role's account is re-read on each request.**
+  - A deactivated mentor, observer or teacher loses access immediately, not at token expiry.
+  - Role changes apply on the next request.
+  - A mentor whose `mentors` record is inactive is signed out, as teachers already are.
+  - Before release, run the catalog check's `mentorLoginsWithoutActiveMentorRow` count against production. Accounts with an *inactive* row will be locked out.
+- **Load:** one extra primary-key read per request for non-admin roles. PR #23 must be merged first.
+- **Sessions with videos:** deleting a classroom session with videos attached is refused in the admin grid.
+- **Account approval** links an existing unlinked roster row (same school, same phone) instead of creating a duplicate, and stores the phone on the login.
+
+## Schema releases on this branch (none applied outside scratch databases)
+
+| Migration | What it does to existing data | Upgrade check from `origin/main` |
+|---|---|---|
+| 0044 `member` role value | None (ADD VALUE alone) | PASS |
+| 0045 programme spine | Adds the RTT programme and its `RTT-ALL` cohort; existing phases become RTT's by default | PASS |
+| 0046 + `_post/018` posting history | One open posting per existing teacher, start year unknown | PASS |
+| 0047 + `_post/019` training delivery | Existing sessions and marks stay RTT's (defaults); new rules apply to new staffing rows only | PASS |
+| 0048 + `_post/020` ASCEND | Adds the ASCEND programme and its three phases, the Ladakh State; every district placed in Ladakh; the `documents` bucket | PASS (3 phase rows added, no existing row changed) |
+| 0049 + `_post/021` assignments | None; the approvals item-type check is widened | PASS |
+| 0050 mentoring records | Past meetings marked `held`; numeric durations copied to `duration_minutes`; links to recordings that no longer exist cleared (count printed in the migrate log); recording link becomes a foreign key | PASS |
+
+**Rollback floors** (images only; the database is never rolled back):
+- once a non-RTT session exists: no image older than 0047;
+- once ASCEND phases exist (0048 adds them): no image older than 0045;
+- once a meeting is cancelled under 0050 (kept as a row): no image older than 0050, or the old image would count it again.
+
+**Before any of this reaches production (IT):**
+1. Run the read-only catalog check against production and send its output: `foreignLedgerRows` must be 0 (F2-06 now refuses to migrate otherwise), and the meeting-duration and orphan-recording counts show what 0050 will do.
+2. Take a fresh backup off the box, and freeze CSV imports during the deploy.
+3. Rehearse on staging (P0-02) from a restored production dump.
+
+## Behaviour changes in R2-R7 that operators must know about
+
+- **New role `member`.** Admins can create logins with it. It opens nothing by itself: Home, Inbox and Settings, plus Training when the login holds a live programme role, and My programmes when it has an ASCEND profile.
+- **Trainers take attendance** at the sessions they are staffed on. Assistants do not until BQ-16 is answered.
+- **Indigenous trainers** need a live certification (BD-4). The database refuses a role or a duty without one, for every writer including CSV.
+- **Consent forms** are stored in the private `documents` bucket. Only the participant and programme admins can open one, and each view is audited first. Erasing a form is a super admin's job and has a runbook in `docs/operations.md`: the DR mirror keeps a copy that a person must delete.
+- **Meeting cancellation keeps the meeting** as cancelled instead of deleting it. Cancelled meetings leave every count.
+- **Completion** is recorded by an admin. The indicators shown beside it are warnings, not rules (BQ-25).
+- **Help text** no longer says every school is government-run, or that the app certifies teachers.
+
+## Known gaps to close before release
+
+- Hindi and Bhoti strings added in spec 172 are drafts and need native review, the consent wording first.
+- Nothing has been looked at in a real browser or on a phone; rendering is covered by server-render tests only.
+- The redesign (P0-09) still has to absorb the nav entries for `member`, Training and My programmes.
+- Still to build: F2-05 (blocked on BQ-02/03), F2-07, AS-13, the dashboard's programme filter (AR-02), and a revoke page for a programme role.

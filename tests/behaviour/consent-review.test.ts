@@ -1,0 +1,104 @@
+// Reviewing consent forms (spec 172, AS-05): /admin/programmes/consent and its
+// action, against Postgres and an in-process Storage.
+//
+// Programme admins verify, reject with a reason, and record a withdrawal; only
+// a super admin erases, after confirming, and an erased form is gone from
+// storage and answers 410 while its row stays as the record. Every change is
+// audited in its transaction; nobody else gets the page.
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { stubSupabaseServer, request, render, withAppRouter, openingTags, attr } from "./_ui.js";
+import { closeAppDb, signIn, outcome, form } from "./_server-actions.js";
+import { needsDatabase, withClient, tag } from "./_harness.js";
+import { fixture } from "./_admin-fixture.js";
+import { startFakeStorage } from "./_storage.js";
+
+stubSupabaseServer();
+const skip = needsDatabase();
+after(async () => {
+  if (!skip) await closeAppDb();
+});
+const webRequire = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+const { createClient } = webRequire("@supabase/supabase-js") as typeof import("@supabase/supabase-js");
+const ASCEND = "00000000-0000-0000-0000-000000000102";
+const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1");
+
+test("verify, reject with a reason, withdraw, and a super admin's erasure", { skip }, async () => {
+  const page = await import("../../apps/web/src/app/(authenticated)/admin/programmes/consent/page.tsx");
+  const { consentAction } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/consent/actions.ts");
+  const { POST } = await import("../../apps/web/src/app/api/documents/route.ts");
+  const { GET } = await import("../../apps/web/src/app/api/documents/[id]/route.ts");
+  await withClient(async (c) => {
+    const t = tag("consent-rev");
+    const f = fixture(c, t);
+    const storage = await startFakeStorage();
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const dolmaUser = await f.user("member", "dolma");
+      const pa = await f.user("programme_admin", "pa");
+      const sa = await f.user("super_admin", "sa");
+      const participant = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na", user_id: dolmaUser });
+      f.defer(`DELETE FROM files WHERE id IN (SELECT file_id FROM consent_documents WHERE participant_id = $1)`, [participant]);
+      f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = $1`, [participant]);
+      f.defer(`DELETE FROM consent_documents WHERE participant_id = $1`, [participant]);
+      const handIn = async (programmeId: string | null) => {
+        signIn({ id: dolmaUser, role: "member" });
+        const fd = new FormData();
+        fd.set("purpose", "consent");
+        fd.set("participantId", participant);
+        if (programmeId) fd.set("programmeId", programmeId);
+        fd.set("file", new Blob([PDF], { type: "application/pdf" }), "c.pdf");
+        const res = await POST(new Request("http://app.test/api/documents", { method: "POST", body: fd, headers: { host: "app.test" } }));
+        assert.equal(res.status, 201, await res.clone().text());
+        return (await res.json()) as { consentId: string; fileId: string };
+      };
+      const act = async (who: { id: string; role: string }, fields: Record<string, string>) => {
+        signIn(who);
+        return outcome(() => consentAction(form(fields)));
+      };
+      const status = async (id: string) => (await c.query(`SELECT status, review_note, reviewed_by_user_id FROM consent_documents WHERE id = $1`, [id])).rows[0];
+      const audited = async (id: string) => (await c.query(`SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY created_at`, [id])).rows.map((r) => r.action);
+      const PAGE = "/admin/programmes/consent";
+
+      const ascend = await handIn(ASCEND);
+      const general = await handIn(null);
+      signIn({ id: pa, role: "programme_admin" });
+      const html = String(((await outcome(async () => render(withAppRouter(await page.default({ searchParams: Promise.resolve({}) }))))) as { value: unknown }).value);
+      assert.deepEqual(new Set(openingTags(html, "li").map((tg) => attr(tg, "data-consent-id")).filter(Boolean)), new Set([ascend.consentId, general.consentId]), "both wait for review");
+      assert.ok(!html.includes('value="erased"'), "a programme admin is not offered erasure");
+
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: ascend.consentId, change: "verified" }), { kind: "redirect", location: `${PAGE}?done=verified` });
+      assert.equal((await status(ascend.consentId)).reviewed_by_user_id, pa);
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: general.consentId, change: "rejected" }), { kind: "redirect", location: `${PAGE}?error=note_required` });
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: general.consentId, change: "rejected", note: "Unsigned" }), { kind: "redirect", location: `${PAGE}?done=rejected` });
+      assert.equal((await status(general.consentId)).review_note, "Unsigned");
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: general.consentId, change: "verified" }), { kind: "redirect", location: `${PAGE}?error=state` }, "a rejected form is not verified later");
+
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: ascend.consentId, change: "withdrawn" }), { kind: "redirect", location: `${PAGE}?done=withdrawn` });
+      const again = await handIn(ASCEND); // withdrawn frees the current slot
+      assert.equal((await status(again.consentId)).status, "received");
+
+      assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: again.consentId, change: "erased", confirm: "yes" }), { kind: "redirect", location: `${PAGE}?error=forbidden` });
+      assert.deepEqual(await act({ id: sa, role: "super_admin" }, { consentId: again.consentId, change: "erased" }), { kind: "redirect", location: `${PAGE}?error=confirm` });
+      const key = (await c.query(`SELECT object_key FROM files WHERE id = $1`, [again.fileId])).rows[0].object_key;
+      assert.ok(storage.get("documents", key), "stored before");
+      assert.deepEqual(await act({ id: sa, role: "super_admin" }, { consentId: again.consentId, change: "erased", confirm: "yes" }), { kind: "redirect", location: `${PAGE}?done=erased` });
+      assert.equal(storage.get("documents", key), undefined, "the form is gone from storage");
+      assert.equal((await status(again.consentId)).status, "erased");
+      assert.ok((await c.query(`SELECT deleted_at FROM files WHERE id = $1`, [again.fileId])).rows[0].deleted_at);
+      signIn({ id: dolmaUser, role: "member" });
+      assert.equal((await GET(new Request("http://app.test/x"), { params: Promise.resolve({ id: again.fileId }) })).status, 410);
+
+      assert.deepEqual(await audited(ascend.consentId), ["consent.uploaded", "consent.verified", "consent.withdrawn"]);
+      assert.deepEqual(await audited(again.consentId), ["consent.uploaded", "consent.erased"]);
+      assert.deepEqual(await act({ id: dolmaUser, role: "member" }, { consentId: general.consentId, change: "withdrawn" }), { kind: "redirect", location: "/forbidden" }, "the queue is admins' only");
+    } finally {
+      signIn(null);
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await f.cleanup();
+    }
+  });
+});

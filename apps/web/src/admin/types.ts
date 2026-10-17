@@ -64,6 +64,12 @@ export type AdminFieldMeta = {
    * entity that declares none.
    */
   upload?: "pdf";
+  /**
+   * For a link to a phase: only RTT's phases are offered (the picker and a
+   * CSV cell's name), because the screens that list phases are RTT's. The
+   * entity's `validate` refuses another programme's phase on the server.
+   */
+  rttOnly?: true;
 };
 
 export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
@@ -103,9 +109,16 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
   /**
    * Columns the server sets on every grid or CSV write, whatever was
    * submitted: who marked a student's attendance, and when. Not form fields;
-   * merged into the create and the update after validation.
+   * merged into the create and the update after validation. On an update
+   * `before` is the stored row and `after` the row as it will be, so a stamp
+   * can follow a change (who moved an enrolment's status, and when).
    */
-  writeStamp?: (ctx: { userId: string; op: "create" | "update" }) => Record<string, unknown>;
+  writeStamp?: (ctx: {
+    userId: string;
+    op: "create" | "update";
+    before?: Record<string, unknown>;
+    after?: Record<string, unknown>;
+  }) => Record<string, unknown>;
   /**
    * The section whose password guards these rows everywhere, not only under
    * /observation or /mentorship. lib/visibility.ts: a surface that re-serves a
@@ -137,16 +150,29 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
     memo?: RowLookups,
   ) => Promise<Record<string, AdminMessage> | null>;
   /**
+   * Audit every grid and CSV write of this entity INSIDE the write's
+   * transaction (lib/audit.ts recordAuditTx), one row per changed record, so the
+   * change and its audit row commit or roll back together. For the records
+   * spec 172 treats as compliance evidence: enrolments, staffing,
+   * certifications, postings, consent. Unflagged entities keep the
+   * after-commit audit.
+   */
+  auditInTransaction?: boolean;
+  /**
    * State-dependent write rules. Called by the grid's update (with the row as
    * it is and as it would become) and delete (with the row as it is), inside
    * the write's transaction and after the row is locked. Returns the reason
-   * shown to the operator to refuse the write, or null to allow it.
+   * shown to the operator to refuse the write, or null to allow it. A rule that
+   * needs another table (a session with videos attached) is async and reads
+   * through `db`: the write's own transaction, so it judges what the write
+   * would leave behind. Every caller awaits it.
    */
   guardMutation?: (
     op: "update" | "delete",
     before: Record<string, unknown>,
-    next?: Record<string, unknown>,
-  ) => AdminMessage | null;
+    next: Record<string, unknown> | undefined,
+    db: AdminDb,
+  ) => AdminMessage | null | Promise<AdminMessage | null>;
   /**
    * CSV import only: the form fields that together say "this record is
    * already on the table", for a row added WITHOUT an id (a hand-made roster).
@@ -158,4 +184,20 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * deliberate act.
    */
   duplicateKey?: string[];
+  /**
+   * No CSV import: the panel is not offered and the importer refuses the file
+   * (certifications: one is awarded on evidence, never in bulk). Export stays.
+   */
+  noImport?: true;
+  /**
+   * Links to a page that does what a field edit cannot (revoking a
+   * certification, with its reason): shown beside Edit on each row that
+   * `show` accepts (every row if absent), for a writer. The link's words are
+   * `adminData.entities.<slug>.actions.<key>`.
+   */
+  rowLinks?: Array<{
+    key: string;
+    href: (row: Record<string, unknown>) => string;
+    show?: (row: Record<string, unknown>) => boolean;
+  }>;
 };

@@ -11,7 +11,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
-import { NAV_BY_ROLE } from "@/config/nav";
+import { navFor } from "@/config/nav";
+import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
 import { Icon } from "@/components/nav/Icon";
 import type { RoleName } from "@gml/shared/auth/roles";
 
@@ -25,7 +26,9 @@ export default async function MenuPage() {
   const role = session.user.role as RoleName;
   const tNav = await getTranslations("nav");
   const tSection = await getTranslations("navSection");
-  const sections = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.teacher;
+  const training = await actorTrainingContext(session.user.id).then((ctx) => ctx.staffIds.length > 0, () => false);
+  const programmes = await actorIsParticipant(session.user.id).catch(() => false);
+  const sections = navFor(role, { training, programmes });
 
   return (
     <div>

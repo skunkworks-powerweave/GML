@@ -83,6 +83,7 @@ import { mentorshipAccess, observationAccess } from "@/lib/visibility";
 import { recordAudit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { escapeIlike } from "@gml/shared/sql/ilike";
+import { LEGACY_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { classesWhere, outlinesWhere, repoScope, schoolsWhere, sessionsWhere, teachersWhere } from "@/lib/teaching/visibility";
 import { rttScope } from "@/lib/rtt/scope";
 import { enumLabel } from "@/components/repo/repo-i18n";
@@ -143,6 +144,12 @@ export async function GET(req: Request) {
   const actor = actorFrom(session);
   if (!actor) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+  }
+
+  // Only the five legacy roles search the programme (spec 172, F1-03); a later
+  // role has nothing to find until its grants are wired in.
+  if (!hasAnyRole(actor.role, LEGACY_ROLES)) {
+    return NextResponse.json({ ok: true, q: "", results: [] satisfies QuickFindResult[] }, { status: 200 });
   }
 
   const url = new URL(req.url);

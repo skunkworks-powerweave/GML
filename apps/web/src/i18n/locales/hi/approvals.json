@@ -5,7 +5,8 @@
     "assessment": "अंक",
     "teach_back": "टीच-बैक",
     "observation_signoff": "अवलोकन हस्ताक्षर",
-    "account_request": "खाता अनुरोध"
+    "account_request": "खाता अनुरोध",
+    "assignment_submission": "असाइनमेंट"
   },
   "notify": {
     "submitted": "{kind} स्वीकृति की प्रतीक्षा में: {title}",

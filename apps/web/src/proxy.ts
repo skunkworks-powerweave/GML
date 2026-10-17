@@ -55,7 +55,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { hasAnyRole, isRoleName, type RoleName } from "@gml/shared/auth/roles";
+import { LEGACY_ROLES, hasAnyRole, isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { buildCsp } from "@/lib/csp";
 import { boundSessionCookie, isSecureOrigin, sessionCookieOptions } from "@/lib/supabase/cookies";
 import { mustChangePassword } from "@/lib/password-policy";
@@ -69,29 +69,37 @@ type PolicyRule = {
 // Every authenticated segment is listed, not just the six that used to be.
 // These duplicate the (authenticated) layout's own check on purpose: the layout
 // remains the authority, this is the cheap early exit.
+// The legacy surfaces admit the five pre-spec-172 roles only (spec 172, F1-03):
+// a later role (member) is sent to /forbidden here, before any page runs.
+const LEGACY: RoleName[] = [...LEGACY_ROLES];
+
 const POLICIES: PolicyRule[] = [
   { prefix: "/admin", roles: ["programme_admin", "super_admin"] },
   { prefix: "/progress", roles: ["programme_admin", "super_admin"] },
   { prefix: "/dashboard", loggedIn: true },
-  { prefix: "/observation", loggedIn: true },
+  { prefix: "/observation", roles: LEGACY },
   { prefix: "/rtt", loggedIn: true },
-  { prefix: "/mentorship", loggedIn: true },
-  { prefix: "/gate", loggedIn: true },
-  { prefix: "/videos", loggedIn: true },
-  { prefix: "/forms", loggedIn: true },
-  { prefix: "/quizzes", loggedIn: true },
-  { prefix: "/scorm", loggedIn: true },
-  { prefix: "/repo", loggedIn: true },
+  { prefix: "/mentorship", roles: LEGACY },
+  { prefix: "/gate", roles: LEGACY },
+  { prefix: "/videos", roles: LEGACY },
+  { prefix: "/forms", roles: LEGACY },
+  { prefix: "/quizzes", roles: LEGACY },
+  { prefix: "/scorm", roles: LEGACY },
+  { prefix: "/repo", roles: LEGACY },
   { prefix: "/settings", loggedIn: true },
-  { prefix: "/uploads", loggedIn: true },
+  { prefix: "/uploads", roles: LEGACY },
   { prefix: "/inbox", loggedIn: true },
   { prefix: "/menu", loggedIn: true },
   { prefix: "/approvals", loggedIn: true },
   // Without these two the must-change-password redirect below never ran on
   // them (it applies only to a matched policy): an account created with an
   // initial password could keep records before choosing its own.
-  { prefix: "/teaching", loggedIn: true },
+  { prefix: "/teaching", roles: LEGACY },
   { prefix: "/attendance", loggedIn: true },
+  // Any login: the page lists only its own live duties (spec 172, RT-18).
+  { prefix: "/training", loggedIn: true },
+  // Any login: the pages show only her own participant record, or 404 (spec 172, AS-08).
+  { prefix: "/programmes", loggedIn: true },
   // PUBLIC, and so deliberately absent: /login (and /login/*), /auth/*, and
   // /request-account -- "Request an account" is for someone with no login yet.
   // A path with no rule here passes straight through (matchPolicy below).

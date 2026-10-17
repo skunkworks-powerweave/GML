@@ -62,7 +62,9 @@
     "rttShort": "RTT",
     "loginAccounts": "Login accounts",
     "collapseMenu": "Collapse menu",
-    "expandMenu": "Expand menu"
+    "expandMenu": "Expand menu",
+    "training": "Training",
+    "myProgrammes": "My programmes"
   },
   "navSection": {
     "programme": "Programme",
@@ -135,14 +137,27 @@
     "rubrics": "Rubrics",
     "scales": "Grade scales",
     "details": "Details",
-    "trail": "Breadcrumb"
+    "trail": "Breadcrumb",
+    "training": "Training",
+    "observe": "Observe",
+    "profile": "My profile",
+    "assignments": "My tasks",
+    "postings": "Postings",
+    "consent": "Consent forms",
+    "programmes": "Programmes",
+    "certifications": "Certifications",
+    "revoke": "Revoke",
+    "submissions": "Assignment attempts",
+    "cohorts": "Cohorts",
+    "programmeStaff": "Programme staff"
   },
   "role": {
     "super_admin": "Super Admin",
     "programme_admin": "Programme Admin",
     "mentor": "Mentor",
     "observer": "Observer",
-    "teacher": "Teacher"
+    "teacher": "Teacher",
+    "member": "Member"
   },
   "action": {
     "save": "Save",

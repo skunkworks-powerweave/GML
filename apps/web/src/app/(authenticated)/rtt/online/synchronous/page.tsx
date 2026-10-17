@@ -7,10 +7,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, asc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { rttSessions, rttSubjects, terms, phases } from "@gml/db/schema";
+import { rttSessions, rttSubjects, terms, phases, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { rttScope } from "@/lib/rtt/scope";
@@ -37,7 +37,6 @@ type SyncSessionRow = {
   platform: string | null;
   notes: string | null;
   linkOrRecording: string | null;
-  rttSubjectId: string;
   subjectName: string | null;
   termName: string | null;
   phaseLabel: string | null;
@@ -112,7 +111,6 @@ export default async function RttOnlineSynchronousPage() {
       platform: rttSessions.platform,
       notes: rttSessions.notes,
       linkOrRecording: rttSessions.linkOrRecording,
-      rttSubjectId: rttSessions.rttSubjectId,
       subjectName: rttSubjects.name,
       termName: terms.name,
       phaseLabel: phases.label,
@@ -123,6 +121,9 @@ export default async function RttOnlineSynchronousPage() {
     .leftJoin(phases, eq(terms.phaseId, phases.id))
     .where(
       and(
+        // RTT only (another programme's sessions have no subject, so the LEFT JOIN keeps them); never a cancelled one.
+        eq(rttSessions.programmeId, RTT_PROGRAMME_ID),
+        ne(rttSessions.status, "cancelled"),
         isNotNull(rttSessions.scheduledAt),
         inArray(rttSessions.type, SYNC_TYPES as unknown as string[]),
         gte(rttSessions.scheduledAt, weekStart),

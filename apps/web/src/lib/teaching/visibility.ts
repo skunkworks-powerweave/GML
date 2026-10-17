@@ -28,18 +28,20 @@ import "server-only";
 
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { classes, courseOutlines, learners, mentorPairings, mentors, schools, sessions, teachers } from "@gml/db/schema";
+import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { DENY_ALL, type Actor, type Db } from "@/lib/visibility";
 import { myClassLinks, myTeacher, type ClassLink, type MyTeacher } from "./index";
 
 export type RepoScope =
-  /** Admins, mentors, observers: the programme-wide view. */
+  /** STAFF_ROLES (admins, mentors, observers): the programme-wide view. */
   | { own: false }
-  /** A teacher: her own records. `teacher` is null when she has no active teachers row. */
+  /** A teacher: her own records. `teacher` is null when she has no active teachers row, or for any other role. */
   | { own: true; teacher: MyTeacher | null; links: ClassLink[] };
 
 /** The viewer's Repository scope, resolved once per request. */
 export async function repoScope(db: Db, actor: Actor): Promise<RepoScope> {
-  if (actor.role !== "teacher") return { own: false };
+  if (hasAnyRole(actor.role, STAFF_ROLES)) return { own: false };
+  // A teacher sees her own records. Any other role owns none (myTeacher is null), so every predicate denies.
   const teacher = await myTeacher(db, actor);
   const links = teacher ? await myClassLinks(db, teacher.id) : [];
   return { own: true, teacher, links };

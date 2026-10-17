@@ -43,6 +43,18 @@ export type NavSection = {
  * Desktop sidebar groups. Match `shell.jsx::NAV_BY_ROLE` exactly.
  */
 export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
+  // spec 172 (F1-06): a login whose work is programme duties. Nothing of its
+  // own beyond home and inbox (settings is appended below); navFor adds
+  // Training when it holds a live programme role.
+  member: [
+    {
+      section: "myWork",
+      items: [
+        { id: "dashboard", labelKey: "dashboard", icon: "home", href: "/dashboard" },
+        { id: "inbox", labelKey: "inbox", icon: "chat", href: "/inbox" },
+      ],
+    },
+  ],
   super_admin: [
     {
       section: "programme",
@@ -303,6 +315,11 @@ const MENU_TAB: MobileTab = { id: "menu", labelKey: "menu", icon: "menu", href: 
  * way to Uploads and lives in Menu.
  */
 export const TABS_BY_ROLE: Record<RoleName, MobileTab[]> = {
+  member: [
+    { id: "home", labelKey: "dashboard", icon: "home", href: "/dashboard" },
+    { id: "inbox", labelKey: "inbox", icon: "chat", href: "/inbox" },
+    MENU_TAB,
+  ],
   teacher: [
     { id: "home", labelKey: "dashboard", icon: "home", href: "/dashboard" },
     { id: "learn", labelKey: "rtt", icon: "book", href: "/rtt" },
@@ -483,8 +500,8 @@ const prefixOf = (path: string, href: string) => {
  * is People & Accounts (one of its tabs), not Management (/admin).
  */
 function primaryIdFor(role: RoleName, path: string): string | undefined {
-  const items = PRIMARY_NAV[role];
-  if (!items) return undefined;
+  if (!PRIMARY_NAV[role]) return undefined;
+  const items = sidebarFor(role, { training: true, programmes: true })[0]!.items;
   const tabs = WORKSPACE_TABS[role] ?? {};
   let best: { id: string; len: number } | undefined;
   for (const item of items) {
@@ -543,7 +560,7 @@ export function activeNavIdFor(
   if (PRIMARY_NAV[role]) return primaryIdFor(role, path);
 
   let best: { id: string; len: number } | undefined;
-  for (const section of NAV_BY_ROLE[role] ?? []) {
+  for (const section of navFor(role, { training: true, programmes: true })) {
     for (const item of section.items) {
       const href = item.href.split("?")[0] ?? item.href; // "/rtt/teach-back?status=..." is /rtt/teach-back
       const matches =
@@ -563,7 +580,7 @@ export function activeTabIdFor(
   const path = pathname.split("?")[0] ?? pathname;
   // The redesigned roles: the destination's own tab, else More -- every page
   // without a tab of its own is reached through More (/menu).
-  const primaryTabs = PRIMARY_TABS[role];
+  const primaryTabs = PRIMARY_TABS[role] && tabsFor(role, { training: true, programmes: true });
   if (primaryTabs) {
     const id = primaryIdFor(role, path);
     if (id === "dashboard") return "home";
@@ -571,10 +588,58 @@ export function activeTabIdFor(
   }
 
   let best: { id: string; len: number } | undefined;
-  for (const tab of TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher) {
+  for (const tab of tabsFor(role, { training: true, programmes: true })) {
     const href = tab.href;
     const matches = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
     if (matches && (!best || href.length > best.len)) best = { id: tab.id, len: href.length };
   }
   return best?.id;
+}
+
+const TRAINING_ITEM: NavItem = { id: "training", labelKey: "training", icon: "users", href: "/training" };
+const TRAINING_TAB: MobileTab = { id: "training", labelKey: "training", icon: "users", href: "/training" };
+// "my-programmes": the redesign's super-admin destination "programmes" is Observation & mentoring.
+const PROGRAMMES_ITEM: NavItem = { id: "my-programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
+const PROGRAMMES_TAB: MobileTab = { id: "my-programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
+
+/**
+ * What decides the menu besides the role (spec 172, RT-19, AS-08): a live
+ * programme role adds Training; a participant record (ASCEND) adds My programmes.
+ */
+export type NavContext = { training?: boolean; programmes?: boolean };
+
+const extrasFor = (ctx: NavContext) =>
+  [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
+
+/**
+ * The role's whole menu (/menu, and the sidebar of a role without primary
+ * destinations), plus My programmes and Training at the end of its first
+ * section for a login holding those grants. Without them it is exactly
+ * NAV_BY_ROLE[role].
+ */
+export function navFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
+  const base = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.member;
+  const extra = extrasFor(ctx);
+  if (!extra.length) return base;
+  const [first, ...rest] = base;
+  return [{ ...first!, items: [...first!.items, ...extra] }, ...rest];
+}
+
+/**
+ * The sidebar: a redesigned role's primary destinations (PRIMARY_NAV), with
+ * the grants' entries before More; any other role's whole menu (navFor).
+ */
+export function sidebarFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
+  const primary = PRIMARY_NAV[role];
+  if (!primary) return navFor(role, ctx);
+  const extra = extrasFor(ctx);
+  const items = extra.length ? [...primary.slice(0, -1), ...extra, primary.at(-1)!] : primary;
+  return [{ section: "primary", items }];
+}
+
+/** The role's phone tabs, with Training before Menu for a login with a live programme role. */
+export function tabsFor(role: RoleName, ctx: NavContext = {}): MobileTab[] {
+  const base = PRIMARY_TABS[role] ?? TABS_BY_ROLE[role] ?? TABS_BY_ROLE.member;
+  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
+  return extra.length ? [...base.slice(0, -1), ...extra, base.at(-1)!] : base;
 }

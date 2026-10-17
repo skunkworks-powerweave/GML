@@ -68,7 +68,7 @@ import { istDayRange, toIstDate, toIstDateTime } from "@/admin/dates";
 import { dateInputType, enumOptions } from "@/admin/zod-shape";
 import { adminMessage, columnLabel, entityLabel, enumLabel, fieldLabel, rowFormText, type Translate } from "@/admin/labels";
 import { deleteWarning } from "@/admin/delete-effects";
-import type { AdminMessage } from "@/admin/types";
+import type { AdminDb, AdminMessage } from "@/admin/types";
 import { RowForm } from "./row-form";
 import { DeleteRowButton } from "./delete-button";
 import { ImportCsv } from "./import-csv";
@@ -289,7 +289,9 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
   // action that answers 403.
   // Mirrors the endpoint's own fallback exactly (mutateRoles ?? readRoles);
   // if these two ever disagree the button lies about what will happen.
-  const canImport = hasAnyRole(session.user.role, entity.mutateRoles ?? entity.readRoles);
+  const mayWrite = hasAnyRole(session.user.role, entity.mutateRoles ?? entity.readRoles);
+  // An entity can refuse bulk import and still be written row by row (noImport).
+  const canImport = mayWrite && !entity.noImport;
 
   // THE SAME RULE FOR EVERY WRITE CONTROL. Add, Edit, Delete and the bulk
   // selection were rendered to every reader, and each of them posts to an
@@ -299,7 +301,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
   // A reader who cannot write gets the rows, their details (?edit= opens a
   // read-only panel instead of the form) and nothing that writes; the phone
   // card list follows the same flag. The actions still check on their own.
-  const canMutate = canImport;
+  const canMutate = mayWrite;
 
   const pageNum = Math.max(1, Number(sp.page ?? 1) || 1);
   const offset = (pageNum - 1) * PAGE_SIZE;
@@ -594,7 +596,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       .from(entity.table as never)
       .where(eq(idCol as never, lockedRowId))
       .limit(1)) as Record<string, unknown>[];
-    const reason = locked ? entity.guardMutation("delete", locked) : null;
+    const reason = locked ? await entity.guardMutation("delete", locked, undefined, db as unknown as AdminDb) : null;
     lockedReason = reason ? adminMessage(tl, reason) : null;
   }
   const gridError = rawError
@@ -606,6 +608,21 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       ? t(`grid.errors.${knownError}`)
       : t("grid.errors.unknown")
     : null;
+
+  // The entity's links to a page that does what a field edit cannot (a certification's revoke).
+  const rowLinks = (row: Record<string, unknown>) =>
+    entity.rowLinks
+      ?.filter((l) => l.show?.(row) ?? true)
+      .map((l) => (
+        <Link
+          key={l.key}
+          href={l.href(row)}
+          className="text-xs text-neutral-700 hover:underline"
+          data-action={l.key}
+        >
+          {t(`entities.${slug}.actions.${l.key}`)}
+        </Link>
+      ));
 
   return (
     <main className="page-body">
@@ -699,7 +716,8 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               {/* The phone's card list has no Delete of its own: its View
                   opens this panel, so the row can be deleted from here too,
                   with the same confirmation. */}
-              <div className="mt-4 border-t border-amber-200 pt-3">
+              <div className="mt-4 flex items-center gap-3 border-t border-amber-200 pt-3">
+                {rowLinks(editRow)}
                 <DeleteRowButton
                   entitySlug={slug}
                   rowId={editRowId}
@@ -976,6 +994,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
                               {canMutate ? tAction("edit") : t("grid.view")}
                             </Link>
                           ) : null}
+                          {rowId && canMutate ? rowLinks(rows[i]!) : null}
                           {rowId && canMutate ? (
                             <DeleteRowButton
                               entitySlug={slug}

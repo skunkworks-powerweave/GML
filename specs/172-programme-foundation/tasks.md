@@ -1,0 +1,121 @@
+# Tasks 172 — execution ledger
+
+**Statuses:**
+- NOT STARTED
+- IN PROGRESS
+- IMPLEMENTED (code done, local checks pass)
+- TESTED (full required suites pass)
+- VERIFIED (plus CI and staging evidence)
+- BLOCKED (owner, IT or DevOps)
+- DEFERRED WITH APPROVAL
+
+Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. Evidence is in `test-evidence.md`.
+
+**Branch:** `feat/programme-foundation`, worktree `D:\GML\gml-programmes`. It is based on `origin/main` `fcf6535`, with the open PR branches #23–#27 merged locally. Not pushed.
+
+## Phase 0
+
+| Task | Status | Notes |
+|---|---|---|
+| P0-01 DevOps R-1 (what a merge to main deploys) | BLOCKED (DevOps) | The Jenkins job is not visible from the repo |
+| P0-02 Real staging | BLOCKED (IT) | |
+| P0-03 Merge PR #23 | BLOCKED (owner: a merge to main deploys) | Merged locally into this branch |
+| P0-04 Merge PRs #24–#27 | BLOCKED (owner) | Merged locally into this branch; #24 and #25 auto-merged cleanly |
+| P0-05 Tag and branch protection | BLOCKED (owner and repo admin) | |
+| P0-06 Read-only catalog check | IMPLEMENTED | `packages/db/scripts/catalog-check.ts` + `catalog-expected.json` + `tests/behaviour/catalog-check.test.ts`. Production run BLOCKED on IT |
+| P0-07 Upgrade check (CI) | IMPLEMENTED | `scripts/upgrade-check.sh`, `packages/db/scripts/fingerprint.ts`, job `upgrade` in `test.yml`. Passes locally; CI not yet run (branch not pushed) |
+| P0-08 Migration discipline | IMPLEMENTED | `tests/governance/test_182_migration_discipline.test.mjs`, `released-migrations.sha256`, ledger report in `migrate.ts` |
+| P0-09 Release the redesign | BLOCKED (owner: push, merge, deploy) | |
+| P0-10 Release runbook | NOT STARTED | |
+| P0-11 Decision log | IN PROGRESS | `decisions.md`: proposed defaults await the owner |
+
+## R1 (security and role foundation)
+
+| Task | Status | Notes |
+|---|---|---|
+| F1-01 Allow-lists instead of "not a teacher means staff" | IMPLEMENTED | `STAFF_ROLES` in `roles.ts`; `rttScope`, `repoScope` and upload titles use it. Test: `role-least-privilege` |
+| F1-02 Remove `role ?? "teacher"` fallbacks | IN PROGRESS | Layout, Sidebar, BottomTabs and /menu now fall back to nothing / `member` (with F1-06). Dashboard, repo pages and settings still to do, on top of P0-09 |
+| F1-03 Allow-lists on legacy surfaces | IMPLEMENTED (partly) | Proxy: legacy prefixes (including `/gate`) limited to `LEGACY_ROLES`; quickfind returns nothing to other roles. The shared observer-eligibility helper is skipped (no behaviour change; revisit in R4) |
+| F1-04 `actorStatus` for every role | IMPLEMENTED | `auth.ts`: per-request read for every role, an inactive mentors row locks the login, and `mentorIdFor` filters active. Tests: `role-deactivation`; auth fixtures given profiles |
+| F1-05 `recordAuditTx` | IMPLEMENTED | `lib/audit.ts`. Test: `audit-in-transaction` |
+| F1-06 `member` enum value and nav entries | IMPLEMENTED | 0044 (ADD VALUE alone); `member` in shared `ROLES`; nav and tabs: Home, Inbox, Settings; labels in en/hi/bo; empty FTUX tour. The redesign (P0-09) must carry these entries when it lands |
+| F1-07 Executed proxy and API role matrix (Sonnet) | IMPLEMENTED (proxy half) | `proxy-role-matrix` runs the real proxy: policy table pinned, 5 roles + unknown role + signed out per prefix (22/22). `test_183` requires every route handler to authenticate or be explicitly public (3/3; five public routes, each with a reason). Executed API 401/403 matrix still open. `api/ping` is public: confirm or delete |
+| F1-08 Registry `auditInTransaction` flag | IMPLEMENTED | Grid create/update/delete and per-row CSV audit inside the transaction for flagged entities. Test: `admin-audit-in-transaction` |
+| DF-01 Draft privacy | BLOCKED (owner, BQ-31) | Fix the copy or the queries once decided |
+| DF-02 Upload tray final status (Sonnet) | IMPLEMENTED | `api/videos/[id]/status` + `WatchTranscode` in `UploadProgress.tsx`. Test: `upload-tray-status` |
+| DF-03 Session delete with videos refused (Sonnet) | IMPLEMENTED | Async `guardMutation` (with db) at all call sites; `guard.sessionHasVideos` in en/hi/bo. Test: `admin-session-video-guard` |
+| DF-04 Account approval links the roster row and keeps the phone (Sonnet) | IMPLEMENTED | `account-requests.ts`. Test: `account-request-approve` |
+
+## R2 (programme spine)
+
+| Task | Status | Notes |
+|---|---|---|
+| F2-01 Migration 0045: programmes, cohorts, programme-scoped phases, enrolments | IMPLEMENTED | 2da4900. Upgrade check PASS |
+| F2-02 RTT surfaces RTT-only (Sonnet) | IMPLEMENTED | 6a123f2. Test: `programme-rtt-only` |
+| F2-03 Registry entities for the spine (Sonnet) | IMPLEMENTED | 6a123f2. Test: `admin-programme-enrolments` |
+| F2-04 `member` assignable; member dashboard | IMPLEMENTED | 7af7e0e. Test: `member-role` |
+| F2-05 RTT enrolment backfill + enrol-on-insert | BLOCKED (BQ-02/03) | RTT assignments and RTT completion records wait on it; ASCEND does not |
+| F2-06 Ledger check enforcing | IMPLEMENTED | 895e890. A foreign ledger row stops migrate before DDL. Test: `migrate-ledger`. IT must see `foreignLedgerRows: 0` from the production catalog check first |
+| F2-07 Bulk login creation + credential runbook | NOT STARTED | BQ-39 |
+
+## R3 (posting history)
+
+| Task | Status | Notes |
+|---|---|---|
+| RT-01..03, RT-07 Schema, triggers, backfill, transfer library, class links follow the school | IMPLEMENTED | 258ce45. Tests: `teacher-postings`, `teacher-transfer`. Upgrade check PASS |
+| RT-04..06 Postings page, registry entity, profile card (Sonnet) | IMPLEMENTED | eeede0d. Test: `admin-teacher-postings` (10). Login email on the profile shown to admins and the teacher herself only (BQ-15) |
+| RT-08 Content continuity after transfer | BLOCKED (BQ-09) | |
+
+## R4 (training delivery, BD-4)
+
+| Task | Status | Notes |
+|---|---|---|
+| RT-10, RT-12 Migration 0047 | IMPLEMENTED | ee9ef8f. Upgrade check PASS |
+| RT-11 RTT readers RTT-only | IMPLEMENTED | ee9ef8f |
+| RT-13 `_post/019` rules | IMPLEMENTED | ee9ef8f. Test: `training-delivery-rules` (6), incl. revoke-vs-staff races |
+| RT-14 Capability map, per-request context, `requireCapability` | IMPLEMENTED | eeede0d. Tests: `training-access`, `test_184` |
+| RT-15 Certifications entity + revoke action (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-certifications`. Who awards and expiry rules: BQ-18 |
+| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. A revoke page for a programme role is a follow-up (a role ends by its end date or its certification) |
+| RT-17 Trainer attendance | IMPLEMENTED | eeede0d, a93b143. Assistants and an edit window wait on BQ-16 |
+| RT-18 `/training` workspace | IMPLEMENTED | eeede0d. Test: `training-workspace` |
+| RT-19 Merged nav | IMPLEMENTED | eeede0d, b2457e7 (My programmes). Test: `training-workspace` |
+| RT-20 Training observation form | IMPLEMENTED | eeede0d. Readers beyond the observer and admins wait on BQ-19 |
+| RT-21 Trainer access to RTT content | BLOCKED (BQ-40) | |
+
+## R5 (ASCEND tracking)
+
+| Task | Status | Notes |
+|---|---|---|
+| AS-01 Migration 0048 | IMPLEMENTED | c5b181e. Test: `ascend-schema`. Designations left empty (BQ-23) |
+| AS-02 `documents` bucket | IMPLEMENTED | c5b181e. BUCKETS, backup mirroring, health |
+| AS-03 `/api/documents` | IMPLEMENTED | c5b181e, b2457e7. Test: `documents-api` (4) |
+| AS-04 ASCEND entities (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-ascend-participants` (8) |
+| AS-05 Consent lifecycle + erasure runbook | IMPLEMENTED | b2457e7. Test: `consent-review`. Blocking or flag, retention and viewers: BQ-24 (flag only today; retention needs legal review) |
+| AS-06 ASCEND admin overview + participant detail + login link | IN PROGRESS | Overview and cohort page done (AR-01). A participant's own detail page and linking a login to her profile from it are still to do (the registry grid edits `user_id`) |
+| AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Test: `cohort-attendance` |
+| AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant` |
+| AS-09 Progress library (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-progress` |
+
+## R6 (assignments)
+
+| Task | Status | Notes |
+|---|---|---|
+| AS-10 Migration 0049 + `_post/021` | IMPLEMENTED | 895e890. Test: `assignments` (3) |
+| AS-11 Library + participant pages (Sonnet) + evidence files | IMPLEMENTED | b2457e7. Tests: `assignments`, `programmes-assignments` (7), `documents-api`. An admin grid for creating tasks: use the registry once an `assignments` entity is added (follow-up) |
+| AS-12 Approvals handler, admin review | IMPLEMENTED | b2457e7. Audited in the transaction |
+| AS-13 Trainer review | BLOCKED (BQ-17) | |
+
+## R7 (completion, reports, mentoring)
+
+| Task | Status | Notes |
+|---|---|---|
+| AR-01 Completion + cohort page | IMPLEMENTED | b2457e7. Test: `programme-completion`. Indicators warn, never block (BQ-25) |
+| AR-02 Reports | IMPLEMENTED (part) | Cohort CSV report (BOM, audited). Dashboard programme filter not done |
+| AR-03 Participation card | IMPLEMENTED | b2457e7. Test: `teacher-participation` |
+| AR-04 Migration 0050 | IMPLEMENTED | 895e890 |
+| AR-05 Mentoring UI | IMPLEMENTED | b2457e7. Test: `meeting-notifications` (updated to soft cancel) |
+| AR-06 Copy fixes | IMPLEMENTED (part) | Government-only and certification claims fixed in en/hi/bo help. Human-reviewed Hindi consent text pending |
+
+## QA
+
+All QR-01..07 tasks need staging (P0-02) except QR-03 and QR-07, which are NOT STARTED.

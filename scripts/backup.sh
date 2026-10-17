@@ -245,7 +245,7 @@ if [ "${DB_ONLY}" != "1" ] && [ -n "${S3_ENDPOINT}" ] && [ -n "${S3_ACCESS_KEY}"
 
   # Every bucket in packages/shared/src/storage/buckets.ts BUCKETS
   # (tests/scripts/backup-sh.test.mjs holds the two lists equal).
-  for bucket in videos-original videos-hls posters pdfs scorm-packages; do
+  for bucket in videos-original videos-hls posters pdfs scorm-packages documents; do
     log "mirroring ${bucket}"
     rclone copy \
       "SUPASRC:${bucket}" \

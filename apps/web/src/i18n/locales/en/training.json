@@ -1,0 +1,43 @@
+{
+  "metaTitle": "Training",
+  "title": "Training",
+  "intro": "The sessions you are staffed on, and your duty at each.",
+  "empty": "You have no training duties at the moment. An administrator assigns them.",
+  "upcoming": "Upcoming",
+  "earlier": "Earlier",
+  "unscheduled": "Date to be set",
+  "cancelled": "Cancelled",
+  "duty": {
+    "trainer": "Trainer",
+    "assistant_trainer": "Assistant trainer",
+    "training_observer": "Training observer",
+    "support": "Support"
+  },
+  "takeAttendance": "Take attendance",
+  "observeLink": "Observe the training",
+  "observe": {
+    "metaTitle": "Observe the training",
+    "back": "← Training",
+    "intro": "Your feedback on each trainer's delivery at this session. Save a draft as you go; once submitted it cannot be changed.",
+    "nobody": "No trainer or assistant is staffed on this session yet.",
+    "fields": {
+      "deliveryFeedback": "Delivery",
+      "pedagogyFeedback": "Pedagogy",
+      "contentFeedback": "Content",
+      "engagementFeedback": "Participant engagement",
+      "recommendations": "Recommendations",
+      "overallComment": "Overall comment"
+    },
+    "save": "Save draft",
+    "submit": "Submit",
+    "submitHint": "Submitting is final.",
+    "saved": "Draft saved.",
+    "submittedNotice": "Observation submitted.",
+    "submittedOn": "Submitted {when}",
+    "error": {
+      "invalid": "That form could not be read. Nothing was saved.",
+      "submitted": "This observation was already submitted and cannot change.",
+      "empty": "Write something in at least one field before submitting."
+    }
+  }
+}

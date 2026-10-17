@@ -43,6 +43,19 @@ import { assessmentMarksEntity } from "./entities/assessment-marks";
 import { quizzesEntity } from "./entities/quizzes";
 import { approvalsEntity } from "./entities/approvals";
 import { accountRequestsEntity } from "./entities/account-requests";
+import { programmesEntity } from "./entities/programmes";
+import { cohortsEntity } from "./entities/cohorts";
+import { assignmentsEntity } from "./entities/assignments";
+import { programmeEnrolmentsEntity } from "./entities/programme-enrolments";
+import { enrolmentPhasesEntity } from "./entities/enrolment-phases";
+import { teacherPostingsEntity } from "./entities/teacher-postings";
+import { certificationsEntity } from "./entities/certifications";
+import { programmeStaffEntity } from "./entities/programme-staff";
+import { sessionStaffEntity } from "./entities/session-staff";
+import { trainingObservationsEntity } from "./entities/training-observations";
+import { statesEntity } from "./entities/states";
+import { designationsEntity } from "./entities/designations";
+import { ascendParticipantsEntity } from "./entities/ascend-participants";
 
 export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // The tops of both hierarchies. Only the seed ever wrote them, so the
@@ -93,6 +106,34 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // Read-only lists: decisions are taken at /approvals (mutateRoles: []).
   approvals: approvalsEntity,
   "account-requests": accountRequestsEntity,
+  // The programme spine (migration 0045; spec 172 F2-03): programmes, their
+  // cohorts, who is enrolled in which, and each enrolment's phase standing.
+  // Enrolments and their phases are compliance records, audited inside the write.
+  // Test: tests/behaviour/admin-programme-enrolments.test.ts.
+  programmes: programmesEntity,
+  cohorts: cohortsEntity,
+  // Tasks for a programme or cohort (spec 172, AS-10/AS-11).
+  assignments: assignmentsEntity,
+  "programme-enrolments": programmeEnrolmentsEntity,
+  "enrolment-phases": enrolmentPhasesEntity,
+  // A teacher's postings over time (migration 0046; spec 172 RT-05): closed postings only here,
+  // the current one is moved on /admin/teachers/[id]/postings. Audited inside the write.
+  // Test: tests/behaviour/admin-teacher-postings.test.ts.
+  "teacher-postings": teacherPostingsEntity,
+  // Training delivery (migration 0047; spec 172 RT-15, RT-16): certifications (never deleted, revoked
+  // at /admin/certifications/[id]/revoke), programme roles, session duties (removed, never deleted)
+  // and, read-only, observers' feedback. All but the last are audited inside the write.
+  // Tests: tests/behaviour/admin-certifications.test.ts, admin-programme-staff.test.ts,
+  // admin-session-staff.test.ts, admin-rtt-sessions.test.ts.
+  certifications: certificationsEntity,
+  "programme-staff": programmeStaffEntity,
+  "session-staff": sessionStaffEntity,
+  "training-observations": trainingObservationsEntity,
+  // ASCEND (migration 0048; spec 172 AS-01, AS-04): where its leaders come from, what they hold, and
+  // who they are. Test: tests/behaviour/admin-ascend-participants.test.ts.
+  states: statesEntity,
+  designations: designationsEntity,
+  "ascend-participants": ascendParticipantsEntity, // SM-9 piiAudited:true
 };
 
 export type AdminEntitySlug = keyof typeof ADMIN_ENTITIES;

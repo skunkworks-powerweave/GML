@@ -135,10 +135,10 @@ test("approving a teacher's request creates a login she can sign in with, linked
     assert.equal(login.emailConfirmed, true, "the address is confirmed: no email is coming");
     assert.equal(login.appMetadata.must_change_password, true, "she must choose her own password");
     assert.equal(login.userMetadata.name, `Tsering Dolma ${w.t}`);
-    const { rows: [profile] } = await pg.query(`SELECT role, active, name, email FROM users WHERE id = $1`, [login.id]);
-    assert.deepEqual(profile, { role: "teacher", active: true, name: `Tsering Dolma ${w.t}`, email: w.email });
-    const { rows: teacherRows } = await pg.query(`SELECT school_id, full_name, phone, active FROM teachers WHERE user_id = $1`, [login.id]);
-    assert.deepEqual(teacherRows, [{ school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+919876543210", active: true }]);
+    const { rows: [profile] } = await pg.query(`SELECT role, active, name, email, phone FROM users WHERE id = $1`, [login.id]);
+    assert.deepEqual(profile, { role: "teacher", active: true, name: `Tsering Dolma ${w.t}`, email: w.email, phone: "+919876543210" });
+    const { rows: teacherRows } = await pg.query(`SELECT id, school_id, full_name, phone, active FROM teachers WHERE user_id = $1`, [login.id]);
+    assert.deepEqual(teacherRows, [{ id: teacherRows[0]?.id, school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+919876543210", active: true }]);
 
     // The request and the queue say the same thing.
     const req = await requestRow(pg, w.requestId);
@@ -164,7 +164,13 @@ test("approving a teacher's request creates a login she can sign in with, linked
     );
     assert.equal(audit.length, 1);
     assert.equal(audit[0].user_id, w.padmin);
-    assert.deepEqual(audit[0].metadata, { approvalId: w.approvalId, role: "teacher", createdUserId: login.id });
+    assert.deepEqual(audit[0].metadata, {
+      approvalId: w.approvalId,
+      role: "teacher",
+      createdUserId: login.id,
+      teacherId: teacherRows[0].id,
+      teacherRecord: "created",
+    });
     documented("account_request.approved", audit[0].metadata);
     const leaks = await pg.query(
       `SELECT (SELECT count(*) FROM audit_log WHERE metadata::text LIKE $1)::int AS audit,
@@ -197,11 +203,122 @@ test("a mentor's request makes a mentor login and no teacher record", { skip }, 
     const r = await decide(w.approvalId, "approved");
     assert.equal(r.decided, "approved", JSON.stringify(r));
     const login = fakeUser(w.email)!;
-    const { rows: [profile] } = await pg.query(`SELECT role FROM users WHERE id = $1`, [login.id]);
-    assert.equal(profile.role, "mentor");
+    const { rows: [profile] } = await pg.query(`SELECT role, phone FROM users WHERE id = $1`, [login.id]);
+    assert.deepEqual(profile, { role: "mentor", phone: "+919876543210" }, "her number is on her profile");
     assert.equal((await pg.query(`SELECT 1 FROM teachers WHERE user_id = $1`, [login.id])).rowCount, 0);
     assert.equal((await fake.deviceSignIn(w.email, r.password!)).status, 200);
   } finally {
+    signIn(null);
+    await f.cleanup();
+  }
+});
+
+/** The audit row an approval of this request wrote. */
+const approvedAudit = async (requestId: string) =>
+  (await pg.query(`SELECT metadata FROM audit_log WHERE action = 'account_request.approved' AND entity_id = $1`, [requestId])).rows;
+
+test("a teacher request links the unlinked roster row with her phone number instead of adding a second person", { skip }, async () => {
+  const f = fixture(pg, tag("al"));
+  try {
+    const w = await world(f, tag("alw"));
+    const code = w.t.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase();
+    const { rows: [{ zone_id }] } = await pg.query(`SELECT zone_id FROM schools WHERE id = $1`, [w.school]);
+    const other = await f.row("schools", { zone_id, name: `Other ${w.t}`, code: `O${code}` });
+    // The same number as the request, written as an admin imported it.
+    const rosterId = await f.row("teachers", { school_id: w.school, full_name: `Roster Name ${w.t}`, phone: "098765 43210" });
+    // Not her: her name with another number; her number at another school; her number, but inactive.
+    await f.row("teachers", { school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+919000000000" });
+    await f.row("teachers", { school_id: other, full_name: `Elsewhere ${w.t}`, phone: "+919876543210" });
+    await f.row("teachers", { school_id: w.school, full_name: `Gone ${w.t}`, phone: "+919876543210", active: false });
+
+    as(w.padmin, "programme_admin");
+    const r = await decide(w.approvalId, "approved");
+    assert.equal(r.decided, "approved", JSON.stringify(r));
+    const login = fakeUser(w.email)!;
+
+    const { rows: atSchool } = await pg.query(`SELECT id, user_id, full_name FROM teachers WHERE school_id = $1 ORDER BY full_name`, [w.school]);
+    assert.equal(atSchool.length, 3, "no second record was made for her");
+    assert.deepEqual(
+      atSchool.filter((t) => t.user_id).map((t) => [t.id, t.user_id, t.full_name]),
+      [[rosterId, login.id, `Roster Name ${w.t}`]],
+      "the roster row, as it was, is now her login's",
+    );
+    assert.equal((await pg.query(`SELECT 1 FROM teachers WHERE school_id = $1 AND user_id IS NULL`, [other])).rowCount, 1, "and the other school's row is untouched");
+    assert.equal((await pg.query(`SELECT phone FROM users WHERE id = $1`, [login.id])).rows[0].phone, "+919876543210");
+
+    const audit = await approvedAudit(w.requestId);
+    assert.deepEqual(audit[0].metadata, {
+      approvalId: w.approvalId,
+      role: "teacher",
+      createdUserId: login.id,
+      teacherId: rosterId,
+      teacherRecord: "linked",
+    });
+    documented("account_request.approved", audit[0].metadata);
+  } finally {
+    signIn(null);
+    await f.cleanup();
+  }
+});
+
+test("two roster rows with her number are ambiguous: a new record is made and neither is linked", { skip }, async () => {
+  const f = fixture(pg, tag("ab"));
+  try {
+    const w = await world(f, tag("abw"));
+    const first = await f.row("teachers", { school_id: w.school, full_name: `First ${w.t}`, phone: "98765 43210" });
+    const second = await f.row("teachers", { school_id: w.school, full_name: `Second ${w.t}`, phone: "+91-98765-43210" });
+
+    as(w.padmin, "programme_admin");
+    const r = await decide(w.approvalId, "approved");
+    assert.equal(r.decided, "approved", JSON.stringify(r));
+    const login = fakeUser(w.email)!;
+
+    const { rows: atSchool } = await pg.query(`SELECT id, user_id, phone FROM teachers WHERE school_id = $1`, [w.school]);
+    assert.equal(atSchool.length, 3);
+    const mine = atSchool.filter((t) => t.user_id === login.id);
+    assert.equal(mine.length, 1);
+    assert.ok(![first, second].includes(mine[0].id), "a new record, not one of the two");
+    assert.equal(mine[0].phone, "+919876543210");
+    assert.deepEqual(atSchool.filter((t) => [first, second].includes(t.id)).map((t) => t.user_id), [null, null]);
+
+    const audit = await approvedAudit(w.requestId);
+    assert.equal(audit[0].metadata.teacherId, mine[0].id);
+    assert.equal(audit[0].metadata.teacherRecord, "created");
+  } finally {
+    signIn(null);
+    await f.cleanup();
+  }
+});
+
+test("undoing an approval that was linked to a roster row releases the row and does not delete it", { skip }, async () => {
+  const f = fixture(pg, tag("au"));
+  const trigger = `test_fault_${randomUUID().replace(/-/g, "")}`;
+  try {
+    const w = await world(f, tag("auw"));
+    const rosterId = await f.row("teachers", { school_id: w.school, full_name: `Roster ${w.t}`, phone: "09876543210" });
+    // The decision itself fails, after the login and the link are made.
+    await pg.query(
+      `CREATE FUNCTION public.${trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$
+       BEGIN IF NEW.status = 'approved' THEN RAISE EXCEPTION 'fault injected by a test'; END IF; RETURN NEW; END $f$`,
+    );
+    await pg.query(
+      `CREATE TRIGGER ${trigger} BEFORE UPDATE ON account_requests FOR EACH ROW WHEN (NEW.id = '${w.requestId}') EXECUTE FUNCTION public.${trigger}()`,
+    );
+    as(w.padmin, "programme_admin");
+    const refused = await decide(w.approvalId, "approved");
+    assert.match(refused.error ?? "", /Nothing was created/, JSON.stringify(refused));
+    await pg.query(`DROP TRIGGER ${trigger} ON account_requests`);
+
+    assert.equal(fakeUser(w.email), undefined, "the Supabase login was deleted");
+    assert.deepEqual((await pg.query(`SELECT id, user_id FROM teachers WHERE school_id = $1`, [w.school])).rows, [{ id: rosterId, user_id: null }]);
+
+    // And the request can still be approved: it links the same row.
+    const ok = await decide(w.approvalId, "approved");
+    assert.equal(ok.decided, "approved", JSON.stringify(ok));
+    assert.deepEqual((await pg.query(`SELECT id FROM teachers WHERE school_id = $1 AND user_id = $2`, [w.school, fakeUser(w.email)!.id])).rows, [{ id: rosterId }]);
+  } finally {
+    await pg.query(`DROP TRIGGER IF EXISTS ${trigger} ON account_requests`);
+    await pg.query(`DROP FUNCTION IF EXISTS public.${trigger}()`);
     signIn(null);
     await f.cleanup();
   }

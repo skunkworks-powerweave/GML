@@ -243,7 +243,7 @@ export default async function RttProgressPage({
                   <tr key={`${r.teacherId}:${r.quizSlug}`}>
                     <td>
                       {r.teacherName}
-                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{r.schoolName}</div>
+                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("progress.currentSchool", { school: r.schoolName })}</div>
                     </td>
                     <td>
                       {r.quizTitle}
@@ -289,7 +289,7 @@ export default async function RttProgressPage({
                   <tr key={`${r.teacherId}:${r.packageId}`}>
                     <td>
                       {r.teacherName}
-                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{r.schoolName}</div>
+                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("progress.currentSchool", { school: r.schoolName })}</div>
                     </td>
                     <td>
                       {r.packageTitle}
@@ -335,7 +335,7 @@ export default async function RttProgressPage({
                   <tr key={i}>
                     <td>
                       {r.teacherName}
-                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{r.schoolName}</div>
+                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("progress.currentSchool", { school: r.schoolName })}</div>
                     </td>
                     <td>
                       {r.sessionTitle}

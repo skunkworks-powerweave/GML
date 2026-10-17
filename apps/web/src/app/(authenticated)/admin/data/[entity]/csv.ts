@@ -21,14 +21,14 @@ import { eq, getTableColumns, inArray, sql, type AnyColumn } from "drizzle-orm";
 import { describeWriteError } from "@/admin/db-errors";
 import { issueLine } from "@/admin/issues";
 import { adminMessage, problemsText, type Translate } from "@/admin/labels";
-import { MutationRefused, updateAudit } from "@/admin/audit-image";
+import { auditRowLabel, MutationRefused, updateAudit } from "@/admin/audit-image";
 import { acceptsNull, coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
 import { requireRole } from "@/lib/guards";
 import { getActiveGrant } from "@/lib/gates";
 import { referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
-import { withAudit } from "@/lib/audit";
+import { recordAuditTx, withAudit, type AuditInput } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 
 /**
@@ -289,8 +289,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
   const entity = getEntityOrThrow(slug);
   const session = await requireRole(mutateRolesFor(entity));
   const t = await translator();
+  if (entity.noImport) return { ok: false, inserted: 0, updated: 0, skipped: 0, errors: [{ row: -1, message: t("import.disabled") }] };
   // The columns the server sets itself on each row it writes (AdminEntity.writeStamp).
-  const stamp = (op: "create" | "update") => entity.writeStamp?.({ userId: session.user.id, op }) ?? {};
+  const stamp =(op: "create" | "update", change?: { before: Record<string, unknown>; after: Record<string, unknown> }) =>
+    entity.writeStamp?.({ userId: session.user.id, op, ...change }) ?? {};
 
   const parsed = Papa.parse<Record<string, string>>(csv, {
     header: true,
@@ -519,6 +521,17 @@ export async function importCsv(slug: string, csv: string): Promise<{
   const newRows = validRows.filter((r) => !r.id);
   const idRows = validRows.filter((r) => r.id);
 
+  // An entity flagged auditInTransaction gets one audit row per imported record,
+  // written in that record's own savepoint: a row cannot land without it.
+  const auditRow = async (sp: Parameters<typeof recordAuditTx>[0], input: Omit<AuditInput, "entityType">) => {
+    if (entity.auditInTransaction) await recordAuditTx(sp, { ...input, entityType: entity.slug });
+  };
+  const created = (id: unknown, data: Record<string, unknown>): Omit<AuditInput, "entityType"> => ({
+    action: "admin.row.create",
+    entityId: String(id),
+    metadata: { op: "import", row: auditRowLabel(entity, data) },
+  });
+
   const audited = withAudit(
     async () =>
       db.transaction(async (tx) =>
@@ -557,6 +570,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   if (!before) {
                     if (row.update) throw new MutationRefused(t("write.rowGone"));
                     await sp.insert(entity.table as never).values({ ...row.data, ...stamp("create"), id: row.id } as never);
+                    await auditRow(sp, created(row.id, row.data));
                     inserted += 1;
                     return;
                   }
@@ -566,15 +580,20 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   // As the grid's edit: a hand-typed minute equal to the stored
                   // time keeps its seconds.
                   const next = keepStoredPrecision(before, row.data);
-                  const reason = entity.guardMutation?.("update", before, { ...before, ...next });
+                  const reason = await entity.guardMutation?.("update", before, { ...before, ...next }, sp as unknown as AdminDb);
                   if (reason) throw new MutationRefused(adminMessage(t, reason));
                   // A file of ids alone changes nothing, and UPDATE needs a column.
                   if (Object.keys(next).length > 0) {
                     await sp
                       .update(entity.table as never)
-                      .set({ ...next, ...stamp("update") } as never)
+                      .set({ ...next, ...stamp("update", { before, after: { ...before, ...next } }) } as never)
                       .where(eq(idCol as never, row.id!));
                   }
+                  await auditRow(sp, {
+                    action: "admin.row.update",
+                    entityId: row.id!,
+                    metadata: { op: "import", row: auditRowLabel(entity, row.data), ...updateAudit(entity, before, next) },
+                  });
                   updated += 1;
                   if (updates.length < IMPORT_AUDITED_UPDATES) {
                     updates.push({ id: row.id, ...updateAudit(entity, before, next) });
@@ -592,7 +611,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
               const chunk = newRows.slice(start, start + chunkSize);
               try {
                 await tx.transaction(async (sp) => {
-                  await sp.insert(entity.table as never).values(chunk.map((r) => ({ ...r.data, ...stamp("create") })) as never);
+                  const rows = await (sp.insert(entity.table as never).values(chunk.map((r) => ({ ...r.data, ...stamp("create") })) as never) as unknown as {
+                    returning: () => Promise<Array<Record<string, unknown>>>;
+                  }).returning();
+                  for (const r of rows) await auditRow(sp, created(r.id, r));
                 });
                 inserted += chunk.length;
                 continue;
@@ -602,7 +624,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
               for (const row of chunk) {
                 try {
                   await tx.transaction(async (sp) => {
-                    await sp.insert(entity.table as never).values({ ...row.data, ...stamp("create") } as never);
+                    const [one] = await (sp.insert(entity.table as never).values({ ...row.data, ...stamp("create") } as never) as unknown as {
+                      returning: () => Promise<Array<Record<string, unknown>>>;
+                    }).returning();
+                    await auditRow(sp, created(one?.id, one ?? row.data));
                   });
                   inserted += 1;
                 } catch (err) {

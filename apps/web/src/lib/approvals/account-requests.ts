@@ -32,6 +32,7 @@ import { randomInt } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { accountRequests, approvals, schools, teachers, users, type ApprovalItemType } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
+import { linkAccountToRecord } from "@/app/(authenticated)/admin/users/link";
 import { recordAudit } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
 import { MUST_CHANGE_PASSWORD } from "@/lib/password-policy";
@@ -241,7 +242,7 @@ type AdminClient = ReturnType<typeof supabaseAdmin>;
  * the teacher record, the profile, then the auth login. Never throws; true
  * when nothing is left behind.
  */
-async function undoLogin(db: Db, admin: AdminClient, newId: string, requestId: string): Promise<boolean> {
+async function undoLogin(db: Db, admin: AdminClient, newId: string, requestId: string, rosterId: string | null): Promise<boolean> {
   try {
     await db.transaction(async (tx) => {
       await tx
@@ -254,6 +255,8 @@ async function undoLogin(db: Db, admin: AdminClient, newId: string, requestId: s
             eq(accountRequests.status, "pending"),
           ),
         );
+      // A roster row this approval linked was there before it: let it go, never delete it.
+      if (rosterId) await tx.update(teachers).set({ userId: null, updatedAt: new Date() }).where(and(eq(teachers.id, rosterId), eq(teachers.userId, newId)));
       await tx.delete(teachers).where(eq(teachers.userId, newId));
       await tx.execute(sql`DELETE FROM public.users WHERE id = ${newId}::uuid`);
     });
@@ -272,9 +275,9 @@ async function undoLogin(db: Db, admin: AdminClient, newId: string, requestId: s
 }
 
 /**
- * Approve an account request: create the login (and, for a teacher, her
- * teacher record at the requested school, linked to it), then decide the
- * approval. Returns the initial password for the approver to hand over.
+ * Approve an account request: create the login (and, for a teacher, link her
+ * unlinked roster row at the requested school with the same phone number, or
+ * else make her teacher record there), then decide the approval. Returns the initial password for the approver to hand over.
  */
 export async function approveAccountRequest(
   db: Db,
@@ -325,27 +328,53 @@ export async function approveAccountRequest(
   }
   const newId = data.user.id;
 
+  // The teacher record this login owns: a roster row an admin imported earlier
+  // (linked) or a new one (created). Null for every other role.
+  let teacherRecord = null as { id: string; linked: boolean } | null;
   try {
     await db.transaction(async (tx) => {
       // The on_auth_user_created trigger has already written the profile as
       // an inactive teacher; this makes it what was asked for.
       await tx.execute(sql`
-        INSERT INTO public.users (id, email, name, role, active, default_locale)
-        VALUES (${newId}::uuid, ${email}, ${request.fullName}, ${role}::public.role, true, 'en')
+        INSERT INTO public.users (id, email, name, role, active, default_locale, phone)
+        VALUES (${newId}::uuid, ${email}, ${request.fullName}, ${role}::public.role, true, 'en', ${request.phone})
         ON CONFLICT (id) DO UPDATE
           SET role = EXCLUDED.role,
               name = COALESCE(EXCLUDED.name, public.users.name),
+              phone = COALESCE(EXCLUDED.phone, public.users.phone),
               active = true,
               deleted_at = NULL,
               updated_at = now()
       `);
       if (role === "teacher") {
-        await tx.insert(teachers).values({
-          schoolId: request.schoolId!,
-          fullName: request.fullName,
-          phone: request.phone,
-          userId: newId,
-        });
+        // Exactly one active, unlinked roster row at this school with this
+        // number (last 10 digits, as the WhatsApp webhook matches) is her. None
+        // or several: a new row. Never the name.
+        const digits = (request.phone ?? "").replace(/\D/g, "");
+        const roster =
+          digits.length < 10
+            ? []
+            : await tx
+                .select({ id: teachers.id })
+                .from(teachers)
+                .where(
+                  and(
+                    eq(teachers.schoolId, request.schoolId!),
+                    eq(teachers.active, true),
+                    isNull(teachers.userId),
+                    sql`regexp_replace(coalesce(${teachers.phone}, ''), '[^0-9]', '', 'g') LIKE ${"%" + digits.slice(-10)}`,
+                  ),
+                )
+                .limit(2);
+        if (roster.length === 1 && (await linkAccountToRecord(tx as never, "teacher", roster[0]!.id, newId))) {
+          teacherRecord = { id: roster[0]!.id, linked: true };
+        } else {
+          const [created] = await tx
+            .insert(teachers)
+            .values({ schoolId: request.schoolId!, fullName: request.fullName, phone: request.phone, userId: newId })
+            .returning({ id: teachers.id });
+          teacherRecord = { id: created!.id, linked: false };
+        }
       }
       // Claim the request for this login. Losing means it was decided, or
       // another approval got here first: undo, never overwrite.
@@ -363,7 +392,7 @@ export async function approveAccountRequest(
       if (claimed.length !== 1) throw new RequestTaken();
     });
   } catch (err) {
-    const undone = await undoLogin(db, admin, newId, request.id);
+    const undone = await undoLogin(db, admin, newId, request.id, teacherRecord?.linked ? teacherRecord.id : null);
     if (err instanceof RequestTaken && undone) return { ok: false, error: "not_pending" };
     return { ok: false, error: "login_failed", detail: String(err).slice(0, 200), leftBehind: !undone, email };
   }
@@ -387,7 +416,7 @@ export async function approveAccountRequest(
     }
   }
   if (failure) {
-    const undone = await undoLogin(db, admin, newId, request.id);
+    const undone = await undoLogin(db, admin, newId, request.id, teacherRecord?.linked ? teacherRecord.id : null);
     if (!undone || failure === "decision_failed") {
       return { ok: false, error: "login_failed", detail: failure, leftBehind: !undone, email };
     }
@@ -400,7 +429,13 @@ export async function approveAccountRequest(
     entityId: request.id,
     userId: input.actor.id,
     // Never the password, in any form.
-    metadata: { approvalId: input.approvalId, role, createdUserId: newId },
+    metadata: {
+      approvalId: input.approvalId,
+      role,
+      createdUserId: newId,
+      // A teacher request only: her roster row, and whether it was there already.
+      ...(teacherRecord && { teacherId: teacherRecord.id, teacherRecord: teacherRecord.linked ? "linked" : "created" }),
+    },
   });
   return { ok: true, approvalId: input.approvalId, userId: newId, email, password };
 }

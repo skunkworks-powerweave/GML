@@ -62,7 +62,9 @@
     "rttShort": "RTT",
     "loginAccounts": "लॉगिन खाते",
     "collapseMenu": "मेनू छोटा करें",
-    "expandMenu": "मेनू बड़ा करें"
+    "expandMenu": "मेनू बड़ा करें",
+    "training": "प्रशिक्षण",
+    "myProgrammes": "मेरे कार्यक्रम"
   },
   "navSection": {
     "programme": "कार्यक्रम",
@@ -135,14 +137,27 @@
     "rubrics": "रूब्रिक",
     "scales": "ग्रेड स्केल",
     "details": "विवरण",
-    "trail": "नेविगेशन पथ"
+    "trail": "नेविगेशन पथ",
+    "training": "प्रशिक्षण",
+    "observe": "अवलोकन",
+    "profile": "मेरी प्रोफ़ाइल",
+    "assignments": "मेरे कार्य",
+    "postings": "पदस्थापन",
+    "consent": "सहमति पत्र",
+    "programmes": "कार्यक्रम",
+    "certifications": "प्रमाणन",
+    "revoke": "निरस्त करें",
+    "submissions": "असाइनमेंट प्रयास",
+    "cohorts": "समूह",
+    "programmeStaff": "कार्यक्रम स्टाफ़"
   },
   "role": {
     "super_admin": "सुपर एडमिन",
     "programme_admin": "कार्यक्रम व्यवस्थापक",
     "mentor": "मेंटर",
     "observer": "अवलोकनकर्ता",
-    "teacher": "शिक्षक"
+    "teacher": "शिक्षक",
+    "member": "सदस्य"
   },
   "action": {
     "save": "सहेजें",

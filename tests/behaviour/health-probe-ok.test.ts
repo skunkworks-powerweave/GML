@@ -48,7 +48,7 @@ test("the migrations probe knows the build's migrations whatever the working dir
   }
 });
 
-test("FR-22: /api/health's Storage check requires every bucket the app writes, SCORM packages included", async () => {
+test("FR-22: /api/health's Storage check requires every bucket the app writes, SCORM packages and documents included", async () => {
   const { createServer } = await import("node:http");
   const { BUCKETS } = await import("../../packages/shared/src/storage/buckets.ts");
   let names: string[] = [];
@@ -63,7 +63,7 @@ test("FR-22: /api/health's Storage check requires every bucket the app writes, S
   try {
     const { pingStorage } = await import("../../apps/web/src/lib/health.ts");
     names = ["videos-original", "videos-hls", "posters", "pdfs"];
-    assert.deepEqual(await pingStorage(), { ok: false, detail: "missing buckets: scorm-packages" });
+    assert.deepEqual(await pingStorage(), { ok: false, detail: "missing buckets: scorm-packages, documents" });
     names = Object.values(BUCKETS);
     assert.deepEqual(await pingStorage(), { ok: true });
   } finally {

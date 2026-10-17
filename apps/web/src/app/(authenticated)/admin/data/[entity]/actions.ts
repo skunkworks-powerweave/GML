@@ -33,7 +33,7 @@ import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
 import { requireRole } from "@/lib/guards";
 import { assertSectionGate } from "@/lib/gates";
-import { recordAudit, withAudit } from "@/lib/audit";
+import { recordAudit, recordAuditTx, withAudit } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 
 export type AdminActionState = {
@@ -57,8 +57,13 @@ function mutateRolesFor(entity: ReturnType<typeof getEntityOrThrow>) {
 }
 
 /** The columns the entity has the server set on this write (AdminEntity.writeStamp). */
-function stampFor(entity: ReturnType<typeof getEntityOrThrow>, userId: string, op: "create" | "update") {
-  return entity.writeStamp?.({ userId, op }) ?? {};
+function stampFor(
+  entity: ReturnType<typeof getEntityOrThrow>,
+  userId: string,
+  op: "create" | "update",
+  change?: { before: Record<string, unknown>; after: Record<string, unknown> },
+) {
+  return entity.writeStamp?.({ userId, op, ...change }) ?? {};
 }
 
 /**
@@ -245,6 +250,11 @@ export async function createRowAction(
   // The columns the server sets itself (who marked an attendance, and when).
   const values = { ...filled, ...stampFor(entity, session.user.id, "create") };
 
+  const createMeta = {
+    action: "admin.row.create",
+    entityType: entity.slug,
+    metadata: { op: "create", row: auditRowLabel(entity, parse.data as Record<string, unknown>) },
+  };
   const audited = withAudit(
     async () =>
       // In a transaction with the numbers the row moves (a student's
@@ -256,15 +266,14 @@ export async function createRowAction(
             returning: () => Promise<Array<Record<string, unknown>>>;
           };
           const [created] = await inserted.returning();
-          return created?.id != null ? String(created.id) : null;
+          const id = created?.id != null ? String(created.id) : null;
+          if (entity.auditInTransaction) {
+            await recordAuditTx(tx, { ...createMeta, entityId: id ?? undefined });
+          }
+          return id;
         }),
       ),
-    {
-      action: "admin.row.create",
-      entityType: entity.slug,
-      entityIdFrom: (id) => id,
-      metadata: { op: "create", row: auditRowLabel(entity, parse.data as Record<string, unknown>) },
-    },
+    { ...createMeta, entityIdFrom: (id) => id, successAuditedInside: entity.auditInTransaction },
   );
 
   try {
@@ -318,6 +327,12 @@ export async function updateRowAction(
   // the read and so re-judged every stored value, changed or not (a cycle
   // whose observer had since been deactivated could not have its topic fixed).
   const next = parse.data as Record<string, unknown>;
+  const updateMeta = {
+    action: "admin.row.update",
+    entityType: entity.slug,
+    entityId: rowId,
+    metadata: { op: "update", row: auditRowLabel(entity, next) },
+  };
   const audited = withAudit(
     async () =>
       db.transaction(async (tx) => {
@@ -334,29 +349,28 @@ export async function updateRowAction(
         // A timestamp the minute-precision form posted back unchanged keeps
         // its seconds (admin/dates.ts keepStoredPrecision).
         const write = keepStoredPrecision(before, filled);
-        const reason = entity.guardMutation?.("update", before, { ...before, ...write });
+        const reason = await entity.guardMutation?.("update", before, { ...before, ...write }, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(adminMessage(t, reason));
         const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb);
         if (problems) throw new RowProblems(problems);
-        const stamped = { ...write, ...stampFor(entity, session.user.id, "update") };
+        const stamped = { ...write, ...stampFor(entity, session.user.id, "update", { before, after: { ...before, ...write } }) };
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before, { ...before, ...stamped }], () =>
           tx
             .update(entity.table as never)
             .set(stamped as never)
             .where(eq(idCol as never, rowId)),
         );
-        return updateAudit(entity, before, auditedWrite(stamped));
+        const diff = updateAudit(entity, before, auditedWrite(stamped));
+        if (entity.auditInTransaction) {
+          await recordAuditTx(tx, { ...updateMeta, metadata: { ...updateMeta.metadata, ...diff } });
+        }
+        return diff;
       }),
     {
-      action: "admin.row.update",
-      entityType: entity.slug,
-      entityId: rowId,
-      metadata: {
-        op: "update",
-        row: auditRowLabel(entity, next),
-      },
+      ...updateMeta,
       // `changes: { field: { from, to } }` -- field names only for PII.
       metadataFrom: (diff) => diff,
+      successAuditedInside: entity.auditInTransaction,
     },
   );
 
@@ -393,6 +407,8 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
   // two reasons: a state-dependent rule (a signed-off cycle is not deletable)
   // and a before-image, since the audit row used to be literally
   // {"op":"delete"} and could not say what was removed or whom it was about.
+  const deleteMeta = { action: "admin.row.delete", entityType: entity.slug, entityId: rowId, metadata: { op: "delete" } };
+  const deleteDetail = (before: Record<string, unknown>) => ({ row: auditRowLabel(entity, before), before: deleteImage(entity, before) });
   const audited = withAudit(
     async () =>
       db.transaction(async (tx) => {
@@ -405,20 +421,21 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
           .where(eq(idCol as never, rowId))
           .for("update")) as Record<string, unknown>[];
         if (!before) return null;
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(reason.key, rowId); // the page asks the guard again for the sentence
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before], () =>
           tx.delete(entity.table as never).where(eq(idCol as never, rowId)),
         );
+        if (entity.auditInTransaction) {
+          await recordAuditTx(tx, { ...deleteMeta, metadata: { op: "delete", ...deleteDetail(before) } });
+        }
         return before;
       }),
     {
-      action: "admin.row.delete",
-      entityType: entity.slug,
-      entityId: rowId,
-      metadata: { op: "delete" },
-      metadataFrom: (before) =>
-        before ? { row: auditRowLabel(entity, before), before: deleteImage(entity, before) } : { missing: true },
+      ...deleteMeta,
+      metadataFrom: (before) => (before ? deleteDetail(before) : { missing: true }),
+      // A missing row deleted nothing, so there is no in-transaction row to rely on.
+      successAuditedInside: entity.auditInTransaction,
     },
   );
 
@@ -531,7 +548,7 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
         .where(inArray(idCol as never, rowIds as never[]))
         .for("update")) as Record<string, unknown>[];
       for (const before of befores) {
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(reason.key, String(before.id));
       }
       // Single DELETE ... WHERE id IN (...) — atomic, one round-trip.
@@ -541,6 +558,16 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
           .delete(entity.table as never)
           .where(inArray(idCol as never, rowIds as never[])),
       );
+      if (entity.auditInTransaction) {
+        for (const before of befores) {
+          await recordAuditTx(tx, {
+            action: "admin.row.delete",
+            entityType: entity.slug,
+            entityId: String(before.id),
+            metadata: { op: "bulk_delete", row: auditRowLabel(entity, before), before: deleteImage(entity, before) },
+          });
+        }
+      }
       deletedCount = befores.length;
     });
   } catch (err) {

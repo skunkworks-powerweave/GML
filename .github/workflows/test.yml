@@ -138,6 +138,41 @@ jobs:
         env:
           GML_REQUIRE_FFMPEG: "1"
 
+  upgrade:
+    name: upgrade a populated database (spec 172)
+    runs-on: ubuntu-24.04
+    # CI above migrates from EMPTY. Production is never empty: this job migrates
+    # main (what production runs), seeds it, upgrades to this commit twice, and
+    # checks existing rows, the resulting schema and main's own tests on it.
+    services:
+      postgres:
+        image: postgres:16.4-alpine
+        env:
+          POSTGRES_USER: gml
+          POSTGRES_PASSWORD: gml
+          POSTGRES_DB: gml_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gml -d gml_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gml:gml@127.0.0.1:5432/gml_ci?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the baseline is origin/main
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Upgrade check
+        run: bash scripts/upgrade-check.sh origin/main
+
   images:
     name: container images
     runs-on: ubuntu-24.04

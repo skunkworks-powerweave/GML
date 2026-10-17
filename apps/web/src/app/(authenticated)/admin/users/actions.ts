@@ -45,8 +45,8 @@ class AlreadyLinked extends Error {}
  */
 function assignableBy(actor: RoleName): readonly RoleName[] {
   return actor === "super_admin"
-    ? (["teacher", "observer", "mentor", "programme_admin", "super_admin"] as const)
-    : (["teacher", "observer", "mentor"] as const);
+    ? (["member", "teacher", "observer", "mentor", "programme_admin", "super_admin"] as const)
+    : (["member", "teacher", "observer", "mentor"] as const);
 }
 
 type Actor = { id: string; role: RoleName };

@@ -371,7 +371,41 @@
     "cyclesTitleCount": "Recent observation cycles ({count})",
     "noCycles": "No cycles yet.",
     "lockedMentorship": "Mentorship details are behind the section password. <link>Unlock →</link>",
-    "lockedObservation": "Observation history is behind the section password. <link>Unlock →</link>"
+    "lockedObservation": "Observation history is behind the section password. <link>Unlock →</link>",
+    "currentSchool": "Current school",
+    "schoolType": "School type",
+    "management": {
+      "government": "Government",
+      "private": "Private"
+    },
+    "gradesTaught": "Grades taught",
+    "loginEmail": "Login email",
+    "noLogin": "No login yet",
+    "postingsTitle": "Posting history",
+    "managePostings": "Manage postings",
+    "present": "present",
+    "yearsToConfirm": "years to be confirmed",
+    "participationTitle": "Programmes",
+    "enrolledIn": "{programme} · {cohort}",
+    "volunteer": "volunteer",
+    "revoked": "Revoked",
+    "enrolmentStatus": {
+      "active": "Active",
+      "paused": "Paused",
+      "withdrawn": "Withdrawn",
+      "completed": "Completed",
+      "not_completed": "Not completed"
+    },
+    "staffRole": {
+      "trainer": "Trainer",
+      "assistant_trainer": "Assistant trainer",
+      "indigenous_trainer": "Indigenous trainer",
+      "training_observer": "Training observer",
+      "support": "Support"
+    },
+    "certification": {
+      "indigenous_trainer": "Certified indigenous trainer"
+    }
   },
   "mentor": {
     "metaTitle": "Mentor",
