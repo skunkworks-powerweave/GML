@@ -30,7 +30,7 @@ export default async function AdminUsersPage() {
   const t = await getTranslations("admin");
   const session = await auth();
   const actorId = session?.user.id ?? "";
-  const actorRole = (session?.user.role ?? "teacher") as RoleName;
+  const actorRole = (session?.user.role ?? "member") as RoleName;
 
   // SM-9: opening a surface that lists every account email is itself worth
   // recording, for the same reason the bulk PII exports are.

@@ -85,7 +85,7 @@ export default async function RepoSchoolDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  const role = session?.user?.role ?? "teacher";
+  const role = session?.user?.role ?? "member";
   if (!READ_ROLES.has(role)) {
     redirect("/forbidden");
   }
