@@ -335,7 +335,7 @@ initial password exists only on the approver's screen.
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `account_request.submitted` | The public form recorded a request and its pending approval. `user_id` is null on purpose: the person has no account, and whoever may be signed in on that browser did not make it. A second request from an address that already has one waiting, a filled-in honeypot and a throttled request write nothing | `approvalId`, `requestedRole` ("teacher" / "mentor" / "observer") |
-| `account_request.approved` | A programme admin or super admin approved a request: the login (and, for a teacher, her teacher record at the requested school) was created and the approval recorded. `user_id` is the approver | `approvalId`, `role` (the role the login was given), `createdUserId` |
+| `account_request.approved` | A programme admin or super admin approved a request: the login (and, for a teacher, her teacher record at the requested school: an unlinked roster row with the same phone number if exactly one exists, otherwise a new row) was created and the approval recorded. `user_id` is the approver | `approvalId`, `role` (the role the login was given), `createdUserId`, and for a teacher request only `teacherId` (her teacher record) and `teacherRecord` ("linked" to an existing roster row / "created") |
 | `account_request.rejected` | A programme admin or super admin rejected a request; the reason is on the request and the approval | `approvalId` |
 
 ## grading.* — grade scales and observation rubrics (`/admin/grading`, `lib/grading/admin.ts`)

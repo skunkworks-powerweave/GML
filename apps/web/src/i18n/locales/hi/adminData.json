@@ -753,7 +753,8 @@
   "guard": {
     "cycleUndeletable": "यह चक्र \"{stage, select, nominated {नामांकित} pre_submitted {अवलोकन-पूर्व फॉर्म जमा} observed {अवलोकित} post_submitted {अवलोकन-पश्चात फॉर्म जमा} complete {पूर्ण} other {{stage}}}\" अवस्था में है और इसके अंतर्गत काम दर्ज है; इसे ग्रिड से हटाया नहीं जा सकता।",
     "cycleFieldLocked": "यह चक्र \"{stage, select, nominated {नामांकित} pre_submitted {अवलोकन-पूर्व फॉर्म जमा} observed {अवलोकित} post_submitted {अवलोकन-पश्चात फॉर्म जमा} complete {पूर्ण} other {{stage}}}\" अवस्था में है: इसका {field, select, teacherId {शिक्षक} kind {प्रकार} other {अवलोकनकर्ता}} अब बदला नहीं जा सकता।",
-    "quizUndeletable": "क्विज़ डेटा तालिका से नहीं हटाया जाता: इससे हर शिक्षार्थी के प्रयास और परिणाम मिट जाएँगे। उसे वापस लेने के लिए सक्रिय को 'नहीं' करें।"
+    "quizUndeletable": "क्विज़ डेटा तालिका से नहीं हटाया जाता: इससे हर शिक्षार्थी के प्रयास और परिणाम मिट जाएँगे। उसे वापस लेने के लिए सक्रिय को 'नहीं' करें।",
+    "sessionHasVideos": "इस सत्र से {count, plural, one {# वीडियो} other {# वीडियो}} जुड़ा है, इसलिए इसे हटाया नहीं जा सकता। पहले {count, plural, one {उसे} other {उन्हें}} किसी दूसरे सत्र में ले जाएँ या हटा दें।"
   },
   "references": {
     "classLabel": "{school} · कक्षा {grade}",

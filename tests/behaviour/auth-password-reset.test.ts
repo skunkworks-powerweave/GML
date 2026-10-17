@@ -32,7 +32,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { request, resetRequest, outcome, form, renderSync, closeAppDb, webRequire } from "./_auth-harness.ts";
-import { needsDatabase } from "./_harness.js";
+import { Client } from "pg";
+import { needsDatabase, DATABASE_URL } from "./_harness.js";
 import { fakeGoTrue, type FakeGoTrue } from "./_fake_gotrue.ts";
 
 // Password sign-in is throttled by a Postgres counter (auth.ts signInAllowed).
@@ -46,6 +47,8 @@ const confirmRoute = () => import("../../apps/web/src/app/auth/confirm/route.ts"
 
 let fake: FakeGoTrue;
 let restoreEnv: () => void;
+let pg: Client;
+const profiles: string[] = [];
 const IP = `198.19.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 
 const savedAppUrl = process.env.APP_URL;
@@ -54,6 +57,8 @@ before(async () => {
   if (skip) return;
   fake = await fakeGoTrue();
   restoreEnv = fake.install();
+  pg = new Client({ connectionString: DATABASE_URL });
+  await pg.connect();
   process.env.APP_URL = "https://lms.example.test";
 });
 
@@ -63,12 +68,22 @@ after(async () => {
   else process.env.APP_URL = savedAppUrl;
   restoreEnv();
   await fake.close();
+  await pg.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [profiles]).catch(() => undefined);
+  await pg.end();
   await closeAppDb();
 });
 
-function makeUser() {
+/**
+ * A login with its LMS profile. The real access-token hook refuses an account
+ * with no public.users row, and auth() re-reads that row on every request, so a
+ * session without one is (rightly) signed out.
+ */
+async function makeUser() {
   const password = `old-${randomUUID()}`;
-  return { ...fake.addUser({ email: `reset-${randomUUID()}@example.test`, password }), password };
+  const u = fake.addUser({ email: `reset-${randomUUID()}@example.test`, password });
+  await pg.query("INSERT INTO users (id, email, name, role, active) VALUES ($1, $2, 'Reset test', 'teacher', true)", [u.id, u.email]);
+  profiles.push(u.id);
+  return { ...u, password };
 }
 
 /** A browser signed in the ordinary way, with a password. */
@@ -90,7 +105,7 @@ async function recoverySession(userId: string, ageSeconds = 0) {
 const NEW = "a-brand-new-password";
 
 test("a signed-in browser cannot set a new password at /login/reset without the current one", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   await passwordSession(u);
   const { resetPasswordAction } = await resetActions();
   const before = fake.calls("PUT", "/user").length;
@@ -103,7 +118,7 @@ test("a signed-in browser cannot set a new password at /login/reset without the 
 });
 
 test("the reset page sends an ordinary session to Settings instead of offering the form", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   await passwordSession(u);
   const { default: ResetPasswordPage } = await resetPage();
   const res = await outcome(() => ResetPasswordPage());
@@ -111,7 +126,7 @@ test("the reset page sends an ordinary session to Settings instead of offering t
 });
 
 test("a recovery-link session sets the new password and ends the other sessions", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   const phone = await fake.deviceSignIn(u.email, u.password);
   await recoverySession(u.id);
 
@@ -128,7 +143,7 @@ test("a recovery-link session sets the new password and ends the other sessions"
 });
 
 test("a recovery session is only good for a short while after the link was followed", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   await recoverySession(u.id, 60 * 60);
   const { resetPasswordAction } = await resetActions();
   const res = await outcome(() => resetPasswordAction(undefined, form({ password: NEW, confirm: NEW })));
@@ -160,7 +175,7 @@ async function followEmailedLink(query: string): Promise<string> {
 }
 
 test("the emailed recovery link, opened in a fresh browser, offers the form and the form sets the password", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   const phone = await fake.deviceSignIn(u.email, u.password);
   const hash = fake.issueOtp(u.id, "recovery");
   const landed = await followEmailedLink(`token_hash=${hash}&type=recovery&next=%2Flogin%2Freset`);
@@ -184,7 +199,7 @@ test("the emailed recovery link, opened in a fresh browser, offers the form and 
 });
 
 test("a magic-link session proves the same mailbox, and may set a password while it is fresh", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   const hash = fake.issueOtp(u.id, "magiclink");
   await followEmailedLink(`token_hash=${hash}&type=magiclink&next=%2Fdashboard`);
   const { resetPasswordAction } = await resetActions();

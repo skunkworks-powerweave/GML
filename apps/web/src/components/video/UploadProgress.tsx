@@ -19,12 +19,61 @@
 // literal string "pending" -- and passed that to onComplete as if it were a
 // video_submissions id.
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { beginUploadAction, completeUploadAction } from "@/app/(authenticated)/uploads/actions";
 import { useRouter } from "next/navigation";
 import { startResumableUpload, type UploadHandle } from "@/lib/video/tus-upload";
 import { confirmUpload } from "@/lib/video/confirm-upload";
+import { isVideoProcessing } from "@/lib/video/labels";
+
+// Same cadence as RefreshWhileProcessing: every 15 s, only while the tab is
+// visible, and never for longer than 20 minutes.
+const POLL_EVERY_MS = 15_000;
+const STOP_AFTER_MS = 20 * 60_000;
+
+/**
+ * Renders nothing. While its row reads "transcoding" it asks the server for the
+ * video's status (GET /api/videos/[id]/status, authorized there) and reports
+ * once the worker is done with it, so the row ends at "ready" or "failed"
+ * instead of saying "transcoding" until the page is reloaded. Unmounting (the
+ * row left "transcoding", or the tray went away) stops it.
+ */
+export function WatchTranscode({
+  id,
+  submissionId,
+  onSettled,
+}: {
+  id: string;
+  submissionId: string;
+  onSettled: (id: string, failed: boolean) => void;
+}) {
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      if (Date.now() - started > STOP_AFTER_MS) {
+        clearInterval(timer);
+        return;
+      }
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/api/videos/${submissionId}/status`, { cache: "no-store" });
+        if (res.status >= 400 && res.status < 500) {
+          // Signed out, no access, or no such video: asking again will not change it.
+          clearInterval(timer);
+          return;
+        }
+        if (!res.ok) return;
+        const { status } = (await res.json()) as { status: string };
+        if (!isVideoProcessing(status)) onSettled(id, status === "failed");
+      } catch {
+        // Offline, or an unreadable answer: the next tick asks again.
+      }
+    }, POLL_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [id, submissionId, onSettled]);
+  return null;
+}
 
 type UploadProgressProps = {
   contextType:
@@ -63,9 +112,20 @@ export function UploadProgress({ contextType, contextId, quarter, onComplete }: 
     inputRef.current?.click();
   }
 
-  function updateUpload(id: string, patch: Partial<UploadState>) {
+  // Stable (setUploads is), so WatchTranscode's timer is not reset by renders.
+  const updateUpload = useCallback((id: string, patch: Partial<UploadState>) => {
     setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
-  }
+  }, []);
+
+  // The worker is done with a confirmed upload (WatchTranscode). Refresh so the
+  // "My recent uploads" table agrees with the tray, as confirm() does.
+  const settle = useCallback(
+    (id: string, failed: boolean) => {
+      updateUpload(id, failed ? { status: "failed", errorMessage: t("upload.transcodeFailed") } : { status: "ready" });
+      router.refresh();
+    },
+    [updateUpload, router, t],
+  );
 
   // 3. Tell the server. It verifies the object against the reserved size
   //    before queueing -- a client claiming completion having uploaded
@@ -260,6 +320,9 @@ export function UploadProgress({ contextType, contextId, quarter, onComplete }: 
                     >
                       {u.errorMessage}
                     </div>
+                  ) : null}
+                  {u.status === "transcoding" && u.videoSubmissionId ? (
+                    <WatchTranscode id={u.id} submissionId={u.videoSubmissionId} onSettled={settle} />
                   ) : null}
                   {u.status === "unconfirmed" && u.videoSubmissionId ? (
                     <button

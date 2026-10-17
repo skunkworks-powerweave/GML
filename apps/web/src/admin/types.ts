@@ -140,13 +140,17 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * State-dependent write rules. Called by the grid's update (with the row as
    * it is and as it would become) and delete (with the row as it is), inside
    * the write's transaction and after the row is locked. Returns the reason
-   * shown to the operator to refuse the write, or null to allow it.
+   * shown to the operator to refuse the write, or null to allow it. A rule that
+   * needs another table (a session with videos attached) is async and reads
+   * through `db`: the write's own transaction, so it judges what the write
+   * would leave behind. Every caller awaits it.
    */
   guardMutation?: (
     op: "update" | "delete",
     before: Record<string, unknown>,
-    next?: Record<string, unknown>,
-  ) => AdminMessage | null;
+    next: Record<string, unknown> | undefined,
+    db: AdminDb,
+  ) => AdminMessage | null | Promise<AdminMessage | null>;
   /**
    * CSV import only: the form fields that together say "this record is
    * already on the table", for a row added WITHOUT an id (a hand-made roster).

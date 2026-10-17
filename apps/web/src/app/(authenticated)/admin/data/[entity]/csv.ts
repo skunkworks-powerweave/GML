@@ -566,7 +566,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   // As the grid's edit: a hand-typed minute equal to the stored
                   // time keeps its seconds.
                   const next = keepStoredPrecision(before, row.data);
-                  const reason = entity.guardMutation?.("update", before, { ...before, ...next });
+                  const reason = await entity.guardMutation?.("update", before, { ...before, ...next }, sp as unknown as AdminDb);
                   if (reason) throw new MutationRefused(adminMessage(t, reason));
                   // A file of ids alone changes nothing, and UPDATE needs a column.
                   if (Object.keys(next).length > 0) {

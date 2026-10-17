@@ -62,7 +62,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@gml/db";
-import { teachers, users } from "@gml/db/schema";
+import { mentors, teachers, users } from "@gml/db/schema";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
@@ -118,37 +118,20 @@ export async function auth(): Promise<Session | null> {
   // enum change should fail closed rather than flow into a role comparison.
   if (!id || !isRoleName(role)) return null;
 
-  // An ADMINISTRATIVE claim is confirmed against the profile, every time.
+  // THE TOKEN SAYS WHO; THE DATABASE SAYS WHAT THEY MAY STILL DO.
   //
-  // The token is verified locally and is honoured until it expires, and
-  // nothing can recall one already issued -- ending a user's sessions only
-  // stops the NEXT mint. For most roles that window is an acceptable cost of
-  // a zero-query session read. For these two it is not: a super_admin demoted
-  // at 10:00 kept /admin/users until their token expired, which was long
-  // enough to create a replacement super_admin account and make the demotion
-  // pointless. Administrators are a handful of people, so the price is one
-  // primary-key read per request for them. (Teachers pay one read of their
-  // teacher record, below; mentors and observers nothing.)
-  let effectiveRole: RoleName = role;
-  if (ADMIN_ROLES.has(role)) {
-    const current = await currentRole(id);
-    if (!current) return null;
-    effectiveRole = current;
-  }
-
-  // A TEACHER WHOSE TEACHER RECORD IS DEACTIVATED IS SIGNED OUT, NOW.
-  //
-  // Deactivating a teacher happens on her teachers row (the data tables'
-  // Active), not on her login, and nothing read that row at sign-in or on a
-  // request: she kept every page, and the access-token hook -- which checks
-  // public.users only -- went on minting her tokens. So for the teacher role
-  // the row is read here, once per request (cached), and an inactive one ends
-  // the session exactly as an inactive account does: auth() answers null
-  // everywhere, so pages send her to /login and APIs answer 401, and
-  // signInWithPassword refuses her with the "inactive" message. A teacher
-  // account with NO teachers row, and every other role, is unaffected. The
-  // price is one indexed read per teacher request (teachers_user_id_uq).
-  if (effectiveRole === "teacher" && (await teacherRecordLocked(id))) return null;
+  // The token is verified locally and is honoured until it expires (up to an
+  // hour), and nothing can recall one already issued -- ending a user's
+  // sessions only stops the NEXT mint. So the account is read on every request,
+  // for every role (spec 172, F1-04): a deactivated or re-roled mentor,
+  // observer or teacher used to keep their old access for that long, as a
+  // demoted super_admin once did. actorStatus answers null for a missing,
+  // inactive or deleted profile, and for a login whose own record is
+  // deactivated (a teacher's teachers row, a mentor's mentors row); auth()
+  // then answers null everywhere, so pages send them to /login and APIs
+  // answer 401. The price is one primary-key read per request, cached.
+  const effectiveRole = await actorStatus(id);
+  if (!effectiveRole) return null;
 
   return {
     user: {
@@ -161,8 +144,6 @@ export async function auth(): Promise<Session | null> {
     },
   };
 }
-
-const ADMIN_ROLES: ReadonlySet<RoleName> = new Set<RoleName>(["programme_admin", "super_admin"]);
 
 /** How long after following an emailed link it may be used to set a password. */
 export const RECOVERY_WINDOW_SECONDS = 15 * 60;
@@ -225,20 +206,33 @@ export async function recoverySessionState(): Promise<"recovery" | "expired" | "
 
 /**
  * The role public.users holds for `id` now, or null when the profile is
- * missing, inactive or soft-deleted -- the same refusals the access-token hook
- * applies at mint time. A failed read is also null: auth() fails closed.
+ * missing, inactive or soft-deleted -- the access-token hook's refusals at mint
+ * time -- or when the login's own record is deactivated: an inactive teachers
+ * row for a teacher, an inactive mentors row for a mentor (each at most one row:
+ * teachers_user_id_uq, mentors_user_id_uq). A login with no such record is
+ * unaffected. A failed read is null: auth() fails closed.
  *
  * cache(): a page render calls auth() from the layout, the page and its guards;
  * within one request this is read once.
  */
-const currentRole = cache(async (id: string): Promise<RoleName | null> => {
+const actorStatus = cache(async (id: string): Promise<RoleName | null> => {
   try {
     const [row] = await db
-      .select({ role: users.role, active: users.active, deletedAt: users.deletedAt })
+      .select({
+        role: users.role,
+        active: users.active,
+        deletedAt: users.deletedAt,
+        teacherActive: teachers.active,
+        mentorActive: mentors.active,
+      })
       .from(users)
+      .leftJoin(teachers, eq(teachers.userId, users.id))
+      .leftJoin(mentors, eq(mentors.userId, users.id))
       .where(eq(users.id, id))
       .limit(1);
     if (!row || !row.active || row.deletedAt || !isRoleName(row.role)) return null;
+    if (row.role === "teacher" && row.teacherActive === false) return null;
+    if (row.role === "mentor" && row.mentorActive === false) return null;
     return row.role;
   } catch {
     return null;
@@ -246,38 +240,23 @@ const currentRole = cache(async (id: string): Promise<RoleName | null> => {
 });
 
 /**
- * Is this teacher account locked out by its teacher record? True when the
- * account's teachers row (at most one: teachers_user_id_uq) exists and is
- * inactive; false when it is active or there is none. A failed read is true:
- * auth() fails closed, as currentRole does. Cached per request.
+ * After a correct password: is this account locked out by its own record (an
+ * inactive teachers row for a teacher, an inactive mentors row for a mentor)?
+ * "locked", "open", or "unknown" when it could not be read (the sign-in is then
+ * refused as unavailable rather than let through).
  */
-const teacherRecordLocked = cache(async (id: string): Promise<boolean> => {
+async function signInRecord(id: string): Promise<"locked" | "open" | "unknown"> {
   try {
     const [row] = await db
-      .select({ active: teachers.active })
-      .from(teachers)
-      .where(eq(teachers.userId, id))
-      .limit(1);
-    return Boolean(row && !row.active);
-  } catch {
-    return true;
-  }
-});
-
-/**
- * After a correct password: is this account a teacher whose teacher record is
- * inactive? "locked", "open", or "unknown" when it could not be read (the
- * sign-in is then refused as unavailable rather than let through).
- */
-async function signInTeacherRecord(id: string): Promise<"locked" | "open" | "unknown"> {
-  try {
-    const [row] = await db
-      .select({ role: users.role, teacherActive: teachers.active })
+      .select({ role: users.role, teacherActive: teachers.active, mentorActive: mentors.active })
       .from(users)
       .leftJoin(teachers, eq(teachers.userId, users.id))
+      .leftJoin(mentors, eq(mentors.userId, users.id))
       .where(eq(users.id, id))
       .limit(1);
-    return row?.role === "teacher" && row.teacherActive === false ? "locked" : "open";
+    const locked =
+      (row?.role === "teacher" && row.teacherActive === false) || (row?.role === "mentor" && row.mentorActive === false);
+    return locked ? "locked" : "open";
   } catch {
     return "unknown";
   }
@@ -318,12 +297,12 @@ export async function signInWithPassword(
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: signInErrorCode(error) };
     await refundSignIn(allowed);
-    // The credentials were right, so the session exists: a teacher whose
-    // teacher record is deactivated is signed straight back out of it and
+    // The credentials were right, so the session exists: a teacher or mentor
+    // whose own record is deactivated is signed straight back out of it and
     // told what an inactive account is told (see auth()). Like the hook's
     // 403, this is only reachable with the correct password.
     const userId = data.user?.id;
-    const record = userId ? await signInTeacherRecord(userId) : "open";
+    const record = userId ? await signInRecord(userId) : "open";
     if (record !== "open") {
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
       return { error: record === "locked" ? "inactive" : "unavailable" };

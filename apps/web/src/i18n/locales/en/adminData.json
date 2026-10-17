@@ -753,7 +753,8 @@
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
     "cycleFieldLocked": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\": its {field, select, teacherId {teacher} kind {kind} other {observer}} can no longer be changed.",
-    "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it."
+    "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it.",
+    "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",

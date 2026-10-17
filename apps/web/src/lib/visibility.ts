@@ -55,12 +55,12 @@ export async function teacherIdFor(db: Db, actor: Actor): Promise<string | null>
   return row?.id ?? null;
 }
 
-/** mentors.id for the signed-in user, or null if they are not a mentor. */
+/** mentors.id for the signed-in user, or null if they are not a mentor or their mentor record is inactive. */
 export async function mentorIdFor(db: Db, actor: Actor): Promise<string | null> {
   const [row] = await db
     .select({ id: mentors.id })
     .from(mentors)
-    .where(eq(mentors.userId, actor.id))
+    .where(and(eq(mentors.userId, actor.id), eq(mentors.active, true)))
     .limit(1);
   return row?.id ?? null;
 }

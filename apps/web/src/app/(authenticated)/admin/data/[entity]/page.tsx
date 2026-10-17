@@ -68,7 +68,7 @@ import { istDayRange, toIstDate, toIstDateTime } from "@/admin/dates";
 import { dateInputType, enumOptions } from "@/admin/zod-shape";
 import { adminMessage, columnLabel, entityLabel, enumLabel, fieldLabel, rowFormText, type Translate } from "@/admin/labels";
 import { deleteWarning } from "@/admin/delete-effects";
-import type { AdminMessage } from "@/admin/types";
+import type { AdminDb, AdminMessage } from "@/admin/types";
 import { RowForm } from "./row-form";
 import { DeleteRowButton } from "./delete-button";
 import { ImportCsv } from "./import-csv";
@@ -590,7 +590,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       .from(entity.table as never)
       .where(eq(idCol as never, lockedRowId))
       .limit(1)) as Record<string, unknown>[];
-    const reason = locked ? entity.guardMutation("delete", locked) : null;
+    const reason = locked ? await entity.guardMutation("delete", locked, undefined, db as unknown as AdminDb) : null;
     lockedReason = reason ? adminMessage(tl, reason) : null;
   }
   const gridError = rawError

@@ -233,7 +233,8 @@
         "failed": "Upload failed. Please try again, or send the video over WhatsApp."
       },
       "unconfirmed": "Your video is uploaded, but we could not confirm it with the server. Check your connection and tap Retry; it will not upload again.",
-      "notConfirmed": "Upload could not be confirmed."
+      "notConfirmed": "Upload could not be confirmed.",
+      "transcodeFailed": "Transcode failed. Contact your programme admin."
     },
     "player": {
       "failure": {

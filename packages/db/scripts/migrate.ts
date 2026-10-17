@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { Pool } from "pg";
 import { poolConfig } from "../src/client.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -127,6 +128,28 @@ function reportNotices(pool: Pool): void {
   });
 }
 
+/**
+ * Report ledger rows that no migration file accounts for, before anything runs.
+ *
+ * drizzle's migrate() compares only the newest created_at and never checks a
+ * stored hash, so a released file edited afterwards, or a ledger written from
+ * another branch, goes unnoticed and the environments drift apart. Report-only
+ * for now (spec 172, P0-08); task F2-06 makes a foreign row fatal.
+ */
+async function reportLedger(pool: Pool, migrationsFolder: string): Promise<void> {
+  const { rows: found } = await pool.query("SELECT to_regclass('drizzle.__drizzle_migrations') AS t");
+  if (!found[0]?.t) return; // fresh database: nothing applied yet
+  const known = new Set(readMigrationFiles({ migrationsFolder }).map((m) => m.hash));
+  const { rows } = await pool.query<{ id: number; hash: string }>(
+    "SELECT id, hash FROM drizzle.__drizzle_migrations ORDER BY created_at",
+  );
+  const foreign = rows.filter((r) => !known.has(r.hash));
+  console.log(`[migrate] ledger: ${rows.length - foreign.length}/${rows.length} applied rows match a migration file`);
+  for (const r of foreign) {
+    console.warn(`[migrate] WARNING: ledger row ${r.id} (hash ${r.hash.slice(0, 12)}) matches no migration file`);
+  }
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -141,6 +164,7 @@ async function main() {
   reportNotices(pool);
   const db = drizzle(pool);
   const migrationsFolder = resolve(__dirname, "..", "src", "migrations");
+  await reportLedger(pool, migrationsFolder);
   console.log(`[migrate] applying drizzle migrations from ${migrationsFolder} ...`);
   await migrate(db, { migrationsFolder });
   console.log("[migrate] drizzle migrations done; applying _post SQL ...");

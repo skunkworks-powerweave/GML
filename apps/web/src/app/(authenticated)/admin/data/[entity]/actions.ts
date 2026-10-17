@@ -334,7 +334,7 @@ export async function updateRowAction(
         // A timestamp the minute-precision form posted back unchanged keeps
         // its seconds (admin/dates.ts keepStoredPrecision).
         const write = keepStoredPrecision(before, filled);
-        const reason = entity.guardMutation?.("update", before, { ...before, ...write });
+        const reason = await entity.guardMutation?.("update", before, { ...before, ...write }, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(adminMessage(t, reason));
         const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb);
         if (problems) throw new RowProblems(problems);
@@ -405,7 +405,7 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
           .where(eq(idCol as never, rowId))
           .for("update")) as Record<string, unknown>[];
         if (!before) return null;
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(reason.key, rowId); // the page asks the guard again for the sentence
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before], () =>
           tx.delete(entity.table as never).where(eq(idCol as never, rowId)),
@@ -531,7 +531,7 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
         .where(inArray(idCol as never, rowIds as never[]))
         .for("update")) as Record<string, unknown>[];
       for (const before of befores) {
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(reason.key, String(before.id));
       }
       // Single DELETE ... WHERE id IN (...) — atomic, one round-trip.

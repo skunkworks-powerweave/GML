@@ -129,54 +129,59 @@ export function maskIp(ip: string | undefined): string | undefined {
   return "masked";
 }
 
+/** The audit_log row for `input`: actor, masked IP and user agent resolved from the request scope. */
+async function auditValues(input: AuditInput) {
+  const userId = await resolveActor(input.userId);
+  let ip: string | undefined = input.ipOverride;
+  let ua: string | undefined;
+  // `headers()` only works inside a request scope. The login flow's
+  // rate-limit-down branch already has the IP in hand; if it throws (no
+  // request scope) we treat that as a soft miss and still try to persist
+  // what we have.
+  try {
+    const hdr = await headers();
+    if (!ip) {
+      // lib/request-ip, not the raw X-Forwarded-For head this used to read:
+      // Caddy APPENDS to that header, so its first element is whatever the
+      // client sent, and this column is the forensic record an administrator
+      // reads when investigating exactly that kind of caller. UNKNOWN_IP
+      // becomes undefined so a request with no proxy header still stores
+      // NULL ("not captured") rather than the literal marker.
+      const resolved = clientIpFrom(hdr);
+      ip = resolved === UNKNOWN_IP ? undefined : resolved;
+    }
+    ua = hdr.get("user-agent")?.slice(0, MAX_STORED_USER_AGENT) ?? undefined;
+  } catch {
+    // No request headers (e.g. background job) — proceed without them.
+  }
+
+  // MASK BEFORE WRITING. Migration 0020 documented audit_log.ip as holding
+  // "the MASKED requesting IP (last octet stripped, same shape as audit.ip —
+  // see auth.ts maskIp)". BOTH halves of that were false: audit.ip held the
+  // RAW address, and `maskIp` did not exist anywhere in the codebase. The
+  // masking was described in a migration comment, cited by other comments,
+  // and implemented by nothing.
+  //
+  // It matters because this column is read by every administrator through
+  // /admin/audit. A raw address plus a timestamp is a per-user location
+  // history of staff and, through the learner surfaces, of visits to
+  // particular schools. The masked form still distinguishes "many sources"
+  // from "one source", which is what an investigation actually needs.
+  ip = maskIp(ip);
+  return {
+    userId,
+    action: input.action,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    ip,
+    userAgent: ua,
+    metadata: input.metadata ?? {},
+  };
+}
+
 export async function recordAudit(input: AuditInput): Promise<boolean> {
   try {
-    const userId = await resolveActor(input.userId);
-    let ip: string | undefined = input.ipOverride;
-    let ua: string | undefined;
-    // `headers()` only works inside a request scope. The login flow's
-    // rate-limit-down branch already has the IP in hand; if it throws (no
-    // request scope) we treat that as a soft miss and still try to persist
-    // what we have.
-    try {
-      const hdr = await headers();
-      if (!ip) {
-        // lib/request-ip, not the raw X-Forwarded-For head this used to read:
-        // Caddy APPENDS to that header, so its first element is whatever the
-        // client sent, and this column is the forensic record an administrator
-        // reads when investigating exactly that kind of caller. UNKNOWN_IP
-        // becomes undefined so a request with no proxy header still stores
-        // NULL ("not captured") rather than the literal marker.
-        const resolved = clientIpFrom(hdr);
-        ip = resolved === UNKNOWN_IP ? undefined : resolved;
-      }
-      ua = hdr.get("user-agent")?.slice(0, MAX_STORED_USER_AGENT) ?? undefined;
-    } catch {
-      // No request headers (e.g. background job) — proceed without them.
-    }
-
-    // MASK BEFORE WRITING. Migration 0020 documented audit_log.ip as holding
-    // "the MASKED requesting IP (last octet stripped, same shape as audit.ip —
-    // see auth.ts maskIp)". BOTH halves of that were false: audit.ip held the
-    // RAW address, and `maskIp` did not exist anywhere in the codebase. The
-    // masking was described in a migration comment, cited by other comments,
-    // and implemented by nothing.
-    //
-    // It matters because this column is read by every administrator through
-    // /admin/audit. A raw address plus a timestamp is a per-user location
-    // history of staff and, through the learner surfaces, of visits to
-    // particular schools. The masked form still distinguishes "many sources"
-    // from "one source", which is what an investigation actually needs.
-    ip = maskIp(ip);
-    await db.insert(auditLog).values({
-      userId,
-      action: input.action,
-      entityType: input.entityType,
-      entityId: input.entityId,
-      ip,
-      userAgent: ua,
-      metadata: input.metadata ?? {},
-    });
+    await db.insert(auditLog).values(await auditValues(input));
     return true;
   } catch (err) {
     // Best-effort: never throw out of recordAudit. The boolean return lets the
@@ -184,6 +189,16 @@ export async function recordAudit(input: AuditInput): Promise<boolean> {
     console.error("[audit] failed to insert", err);
     return false;
   }
+}
+
+/**
+ * Audit row written INSIDE the caller's transaction, for the records spec 172
+ * treats as compliance evidence (certification, staffing, enrolment status and
+ * completion, transfers, consent, review decisions). Unlike recordAudit it
+ * throws, so the business change and its audit row commit or roll back together.
+ */
+export async function recordAuditTx(tx: Pick<typeof db, "insert">, input: AuditInput): Promise<void> {
+  await tx.insert(auditLog).values(await auditValues(input));
 }
 
 /**

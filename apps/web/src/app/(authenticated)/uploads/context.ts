@@ -13,7 +13,7 @@ import { db } from "@gml/db";
 import { classes, mentorMeetings, mentorPairings, mentors, observationCycles, phases, rttSubjects, schools, sessions, subjects, teachers, terms } from "@gml/db/schema";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { hasAnyRole } from "@gml/shared/auth/roles";
+import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { assertCanAccessCycle, assertCanAccessPairing, isUuid, pairingClosed, sessionVideoAccess, type Actor } from "@/lib/authz";
 import { rttScope } from "@/lib/rtt/scope";
@@ -255,7 +255,7 @@ export async function describeUploadTarget(
         .where(eq(observationCycles.id, id!))
         .limit(1);
       return described({
-        title: joined(t("context.title.lesson", { code: c!.code }), c!.topic, actor.role !== "teacher" && c!.teacherName),
+        title: joined(t("context.title.lesson", { code: c!.code }), c!.topic, hasAnyRole(actor.role, STAFF_ROLES) && c!.teacherName),
         audience: t("context.audience.cycle"),
         whatsappText: cycleCaption(c!.code),
       });
@@ -315,7 +315,7 @@ export async function describeUploadTarget(
         .limit(1);
       const date = await dateFormatter();
       return described({
-        title: joined(t("context.title.session", { grade: s!.grade, date: date(new Date(`${s!.date}T00:00:00+05:30`)) }), s!.subject, s!.topic, actor.role !== "teacher" && `${s!.school} · ${s!.teacherName}`),
+        title: joined(t("context.title.session", { grade: s!.grade, date: date(new Date(`${s!.date}T00:00:00+05:30`)) }), s!.subject, s!.topic, hasAnyRole(actor.role, STAFF_ROLES) && `${s!.school} · ${s!.teacherName}`),
         audience: t("context.audience.session"),
         whatsappText: null,
       });
