@@ -29,6 +29,7 @@ import { fixture, type Fixture } from "./_admin-fixture.js";
 import { withRowFault } from "./_fake_gotrue.ts";
 import { day, trainingWorld } from "./_training-admin-world.js";
 import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
+import { REF_OPTION_LIMIT } from "../../apps/web/src/admin/references.ts";
 import { INTL_LOCALE, loadMessages } from "../../apps/web/src/i18n/config.ts";
 
 const skip = needsDatabase();
@@ -310,10 +311,8 @@ test("linking a login: a compare-and-set audited in the same transaction; each r
       assert.deepEqual(await link(free, admin, tsering), { kind: "redirect", location: `/admin/programmes/participants/${tsering}?error=login_taken` });
 
       // Two administrators at once, two logins for one participant: one claims her, the other is told.
-      const [a, b] = await Promise.all([
-        link(await w.login("member", "race-a"), admin, tsering),
-        link(await w.login("teacher", "race-b"), admin, tsering),
-      ]);
+      const [raceA, raceB] = [await w.login("member", "race-a"), await w.login("teacher", "race-b")];
+      const [a, b] = await Promise.all([link(raceA, admin, tsering), link(raceB, admin, tsering)]);
       const results = [a, b].map((o) => (o.kind === "redirect" ? o.location.slice(o.location.indexOf("?")) : o.kind)).sort();
       assert.deepEqual(results, ["?done=linked", "?error=already_linked"], "exactly one claims her");
       assert.equal((await linkedRows(tsering)).length, 1);
@@ -330,6 +329,38 @@ test("linking a login: a compare-and-set audited in the same transaction; each r
       // A super admin links as well.
       const byBoss = await f.row("ascend_participants", { full_name: `Boss ${t}`, institution_kind: "na" });
       assert.deepEqual(await link(await w.login("teacher", "boss"), { id: w.sadmin, role: "super_admin" }, byBoss), { kind: "redirect", location: `/admin/programmes/participants/${byBoss}?done=linked` });
+    } finally {
+      signIn(null);
+      await release(c, t);
+      await f.cleanup();
+    }
+  });
+});
+
+test("past the list's limit a login is given by its id, never picked from a cut list", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("apd-many");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      // More free member logins than a list holds, whatever else the database has.
+      const { rows: bulk } = await c.query(
+        `INSERT INTO users (id, email, name, role, active, default_locale)
+         SELECT gen_random_uuid(), 'bulk-' || n || '-' || $1 || '@example.test', 'Bulk ' || n || ' ' || $1, 'member', true, 'en' FROM generate_series(1, $2::int) n
+         RETURNING id`,
+        [t, REF_OPTION_LIMIT + 1],
+      );
+      f.defer(`DELETE FROM users WHERE email LIKE $1`, [`bulk-%-${t}@example.test`]);
+      const dolma = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na" });
+      const admin = { id: w.admin, role: "programme_admin" };
+      const page = html(await open(admin, dolma));
+      assert.equal(openingTags(page, "select").filter((tg) => attr(tg, "name") === "userId").length, 0, "no list that would leave logins out");
+      assert.equal(openingTags(page, "input").filter((tg) => attr(tg, "name") === "userId").length, 1, "a box for the login's id");
+      // The id box links like the list: the action checks the login itself.
+      signIn(admin);
+      const { linkLoginAction } = await importActions();
+      const done = await outcome(() => linkLoginAction(form({ participantId: dolma, userId: bulk[REF_OPTION_LIMIT].id })));
+      assert.deepEqual(done, { kind: "redirect", location: `/admin/programmes/participants/${dolma}?done=linked` });
     } finally {
       signIn(null);
       await release(c, t);

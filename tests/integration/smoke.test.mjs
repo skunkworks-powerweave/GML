@@ -128,7 +128,8 @@ test("an anonymous admin visit redirects rather than 403ing", async () => {
 });
 
 test("the spec 172 pages redirect an anonymous visitor to /login", async () => {
-  // The programme surfaces are new prefixes in the proxy's policy table. The role
+  // /training and /programmes are new prefixes in the proxy's policy table, and
+  // /admin/programmes sits under /admin. The role
   // matrix runs that table in tests/behaviour; this checks the deployed stack
   // in front of it still sends a stranger to sign in, not to /forbidden.
   for (const path of ["/training", "/programmes", "/admin/programmes"]) {

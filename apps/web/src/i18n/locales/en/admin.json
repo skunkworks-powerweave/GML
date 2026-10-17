@@ -688,6 +688,7 @@
       "help": "Link an active member or teacher login that no other participant uses. A login cannot be linked to two participants, and an administrator's login cannot be linked at all.",
       "pick": "Login to link",
       "choose": "Choose a login",
+      "tooMany": "Too many free logins to list: paste the id of the login to link.",
       "noneFree": "No active member or teacher login is free to link.",
       "submit": "Link login"
     },

@@ -25,6 +25,7 @@ import {
   zones,
 } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { REF_OPTION_LIMIT } from "@/admin/references";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { recordAudit } from "@/lib/audit";
@@ -41,8 +42,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const DONE = new Set(["linked"]);
 const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed"]);
-/** shortcut: the picker lists the first 1,000 free logins; add a search when there are more. */
-const LOGIN_LIMIT = 1000;
 
 const labelText: React.CSSProperties = { fontSize: 11, color: "var(--ink-2)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em" };
 const field: React.CSSProperties = {
@@ -158,7 +157,8 @@ export default async function AscendParticipantPage({
             ),
           )
           .orderBy(asc(sql`lower(coalesce(nullif(${users.name}, ''), ${users.email}))`))
-          .limit(LOGIN_LIMIT),
+          // One more than a list holds: past it, a box for the login's id, as the grid does (never a cut list).
+          .limit(REF_OPTION_LIMIT + 1),
   ]);
 
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
@@ -218,12 +218,19 @@ export default async function AscendParticipantPage({
                   <input type="hidden" name="participantId" value={id} />
                   <label style={{ display: "grid", gap: 4 }}>
                     <span style={labelText}>{t("ascendParticipant.login.pick")}</span>
-                    <select name="userId" required defaultValue="" style={field}>
-                      <option value="" disabled>{t("ascendParticipant.login.choose")}</option>
-                      {logins.map((l) => (
-                        <option key={l.id} value={l.id}>{l.name ? `${l.name} <${l.email}>` : l.email}</option>
-                      ))}
-                    </select>
+                    {logins.length > REF_OPTION_LIMIT ? (
+                      <>
+                        <input name="userId" required style={field} autoComplete="off" />
+                        <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("ascendParticipant.login.tooMany")}</span>
+                      </>
+                    ) : (
+                      <select name="userId" required defaultValue="" style={field}>
+                        <option value="" disabled>{t("ascendParticipant.login.choose")}</option>
+                        {logins.map((l) => (
+                          <option key={l.id} value={l.id}>{l.name ? `${l.name} <${l.email}>` : l.email}</option>
+                        ))}
+                      </select>
+                    )}
                   </label>
                   <div>
                     <SubmitButton className="btn btn-sm btn-primary">{t("ascendParticipant.login.submit")}</SubmitButton>

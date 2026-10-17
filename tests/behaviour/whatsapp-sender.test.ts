@@ -225,3 +225,37 @@ test("F138: a teach-back needs a registered sender; a stranger's clip is quarant
     }),
   );
 });
+
+// Spec 172 (F1-07, IA-04): a `member` login with a phone on file is now a
+// sender the webhook recognises. A trainer, a volunteer or an ASCEND leader
+// holds no classroom record, so her clip is credited to her and attached to
+// nothing: not a cycle, a meeting or an RTT subject, whatever its caption.
+test("a member's clip is credited to her and attached to nothing, whatever the caption names", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      const p = await people(w);
+      const s = await rttSubjects(w);
+      const digits = "9" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
+      const memberId = (
+        await w.c.query(`INSERT INTO users (id, email, name, role, phone) VALUES (gen_random_uuid(), $1, 'Trainer', 'member', $2) RETURNING id`, [
+          `member.${w.T}@example.test`,
+          `+91${digits}`,
+        ])
+      ).rows[0].id as string;
+      try {
+        for (const caption of [w.cycleCode, `MM-${p.meetingId}`, `TB-${s.shown}`]) {
+          const { id, sub } = await send(w, `91${digits}`, caption);
+          assert.equal(sub.submitted_by_user_id, memberId, `${caption}: credited to her`);
+          assert.deepEqual([sub.context_type, sub.context_id], ["generic", null], `${caption}: linked to nothing`);
+          const [row] = await waitFor(() => w.audits("whatsapp.context.forbidden", id), (r) => r.length >= 1);
+          assert.ok(row, `${caption}: the refusal is audited`);
+        }
+      } finally {
+        await w.c.query(`DELETE FROM video_submissions WHERE submitted_by_user_id = $1`, [memberId]);
+        await w.c.query(`DELETE FROM users WHERE id = $1`, [memberId]);
+        await s.cleanup();
+        await p.cleanup();
+      }
+    }),
+  );
+});

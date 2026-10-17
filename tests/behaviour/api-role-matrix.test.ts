@@ -30,12 +30,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import type { Client } from "pg";
 import { stubSupabaseServer } from "./_ui.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { connect, needsDatabase, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
-import { ROLES, type RoleName } from "../../packages/shared/src/auth/roles.ts";
+import { ROLES } from "../../packages/shared/src/auth/roles.ts";
 
 stubSupabaseServer(); // /auth/* would otherwise build a real Supabase client; no row reaches it
 const skip = needsDatabase();
@@ -387,7 +388,7 @@ const EXPECTED: Row[] = [
     file: "api/quickfind/route.ts",
     method: "GET",
     who: LEGACY,
-    denied: { status: 200, json: { q: "" } },
+    denied: { status: 200, json: { q: "", results: [] } },
     call: () => ({ url: "/api/quickfind?q=zzapimatrix" }),
   },
   ...stubs("api/quickfind/route.ts", ["POST", "PUT", "DELETE", "PATCH"], () => ({ url: "/api/quickfind" })),
@@ -479,7 +480,7 @@ function matches(a: Answer, r: Result): boolean {
   return (
     ([] as number[]).concat(a.status as number | number[]).includes(r.status) &&
     (!a.location || a.location.test(r.location ?? "")) &&
-    Object.entries(a.json ?? {}).every(([k, v]) => r.json?.[k] === v)
+    Object.entries(a.json ?? {}).every(([k, v]) => isDeepStrictEqual(r.json?.[k], v))
   );
 }
 
