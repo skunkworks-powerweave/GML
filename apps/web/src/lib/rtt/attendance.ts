@@ -265,8 +265,16 @@ export type RosterEntry = {
   onRoster: boolean;
 };
 
-/** The session's roster (see the header), school by school. */
-export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" | "place">): Promise<RosterEntry[]> {
+/**
+ * The session's roster (see the header), school by school. `exceptUserId`: a
+ * trainer who marks is never on her own roster, so she can neither see an
+ * editable row for herself nor mark it (spec 172 plan E.9 B: no self-marking).
+ */
+export async function sessionRoster(
+  db: Db,
+  session: Pick<MarkingSession, "id" | "place">,
+  exceptUserId?: string,
+): Promise<RosterEntry[]> {
   const inRoster = rosterWhere(session.place);
   const rows = await db
     .select({
@@ -285,7 +293,12 @@ export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" |
     .innerJoin(zones, eq(zones.id, schools.zoneId))
     .leftJoin(rttAttendance, and(eq(rttAttendance.teacherId, teachers.id), eq(rttAttendance.rttSessionId, session.id)))
     .leftJoin(users, eq(users.id, rttAttendance.markedByUserId))
-    .where(or(inRoster, isNotNull(rttAttendance.id)))
+    .where(
+      and(
+        or(inRoster, isNotNull(rttAttendance.id)),
+        exceptUserId ? sql`${teachers.userId} IS DISTINCT FROM ${exceptUserId}::uuid` : undefined,
+      ),
+    )
     .orderBy(asc(schools.name), asc(teachers.fullName), asc(teachers.id));
   return rows.map((r) => ({ ...r, onRoster: Boolean(r.onRoster) }));
 }
@@ -312,12 +325,14 @@ export async function markAttendance(
     marks: ReadonlyMap<string, AttendanceStatus>;
     fillPresent?: boolean;
     actorId: string;
+    /** A marker who is not an admin: her own row is off her roster, so a mark for it is refused. */
+    exceptUserId?: string;
   },
 ): Promise<MarkResult> {
   const session = await markingSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
   if (session.status === "cancelled") return { ok: false, error: "cancelled" };
-  const roster = await sessionRoster(db, session);
+  const roster = await sessionRoster(db, session, input.exceptUserId);
   const known = new Set(roster.map((r) => r.teacherId));
   for (const teacherId of input.marks.keys()) {
     if (!known.has(teacherId)) return { ok: false, error: "not_on_roster" };

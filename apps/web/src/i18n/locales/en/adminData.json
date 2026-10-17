@@ -179,6 +179,9 @@
         "venue": "Where an in-person session is held.",
         "status": "To cancel a session, set cancelled and give the reason. A cancelled session is kept, not deleted.",
         "cancelReason": "Required when the status is cancelled; cleared otherwise."
+      },
+      "actions": {
+        "attendance": "Take attendance"
       }
     },
     "rtt-subjects": {

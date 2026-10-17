@@ -186,6 +186,18 @@ test("a trainer staffed on a session takes its attendance; not another session, 
       assert.ok(rosterIds(await sessionHtml(trainer, sessionId)).includes(w.teacherId), "she opens her session");
       assert.deepEqual(await save(trainer, sessionId, { [w.teacherId]: "late" }), { kind: "redirect", location: `/attendance/${sessionId}?saved=1` });
       assert.equal((await marks(w, sessionId)).get(w.teacherId)?.marked_by_user_id, trainer.id, "the mark says she took it");
+      // She never marks herself (plan E.9 B): a roster row that is her own login's is off her roster.
+      const { rows: [own] } = await w.c.query(`SELECT user_id FROM teachers WHERE id = $1`, [w.teacherId]);
+      await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [trainer.id, w.teacherId]);
+      try {
+        assert.ok(!rosterIds(await sessionHtml(trainer, sessionId)).includes(w.teacherId), "her own row is not on her roster");
+        assert.deepEqual(await save(trainer, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=not_on_roster` });
+        assert.equal((await save(trainer, sessionId, {}, "all_present")).kind, "redirect");
+        assert.equal((await marks(w, sessionId)).get(w.teacherId)?.status, "late", "nor through Mark all present");
+        assert.ok(rosterIds(await sessionHtml(w.admin, sessionId)).includes(w.teacherId), "an admin still marks her");
+      } finally {
+        await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [own.user_id, w.teacherId]);
+      }
       assert.deepEqual(await listHtml(trainer), { kind: "redirect", location: "/forbidden" }, "the all-sessions list stays admin-only");
       assert.deepEqual(await renderSession(trainer, other.sessionId), { kind: "notFound" }, "a session she is not staffed on");
       assert.deepEqual(await save(trainer, other.sessionId, { [w.teacherId]: "present" }), { kind: "notFound" });

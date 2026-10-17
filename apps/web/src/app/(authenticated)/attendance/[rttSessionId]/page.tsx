@@ -55,7 +55,9 @@ export default async function AttendanceSessionPage({
 }) {
   // A malformed id is a session that does not exist, not a Postgres 500.
   const id = uuidOrNotFound((await params).rttSessionId);
-  const { isAdmin } = await requireAttendanceMarker(id);
+  const { isAdmin, session: actor } = await requireAttendanceMarker(id);
+  // A trainer is not on her own roster (no self-marking; ./actions.ts refuses it too).
+  const except = isAdmin ? undefined : actor.user.id;
   const sp = await searchParams;
   const t = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
@@ -68,8 +70,8 @@ export default async function AttendanceSessionPage({
   if (!session) notFound();
   type Row = { key: string; fullName: string; hindiName: string | null; where: string; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean };
   const roster: Row[] = rtt
-    ? (await sessionRoster(db, rtt)).map((r) => ({ ...r, key: r.teacherId, where: `${r.schoolName} · ${r.zoneName}` }))
-    : (await cohortRoster(db, cohort!)).map((r) => ({ ...r, key: r.enrolmentId, where: r.workplace ?? "" }));
+    ? (await sessionRoster(db, rtt, except)).map((r) => ({ ...r, key: r.teacherId, where: `${r.schoolName} · ${r.zoneName}` }))
+    : (await cohortRoster(db, cohort!, except)).map((r) => ({ ...r, key: r.enrolmentId, where: r.workplace ?? "" }));
 
   const tally = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
   for (const r of roster) tally[r.status ?? "unmarked"] += 1;
@@ -81,7 +83,8 @@ export default async function AttendanceSessionPage({
   return (
     <div>
       <div className="page-header">
-        <Link href={isAdmin ? "/attendance" : "/training"} className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>
+        {/* /attendance lists RTT sessions only; an admin reaches a cohort's from the sessions table. */}
+        <Link href={!isAdmin ? "/training" : rtt ? "/attendance" : "/admin/data/rtt-sessions"} className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>
           {t("marking.back")}
         </Link>
         <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>
