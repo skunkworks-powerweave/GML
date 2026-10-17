@@ -701,6 +701,32 @@
       "removed": "Removed {when}: {reason}"
     }
   },
+  "report": {
+    "title": "Programme reports",
+    "note": "One row for each programme, cohort and phase. The enrolment, session, attendance and task figures belong to the cohort and repeat on each of its phases, so do not add them across phases. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",
+    "filters": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "district": "District",
+      "zone": "Zone",
+      "all": "All",
+      "show": "Show"
+    },
+    "col": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "phase": "Phase",
+      "enrolments": "Enrolments",
+      "sessions": "Sessions held",
+      "attendance": "Attended of possible",
+      "tasks": "Required tasks done",
+      "phaseStatus": "Phase status"
+    },
+    "attended": "{attended} of {possible}",
+    "tasks": "{done} of {required}",
+    "noPhase": "No phases",
+    "empty": "No programme, cohort or phase matches these filters."
+  },
   "ascendParticipant": {
     "metaTitle": "ASCEND participant",
     "eyebrow": "ASCEND participant",

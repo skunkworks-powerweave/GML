@@ -184,6 +184,12 @@ const EXPECTED: Row[] = [
     call: () => ({ url: `/api/admin/programmes/cohorts/${ID}/allocation`, params: { id: ID } }),
   },
   {
+    file: "api/admin/programmes/reports/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/programmes/reports" }),
+  },
+  {
     file: "api/admin/system-settings/route.ts",
     method: "GET",
     who: SUPER,
