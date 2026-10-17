@@ -24,3 +24,5 @@ export * from "./rateLimits";
 export * from "./scorm";
 export * from "./grading";
 export * from "./teaching";
+export * from "./programmes";
+export * from "./enrolments";

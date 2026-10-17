@@ -10,10 +10,11 @@
 // renamed exports.
 
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { attendanceStatusEnum } from "./enums";
 import { districts, teachers, zones } from "./geography";
 import { users } from "./identity";
+import { programmes, RTT_PROGRAMME_ID } from "./programmes";
 
 // Admin-editable since the grid registered phases and terms; migration 0032
 // adds the date check and the sequence uniques that a write path needs.
@@ -23,11 +24,21 @@ export const phases = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     label: varchar("label", { length: 24 }).notNull().unique(), // "Phase 1" / "Phase 2" / "Phase 3"
     sequence: integer("sequence").notNull(),
+    // spec 172: phases belong to a programme. The constant default keeps every
+    // existing row, the seed and an older image's inserts in RTT.
+    programmeId: uuid("programme_id")
+      .notNull()
+      .default(RTT_PROGRAMME_ID)
+      .references(() => programmes.id, { onDelete: "restrict" }),
     startDate: timestamp("start_date", { withTimezone: true, mode: "date" }),
     endDate: timestamp("end_date", { withTimezone: true, mode: "date" }),
   },
   (t) => [
-    uniqueIndex("phases_sequence_uq").on(t.sequence),
+    // Order is per programme (ASCEND's Phase 1 beside RTT's). The label stays
+    // globally unique so a CSV lookup by label is never ambiguous (ADR-09).
+    uniqueIndex("phases_programme_sequence_uq").on(t.programmeId, t.sequence),
+    // Target of composite FKs that keep a child's phase inside its programme.
+    unique("phases_id_programme_uq").on(t.id, t.programmeId),
     check(
       "phases_dates_check",
       sql`${t.startDate} IS NULL OR ${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`,

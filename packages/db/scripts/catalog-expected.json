@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 45,
+  "numberedApplied": 46,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -40,8 +40,10 @@
     "assessments",
     "audit_log",
     "classes",
+    "cohorts",
     "course_outlines",
     "districts",
+    "enrolment_phases",
     "feedback_forms",
     "feedback_responses",
     "files",
@@ -61,6 +63,8 @@
     "observation_scores",
     "outline_lessons",
     "phases",
+    "programme_enrolments",
+    "programmes",
     "quiz_attempts",
     "quiz_questions",
     "quiz_submissions",
