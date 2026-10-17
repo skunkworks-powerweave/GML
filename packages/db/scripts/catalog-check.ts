@@ -8,7 +8,8 @@
 //   docker compose run --rm migrate pnpm exec tsx scripts/catalog-check.ts
 //
 // Everything runs inside BEGIN READ ONLY, so Postgres itself refuses any write.
-// Exit 1 when the schema differs from the expected manifest; --write-expected
+// Exit 1 when the schema differs from the expected manifest or a post-deploy
+// invariant is broken (QR-03); --write-expected
 // regenerates the manifest from the database it points at (a fresh local one).
 
 import "dotenv/config";
@@ -135,7 +136,39 @@ async function main() {
         ),
       },
     };
-    console.log(JSON.stringify(report, null, 2));
+    // Post-deploy invariants (spec 172, QR-03): facts the database's own
+    // constraints and triggers hold, so any count above 0 means a backfill or a
+    // trigger did not run as released. Each is skipped (null) until its tables exist.
+    const RTT = "00000000-0000-0000-0000-000000000101";
+    const ASCEND = "00000000-0000-0000-0000-000000000102";
+    const invariants: Record<string, number | null> = {
+      teachersWithoutOneOpenPostingAtTheirSchool: (await exists("public.teacher_postings"))
+        ? Number(
+            await one(`SELECT count(*) FROM teachers t WHERE (SELECT count(*) FROM teacher_postings p
+                       WHERE p.teacher_id = t.id AND p.end_year IS NULL AND p.school_id = t.school_id) <> 1`),
+          )
+        : null,
+      programmesMissing: (await exists("public.programmes"))
+        ? Number(
+            await one(`SELECT (NOT EXISTS (SELECT 1 FROM programmes WHERE id = '${RTT}' AND workflow = 'rtt'))::int
+                      + (to_regclass('public.ascend_participants') IS NOT NULL
+                         AND NOT EXISTS (SELECT 1 FROM programmes WHERE id = '${ASCEND}' AND workflow = 'tracking'))::int`),
+          )
+        : null,
+      enrolmentsWithoutOneParticipant: (await exists("public.ascend_participants"))
+        ? Number(await one("SELECT count(*) FROM programme_enrolments WHERE num_nonnulls(teacher_id, ascend_participant_id) <> 1"))
+        : null,
+      futureDutiesUnderRevokedRoles: (await exists("public.session_staff"))
+        ? Number(
+            await one(`SELECT count(*) FROM session_staff ss JOIN programme_staff ps ON ps.id = ss.programme_staff_id
+                       JOIN rtt_sessions s ON s.id = ss.rtt_session_id
+                       WHERE ss.removed_at IS NULL AND ps.revoked_at IS NOT NULL AND s.scheduled_at > now()`),
+          )
+        : null,
+    };
+    console.log(JSON.stringify({ ...report, invariants }, null, 2));
+    const broken = Object.entries(invariants).filter(([, n]) => (n ?? 0) > 0);
+    for (const [name, n] of broken) console.error(`[catalog] INVARIANT ${name}: ${n}`);
 
     if (process.argv.includes("--write-expected")) {
       writeFileSync(EXPECTED, `${JSON.stringify(schema, null, 2)}\n`);
@@ -148,7 +181,7 @@ async function main() {
     );
     for (const k of diffs) console.error(`[catalog] DIFFERENT ${k}`);
     console.error(diffs.length ? `[catalog] manifest: ${diffs.length} differences` : "[catalog] manifest: match");
-    process.exitCode = diffs.length ? 1 : 0;
+    process.exitCode = diffs.length || broken.length ? 1 : 0;
   } finally {
     await client.query("ROLLBACK");
     await client.end();
