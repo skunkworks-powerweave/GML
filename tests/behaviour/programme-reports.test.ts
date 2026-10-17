@@ -294,8 +294,11 @@ const exact = (r: Report[number]) => ({
 
 test("every figure of every row equals raw SQL counts in a REPEATABLE READ snapshot, and the rows are exactly as built", { skip }, async () => {
   await withWorld(async (w, c) => {
+    // Programme by programme: other test files add programmes, cohorts and phases (RTT's too) while this runs.
+    for (const programme of [w.pA, w.pB, w.pC]) {
+      assert.deepEqual(asObject(actual(await report({ programme }))), asObject(await expected(c, { programme })), "every cohort and phase of the programme");
+    }
     const rows = await report({});
-    assert.deepEqual(asObject(actual(rows)), asObject(await expected(c, {})), "all programmes, all cohorts, all phases");
 
     // Exact, so the SQL above is not the only thing the library has to agree with. Order: programme, cohort, phase.
     //                                                    active paused withdrawn completed not_completed | held | attended of possible | tasks done, required | phase: not started, in progress, completed, incomplete, exempt
@@ -332,8 +335,11 @@ test("each filter narrows the rows to what the same SQL finds: programme, cohort
       ["district 1 and a zone of district 2: nobody", { district: w.d1, zone: w.z2 }],
       ["programme B and cohort A1: nothing", { programme: w.pB, cohort: w.cA1 }],
     ];
+    // RTT-ALL's rows are left out here: other test files add RTT phases while this runs, so its row
+    // set can change between the two reads. The RTT teacher's place is checked on its own below.
+    const notRtt = (m: Map<string, Figures>) => new Map([...m].filter(([key]) => !key.startsWith(`${RTT_ALL}:`)));
     for (const [name, scope] of cases) {
-      assert.deepEqual(asObject(actual(await report(scope))), asObject(await expected(c, scope)), name);
+      assert.deepEqual(asObject(notRtt(actual(await report(scope)))), asObject(notRtt(await expected(c, scope))), name);
     }
 
     // And the narrowing itself, spelled out: who is in which place.
@@ -396,7 +402,8 @@ function tableRows(html: string): Map<string, string[]> {
 test("the page shows the report's rows and filters, and only admins open it", { skip }, async () => {
   await withWorld(async (w) => {
     const admin = { id: w.users.admin, role: "programme_admin" };
-    const rows = await report({});
+    // This world's rows only: other test files add programmes, cohorts and phases while this runs.
+    const rows = mine(w, await report({}));
     const html = shown(await open(admin));
     const cells = tableRows(html);
     // A cohort's own figures on its first row only, so columns add up; RTT shows no sessions, attendance or phases.
@@ -416,7 +423,8 @@ test("the page shows the report's rows and filters, and only admins open it", { 
       if (r.workflow === "rtt") assert.ok(!sessions && !phased, "RTT rows never show session or phase figures");
     }
     assert.ok(shownFigures(rows).some((s) => !s.cohort), "a cohort with two phases shows its figures once");
-    assert.equal(cells.size, rows.length, "one table row for each report row");
+    const ours = new Set(rows.map((r) => r.cohortId));
+    assert.equal([...cells.keys()].filter((k) => ours.has(k.split(":")[0]!)).length, rows.length, "one table row for each of the world's report rows");
     assert.match(html, new RegExp(`href="/admin/programmes/cohorts/${w.cA1}"`), "a cohort opens its page");
 
     // A filtered view: the same rows as the library gives, the form keeps the choice, the CSV link carries it.
