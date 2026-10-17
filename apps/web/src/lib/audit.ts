@@ -331,13 +331,18 @@ export function withAudit<TArgs extends unknown[], TResult>(
      * write's transaction. Merged over `metadata`.
      */
     metadataFrom?: (result: TResult) => Record<string, unknown>;
+    /**
+     * The action wrote its success row itself, inside its transaction
+     * (recordAuditTx); only a failure is recorded here.
+     */
+    successAuditedInside?: boolean;
   },
 ): (...args: TArgs) => Promise<TResult> {
-  const { entityIdFrom, metadataFrom, ...input } = meta;
+  const { entityIdFrom, metadataFrom, successAuditedInside, ...input } = meta;
   return async (...args: TArgs): Promise<TResult> => {
     try {
       const result = await fn(...args);
-      void recordAudit({
+      if (!successAuditedInside) void recordAudit({
         ...input,
         entityId: input.entityId ?? entityIdFrom?.(result) ?? undefined,
         metadata: metadataFrom ? { ...(input.metadata ?? {}), ...metadataFrom(result) } : input.metadata,

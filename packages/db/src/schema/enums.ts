@@ -1,7 +1,10 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
-// 5 platform roles. Order matters — least-privilege first.
+// Platform roles. Order matters — least-privilege first. `member` (spec 172) is
+// the least-privilege base role for people whose capabilities come from
+// programme assignments; it grants nothing by itself.
 export const roleEnum = pgEnum("role", [
+  "member",
   "teacher",
   "observer",
   "mentor",

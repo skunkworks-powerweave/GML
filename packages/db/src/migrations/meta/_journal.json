@@ -309,6 +309,13 @@
       "when": 1790591012595,
       "tag": "0043_teaching_records",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1792236546983,
+      "tag": "0044_role_member",
+      "breakpoints": true
     }
   ]
 }

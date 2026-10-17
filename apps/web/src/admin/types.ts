@@ -137,6 +137,15 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
     memo?: RowLookups,
   ) => Promise<Record<string, AdminMessage> | null>;
   /**
+   * Audit every grid and CSV write of this entity INSIDE the write's
+   * transaction (lib/audit.ts recordAuditTx), one row per changed record, so the
+   * change and its audit row commit or roll back together. For the records
+   * spec 172 treats as compliance evidence: enrolments, staffing,
+   * certifications, postings, consent. Unflagged entities keep the
+   * after-commit audit.
+   */
+  auditInTransaction?: boolean;
+  /**
    * State-dependent write rules. Called by the grid's update (with the row as
    * it is and as it would become) and delete (with the row as it is), inside
    * the write's transaction and after the row is locked. Returns the reason

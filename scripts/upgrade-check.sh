@@ -30,7 +30,7 @@ dbexec "$WORK/base" src/scripts/seed_all.ts >/dev/null
 dbexec "$ROOT" scripts/fingerprint.ts >"$WORK/before.json"
 
 say "migrate HEAD"
-dbexec "$ROOT" scripts/migrate.ts | grep -E "ledger|WARNING|applied|NOTICE" || true
+dbexec "$ROOT" scripts/migrate.ts | grep -E "ledger|WARNING|applied _post|NOTICE" || true
 say "migrate HEAD again (must apply nothing)"
 dbexec "$ROOT" scripts/migrate.ts >"$WORK/second.log"
 if grep -qE "applied _post|WARNING" "$WORK/second.log"; then

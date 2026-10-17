@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 44,
+  "numberedApplied": 45,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -27,7 +27,7 @@
     "observation_kind": "{baseline,developmental,evaluative}",
     "observation_status": "{nominated,pre_submitted,observed,post_submitted,complete}",
     "pairing_status": "{active,review,paused,ended,complete}",
-    "role": "{teacher,observer,mentor,programme_admin,super_admin}",
+    "role": "{member,teacher,observer,mentor,programme_admin,super_admin}",
     "section_gate_slug": "{mentorship,observation,admin,tkt,ttt}",
     "video_source": "{direct,whatsapp,external_link,google_drive}",
     "video_status": "{received,queued,transcoding,ready,failed,review_pending,reviewed}"
