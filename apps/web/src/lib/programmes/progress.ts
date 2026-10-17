@@ -81,7 +81,7 @@ type Row = Record<string, unknown>;
 const rows = async (db: Db, q: SQL): Promise<Row[]> => (await db.execute(q)).rows as Row[];
 
 /** Session counts per cohort. */
-async function sessionCounts(db: Db, cohortIds: string[], now: Date): Promise<Map<string, SessionCounts>> {
+export async function sessionCounts(db: Db, cohortIds: string[], now: Date): Promise<Map<string, SessionCounts>> {
   const out = new Map<string, SessionCounts>();
   if (!cohortIds.length) return out;
   for (const r of await rows(
@@ -211,6 +211,9 @@ async function load(db: Db, where: SQL, now: Date): Promise<EnrolmentProgress[]>
     };
   });
 }
+
+/** Progress of every enrolment matching `where` (a condition on programme_enrolments): the reports filter by programme, cohort and place. */
+export const progressWhere = load;
 
 /** One enrolment's progress, or null if there is none with that id. */
 export async function enrolmentProgress(db: Db, enrolmentId: string, now = new Date()): Promise<EnrolmentProgress | null> {
