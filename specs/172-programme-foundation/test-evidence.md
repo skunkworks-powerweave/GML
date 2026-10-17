@@ -31,6 +31,31 @@ All runs are local: a Windows host, against the `gml-qa-pg` container (Postgres 
 | DF-04 (Sonnet) | `account-request-approve.test.ts` | 10/10 |
 | Typecheck | `pnpm --filter @gml/web exec tsc --noEmit -p .` | exit 0 |
 
-## Full suites after R1 (part 1)
+## R2-R7 (17 Oct, targeted runs on scratch databases)
 
-Fresh database `gml_r1`. Pending: see the next entry.
+| Area | Tests | Result |
+|---|---|---|
+| R3 postings: schema rules, transfer, screens | `teacher-postings`, `teacher-transfer`, `admin-teacher-postings` | 6/6, 5/5, 10/10 |
+| R4 rules (raw SQL, incl. revoke-vs-staff races both orders) | `training-delivery-rules` | 6/6 |
+| R4 access, attendance, workspace, observations | `training-access`, `rtt-attendance-marking`, `training-workspace`, `cohort-attendance`, `programme-role-revoke` | 2/2, 10/10, 3/3, 1/1, 1/1 |
+| R4 admin entities (Sonnet) | `admin-certifications`, `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training` | 24/24 |
+| R5 schema and documents | `ascend-schema`, `documents-api` (fake storage), `consent-review` | 4/4, 4/4, 1/1 |
+| R5 entities and participant pages (Sonnet) | `admin-ascend-participants`, `programmes-participant`, `programmes-progress` | 8/8, 6/6, 6/6 |
+| R6 assignments | `assignments` (rules + library + queue), `programmes-assignments` (Sonnet), `admin-assignments` | 3/3, 7/7, 1/1 |
+| R7 | `programme-completion` (incl. report CSV), `teacher-participation`, `meeting-notifications` (soft cancel) | 2/2, 1/1, 10/10 |
+| Roles and nav | `member-role`, `proxy-role-matrix` (6 roles + unknown sentinel + signed out), `test_184` | 2/2, 24/24, 2/2 |
+| Migrations | `migrate-ledger` (foreign row aborts before DDL), `catalog-check` (incl. a broken invariant fails it), `drizzle-snapshot` | 1/1, 3/3, 2/2 |
+| Upgrade check from `origin/main` | `scripts/upgrade-check.sh` after each of 0047, 0048, 0049+0050 | PASS each time; the row-level fingerprint reported the 3 ASCEND phases as added and no existing row changed; N-1 baseline subset 47/47 |
+| Typecheck | `pnpm --filter @gml/web exec tsc --noEmit -p .` | exit 0 |
+
+## Full suites at b2457e7 (frozen worktree, fresh database `gml_full`)
+
+| Suite | Result |
+|---|---|
+| governance | 1,666 tests: 1,664 pass, 0 fail, 2 skip |
+| scripts | 141 pass, 0 fail |
+| behaviour | 1,542 tests: 1,513 pass, 0 fail, 29 skip |
+
+Earlier full behaviour run at a93b143: 1,478 tests, 1,449 pass, 0 fail, 29 skip.
+
+Commits after b2457e7 (deaca1b assignments table, 72dd553 login picker, 1e86723 catalog invariants, a7fb71a role revoke) were verified by targeted runs only: `admin-*` and `i18n-*` 307/307, `catalog-check` 3/3, `programme-role-revoke` + `admin-programme-staff` + `breadcrumbs` + `audit-doc-metadata` 15/15. CI has not run: the branch is not pushed.
