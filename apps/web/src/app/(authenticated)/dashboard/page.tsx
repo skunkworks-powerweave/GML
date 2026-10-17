@@ -58,6 +58,7 @@ import {
   users,
   auditLog,
   phases,
+  RTT_PROGRAMME_ID,
 } from "@gml/db/schema";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -759,6 +760,7 @@ export default async function DashboardPage() {
     .from(phases)
     .where(
       and(
+        eq(phases.programmeId, RTT_PROGRAMME_ID),
         isNotNull(phases.startDate),
         lte(phases.startDate, new Date()),
         or(isNull(phases.endDate), gte(phases.endDate, new Date())),

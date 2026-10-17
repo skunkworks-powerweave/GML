@@ -630,6 +630,106 @@
           "rejected": "स्वीकृत नहीं"
         }
       }
+    },
+    "programmes": {
+      "label": "कार्यक्रम",
+      "columns": {
+        "code": "कोड",
+        "name": "नाम",
+        "workflow": "कार्यप्रवाह",
+        "active": "सक्रिय"
+      },
+      "help": {
+        "code": "छोटा कोड, जैसे ASCEND।",
+        "workflow": "RTT: सामग्री-आधारित RTT कार्यप्रवाह। ट्रैकिंग: केवल उपस्थिति, असाइनमेंट और प्रगति।"
+      },
+      "enum": {
+        "workflow": {
+          "rtt": "RTT (सामग्री-आधारित)",
+          "tracking": "ट्रैकिंग (उपस्थिति, असाइनमेंट, प्रगति)"
+        }
+      }
+    },
+    "cohorts": {
+      "label": "बैच (समूह)",
+      "columns": {
+        "programmeId": "कार्यक्रम",
+        "code": "कोड",
+        "label": "नाम",
+        "startsOn": "आरंभ तिथि",
+        "endsOn": "समाप्ति तिथि",
+        "status": "स्थिति"
+      },
+      "help": {
+        "code": "छोटा कोड, जैसे ASCEND-0.1। कार्यक्रम के भीतर अद्वितीय।"
+      },
+      "enum": {
+        "status": {
+          "planned": "प्रस्तावित",
+          "running": "जारी",
+          "closed": "बंद"
+        }
+      }
+    },
+    "programme-enrolments": {
+      "label": "कार्यक्रम नामांकन",
+      "columns": {
+        "programmeId": "कार्यक्रम",
+        "cohortId": "बैच",
+        "teacherId": "शिक्षक",
+        "status": "स्थिति",
+        "enrolledOn": "नामांकन तिथि",
+        "endedOn": "समाप्ति तिथि",
+        "statusReason": "कारण",
+        "source": "स्रोत",
+        "statusChangedAt": "स्थिति बदलने का समय",
+        "statusChangedByUserId": "स्थिति किसने बदली"
+      },
+      "help": {
+        "cohortId": "चुने हुए कार्यक्रम का बैच।",
+        "teacherId": "हर कार्यक्रम में एक शिक्षक का एक ही खुला (सक्रिय या रुका हुआ) नामांकन हो सकता है।",
+        "enrolledOn": "खाली: आज की तारीख़।",
+        "endedOn": "सक्रिय या रुके होने पर खाली; हटने, पूर्ण या अपूर्ण होने पर ज़रूरी।",
+        "statusReason": "स्थिति क्यों बदली, जैसे स्थानांतरण।"
+      },
+      "enum": {
+        "status": {
+          "active": "सक्रिय",
+          "paused": "रुका हुआ",
+          "withdrawn": "हट गया",
+          "completed": "पूर्ण",
+          "not_completed": "अपूर्ण"
+        },
+        "source": {
+          "manual": "हाथ से दर्ज",
+          "import": "आयात किया गया",
+          "backfill": "मौजूदा रिकॉर्ड से बना"
+        }
+      }
+    },
+    "enrolment-phases": {
+      "label": "नामांकन के चरण",
+      "columns": {
+        "enrolmentId": "नामांकन",
+        "programmeId": "कार्यक्रम",
+        "phaseId": "चरण",
+        "status": "स्थिति",
+        "completedOn": "पूर्ण होने की तिथि",
+        "recordedByUserId": "दर्ज करने वाला"
+      },
+      "help": {
+        "programmeId": "खाली: नामांकन का कार्यक्रम।",
+        "phaseId": "नामांकन के कार्यक्रम का चरण।",
+        "completedOn": "पूर्ण होने पर ज़रूरी; अन्यथा खाली।"
+      },
+      "enum": {
+        "status": {
+          "in_progress": "जारी",
+          "completed": "पूर्ण",
+          "incomplete": "अपूर्ण",
+          "exempt": "छूट प्राप्त"
+        }
+      }
     }
   },
   "grid": {
@@ -712,7 +812,15 @@
     "absentNoMarks": "अनुपस्थित विद्यार्थी के लिए खाली छोड़ें",
     "quizScope": "RTT विषय या विद्यालय का विषय चुनें: एक, दोनों नहीं",
     "quizSlug": "केवल छोटे अक्षर, अंक और हाइफ़न, जैसे reading-1",
-    "quizNoQuestions": "प्रश्न जुड़ने के बाद ही क्विज़ चालू हो सकता है: पहले उन्हें व्यवस्थापन, क्विज़ में जोड़ें"
+    "quizNoQuestions": "प्रश्न जुड़ने के बाद ही क्विज़ चालू हो सकता है: पहले उन्हें व्यवस्थापन, क्विज़ में जोड़ें",
+    "phaseNotRtt": "RTT का कोई चरण होना चाहिए",
+    "cohortEndsBeforeStart": "कोई बैच अपने आरंभ से पहले समाप्त नहीं हो सकता",
+    "cohortOfOtherProgramme": "यह बैच {cohortProgramme} का है, यहाँ चुने गए कार्यक्रम का नहीं। इस कार्यक्रम का कोई बैच चुनें, या कार्यक्रम बदलें।",
+    "oneOpenEnrolment": "इस शिक्षक का इस कार्यक्रम में पहले से एक खुला नामांकन है (बैच {cohort})। पहले उसे हटाएँ या पूर्ण करें, फिर यह जोड़ें।",
+    "enrolmentOpenEnded": "सक्रिय या रुके हुए नामांकन की समाप्ति तिथि नहीं होती; हटे, पूर्ण या अपूर्ण नामांकन में समाप्ति की तिथि ज़रूरी है।",
+    "phaseRecordProgramme": "नामांकन का कार्यक्रम, {programme}, होना चाहिए। वही लेने के लिए इसे खाली छोड़ें।",
+    "phaseOfOtherProgramme": "नामांकन के कार्यक्रम, {programme}, का चरण होना चाहिए",
+    "phaseCompletedOn": "पूर्ण चरण के साथ पूर्ण होने की तिथि ज़रूरी है; किसी और स्थिति में तिथि नहीं होती।"
   },
   "zod": {
     "required": "आवश्यक",
@@ -754,7 +862,10 @@
     "cycleUndeletable": "यह चक्र \"{stage, select, nominated {नामांकित} pre_submitted {अवलोकन-पूर्व फॉर्म जमा} observed {अवलोकित} post_submitted {अवलोकन-पश्चात फॉर्म जमा} complete {पूर्ण} other {{stage}}}\" अवस्था में है और इसके अंतर्गत काम दर्ज है; इसे ग्रिड से हटाया नहीं जा सकता।",
     "cycleFieldLocked": "यह चक्र \"{stage, select, nominated {नामांकित} pre_submitted {अवलोकन-पूर्व फॉर्म जमा} observed {अवलोकित} post_submitted {अवलोकन-पश्चात फॉर्म जमा} complete {पूर्ण} other {{stage}}}\" अवस्था में है: इसका {field, select, teacherId {शिक्षक} kind {प्रकार} other {अवलोकनकर्ता}} अब बदला नहीं जा सकता।",
     "quizUndeletable": "क्विज़ डेटा तालिका से नहीं हटाया जाता: इससे हर शिक्षार्थी के प्रयास और परिणाम मिट जाएँगे। उसे वापस लेने के लिए सक्रिय को 'नहीं' करें।",
-    "sessionHasVideos": "इस सत्र से {count, plural, one {# वीडियो} other {# वीडियो}} जुड़ा है, इसलिए इसे हटाया नहीं जा सकता। पहले {count, plural, one {उसे} other {उन्हें}} किसी दूसरे सत्र में ले जाएँ या हटा दें।"
+    "sessionHasVideos": "इस सत्र से {count, plural, one {# वीडियो} other {# वीडियो}} जुड़ा है, इसलिए इसे हटाया नहीं जा सकता। पहले {count, plural, one {उसे} other {उन्हें}} किसी दूसरे सत्र में ले जाएँ या हटा दें।",
+    "programmeRttFixed": "RTT प्रणाली में अंतर्निहित है: इसका कोड और कार्यप्रवाह बदला नहीं जा सकता।",
+    "programmeRttUndeletable": "RTT हटाया नहीं जा सकता: मौजूदा हर चरण और शिक्षक रिकॉर्ड इसी का है।",
+    "enrolmentHasPhases": "इस नामांकन के {count, plural, one {# चरण रिकॉर्ड} other {# चरण रिकॉर्ड}} हैं। पहले {count, plural, one {उसे} other {उन्हें}} \"नामांकन के चरण\" में हटाएँ, ताकि हर हटाना दर्ज हो।"
   },
   "references": {
     "classLabel": "{school} · कक्षा {grade}",
@@ -1090,7 +1201,8 @@
       "rubric_criteria": "रूब्रिक के मानदंड",
       "quiz_attempts": "शिक्षार्थियों के क्विज़ प्रयास",
       "quiz_questions": "क्विज़ के प्रश्न",
-      "quiz_submissions": "शिक्षार्थियों के क्विज़ परिणाम"
+      "quiz_submissions": "शिक्षार्थियों के क्विज़ परिणाम",
+      "teacher_postings": "शिक्षकों का पदस्थापन इतिहास"
     },
     "unlinks": {
       "teachers": {
@@ -1124,6 +1236,9 @@
       },
       "quizzes": {
         "grading_scale_id": "इस स्केल वाले क्विज़ (वे डिफ़ॉल्ट स्केल लेंगे)"
+      },
+      "certifications": {
+        "source_enrolment_id": "इसके माध्यम से अर्जित प्रमाणन"
       }
     },
     "separator": "; "

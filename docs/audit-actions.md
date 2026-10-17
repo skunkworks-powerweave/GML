@@ -173,6 +173,21 @@ The data tables added for teaching records (`/admin/data/<slug>`, `apps/web/src/
 | `approvals.bulk_export` | The approvals history CSV was downloaded (`/api/admin/data/approvals/export`). `entity_type` `approvals` | `rowCount`, `filename`, `truncated` |
 | `account_requests.bulk_export` | The account-requests CSV (names, addresses and phone numbers of applicants) was downloaded. `entity_type` `account-requests` | `rowCount`, `filename`, `truncated` |
 
+## programmes.* / cohorts.* / programme_enrolments.* / enrolment_phases.* — the programme-spine data tables' CSV
+
+The programme spine (migration 0045; `/admin/data/<slug>`, `apps/web/src/admin/entities/`) is written through `admin.row.*` above, and its CSV import and export are audited per table, under the entity's `auditName` where its slug has a hyphen (`programme-enrolments` -> `programme_enrolments`). `entity_type` is the slug, `user_id` the administrator (`programme_admin` or `super_admin`). Enrolments and their per-phase rows are compliance records: every grid write and every imported record of those two tables also writes its `admin.row.create` / `admin.row.update` / `admin.row.delete` row INSIDE the write's transaction, so the change and its audit row commit or roll back together (an update's row carries the `changes` from/to, including the status stamp `statusChangedAt` / `statusChangedByUserId`).
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `programmes.bulk_import` | A programmes CSV was imported. `entity_type` `programmes` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `cohorts.bulk_import` | A cohorts CSV was imported. `entity_type` `cohorts` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `programme_enrolments.bulk_import` | A programme-enrolments CSV was imported (teacher, programme and cohort may be named). `entity_type` `programme-enrolments` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `enrolment_phases.bulk_import` | An enrolment-phases CSV was imported. `entity_type` `enrolment-phases` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `programmes.bulk_export` | The programmes CSV was downloaded (`/api/admin/data/programmes/export`). `entity_type` `programmes` | `rowCount`, `filename`, `truncated` |
+| `cohorts.bulk_export` | The cohorts CSV was downloaded. `entity_type` `cohorts` | `rowCount`, `filename`, `truncated` |
+| `programme_enrolments.bulk_export` | The programme-enrolments CSV was downloaded. `entity_type` `programme-enrolments` | `rowCount`, `filename`, `truncated` |
+| `enrolment_phases.bulk_export` | The enrolment-phases CSV was downloaded. `entity_type` `enrolment-phases` | `rowCount`, `filename`, `truncated` |
+
 ## learners.* / mentors.* — SM-9 PII reads and bulk exports
 
 | Action | Fires when | Metadata captured |
@@ -309,7 +324,7 @@ script; no account acts), `entity_type` is `host_job`. A dry run, and an
 
 | Action | Fires when | Metadata captured |
 |---|---|---|
-| `demo_data.purged` | `--apply` removed the seed's fictional rows | `cycles` (`id`, `code` each), `pairings`, `teachers`, `mentors` (ids), `schools` (`id`, `code` each), `counts` (`cycles`, `pairings`, `teachers`, `mentors`, `schools`, `templates`, `unlinked_sessions`, `unowned_outlines`), `kept` (how many candidates of each kind it kept for real work) |
+| `demo_data.purged` | `--apply` removed the seed's fictional rows | `cycles` (`id`, `code` each), `pairings`, `teachers`, `mentors` (ids), `schools` (`id`, `code` each), `counts` (`cycles`, `pairings`, `teachers`, `mentors`, `schools`, `templates`, `enrolments`, `unlinked_sessions`, `unowned_outlines`), `kept` (how many candidates of each kind it kept for real work) |
 
 ## approval.* — the approvals queue (`lib/approvals`, `/approvals`)
 

@@ -1,0 +1,437 @@
+// The programme spine as admin data tables (spec 172 F2-03; requirements
+// PM-01, PM-02, PM-04, PM-05, AR-01): programmes, cohorts, programme enrolments
+// and their per-phase rows can be filled from the grid and by CSV, under rules
+// the database also holds but states in words here.
+//
+// ── WHAT MUST HOLD ───────────────────────────────────────────────────────────
+//
+//   - the four tables are written by programme_admin and super_admin only;
+//     enrolments and their phase rows are compliance records, audited INSIDE the
+//     write's transaction (a change cannot land without its audit row);
+//   - the RTT programme is built in: it cannot be deleted, nor its code or
+//     workflow changed;
+//   - an enrolment names a cohort of its OWN programme, and a teacher has one
+//     open (active or paused) enrolment per programme -- both refused with a
+//     sentence naming the field, not a raw foreign-key or unique-index error;
+//   - the status is moved with who and when stamped by the server, only when it
+//     changes, and the audit row of the change says from/to;
+//   - a phase row names a phase of its enrolment's programme; a blank programme
+//     is the enrolment's (grid and CSV); who recorded it is stamped;
+//   - a CSV names the teacher, programme, cohort, enrolment and phase;
+//   - an enrolment with phase rows is not deleted (those rows would vanish
+//     unaudited).
+//
+// Executed: the registry as it is; the real create/update/delete actions and
+// the CSV import as a signed-in administrator, against Postgres.
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
+import { getTableName } from "drizzle-orm";
+import { needsDatabase, withClient, tag } from "./_harness.js";
+import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
+import { closeAppDb, signIn } from "./_server-actions.js";
+import { withRowFault } from "./_fake_gotrue.ts";
+import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
+
+const skip = needsDatabase();
+after(async () => {
+  if (!skip) await closeAppDb();
+});
+
+const actions = () => import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/actions.ts");
+const csv = () => import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/csv.ts");
+
+const RTT = "00000000-0000-0000-0000-000000000101";
+const RTT_ALL = "00000000-0000-0000-0000-000000000201";
+
+type State = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
+
+const create = async (slug: string, values: Record<string, string>): Promise<State> =>
+  (await (await actions()).createRowAction(undefined, form({ entitySlug: slug, ...values }))) as State;
+const update = async (slug: string, rowId: string, values: Record<string, string>): Promise<State> =>
+  (await (await actions()).updateRowAction(undefined, form({ entitySlug: slug, rowId, ...values }))) as State;
+const remove = async (slug: string, rowId: string): Promise<string | null> =>
+  redirectOf((await actions()).deleteRowAction(form({ entitySlug: slug, rowId })));
+
+// ── The registry ─────────────────────────────────────────────────────────────
+
+test("the programme tables are admin-only data tables; enrolments and their phases audit inside the write", () => {
+  for (const [slug, table] of [
+    ["programmes", "programmes"],
+    ["cohorts", "cohorts"],
+    ["programme-enrolments", "programme_enrolments"],
+    ["enrolment-phases", "enrolment_phases"],
+  ] as const) {
+    const e = ADMIN_ENTITIES[slug];
+    assert.ok(e, `${slug} is not registered`);
+    assert.equal(getTableName(e.table), table);
+    assert.deepEqual([...e.readRoles].sort(), ["programme_admin", "super_admin"], slug);
+    assert.deepEqual([...(e.mutateRoles ?? e.readRoles)].sort(), ["programme_admin", "super_admin"], slug);
+    // A hyphenated slug is not a valid audit action segment (docs/audit-actions.md).
+    if (slug.includes("-")) assert.match(e.auditName ?? "", /^[a-z_]+$/, `${slug} needs an auditName`);
+  }
+  assert.equal(ADMIN_ENTITIES["programme-enrolments"]!.auditInTransaction, true);
+  assert.equal(ADMIN_ENTITIES["enrolment-phases"]!.auditInTransaction, true);
+});
+
+test("the RTT programme cannot be deleted, nor its code or workflow changed", async () => {
+  const guard = ADMIN_ENTITIES.programmes!.guardMutation!;
+  const rtt = { id: RTT, code: "RTT", workflow: "rtt", name: "Refresher Teacher Training" };
+  const other = { id: "11111111-1111-4111-8111-111111111111", code: "ASCEND", workflow: "tracking", name: "ASCEND" };
+  const db = undefined as never;
+  assert.equal((await guard("delete", rtt, undefined, db))?.key, "guard.programmeRttUndeletable");
+  assert.equal((await guard("update", rtt, { ...rtt, code: "RTT2" }, db))?.key, "guard.programmeRttFixed");
+  assert.equal((await guard("update", rtt, { ...rtt, workflow: "tracking" }, db))?.key, "guard.programmeRttFixed");
+  assert.equal(await guard("update", rtt, { ...rtt, name: "RTT, renamed" }, db), null, "its name can change");
+  assert.equal(await guard("delete", other, undefined, db), null);
+  assert.equal(await guard("update", other, { ...other, code: "ASCEND2", workflow: "rtt" }, db), null);
+});
+
+// ── Against the database ─────────────────────────────────────────────────────
+
+type World = {
+  f: Fixture;
+  t: string;
+  t1: string;
+  t2: string;
+  t1Name: string;
+  t2Name: string;
+  rttPhase: string;
+  rttPhase2: string;
+  rttPhase2Label: string;
+  prog2: string;
+  prog2Code: string;
+  cohort2: string;
+  cohort2Code: string;
+  phase2: string;
+  cohortRtt2: string;
+  cohortRtt2Code: string;
+  padmin: string;
+  sadmin: string;
+};
+
+async function world(f: Fixture, t: string): Promise<World> {
+  const code = t.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase();
+  const district = await f.row("districts", { name: `D ${t}`, code: `D${code}` });
+  const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
+  const school = await f.row("schools", { zone_id: zone, name: `S ${t}`, code: `S${code}`.slice(0, 16) });
+  const t1Name = `Tenzin ${t}`;
+  const t2Name = `Dolma ${t}`;
+  const t1 = await f.row("teachers", { school_id: school, full_name: t1Name });
+  const t2 = await f.row("teachers", { school_id: school, full_name: t2Name });
+  // phases.label is varchar(24) and unique; sequence is unique per programme.
+  const rttPhase = await f.row("phases", { label: `P1 ${code}`.slice(0, 24), sequence: 2_000_000 + randomInt(1_000_000_000) });
+  const rttPhase2Label = `P2 ${code}`.slice(0, 24);
+  const rttPhase2 = await f.row("phases", { label: rttPhase2Label, sequence: 2_000_000 + randomInt(1_000_000_000) });
+  const prog2Code = `X${code}`;
+  const prog2 = await f.row("programmes", { code: prog2Code, name: `Other ${t}`, workflow: "tracking" });
+  const cohort2Code = `C${code}`;
+  const cohort2 = await f.row("cohorts", { programme_id: prog2, code: cohort2Code, label: `Other cohort ${t}` });
+  const phase2 = await f.row("phases", { label: `Q ${code}`.slice(0, 24), sequence: 1, programme_id: prog2 });
+  const cohortRtt2Code = `R${code}`;
+  const cohortRtt2 = await f.row("cohorts", { programme_id: RTT, code: cohortRtt2Code, label: `Second RTT cohort ${t}` });
+  const padmin = await f.user("programme_admin", "pa");
+  const sadmin = await f.user("super_admin", "sa");
+  // Enrolments (and, by cascade, their phase rows) go before the teachers, cohorts and phases they hang off.
+  f.defer(`DELETE FROM programme_enrolments WHERE teacher_id = ANY($1::uuid[])`, [[t1, t2]]);
+  return {
+    f, t, t1, t2, t1Name, t2Name, rttPhase, rttPhase2, rttPhase2Label, prog2, prog2Code, cohort2, cohort2Code, phase2,
+    cohortRtt2, cohortRtt2Code, padmin, sadmin,
+  };
+}
+
+const as = (id: string, role: string) => signIn({ id, role });
+
+type Audit = { action: string; user_id: string | null; metadata: Record<string, any> };
+const auditOf = async (f: Fixture, entityType: string, entityId: string): Promise<Audit[]> =>
+  (
+    await f.c.query(
+      `SELECT action, user_id, metadata FROM audit_log WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at, id`,
+      [entityType, entityId],
+    )
+  ).rows;
+
+const enrolmentIn = async (f: Fixture, teacher: string, cohort: string): Promise<string> =>
+  (await f.c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [teacher, cohort])).rows[0]?.id;
+
+test("the RTT programme refuses a delete and a changed code; another programme and a cohort are made and removed from the grid", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-prog");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const location = await remove("programmes", RTT);
+      assert.match(location ?? "", /error=locked/, "deleting RTT is refused");
+      const changed = await update("programmes", RTT, { code: "RTT9", name: "Refresher Teacher Training", workflow: "rtt", active: "true" });
+      assert.equal(changed.ok, false, JSON.stringify(changed));
+      assert.match(changed.error ?? "", /built into the system/, JSON.stringify(changed));
+      assert.deepEqual((await c.query(`SELECT code, workflow FROM programmes WHERE id = $1`, [RTT])).rows, [{ code: "RTT", workflow: "rtt" }]);
+
+      // A new programme and its cohort, from scratch.
+      const code = `N${w.t.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase()}`;
+      f.defer(`DELETE FROM programmes WHERE code = $1`, [code]);
+      const made = await create("programmes", { code, name: `New ${w.t}`, workflow: "tracking", active: "true" });
+      assert.equal(made.ok, true, JSON.stringify(made));
+      const { rows: [p] } = await c.query(`SELECT id FROM programmes WHERE code = $1`, [code]);
+      f.defer(`DELETE FROM cohorts WHERE programme_id = $1`, [p.id]);
+      const backwards = await create("cohorts", { programmeId: p.id, code: "C1", label: "Intake 1", startsOn: "2026-10-10", endsOn: "2026-10-01" });
+      assert.equal(backwards.ok, false);
+      assert.match(backwards.fieldErrors?.endsOn ?? "", /cannot end before it starts/, JSON.stringify(backwards));
+      const cohort = await create("cohorts", { programmeId: p.id, code: "C1", label: "Intake 1", startsOn: "2026-10-01", endsOn: "2026-10-10", status: "planned" });
+      assert.equal(cohort.ok, true, JSON.stringify(cohort));
+      // A programme with a cohort is not deleted from under it; with the cohort gone it can be.
+      assert.match((await remove("programmes", p.id)) ?? "", /error=still_referenced/);
+      const { rows: [k] } = await c.query(`SELECT id FROM cohorts WHERE programme_id = $1`, [p.id]);
+      assert.equal(await remove("cohorts", k.id), null);
+      assert.equal(await remove("programmes", p.id), null);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("an enrolment names a cohort of its own programme and one open enrolment per teacher and programme, in words", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-rules");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const base = { programmeId: RTT, cohortId: RTT_ALL, teacherId: w.t1, status: "active", source: "manual" };
+
+      // A cohort of another programme: a sentence on the field, not a foreign-key error.
+      const wrongCohort = await create("programme-enrolments", { ...base, cohortId: w.cohort2 });
+      assert.equal(wrongCohort.ok, false, JSON.stringify(wrongCohort));
+      assert.match(wrongCohort.fieldErrors?.cohortId ?? "", new RegExp(`belongs to ${w.prog2Code}`), JSON.stringify(wrongCohort));
+      assert.doesNotMatch(JSON.stringify(wrongCohort), /violates|foreign key|constraint|programme_enrolments_/i);
+      assert.equal(await enrolmentIn(w.f, w.t1, w.cohort2), undefined);
+
+      // An open enrolment needs no end date; a closed one does.
+      const dated = await create("programme-enrolments", { ...base, endedOn: "2026-10-05" });
+      assert.match(dated.fieldErrors?.endedOn ?? "", /no end date/, JSON.stringify(dated));
+
+      const first = await create("programme-enrolments", base);
+      assert.equal(first.ok, true, JSON.stringify(first));
+      const id = await enrolmentIn(w.f, w.t1, RTT_ALL);
+      assert.ok(id);
+
+      // The same teacher, the same programme, another cohort: refused, naming the open one.
+      const second = await create("programme-enrolments", { ...base, cohortId: w.cohortRtt2 });
+      assert.equal(second.ok, false, JSON.stringify(second));
+      assert.match(second.fieldErrors?.teacherId ?? "", /already has an open enrolment in this programme \(cohort RTT-ALL\)/, JSON.stringify(second));
+      assert.doesNotMatch(JSON.stringify(second), /duplicate key|unique constraint|programme_enrolments_/i);
+      // Another programme is another matter.
+      const elsewhere = await create("programme-enrolments", { ...base, programmeId: w.prog2, cohortId: w.cohort2 });
+      assert.equal(elsewhere.ok, true, JSON.stringify(elsewhere));
+
+      // Created: stamped with who and when, and audited in the same transaction (no waiting for a row).
+      const created = (await c.query(`SELECT status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
+      assert.equal(created.status_changed_by_user_id, w.padmin);
+      assert.ok(created.status_changed_at instanceof Date);
+      assert.deepEqual((await auditOf(f, "programme-enrolments", id)).map((a) => [a.action, a.user_id]), [["admin.row.create", w.padmin]]);
+
+      // Closing it needs the date it ended; the status change is stamped with the NEW actor.
+      const noDate = await update("programme-enrolments", id, { ...base, status: "withdrawn" });
+      assert.match(noDate.fieldErrors?.endedOn ?? "", /needs the date it ended/, JSON.stringify(noDate));
+      await new Promise((r) => setTimeout(r, 20));
+      as(w.sadmin, "super_admin");
+      const closed = await update("programme-enrolments", id, { ...base, status: "withdrawn", endedOn: "2026-10-05", statusReason: "transferred out" });
+      assert.equal(closed.ok, true, JSON.stringify(closed));
+      const after = (await c.query(`SELECT status, status_changed_at, status_changed_by_user_id, updated_at FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
+      assert.equal(after.status, "withdrawn");
+      assert.equal(after.status_changed_by_user_id, w.sadmin, "who moved the status is the server's, not the form's");
+      assert.ok(after.status_changed_at > created.status_changed_at, "when it moved");
+      const log = await auditOf(f, "programme-enrolments", id);
+      const move = log.find((a) => a.action === "admin.row.update");
+      assert.ok(move, "the status change is audited");
+      assert.equal(move.user_id, w.sadmin);
+      assert.deepEqual(move.metadata.changes.status, { from: "active", to: "withdrawn" });
+      assert.equal(move.metadata.changes.statusChangedByUserId.to, w.sadmin);
+
+      // An edit that leaves the status alone leaves the stamp alone.
+      as(w.padmin, "programme_admin");
+      const note = await update("programme-enrolments", id, { ...base, status: "withdrawn", endedOn: "2026-10-05", statusReason: "moved to Kargil" });
+      assert.equal(note.ok, true, JSON.stringify(note));
+      const kept = (await c.query(`SELECT status_reason, status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
+      assert.equal(kept.status_reason, "moved to Kargil");
+      assert.equal(kept.status_changed_by_user_id, w.sadmin);
+      assert.deepEqual(kept.status_changed_at, after.status_changed_at);
+
+      // Once closed, a new open enrolment in another cohort is allowed.
+      const again = await create("programme-enrolments", { ...base, cohortId: w.cohortRtt2 });
+      assert.equal(again.ok, true, JSON.stringify(again));
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("an enrolment's status change is undone when its audit row cannot be written", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-fault");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const base = { programmeId: RTT, cohortId: RTT_ALL, teacherId: w.t2, source: "manual" };
+      assert.equal((await create("programme-enrolments", { ...base, status: "active" })).ok, true);
+      const id = await enrolmentIn(f, w.t2, RTT_ALL);
+      const result = await withRowFault(
+        c,
+        "audit_log",
+        "INSERT",
+        `NEW.entity_type = 'programme-enrolments' AND NEW.entity_id = '${id}' AND NEW.action = 'admin.row.update'`,
+        () => update("programme-enrolments", id, { ...base, status: "paused" }),
+      );
+      assert.equal(result.ok, false, JSON.stringify(result));
+      const row = (await c.query(`SELECT status FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
+      assert.equal(row.status, "active", "no audit row, no change");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("a CSV names the teacher, programme and cohort, and refuses a cohort of another programme in words", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("pe-csv");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const file = [
+        "programme,cohort,teacher",
+        // programme by code, cohort by "programme · cohort", teacher by name: all spellings the form's lists show
+        `${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},${w.t2Name}`,
+        // a cohort of another programme
+        `RTT,${w.prog2Code} · ${w.cohort2Code},${w.t1Name}`,
+        // a teacher nobody has
+        `RTT,RTT · RTT-ALL,Nobody ${t}`,
+        `rtt,rtt · rtt-all,  ${w.t1Name.toUpperCase()}  `,
+      ].join("\n");
+      const r = await importCsv("programme-enrolments", file);
+      assert.equal(r.inserted, 2, JSON.stringify(r));
+      const byLine = Object.fromEntries(r.errors.map((e) => [e.row, e.message]));
+      assert.match(byLine[3] ?? "", /That cohort belongs to/, JSON.stringify(r.errors));
+      assert.match(byLine[4] ?? "", /no record is named "Nobody/, JSON.stringify(r.errors));
+      assert.doesNotMatch(JSON.stringify(r.errors), /violates|constraint/i);
+
+      const e2 = await enrolmentIn(f, w.t2, w.cohort2);
+      const e1 = await enrolmentIn(f, w.t1, RTT_ALL);
+      assert.ok(e1 && e2, "both named rows landed");
+      const row = (await c.query(`SELECT programme_id, status, source, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [e2])).rows[0];
+      assert.equal(row.programme_id, w.prog2);
+      assert.equal(row.status, "active");
+      assert.equal(row.source, "manual");
+      assert.equal(row.status_changed_by_user_id, w.padmin, "an import stamps the importer too");
+      // Each imported record is audited in its own transaction.
+      assert.deepEqual((await auditOf(f, "programme-enrolments", e2)).map((a) => [a.action, a.metadata.op]), [["admin.row.create", "import"]]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("an enrolment's phase row takes the enrolment's programme, must be a phase of it, and records who", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("pe-phase");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const enrolment = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+
+      // Blank programme: the enrolment's.
+      const made = await create("enrolment-phases", { enrolmentId: enrolment, phaseId: w.rttPhase, status: "in_progress" });
+      assert.equal(made.ok, true, JSON.stringify(made));
+      const { rows: [row] } = await c.query(`SELECT id, programme_id, recorded_by_user_id FROM enrolment_phases WHERE enrolment_id = $1 AND phase_id = $2`, [enrolment, w.rttPhase]);
+      assert.equal(row.programme_id, RTT);
+      assert.equal(row.recorded_by_user_id, w.padmin);
+      assert.deepEqual((await auditOf(f, "enrolment-phases", row.id)).map((a) => a.action), ["admin.row.create"]);
+
+      // A phase of another programme, and a programme that is not the enrolment's.
+      const otherPhase = await create("enrolment-phases", { enrolmentId: enrolment, phaseId: w.phase2, status: "in_progress" });
+      assert.equal(otherPhase.ok, false, JSON.stringify(otherPhase));
+      assert.match(otherPhase.fieldErrors?.phaseId ?? "", /must be a phase of the enrolment's programme, RTT/, JSON.stringify(otherPhase));
+      const otherProgramme = await create("enrolment-phases", { enrolmentId: enrolment, programmeId: w.prog2, phaseId: w.rttPhase2, status: "in_progress" });
+      assert.match(otherProgramme.fieldErrors?.programmeId ?? "", /must be the enrolment's programme, RTT/, JSON.stringify(otherProgramme));
+      assert.doesNotMatch(JSON.stringify([otherPhase, otherProgramme]), /violates|foreign key|constraint/i);
+
+      // Completed needs its date; any other status has none. The edit stamps its actor.
+      as(w.sadmin, "super_admin");
+      const undated = await update("enrolment-phases", row.id, { enrolmentId: enrolment, phaseId: w.rttPhase, status: "completed" });
+      assert.match(undated.fieldErrors?.completedOn ?? "", /needs the date it was completed/, JSON.stringify(undated));
+      const done = await update("enrolment-phases", row.id, { enrolmentId: enrolment, phaseId: w.rttPhase, status: "completed", completedOn: "2026-10-01" });
+      assert.equal(done.ok, true, JSON.stringify(done));
+      const completed = (await c.query(`SELECT status, completed_on::text AS completed_on, recorded_by_user_id, programme_id FROM enrolment_phases WHERE id = $1`, [row.id])).rows[0];
+      assert.deepEqual(completed, { status: "completed", completed_on: "2026-10-01", recorded_by_user_id: w.sadmin, programme_id: RTT });
+
+      // A CSV: the enrolment and the phase by name, the programme left out.
+      const csvResult = await importCsv(
+        "enrolment-phases",
+        ["enrolment,phase,status", `${w.t1Name} · RTT · RTT-ALL,${w.rttPhase2Label},in_progress`].join("\n"),
+      );
+      assert.equal(csvResult.inserted, 1, JSON.stringify(csvResult));
+      const viaCsv = (await c.query(`SELECT programme_id FROM enrolment_phases WHERE enrolment_id = $1 AND phase_id = $2`, [enrolment, w.rttPhase2])).rows[0];
+      assert.equal(viaCsv.programme_id, RTT, "a CSV row's blank programme is the enrolment's too");
+      const bad = await importCsv("enrolment-phases", ["enrolmentId,phaseId,status", `${enrolment},${w.phase2},in_progress`].join("\n"));
+      assert.equal(bad.inserted, 0, JSON.stringify(bad));
+      assert.match(bad.errors[0]?.message ?? "", /phase of the enrolment's programme/, JSON.stringify(bad));
+
+      // An enrolment with phase rows is not deleted from under them: they would go unaudited.
+      assert.match((await remove("programme-enrolments", enrolment)) ?? "", /error=locked/);
+      assert.ok(await enrolmentIn(f, w.t1, RTT_ALL), "the enrolment is still there");
+      const phaseRows = (await c.query(`SELECT id FROM enrolment_phases WHERE enrolment_id = $1`, [enrolment])).rows;
+      for (const p of phaseRows) assert.equal(await remove("enrolment-phases", p.id), null);
+      assert.equal(await remove("programme-enrolments", enrolment), null, "with its phase rows removed (and audited), it can go");
+      // The refused attempt is logged as a failure; the delete itself is audited in its transaction.
+      assert.deepEqual((await auditOf(f, "programme-enrolments", enrolment)).map((a) => a.action), ["admin.row.delete.failed", "admin.row.delete"]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+// ── The grids ────────────────────────────────────────────────────────────────
+
+test("each grid renders in English, Hindi and Bhoti, naming the links it holds instead of printing ids", { skip }, async () => {
+  const { render, withAppRouter, request, decodeEntities } = await import("./_ui.js");
+  const { default: AdminGridPage } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  const text = (html: string) => decodeEntities(html.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
+  await withClient(async (c) => {
+    const t = tag("pe-grid");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const enrolment = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+      await f.row("enrolment_phases", { enrolment_id: enrolment, programme_id: RTT, phase_id: w.rttPhase, status: "in_progress" });
+      for (const locale of ["en", "hi", "bo"] as const) {
+        as(w.padmin, "programme_admin");
+        request.locale = locale;
+        request.cookies = { "gml-device": "desktop" };
+        const label = (slug: string) => (loadMessages(locale) as any).adminData.entities[slug].label as string;
+        for (const slug of ["programmes", "cohorts", "programme-enrolments", "enrolment-phases"]) {
+          const html = text(await render(withAppRouter(await AdminGridPage({ params: Promise.resolve({ entity: slug }), searchParams: Promise.resolve({}) }))));
+          assert.ok(html.includes(label(slug)), `${locale}: ${slug}'s title is on its grid`);
+          if (slug === "programme-enrolments") {
+            assert.ok(html.includes(w.t1Name) && html.includes("All RTT participants"), `${locale}: the enrolment names its teacher and cohort`);
+            assert.ok(!html.includes(w.t1), `${locale}: the teacher's id is printed instead of her name`);
+          }
+          if (slug === "enrolment-phases") {
+            assert.ok(html.includes(`${w.t1Name} · RTT · RTT-ALL`), `${locale}: the phase row names its enrolment`);
+            assert.ok(html.includes(`P1 `), `${locale}: and its phase`);
+            assert.ok(!html.includes(enrolment), `${locale}: the enrolment's id is printed instead of its name`);
+          }
+        }
+      }
+    } finally {
+      request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});

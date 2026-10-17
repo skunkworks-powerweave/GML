@@ -330,7 +330,8 @@ async function plan(q: Exec): Promise<Plan> {
       (SELECT count(*) FROM observation_forms WHERE cycle_id IN (${cyc})
          AND submitted_by_user_id IS NULL)::int AS templates,
       (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc}))::int AS unlinked_sessions,
-      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch}))::int AS unowned_outlines`);
+      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch}))::int AS unowned_outlines,
+      (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments`);
 
   const doomedTeacherIds = new Set(doomedTeachers.map((r) => String(r.id)));
   return {
@@ -362,6 +363,7 @@ function report(p: Plan): void {
     const a = p.also;
     console.log("\n  and, with them:");
     console.log(`    observation form templates  ${n(a.templates)}  unsubmitted, on the cycles above`);
+    console.log(`    programme enrolments        ${n(a.enrolments)}  and their phase records, of the teachers above`);
     console.log("  and, kept but no longer linked to them:");
     console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above`);
     console.log(`    course outlines             ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
@@ -462,6 +464,12 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   // are deliberately NOT deleted here: sessions, marks, classes and learners
   // RESTRICT their teacher or school since 0031, so one that somehow got past
   // the check makes this fail instead of taking it.
+  //
+  // Their programme enrolments go first (programme_enrolments.teacher_id is
+  // RESTRICT), and the per-phase rows under them: a demo teacher's enrolment
+  // is the backfill's or an admin's entry about a seed name, not their work.
+  await q.execute(sql`DELETE FROM enrolment_phases WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
+  await q.execute(sql`DELETE FROM programme_enrolments WHERE teacher_id IN (${teachers})`);
   await q.execute(sql`DELETE FROM teachers WHERE id IN (${teachers})`);
 
   await q.execute(sql`DELETE FROM mentors WHERE id IN (${ids(p.mentors)}) AND user_id IS NULL`);
@@ -491,6 +499,7 @@ async function record(q: Exec, p: Plan): Promise<void> {
       mentors: p.mentors.length,
       schools: p.schools.length,
       templates: n(p.also.templates),
+      enrolments: n(p.also.enrolments),
       unlinked_sessions: n(p.also.unlinked_sessions),
       unowned_outlines: n(p.also.unowned_outlines),
     },

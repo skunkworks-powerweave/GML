@@ -59,13 +59,15 @@ export type RefContext = {
  */
 export const REF_OPTION_LIMIT = 1000;
 
+type Join = { table: AnyPgTable; on: SQL };
+
 type LabelSource = {
   table: AnyPgTable;
   id: PgColumn;
   /** The name, or one built from a translated message (a class: "School · Grade 3"). */
   label: SQL<string> | ((t: Translate) => SQL<string>);
-  /** A second table the label needs (a term is named by its phase too). */
-  join?: { table: AnyPgTable; on: SQL };
+  /** Other tables the label needs (a term is named by its phase too; an enrolment by teacher, programme and cohort). */
+  join?: Join | Join[];
   /** Rows the picker leaves out (soft-deleted accounts). */
   hide?: SQL;
   /**
@@ -166,6 +168,42 @@ const LABELS: Record<string, LabelSource> = {
     id: s.sessions.id,
     label: sql<string>`${s.sessions.scheduledDate}::text || coalesce(' · ' || ${s.sessions.topic}, '')`,
   },
+  // The programme spine (migration 0045). A CSV may name a programme by its code.
+  programmes: {
+    table: s.programmes,
+    id: s.programmes.id,
+    label: sql<string>`${s.programmes.name}`,
+    keys: [sql<string>`${s.programmes.code}`],
+  },
+  // "RTT-ALL" exists once, but every programme may have an "Intake 1": named with its programme.
+  cohorts: {
+    table: s.cohorts,
+    id: s.cohorts.id,
+    label: sql<string>`${s.programmes.code} || ' · ' || ${s.cohorts.label}`,
+    join: { table: s.programmes, on: eq(s.programmes.id, s.cohorts.programmeId) },
+    keys: [sql<string>`${s.programmes.code} || ' · ' || ${s.cohorts.code}`],
+  },
+  // A person can be enrolled in several programmes and cohorts.
+  programme_enrolments: {
+    table: s.programmeEnrolments,
+    id: s.programmeEnrolments.id,
+    label: sql<string>`${s.teachers.fullName} || ' · ' || ${s.programmes.code} || ' · ' || ${s.cohorts.code}`,
+    join: [
+      { table: s.teachers, on: eq(s.teachers.id, s.programmeEnrolments.teacherId) },
+      { table: s.programmes, on: eq(s.programmes.id, s.programmeEnrolments.programmeId) },
+      { table: s.cohorts, on: eq(s.cohorts.id, s.programmeEnrolments.cohortId) },
+    ],
+  },
+};
+
+/**
+ * Links Drizzle cannot show as a single-column foreign key: the composite ones
+ * that keep a child inside its parent's programme (enrolments.cohort_id +
+ * programme_id -> cohorts). SQL table -> form field -> SQL table it names.
+ */
+const COMPOSITE_LINKS: Record<string, Record<string, string>> = {
+  programme_enrolments: { programmeId: "programmes", cohortId: "cohorts" },
+  enrolment_phases: { enrolmentId: "programme_enrolments", programmeId: "programmes", phaseId: "phases" },
 };
 
 /**
@@ -182,7 +220,7 @@ export function referenceFields(entity: AdminEntity): Record<string, string> {
     const target = getTableName(ref.foreignTable);
     if (key && LABELS[target]) out[key] = target;
   }
-  return out;
+  return { ...out, ...COMPOSITE_LINKS[getTableName(entity.table)] };
 }
 
 /**
@@ -206,9 +244,29 @@ function labelOf(src: LabelSource, t: Translate): SQL<string> {
   return typeof src.label === "function" ? src.label(t) : src.label;
 }
 
+/** `q` with the tables the label needs joined in. */
+function joined<Q>(q: Q, src: LabelSource): Q {
+  type Joinable = { innerJoin: (table: never, on: SQL) => Joinable };
+  return [src.join ?? []].flat().reduce((acc, j) => acc.innerJoin(j.table as never, j.on), q as unknown as Joinable) as unknown as Q;
+}
+
 function labelQuery(db: Db, src: LabelSource, t: Translate) {
-  const q = db.select({ id: src.id, label: labelOf(src, t) }).from(src.table as never).$dynamic();
-  return src.join ? q.innerJoin(src.join.table as never, src.join.on) : q;
+  return joined(db.select({ id: src.id, label: labelOf(src, t) }).from(src.table as never).$dynamic(), src);
+}
+
+/**
+ * The rows a field's picker (and a CSV cell's name) leaves out: hidden ones,
+ * accounts of other roles than the link is for, other programmes' phases for a
+ * field that is RTT's alone.
+ */
+function pickFilters(entity: AdminEntity, field: string, target: string, src: LabelSource): SQL[] {
+  const meta = entity.fields?.[field];
+  const roles = target === "users" ? meta?.userRoles : undefined;
+  return [
+    src.hide,
+    roles?.length ? inArray(s.users.role, roles) : undefined,
+    target === "phases" && meta?.rttOnly ? eq(s.phases.programmeId, s.RTT_PROGRAMME_ID) : undefined,
+  ].filter((f): f is SQL => Boolean(f));
 }
 
 /** getTranslations("adminData"), as the helpers here take it. */
@@ -267,10 +325,7 @@ export async function referenceOptions(
     const src = LABELS[target]!;
     // An account picker can be narrowed to the roles that make sense for the
     // link (an observation cycle's observer is an observer account).
-    const roles = target === "users" ? entity.fields?.[field]?.userRoles : undefined;
-    const filters = [src.hide, roles?.length ? inArray(s.users.role, roles) : undefined].filter(
-      (f): f is SQL => Boolean(f),
-    );
+    const filters = pickFilters(entity, field, target, src);
     const q = labelQuery(db, src, t!);
     const rows = (await (filters.length ? q.where(and(...filters)) : q)
       .orderBy(asc(labelOf(src, t!)))
@@ -429,7 +484,6 @@ export async function resolveReferenceNames(
     const keys = [...new Set([...values].map(nameKey).filter(Boolean))];
     if (!keys.length) continue;
     const src = LABELS[target]!;
-    const roles = target === "users" ? entity.fields?.[field]?.userRoles : undefined;
     const exprs = [labelOf(src, t!), ...(src.keys ?? [])];
     const byKey = new Map<string, Map<string, string>>();
     for (let start = 0; start < keys.length; start += NAME_LOOKUP_CHUNK) {
@@ -438,14 +492,11 @@ export async function resolveReferenceNames(
         id: src.id,
         ...Object.fromEntries(exprs.map((e, i) => [`k${i}`, e])),
       };
-      const base = db.select(columns as never).from(src.table as never).$dynamic();
-      const joined = src.join ? base.innerJoin(src.join.table as never, src.join.on) : base;
-      const filters = [
-        src.hide,
-        roles?.length ? inArray(s.users.role, roles) : undefined,
-        or(...exprs.map((e) => inArray(folded(e), chunk))),
-      ].filter((f): f is SQL => Boolean(f));
-      const rows = (await joined.where(and(...filters))) as unknown as Array<Record<string, unknown>>;
+      const base = joined(db.select(columns as never).from(src.table as never).$dynamic(), src);
+      const filters = [...pickFilters(entity, field, target, src), or(...exprs.map((e) => inArray(folded(e), chunk)))].filter(
+        (f): f is SQL => Boolean(f),
+      );
+      const rows = (await base.where(and(...filters))) as unknown as Array<Record<string, unknown>>;
       for (const r of rows) {
         const id = String(r.id);
         const label = String(r.k0 ?? id);

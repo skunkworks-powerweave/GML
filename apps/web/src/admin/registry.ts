@@ -43,6 +43,10 @@ import { assessmentMarksEntity } from "./entities/assessment-marks";
 import { quizzesEntity } from "./entities/quizzes";
 import { approvalsEntity } from "./entities/approvals";
 import { accountRequestsEntity } from "./entities/account-requests";
+import { programmesEntity } from "./entities/programmes";
+import { cohortsEntity } from "./entities/cohorts";
+import { programmeEnrolmentsEntity } from "./entities/programme-enrolments";
+import { enrolmentPhasesEntity } from "./entities/enrolment-phases";
 
 export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // The tops of both hierarchies. Only the seed ever wrote them, so the
@@ -93,6 +97,14 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // Read-only lists: decisions are taken at /approvals (mutateRoles: []).
   approvals: approvalsEntity,
   "account-requests": accountRequestsEntity,
+  // The programme spine (migration 0045; spec 172 F2-03): programmes, their
+  // cohorts, who is enrolled in which, and each enrolment's phase standing.
+  // Enrolments and their phases are compliance records, audited inside the write.
+  // Test: tests/behaviour/admin-programme-enrolments.test.ts.
+  programmes: programmesEntity,
+  cohorts: cohortsEntity,
+  "programme-enrolments": programmeEnrolmentsEntity,
+  "enrolment-phases": enrolmentPhasesEntity,
 };
 
 export type AdminEntitySlug = keyof typeof ADMIN_ENTITIES;

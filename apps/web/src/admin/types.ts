@@ -64,6 +64,12 @@ export type AdminFieldMeta = {
    * entity that declares none.
    */
   upload?: "pdf";
+  /**
+   * For a link to a phase: only RTT's phases are offered (the picker and a
+   * CSV cell's name), because the screens that list phases are RTT's. The
+   * entity's `validate` refuses another programme's phase on the server.
+   */
+  rttOnly?: true;
 };
 
 export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
@@ -103,9 +109,16 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
   /**
    * Columns the server sets on every grid or CSV write, whatever was
    * submitted: who marked a student's attendance, and when. Not form fields;
-   * merged into the create and the update after validation.
+   * merged into the create and the update after validation. On an update
+   * `before` is the stored row and `after` the row as it will be, so a stamp
+   * can follow a change (who moved an enrolment's status, and when).
    */
-  writeStamp?: (ctx: { userId: string; op: "create" | "update" }) => Record<string, unknown>;
+  writeStamp?: (ctx: {
+    userId: string;
+    op: "create" | "update";
+    before?: Record<string, unknown>;
+    after?: Record<string, unknown>;
+  }) => Record<string, unknown>;
   /**
    * The section whose password guards these rows everywhere, not only under
    * /observation or /mentorship. lib/visibility.ts: a surface that re-serves a

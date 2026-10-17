@@ -630,6 +630,106 @@
           "rejected": "not approved"
         }
       }
+    },
+    "programmes": {
+      "label": "Programmes",
+      "columns": {
+        "code": "Code",
+        "name": "Name",
+        "workflow": "Workflow",
+        "active": "Active"
+      },
+      "help": {
+        "code": "A short code, e.g. ASCEND.",
+        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments and progress only."
+      },
+      "enum": {
+        "workflow": {
+          "rtt": "RTT (content-led)",
+          "tracking": "Tracking (attendance, assignments, progress)"
+        }
+      }
+    },
+    "cohorts": {
+      "label": "Cohorts",
+      "columns": {
+        "programmeId": "Programme",
+        "code": "Code",
+        "label": "Name",
+        "startsOn": "Starts on",
+        "endsOn": "Ends on",
+        "status": "Status"
+      },
+      "help": {
+        "code": "A short code, e.g. ASCEND-0.1. Unique within the programme."
+      },
+      "enum": {
+        "status": {
+          "planned": "planned",
+          "running": "running",
+          "closed": "closed"
+        }
+      }
+    },
+    "programme-enrolments": {
+      "label": "Programme enrolments",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "teacherId": "Teacher",
+        "status": "Status",
+        "enrolledOn": "Enrolled on",
+        "endedOn": "Ended on",
+        "statusReason": "Reason",
+        "source": "Source",
+        "statusChangedAt": "Status changed at",
+        "statusChangedByUserId": "Status changed by"
+      },
+      "help": {
+        "cohortId": "A cohort of the chosen programme.",
+        "teacherId": "A teacher can have one open (active or paused) enrolment in each programme.",
+        "enrolledOn": "Empty: today.",
+        "endedOn": "Empty while active or paused; required once withdrawn, completed or not completed.",
+        "statusReason": "Why the status changed, e.g. transferred out."
+      },
+      "enum": {
+        "status": {
+          "active": "active",
+          "paused": "paused",
+          "withdrawn": "withdrawn",
+          "completed": "completed",
+          "not_completed": "not completed"
+        },
+        "source": {
+          "manual": "entered by hand",
+          "import": "imported",
+          "backfill": "created from existing records"
+        }
+      }
+    },
+    "enrolment-phases": {
+      "label": "Enrolment phases",
+      "columns": {
+        "enrolmentId": "Enrolment",
+        "programmeId": "Programme",
+        "phaseId": "Phase",
+        "status": "Status",
+        "completedOn": "Completed on",
+        "recordedByUserId": "Recorded by"
+      },
+      "help": {
+        "programmeId": "Leave blank to use the enrolment's programme.",
+        "phaseId": "A phase of the enrolment's programme.",
+        "completedOn": "Required when completed; empty otherwise."
+      },
+      "enum": {
+        "status": {
+          "in_progress": "in progress",
+          "completed": "completed",
+          "incomplete": "incomplete",
+          "exempt": "exempt"
+        }
+      }
     }
   },
   "grid": {
@@ -712,7 +812,15 @@
     "absentNoMarks": "leave empty for a student marked absent",
     "quizScope": "choose an RTT subject or a school subject: one, not both",
     "quizSlug": "lowercase letters, digits and hyphens only, for example reading-1",
-    "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first"
+    "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first",
+    "phaseNotRtt": "must be one of RTT's phases",
+    "cohortEndsBeforeStart": "A cohort cannot end before it starts",
+    "cohortOfOtherProgramme": "That cohort belongs to {cohortProgramme}, not to the programme chosen here. Choose one of this programme's cohorts, or change the programme.",
+    "oneOpenEnrolment": "This teacher already has an open enrolment in this programme (cohort {cohort}). Withdraw or complete it first, then add this one.",
+    "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
+    "phaseRecordProgramme": "must be the enrolment's programme, {programme}. Leave it blank to use that.",
+    "phaseOfOtherProgramme": "must be a phase of the enrolment's programme, {programme}",
+    "phaseCompletedOn": "A completed phase needs the date it was completed; any other status has no date."
   },
   "zod": {
     "required": "Required",
@@ -754,7 +862,10 @@
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
     "cycleFieldLocked": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\": its {field, select, teacherId {teacher} kind {kind} other {observer}} can no longer be changed.",
     "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it.",
-    "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first."
+    "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first.",
+    "programmeRttFixed": "RTT is built into the system: its code and workflow cannot be changed.",
+    "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
+    "enrolmentHasPhases": "This enrolment has {count, plural, one {# phase record} other {# phase records}}. Delete {count, plural, one {it} other {them}} first, under Enrolment phases, so each removal is recorded."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",
@@ -1090,7 +1201,8 @@
       "rubric_criteria": "rubric criteria",
       "quiz_attempts": "learners' quiz attempts",
       "quiz_questions": "quiz questions",
-      "quiz_submissions": "learners' quiz results"
+      "quiz_submissions": "learners' quiz results",
+      "teacher_postings": "teachers' posting histories"
     },
     "unlinks": {
       "teachers": {
@@ -1124,6 +1236,9 @@
       },
       "quizzes": {
         "grading_scale_id": "quizzes graded on it (they fall back to the default scale)"
+      },
+      "certifications": {
+        "source_enrolment_id": "certifications earned through it"
       }
     },
     "separator": "; "

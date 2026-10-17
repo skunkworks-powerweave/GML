@@ -1,0 +1,146 @@
+import { z } from "zod";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
+import {
+  cohorts,
+  ENROLMENT_SOURCES,
+  ENROLMENT_STATUSES,
+  enrolmentPhases,
+  programmeEnrolments,
+  programmes,
+} from "@gml/db/schema";
+import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+import { touches } from "../rules";
+
+// Who takes part in which cohort of which programme (migration 0045), and
+// their status. A COMPLIANCE RECORD (spec 172): every grid and CSV write is
+// audited inside its own transaction (auditInTransaction), and the status
+// columns "changed at / changed by" are the server's, set whenever the status
+// moves (writeStamp), never typed.
+//
+// Rules the database also holds, said in words first (a raw foreign-key or
+// unique-index error names neither field): the cohort must be one of the
+// enrolment's programme (programme_enrolments_cohort_fk), a teacher has at
+// most one open (active or paused) enrolment per programme
+// (programme_enrolments_open_teacher_uq), and an open enrolment has no end
+// date while a closed one has one (programme_enrolments_open_check).
+//
+// A CSV may name the teacher, programme and cohort (admin/references.ts).
+// Test: tests/behaviour/admin-programme-enrolments.test.ts.
+
+const OPEN: readonly string[] = ["active", "paused"];
+
+async function enrolmentRules(
+  db: AdminDb,
+  row: Record<string, unknown>,
+  before?: Record<string, unknown>,
+): Promise<Record<string, AdminMessage> | null> {
+  const { programmeId, cohortId, teacherId, status } = row;
+  const problems: Record<string, AdminMessage> = {};
+
+  if (typeof programmeId === "string" && typeof cohortId === "string" && touches(["programmeId", "cohortId"], row, before)) {
+    const [cohort] = await db
+      .select({ programmeId: cohorts.programmeId, programme: programmes.code })
+      .from(cohorts)
+      .innerJoin(programmes, eq(programmes.id, cohorts.programmeId))
+      .where(eq(cohorts.id, cohortId))
+      .limit(1);
+    // A cohort that is not there is the foreign key's to report.
+    if (cohort && cohort.programmeId !== programmeId) {
+      problems.cohortId = { key: "validation.cohortOfOtherProgramme", values: { cohortProgramme: cohort.programme } };
+    }
+  }
+
+  if (
+    typeof programmeId === "string" &&
+    typeof teacherId === "string" &&
+    typeof status === "string" &&
+    OPEN.includes(status) &&
+    touches(["programmeId", "teacherId", "status"], row, before)
+  ) {
+    const [other] = await db
+      .select({ cohort: cohorts.code })
+      .from(programmeEnrolments)
+      .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
+      .where(
+        and(
+          eq(programmeEnrolments.programmeId, programmeId),
+          eq(programmeEnrolments.teacherId, teacherId),
+          inArray(programmeEnrolments.status, [...OPEN]),
+          typeof before?.id === "string" ? ne(programmeEnrolments.id, before.id) : undefined,
+        ),
+      )
+      .limit(1);
+    if (other) problems.teacherId = { key: "validation.oneOpenEnrolment", values: { cohort: other.cohort } };
+  }
+
+  return Object.keys(problems).length ? problems : null;
+}
+
+/**
+ * Deleting an enrolment deletes its per-phase rows with it (the foreign key
+ * cascades), and those would leave no audit row of their own: delete them
+ * first, from enrolment-phases, so each removal is recorded.
+ */
+async function noPhaseRecords(
+  op: "update" | "delete",
+  before: Record<string, unknown>,
+  _next: Record<string, unknown> | undefined,
+  db: AdminDb,
+): Promise<AdminMessage | null> {
+  if (op !== "delete") return null;
+  const [found] = await db
+    .select({ n: count() })
+    .from(enrolmentPhases)
+    .where(eq(enrolmentPhases.enrolmentId, String(before.id)));
+  return found && found.n > 0 ? { key: "guard.enrolmentHasPhases", values: { count: found.n } } : null;
+}
+
+export const programmeEnrolmentsEntity: AdminEntity = {
+  slug: "programme-enrolments",
+  // The prefix of its bulk_import / bulk_export audit actions (docs/audit-actions.md).
+  auditName: "programme_enrolments",
+  table: programmeEnrolments,
+  readRoles: ["programme_admin", "super_admin"],
+  mutateRoles: ["programme_admin", "super_admin"],
+  auditInTransaction: true,
+  displayColumns: [
+    { key: "programmeId" },
+    { key: "cohortId" },
+    { key: "teacherId" },
+    { key: "status" },
+    { key: "enrolledOn" },
+    { key: "endedOn" },
+    { key: "statusReason" },
+    { key: "source" },
+    { key: "statusChangedAt" },
+    { key: "statusChangedByUserId" },
+  ],
+  formSchema: z
+    .object({
+      programmeId: z.string().uuid(),
+      cohortId: z.string().uuid(),
+      teacherId: z.string().uuid(),
+      status: z.enum(ENROLMENT_STATUSES).default("active"),
+      // DATE columns: ISO only (admin/dates.ts). Blank on a new row: today (IST), the column's default.
+      enrolledOn: z.string().trim().date("validation.isoDate").optional(),
+      endedOn: z.string().trim().date("validation.isoDate").optional().nullable(),
+      statusReason: z.string().trim().max(240).optional().nullable(),
+      source: z.enum(ENROLMENT_SOURCES).default("manual"),
+    })
+    // Also a CHECK in the database (programme_enrolments_open_check); here so the form says which field.
+    .refine((v) => OPEN.includes(v.status) === !v.endedOn, {
+      message: "validation.enrolmentOpenEnded",
+      path: ["endedOn"],
+    }),
+  formFields: ["programmeId", "cohortId", "teacherId", "status", "enrolledOn", "endedOn", "statusReason", "source"],
+  // Who moved the status, and when: on a new enrolment, and whenever an edit or an import changes it.
+  writeStamp: ({ userId, op, before, after }) => ({
+    ...(op === "update" ? { updatedAt: new Date() } : {}),
+    ...(op === "create" || after?.status !== before?.status
+      ? { statusChangedAt: new Date(), statusChangedByUserId: userId }
+      : {}),
+  }),
+  validate: enrolmentRules,
+  guardMutation: noPhaseRecords,
+  describeRow: (r) => `enrolment:${r.teacherId}/${r.cohortId}`,
+};

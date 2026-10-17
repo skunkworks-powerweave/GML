@@ -57,8 +57,13 @@ function mutateRolesFor(entity: ReturnType<typeof getEntityOrThrow>) {
 }
 
 /** The columns the entity has the server set on this write (AdminEntity.writeStamp). */
-function stampFor(entity: ReturnType<typeof getEntityOrThrow>, userId: string, op: "create" | "update") {
-  return entity.writeStamp?.({ userId, op }) ?? {};
+function stampFor(
+  entity: ReturnType<typeof getEntityOrThrow>,
+  userId: string,
+  op: "create" | "update",
+  change?: { before: Record<string, unknown>; after: Record<string, unknown> },
+) {
+  return entity.writeStamp?.({ userId, op, ...change }) ?? {};
 }
 
 /**
@@ -348,7 +353,7 @@ export async function updateRowAction(
         if (reason) throw new MutationRefused(adminMessage(t, reason));
         const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb);
         if (problems) throw new RowProblems(problems);
-        const stamped = { ...write, ...stampFor(entity, session.user.id, "update") };
+        const stamped = { ...write, ...stampFor(entity, session.user.id, "update", { before, after: { ...before, ...write } }) };
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before, { ...before, ...stamped }], () =>
           tx
             .update(entity.table as never)

@@ -4,8 +4,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { eq } from "drizzle-orm";
 import { db } from "@gml/db";
-import { phases, terms, rttSubjects } from "@gml/db/schema";
+import { phases, terms, rttSubjects, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { listOpenAssessments } from "@/lib/rtt/assessments";
@@ -45,7 +46,8 @@ export default async function RttIndexPage({
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const fmtDate = (d: string | Date) => new Date(d).toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric" });
 
-  const phaseRows = await db.select().from(phases).orderBy(phases.sequence);
+  // RTT's phases only: another programme's (ASCEND) are not part of this screen.
+  const phaseRows = await db.select().from(phases).where(eq(phases.programmeId, RTT_PROGRAMME_ID)).orderBy(phases.sequence);
   const termRows = await db.select().from(terms);
   // Only the subjects this viewer is shown (lib/rtt/scope.ts): active ones
   // (every row was listed, so retiring a subject changed nothing here), and
