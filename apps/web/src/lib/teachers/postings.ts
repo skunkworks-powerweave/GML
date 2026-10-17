@@ -75,7 +75,7 @@ export class PostingRefused extends Error {
 }
 
 /** Tell the posting triggers who is acting (transaction-local). */
-async function setActor(tx: Db, actorId: string): Promise<void> {
+export async function setActor(tx: Db, actorId: string): Promise<void> {
   await tx.execute(sql`SELECT set_config('app.actor_id', ${actorId}, true)`);
 }
 

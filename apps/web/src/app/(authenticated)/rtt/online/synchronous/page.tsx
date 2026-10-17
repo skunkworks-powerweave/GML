@@ -7,10 +7,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, asc, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
+import type { ReactNode } from "react";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { rttSessions, rttSubjects, terms, phases, RTT_PROGRAMME_ID } from "@gml/db/schema";
+import { rttSessions, rttSubjects, sessionStaff, terms, phases, users, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { rttScope } from "@/lib/rtt/scope";
@@ -40,6 +41,8 @@ type SyncSessionRow = {
   subjectName: string | null;
   termName: string | null;
   phaseLabel: string | null;
+  /** Names of the staffed trainers, then assistants (plan E.5: a name, no contact details). */
+  facilitators: string[];
 };
 
 // Each pill's label is rtt.sync.type.<type>.
@@ -99,9 +102,8 @@ export default async function RttOnlineSynchronousPage() {
   const windowEnd = addDays(weekStart, 21); // 3 weeks × 7 days
 
   // Pull every synchronous-flavoured rtt_session inside the 3-week window with a
-  // resolved subject → term → phase trail (the facilitator lives in
-  // rtt_sessions.notes — there's no facilitator FK in the locked schema).
-  const rows = await db
+  // resolved subject → term → phase trail; who runs each comes from session_staff below.
+  const found = await db
     .select({
       id: rttSessions.id,
       title: rttSessions.title,
@@ -132,6 +134,36 @@ export default async function RttOnlineSynchronousPage() {
     )
     .orderBy(asc(rttSessions.scheduledAt))
     .limit(200);
+
+  // Who runs each session: its live trainer duties, trainers before assistants,
+  // by name only. One query for the whole list.
+  const duties = found.length
+    ? await db
+        .select({ sessionId: sessionStaff.rttSessionId, name: users.name })
+        .from(sessionStaff)
+        .innerJoin(users, eq(users.id, sessionStaff.userId))
+        .where(
+          and(
+            inArray(sessionStaff.rttSessionId, found.map((r) => r.id)),
+            inArray(sessionStaff.responsibility, ["trainer", "assistant_trainer"]),
+            isNull(sessionStaff.removedAt),
+          ),
+        )
+        .orderBy(sql`(${sessionStaff.responsibility} = 'trainer') DESC`, asc(sessionStaff.assignedAt), asc(users.name))
+    : [];
+  const namesOf = new Map<string, string[]>();
+  for (const d of duties) {
+    const name = d.name?.trim();
+    if (name) namesOf.set(d.sessionId, [...(namesOf.get(d.sessionId) ?? []), name]);
+  }
+  const rows: SyncSessionRow[] = found.map((r) => ({ ...r, facilitators: namesOf.get(r.id) ?? [] }));
+  const facilitator = (r: SyncSessionRow): ReactNode =>
+    r.facilitators.length > 0
+      ? t.rich("sync.facilitator", {
+          name: r.facilitators.join(", "),
+          strong: (chunks) => <span style={{ color: "var(--ink-2)" }}>{chunks}</span>,
+        })
+      : null;
 
   // Bucket into the 3-week grid by ISO date key. Sessions outside the 3-week
   // window (i.e. >= week 4) still feed the side-panel "upcoming" list but not
@@ -251,6 +283,7 @@ export default async function RttOnlineSynchronousPage() {
                   grid={grid}
                   isCurrent={isoDateKey(addDays(weekStart, w * 7)) === isoDateKey(weekStart)}
                   intl={intl}
+                  facilitator={facilitator}
                 />
               ))}
             </div>
@@ -322,14 +355,10 @@ export default async function RttOnlineSynchronousPage() {
                         {u.phaseLabel ? ` · ${u.phaseLabel}` : ""}
                         {u.termName ? ` · ${u.termName}` : ""}
                       </div>
-                      {u.notes ? (
-                        <div style={{ fontSize: 11, color: "var(--ink-3)" }}>
-                          {t.rich("sync.facilitator", {
-                            name: u.notes,
-                            strong: (chunks) => <span style={{ color: "var(--ink-2)" }}>{chunks}</span>,
-                          })}
-                        </div>
+                      {u.facilitators.length > 0 ? (
+                        <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{facilitator(u)}</div>
                       ) : null}
+                      {u.notes ? <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{u.notes}</div> : null}
                       {/* A web link or nothing (lib/rtt/links.ts): a stored
                           "meet.google.com/..." was a relative href into the app. */}
                       {webLink(u.linkOrRecording) ? (
@@ -369,12 +398,15 @@ function WeekRow({
   grid,
   isCurrent,
   intl,
+  facilitator,
 }: {
   weekStart: Date;
   grid: Map<string, SyncSessionRow[]>;
   isCurrent: boolean;
   /** The Intl locale times and dates are written in (INTL_LOCALE). */
   intl: string;
+  /** "Facilitator: names" in the viewer's language, or null with no staffed trainer. */
+  facilitator: (r: SyncSessionRow) => ReactNode;
 }) {
   // On a phone (one column, see the calendar grid) only the days with a
   // session are shown, under their week's label; a week with none shows
@@ -444,6 +476,9 @@ function WeekRow({
                       {b.scheduledAt ? fmtTime(new Date(b.scheduledAt), intl) : "—"}
                     </span>
                     <span style={{ fontWeight: 500, color: "var(--ink)" }}>{b.title}</span>
+                    {b.facilitators.length > 0 ? (
+                      <span style={{ fontSize: 10, color: "var(--ink-2)" }}>{facilitator(b)}</span>
+                    ) : null}
                     {b.notes ? (
                       <span style={{ fontSize: 10, color: "var(--ink-2)" }}>{b.notes}</span>
                     ) : null}

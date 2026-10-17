@@ -687,7 +687,60 @@
       "reason_required": "Say why the programme was not completed.",
       "forbidden": "Only programme admins record completion."
     },
-    "download": "Download as CSV"
+    "download": "Download as CSV",
+    "allocation": {
+      "title": "Trainers and assistants",
+      "download": "Download allocation as CSV",
+      "noSessions": "This cohort has no sessions yet.",
+      "unstaffed": "Nobody is staffed on this session.",
+      "people": "Live duties per person",
+      "live": "{count, plural, one {# live duty} other {# live duties}}",
+      "sessionStatus": {
+        "scheduled": "Scheduled",
+        "held": "Held",
+        "cancelled": "Cancelled"
+      },
+      "role": {
+        "trainer": "Trainer",
+        "assistant_trainer": "Assistant trainer",
+        "indigenous_trainer": "Indigenous trainer",
+        "training_observer": "Training observer",
+        "support": "Support"
+      },
+      "engagement": {
+        "staff": "staff",
+        "volunteer": "volunteer"
+      },
+      "programmeRole": "Programme role: {role} · {engagement}",
+      "assigned": "Assigned {when}",
+      "removed": "Removed {when}: {reason}"
+    }
+  },
+  "report": {
+    "title": "Programme reports",
+    "note": "One row for each programme, cohort and phase. A cohort's enrolment, session, attendance and task figures are on its first row only, so each column adds up. RTT shows — for sessions, attendance and phases: RTT sessions are not held per cohort, and a teacher's phase is kept on her record. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",
+    "filters": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "district": "District",
+      "zone": "Zone",
+      "all": "All",
+      "show": "Show"
+    },
+    "col": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "phase": "Phase",
+      "enrolments": "Enrolments",
+      "sessions": "Sessions held",
+      "attendance": "Attended of possible",
+      "tasks": "Required tasks done",
+      "phaseStatus": "Phase status"
+    },
+    "attended": "{attended} of {possible}",
+    "tasks": "{done} of {required}",
+    "noPhase": "No phases",
+    "empty": "No programme, cohort or phase matches these filters."
   },
   "ascendParticipant": {
     "metaTitle": "ASCEND participant",

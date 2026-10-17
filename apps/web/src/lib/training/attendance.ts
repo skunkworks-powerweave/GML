@@ -16,6 +16,8 @@ import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   ascendParticipants,
   cohorts,
+  designations,
+  districts,
   programmeEnrolments,
   programmes,
   RTT_PROGRAMME_ID,
@@ -24,10 +26,13 @@ import {
   schools,
   teachers,
   users,
+  zones,
 } from "@gml/db/schema";
 import type { Db } from "../visibility";
 import type { AttendanceStatus } from "../rtt/progress";
 import { ATTENDANCE_STATUSES, type MarkResult } from "../rtt/attendance";
+import { consents } from "../programmes/progress";
+import { loginLabel, mayShow, projectParticipant, type Viewer, type VisibleParticipant } from "../programmes/visibility";
 
 export type CohortSession = {
   id: string;
@@ -65,12 +70,11 @@ export async function cohortSession(db: Db, sessionId: string): Promise<CohortSe
 
 export type CohortRosterEntry = {
   enrolmentId: string;
-  fullName: string;
-  hindiName: string | null;
-  /** Her school, or the institution she works at; null for none. */
-  workplace: string | null;
+  /** What `viewer` may see of her (lib/programmes/visibility.ts); the rest is not here. */
+  who: VisibleParticipant;
   status: AttendanceStatus | null;
   markedAt: Date | null;
+  /** Who took the mark: the account's name (an admin is shown its email when it has none); null when unknown. */
   markedBy: string | null;
   /** False for someone marked here whose enrolment is no longer open. */
   onRoster: boolean;
@@ -79,29 +83,39 @@ export type CohortRosterEntry = {
 const OPEN = ["active", "paused"];
 
 /**
- * The cohort's open enrolments, and anyone already marked at the session.
+ * The cohort's open enrolments, and anyone already marked at the session, as
+ * `viewer` may see them (lib/programmes/visibility.ts).
  * `exceptUserId`: the marking trainer's own enrolment is left out (no self-marking).
  */
 export async function cohortRoster(
   db: Db,
   session: Pick<CohortSession, "id" | "cohortId">,
+  viewer: Viewer,
   exceptUserId?: string,
 ): Promise<CohortRosterEntry[]> {
   const rows = await db
     .select({
       enrolmentId: programmeEnrolments.id,
+      programmeId: programmeEnrolments.programmeId,
+      participantId: ascendParticipants.id,
       fullName: sql<string>`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})`,
       hindiName: sql<string | null>`coalesce(${ascendParticipants.hindiName}, ${teachers.hindiName})`,
-      workplace: sql<string | null>`coalesce(${schools.name}, ${ascendParticipants.institutionName})`,
+      institution: sql<string | null>`coalesce(${schools.name}, ${ascendParticipants.institutionName})`,
+      place: sql<string | null>`coalesce(${zones.name}, ${districts.name})`,
+      designation: designations.label,
+      trainingLanguage: ascendParticipants.preferredTrainingLanguage,
       status: rttAttendance.status,
       markedAt: rttAttendance.markedAt,
-      markedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      markedBy: loginLabel(viewer),
       onRoster: sql<boolean>`${programmeEnrolments.status} IN ('active', 'paused')`,
     })
     .from(programmeEnrolments)
     .leftJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
     .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
     .leftJoin(schools, eq(schools.id, sql`coalesce(${ascendParticipants.schoolId}, ${teachers.schoolId})`))
+    .leftJoin(zones, eq(zones.id, sql`coalesce(${ascendParticipants.zoneId}, ${schools.zoneId})`))
+    .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
+    .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
     .leftJoin(rttAttendance, and(eq(rttAttendance.enrolmentId, programmeEnrolments.id), eq(rttAttendance.rttSessionId, session.id)))
     .leftJoin(users, eq(users.id, rttAttendance.markedByUserId))
     .where(
@@ -114,7 +128,26 @@ export async function cohortRoster(
       ),
     )
     .orderBy(asc(sql`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})`), asc(programmeEnrolments.id));
-  return rows.map((r) => ({ ...r, onRoster: Boolean(r.onRoster) }));
+
+  // The status flag, read only for a viewer who may see it; a teacher has no consent form, hence "none".
+  const consent: Awaited<ReturnType<typeof consents>> = mayShow(viewer, "consent")
+    ? await consents(db, rows.flatMap((r) => (r.participantId ? [r.participantId] : [])), [...new Set(rows.map((r) => r.programmeId))])
+    : new Map();
+  return rows.map((r) => ({
+    enrolmentId: r.enrolmentId,
+    who: projectParticipant(viewer, {
+      name: { en: r.fullName, hi: r.hindiName },
+      institution: r.institution,
+      place: r.place,
+      designation: r.designation,
+      trainingLanguage: r.trainingLanguage,
+      consent: consent.get(`${r.participantId}:${r.programmeId}`)?.state ?? "none",
+    }),
+    status: r.status,
+    markedAt: r.markedAt,
+    markedBy: r.markedBy,
+    onRoster: Boolean(r.onRoster),
+  }));
 }
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
@@ -128,7 +161,8 @@ export async function markCohortAttendance(
   const session = await cohortSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
   if (session.status === "cancelled") return { ok: false, error: "cancelled" };
-  const roster = await cohortRoster(db, session, input.exceptUserId);
+  // Ids and flags only: nothing of the roster is shown from here.
+  const roster = await cohortRoster(db, session, "support", input.exceptUserId);
   const known = new Set(roster.map((r) => r.enrolmentId));
   for (const id of input.marks.keys()) if (!known.has(id)) return { ok: false, error: "not_on_roster" };
 

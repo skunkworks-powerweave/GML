@@ -166,6 +166,7 @@ test("the spec 172 API routes answer 401 without a session", async () => {
     ["POST", "/api/documents"],
     ["GET", `/api/documents/${id}`],
     ["GET", `/api/admin/programmes/cohorts/${id}/report`],
+    ["GET", "/api/admin/programmes/reports"],
   ]) {
     const res = await get(path, { method });
     assert.equal(res.status, 401, `${method} ${path} returned ${res.status}; expected 401 with no session`);

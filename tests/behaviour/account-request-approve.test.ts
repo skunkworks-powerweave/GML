@@ -139,6 +139,9 @@ test("approving a teacher's request creates a login she can sign in with, linked
     assert.deepEqual(profile, { role: "teacher", active: true, name: `Tsering Dolma ${w.t}`, email: w.email, phone: "+919876543210" });
     const { rows: teacherRows } = await pg.query(`SELECT id, school_id, full_name, phone, active FROM teachers WHERE user_id = $1`, [login.id]);
     assert.deepEqual(teacherRows, [{ id: teacherRows[0]?.id, school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+919876543210", active: true }]);
+    // The posting her new record opened names the approver.
+    const { rows: posting } = await pg.query(`SELECT source, created_by_user_id FROM teacher_postings WHERE teacher_id = $1`, [teacherRows[0].id]);
+    assert.deepEqual(posting, [{ source: "auto", created_by_user_id: w.padmin }]);
 
     // The request and the queue say the same thing.
     const req = await requestRow(pg, w.requestId);

@@ -44,6 +44,7 @@ import {
   users,
   zones,
 } from "@gml/db/schema";
+import { loginLabel, projectParticipant, type Viewer, type VisibleParticipant } from "../programmes/visibility";
 import { teachersIn, type Place } from "./scope";
 import type { AttendanceStatus } from "./progress";
 
@@ -252,27 +253,27 @@ export async function markingSession(db: Db, sessionId: string): Promise<Marking
 
 export type RosterEntry = {
   teacherId: string;
-  fullName: string;
-  hindiName: string | null;
-  schoolName: string;
-  zoneName: string;
+  /** What `viewer` may see of her (lib/programmes/visibility.ts); the rest is not here. */
+  who: VisibleParticipant;
   /** The mark taken, or null while none is. */
   status: AttendanceStatus | null;
   markedAt: Date | null;
-  /** Who took the mark: the account's name, else its email; null when unknown (a grid row, a deleted account). */
+  /** Who took the mark: the account's name (an admin is shown its email when it has none); null when unknown (a grid row, a deleted account). */
   markedBy: string | null;
   /** False for someone marked here who is no longer an active teacher of the subject's place. */
   onRoster: boolean;
 };
 
 /**
- * The session's roster (see the header), school by school. `exceptUserId`: a
- * trainer who marks is never on her own roster, so she can neither see an
- * editable row for herself nor mark it (spec 172 plan E.9 B: no self-marking).
+ * The session's roster (see the header), school by school, as `viewer` may see
+ * it. `exceptUserId`: a trainer who marks is never on her own roster, so she
+ * can neither see an editable row for herself nor mark it (spec 172 plan E.9
+ * B: no self-marking).
  */
 export async function sessionRoster(
   db: Db,
   session: Pick<MarkingSession, "id" | "place">,
+  viewer: Viewer,
   exceptUserId?: string,
 ): Promise<RosterEntry[]> {
   const inRoster = rosterWhere(session.place);
@@ -285,7 +286,7 @@ export async function sessionRoster(
       zoneName: zones.name,
       status: rttAttendance.status,
       markedAt: rttAttendance.markedAt,
-      markedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      markedBy: loginLabel(viewer),
       onRoster: sql<boolean>`(${inRoster})`,
     })
     .from(teachers)
@@ -300,7 +301,22 @@ export async function sessionRoster(
       ),
     )
     .orderBy(asc(schools.name), asc(teachers.fullName), asc(teachers.id));
-  return rows.map((r) => ({ ...r, onRoster: Boolean(r.onRoster) }));
+  // Designation, training language and consent are ASCEND's: an RTT teacher has none.
+  return rows.map((r) => ({
+    teacherId: r.teacherId,
+    who: projectParticipant(viewer, {
+      name: { en: r.fullName, hi: r.hindiName },
+      institution: r.schoolName,
+      place: r.zoneName,
+      designation: null,
+      trainingLanguage: null,
+      consent: null,
+    }),
+    status: r.status,
+    markedAt: r.markedAt,
+    markedBy: r.markedBy,
+    onRoster: Boolean(r.onRoster),
+  }));
 }
 
 // ── marking ──────────────────────────────────────────────────────────────────
@@ -332,7 +348,8 @@ export async function markAttendance(
   const session = await markingSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
   if (session.status === "cancelled") return { ok: false, error: "cancelled" };
-  const roster = await sessionRoster(db, session, input.exceptUserId);
+  // Ids and flags only: nothing of the roster is shown from here.
+  const roster = await sessionRoster(db, session, "support", input.exceptUserId);
   const known = new Set(roster.map((r) => r.teacherId));
   for (const teacherId of input.marks.keys()) {
     if (!known.has(teacherId)) return { ok: false, error: "not_on_roster" };

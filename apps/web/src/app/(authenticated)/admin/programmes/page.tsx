@@ -1,7 +1,8 @@
 // /admin/programmes — the programmes and their cohorts (spec 172, R7: AR-01),
 // each cohort with how many are enrolled and still open, linking to its page
 // (roster, progress, completion). The consent forms waiting for review are
-// one click away. Programme admins and super admins only.
+// one click away, and so are the reports (AR-02). Programme admins and super
+// admins only.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -52,8 +53,9 @@ export default async function ProgrammesIndexPage() {
       <div className="page-header">
         <Link href="/admin" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>{t("consent.back")}</Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("cohort.indexTitle")}</h1>
-        <p style={{ fontSize: 13, marginTop: 4 }}>
+        <p style={{ fontSize: 13, marginTop: 4, display: "flex", gap: 12, flexWrap: "wrap" }}>
           <Link href="/admin/programmes/consent">{t("cohort.consentWaiting", { count: waiting })}</Link>
+          <Link href="/admin/programmes/reports">{t("report.title")}</Link>
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>

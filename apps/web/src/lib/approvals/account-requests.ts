@@ -36,6 +36,7 @@ import { linkAccountToRecord } from "@/app/(authenticated)/admin/users/link";
 import { recordAudit } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
 import { MUST_CHANGE_PASSWORD } from "@/lib/password-policy";
+import { setActor } from "@/lib/teachers/postings";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Actor, Db } from "@/lib/visibility";
 import { decideApproval, type ApprovalResult } from "./index";
@@ -333,6 +334,8 @@ export async function approveAccountRequest(
   let teacherRecord = null as { id: string; linked: boolean } | null;
   try {
     await db.transaction(async (tx) => {
+      // The approver, for the posting a new teacher record opens (_post/018).
+      await setActor(tx as unknown as Db, input.actor.id);
       // The on_auth_user_created trigger has already written the profile as
       // an inactive teacher; this makes it what was asked for.
       await tx.execute(sql`

@@ -244,6 +244,48 @@ test("a correction leaves one posting, at the right school, and an overlapping e
   });
 });
 
+test("a school changed in the grid or by CSV import records the admin on the 'auto' posting it opens", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("tp-actor");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const second = await f.row("teachers", { school_id: w.nyoma, full_name: `Dolma ${t}` });
+      // Teachers the import makes are not in the fixture's list: by school.
+      f.defer(`DELETE FROM teachers WHERE school_id = ANY($1::uuid[])`, [[w.nyoma, w.leh]]);
+      const openPosting = async (teacher: string) =>
+        (await c.query(`SELECT school_id, source, created_by_user_id FROM teacher_postings WHERE teacher_id = $1 AND end_year IS NULL`, [teacher])).rows;
+      const byAdmin = (school: string) => [{ school_id: school, source: "auto", created_by_user_id: w.admin }];
+      as(w.admin, "programme_admin");
+
+      // The grid's edit of her school: the trigger opens the posting, for this admin.
+      assert.deepEqual(await update("teachers", w.teacher, { fullName: `Tsering ${t}`, schoolId: w.leh }), { ok: true });
+      assert.deepEqual(await openPosting(w.teacher), byAdmin(w.leh));
+
+      // A CSV row naming her id, and a CSV row making a teacher.
+      const moved = await importCsv("teachers", `id,schoolId
+${second},${w.leh}
+`);
+      assert.deepEqual({ updated: moved.updated, errors: moved.errors }, { updated: 1, errors: [] });
+      assert.deepEqual(await openPosting(second), byAdmin(w.leh));
+      const added = await importCsv("teachers", `fullName,schoolId
+New Teacher ${t},${w.nyoma}
+`);
+      assert.deepEqual({ inserted: added.inserted, errors: added.errors }, { inserted: 1, errors: [] });
+      const { rows } = await c.query(`SELECT id FROM teachers WHERE full_name = $1`, [`New Teacher ${t}`]);
+      assert.deepEqual(await openPosting(rows[0].id), byAdmin(w.nyoma));
+
+      // The setting ends with the transaction: a later write by another login is not credited to this admin.
+      as(w.sadmin, "super_admin");
+      assert.deepEqual(await update("teachers", w.teacher, { fullName: `Tsering ${t}`, schoolId: w.nyoma }), { ok: true });
+      assert.deepEqual(await openPosting(w.teacher), [{ school_id: w.nyoma, source: "auto", created_by_user_id: w.sadmin }]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
 test("the page lists the history with its years, 'present' and 'years to be confirmed', in en, hi and bo", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("tp-page");
