@@ -5,6 +5,20 @@
     "data": "Data",
     "entityMeta": "Slug: {slug} · roles: {roles}",
     "system": "System",
+    "groups": {
+      "geography": "Geography",
+      "schoolsClasses": "Schools & classes",
+      "people": "People",
+      "mentorship": "Mentorship",
+      "teaching": "Teaching",
+      "training": "Training",
+      "assessmentSetup": "Assessment setup",
+      "history": "History (read-only)",
+      "other": "Other",
+      "securityAudit": "Security & audit",
+      "learningTools": "Learning tools",
+      "mediaPipeline": "Media & pipeline"
+    },
     "links": {
       "users": {
         "title": "Users",

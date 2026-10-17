@@ -9,7 +9,7 @@
 // opened (/approvals/[id]) for its full history; the record itself opens on
 // its own page (a session, a plan, marks), read-only for the approver.
 //
-// One column of cards: it is used on a phone as much as at a desk.
+// One column, one card of rows: it is used on a phone as much as at a desk.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -52,7 +52,8 @@ export default async function ApprovalsPage({
   const t = await getTranslations("approvals");
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
-  const when = (d: Date) => d.toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+  const when = (d: Date) =>
+    d.toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
   const entries = await listApprovals(db as never, actor, { status, itemType: type });
   const accounts = await accountRequestDetails(
@@ -62,10 +63,16 @@ export default async function ApprovalsPage({
 
   const chip = (active: boolean): React.CSSProperties => ({
     textDecoration: "none",
-    minHeight: 32,
     display: "inline-flex",
     alignItems: "center",
-    ...(active ? { background: "var(--ink)", color: "var(--paper)", borderColor: "var(--ink)" } : {}),
+    minHeight: 34,
+    padding: "0 12px",
+    fontSize: 13,
+    fontWeight: 600,
+    background: "var(--card-hi)",
+    color: "var(--ink)",
+    borderColor: "var(--line-2)",
+    ...(active ? { background: "var(--navy)", color: "#fff", borderColor: "var(--navy)" } : {}),
   });
 
   const entry = (e: QueueEntry) => {
@@ -73,13 +80,19 @@ export default async function ApprovalsPage({
     const openHref = `/approvals/${e.id}`;
     const recordHref = e.summary?.href && e.summary.href !== openHref ? e.summary.href : null;
     return (
-      <li key={e.id} className="card" data-testid="approval-entry" style={{ padding: 16, display: "grid", gap: 8 }}>
+      <li
+        key={e.id}
+        data-testid="approval-entry"
+        style={{ padding: "13px 16px", borderBottom: "1px solid var(--paper-2)", display: "grid", gap: 8 }}
+      >
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-          <span className="chip">{t(`kinds.${e.itemType}`)}</span>
+          <span className="chip" style={{ background: "#e8ecf4", color: "var(--navy)" }}>
+            {t(`kinds.${e.itemType}`)}
+          </span>
           {account ? <span className="chip">{tRole(account.role)}</span> : null}
           {e.status !== "pending" ? <span className={STATUS_CHIP[e.status] ?? "chip"}>{t(`status.${e.status}`)}</span> : null}
         </div>
-        <h2 style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>
+        <h2 style={{ fontSize: 14.5, fontWeight: 600, overflowWrap: "anywhere" }}>
           <Link href={openHref} style={{ color: "var(--ink)" }}>
             {e.summary?.title || t("queue.missingItem")}
           </Link>
@@ -109,8 +122,10 @@ export default async function ApprovalsPage({
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 2 }}>{e.comment}</p>
           </div>
         ) : null}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 13 }}>
-          <Link href={openHref}>{t("queue.open")}</Link>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", fontSize: 13 }}>
+          <Link href={openHref} className="btn btn-sm" style={{ color: "var(--teal-deep)", borderColor: "var(--teal)" }}>
+            {t("queue.open")}
+          </Link>
           {recordHref ? <Link href={recordHref}>{t("queue.openRecord")}</Link> : null}
         </div>
         {e.status === "pending" ? (
@@ -123,19 +138,18 @@ export default async function ApprovalsPage({
   return (
     <main>
       <div className="page-header">
-        <div className="label">{t("queue.eyebrow")}</div>
-        <h1 className="serif" style={{ fontSize: 26, marginTop: 4 }}>
+        <h1 className="serif" style={{ fontSize: 32, marginTop: 0 }}>
           {t("queue.title")}
         </h1>
-        <p style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 6, lineHeight: 1.5 }}>{t("queue.intro")}</p>
+        <p style={{ fontSize: 14, color: "var(--slate)", marginTop: 6, lineHeight: 1.5 }}>{t("queue.intro")}</p>
       </div>
-      <div className="page-body" style={{ display: "grid", gap: 16, maxWidth: 820 }}>
+      <div className="page-body" style={{ display: "grid", gap: 16 }}>
         <nav aria-label={t("queue.statusNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {APPROVAL_STATUSES.map((s) => (
             <Link
               key={s}
               href={queueHref(s, type)}
-              className="chip"
+              className="chip gml-chip-tight"
               aria-current={s === status ? "page" : undefined}
               style={chip(s === status)}
             >
@@ -145,14 +159,14 @@ export default async function ApprovalsPage({
         </nav>
         {types.length > 1 ? (
           <nav aria-label={t("queue.typeNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <Link href={queueHref(status)} className="chip" aria-current={!type ? "true" : undefined} style={chip(!type)}>
+            <Link href={queueHref(status)} className="chip gml-chip-tight" aria-current={!type ? "true" : undefined} style={chip(!type)}>
               {t("queue.allTypes")}
             </Link>
             {types.map((k) => (
               <Link
                 key={k}
                 href={queueHref(status, k)}
-                className="chip"
+                className="chip gml-chip-tight"
                 aria-current={k === type ? "true" : undefined}
                 style={chip(k === type)}
               >
@@ -165,11 +179,19 @@ export default async function ApprovalsPage({
           {t("queue.count", { count: entries.length })}
         </p>
         {entries.length === 0 ? (
-          <p className="card" style={{ padding: 16, fontSize: 14, color: "var(--ink-3)" }}>
+          <p
+            className="card"
+            style={{ padding: "32px 16px", textAlign: "center", fontSize: 15, fontWeight: 600, color: "var(--ink)" }}
+          >
             {status === "pending" ? t("queue.empty") : t("queue.emptyOther")}
           </p>
         ) : (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>{entries.map(entry)}</ul>
+          <ul
+            className="card"
+            style={{ listStyle: "none", margin: 0, padding: 0, overflow: "hidden", display: "grid", gap: 0 }}
+          >
+            {entries.map(entry)}
+          </ul>
         )}
       </div>
     </main>

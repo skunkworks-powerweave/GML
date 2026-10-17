@@ -156,7 +156,8 @@
     "intro": "लेह और कारगिल ज़िलों के {count} सरकारी विद्यालय। किसी भी पंक्ति पर क्लिक करके उसकी कक्षाएँ, शिक्षक और सत्र देखें।",
     "searchLabel": "नाम से विद्यालय खोजें",
     "empty": "इस फ़िल्टर से कोई विद्यालय नहीं मिला।",
-    "cardCounts": "{teachers} शिक्षक · {classes} कक्षाएँ · {sessions} सत्र"
+    "cardCounts": "{teachers} शिक्षक · {classes} कक्षाएँ · {sessions} सत्र",
+    "cardCountsPlural": "{teachers, plural, one {# शिक्षक} other {# शिक्षक}} · {classes, plural, =0 {# कक्षाएँ} one {# कक्षा} other {# कक्षाएँ}} · {sessions, plural, one {# सत्र} other {# सत्र}}"
   },
   "teachers": {
     "metaTitle": "शिक्षक",

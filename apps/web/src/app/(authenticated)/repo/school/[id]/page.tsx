@@ -183,7 +183,14 @@ export default async function RepoSchoolDetailPage({
         <Link
           href="/repo/schools"
           className="btn btn-sm btn-ghost"
-          style={{ marginBottom: 8, marginLeft: -8, display: "inline-flex" }}
+          style={{
+            marginBottom: 8,
+            marginLeft: -8,
+            display: "inline-flex",
+            color: "var(--teal-deep)",
+            fontWeight: 600,
+            fontSize: 13.5,
+          }}
         >
           {t("school.back")}
         </Link>
@@ -267,13 +274,15 @@ export default async function RepoSchoolDetailPage({
                         <td style={{ textAlign: "right" }}>
                           <Link
                             href={`/repo/class/${c.id}`}
+                            className="btn btn-sm"
                             style={{
-                              fontSize: 11,
-                              color: "var(--ink-3)",
+                              color: "var(--teal-deep)",
+                              borderColor: "var(--teal)",
+                              whiteSpace: "nowrap",
                               textDecoration: "none",
                             }}
                           >
-                            ›
+                            {t("common.openRecord", { name: t("common.gradeN", { grade: c.grade }) })}
                           </Link>
                         </td>
                       </tr>
@@ -312,11 +321,11 @@ export default async function RepoSchoolDetailPage({
                     const statusText = enumLabel(t, "sessionStatus", SESSION_STATUS_CHIP[s.status] ? s.status : "planned");
                     return (
                       <tr key={s.id}>
-                        <td className="mono" style={{ fontSize: 12 }}>
+                        <td className="mono gml-nowrap-desk" style={{ fontSize: 12 }}>
                           {s.scheduledDate}
                         </td>
-                        <td className="mono" style={{ fontSize: 12 }}>
-                          {s.scheduledTime ?? "—"}
+                        <td className="mono gml-nowrap-desk" style={{ fontSize: 12 }}>
+                          {s.scheduledTime ? String(s.scheduledTime).slice(0, 5) : "—"}
                         </td>
                         <td>{s.grade ?? "—"}</td>
                         <td>{s.subjectName ?? "—"}</td>
@@ -501,7 +510,7 @@ function SectionCard({
           background: "var(--card)",
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600 }}>{title}</div>
+        <div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div>
         {sub ? (
           <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{sub}</div>
         ) : null}

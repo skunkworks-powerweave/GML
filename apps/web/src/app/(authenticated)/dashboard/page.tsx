@@ -826,12 +826,9 @@ export default async function DashboardPage() {
         >
           {t("headline", { greeting, name: firstName })}
         </h1>
-        <div className="label" style={{ marginTop: 8 }}>
-          {t("roleDashboard", { role: roleLabel })}
-        </div>
       </div>
 
-      <div className="page-body" style={{ display: "grid", gap: 20 }}>
+      <div className="page-body" style={{ display: "grid", gap: "clamp(16px, 2vw, 24px)" }}>
         {/* A teacher's everyday starting points: pages she already has, one
             tap from Home. */}
         {role === "teacher" ? (
@@ -843,38 +840,42 @@ export default async function DashboardPage() {
           />
         ) : null}
 
-        <section
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
-            gap: 12,
-          }}
-        >
-          {stats.map((s) => (
-            <article key={s.label} className="card card-hi" style={{ padding: "14px 16px" }}>
-              <div style={{ fontSize: 13, color: "var(--ink-3)" }}>{s.label}</div>
-              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, marginTop: 6, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
-                {s.value}
+        {/* One card, the counts side by side inside it. */}
+        <section className="card card-hi" style={{ padding: "14px 20px" }}>
+          <div
+            style={{
+              display: "grid",
+              // The prototype's 140px + 24px: one column at 360, 2x2 at 390.
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+              gap: "12px 24px",
+            }}
+          >
+            {stats.map((s) => (
+              <div key={s.label} style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, color: "var(--slate-2)" }}>{s.label}</div>
+                <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, marginTop: 4, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
+                  {s.value}
+                </div>
+                {s.hint ? (
+                  <div style={{ fontSize: 12, color: "var(--slate-3)", marginTop: 2 }}>{s.hint}</div>
+                ) : null}
               </div>
-              {s.hint ? (
-                <div style={{ fontSize: 12, color: "var(--ink-4)", marginTop: 4 }}>{s.hint}</div>
-              ) : null}
-            </article>
-          ))}
+            ))}
+          </div>
         </section>
 
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
-        <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <article className="card card-hi">
             <header style={{ padding: "18px 20px 12px" }}>
-              <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
+              <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
                 {role === "teacher" ? tDash("whatsNext") : tDash("today")}
               </h2>
               <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
                 {role === "teacher" ? t("queueTeacher") : t("queueOthers")}
               </div>
             </header>
-            <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ padding: "0 8px 8px", display: "flex", flexDirection: "column", gap: 0 }}>
               {todos.length === 0 ? (
                 <div style={{ padding: "4px 8px 8px", fontSize: 14, color: "var(--ink-3)" }}>
                   {t("nothingPending")}
@@ -885,41 +886,44 @@ export default async function DashboardPage() {
             </div>
           </article>
 
-          <div style={{ display: "grid", gap: 18, alignContent: "start", minWidth: 0 }}>
+          {/* Stretched, so its one card ends level with the to-do card. */}
+          <div style={{ display: "grid", gap: 18, alignContent: "stretch", minWidth: 0 }}>
             {role === "teacher" ? (
               <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} />
             ) : null}
-            {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} /> : null}
-            <article className="card card-hi">
-              <header style={{ padding: "18px 20px 10px" }}>
-                <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
-                  {tDash("confidentiality")}
-                </h2>
-                <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
-                  {tDash("reminderForViewer")}
-                </div>
-              </header>
-              <div style={{ padding: "0 20px 18px" }}>
-                {/* What is true. This said "downloads are disabled": playback
-                    links are bearer URLs that work until they expire, and the
-                    anti-download guard deters rather than prevents. */}
-                <p style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.55, margin: 0 }}>
-                  {t("confidentialityNote")}
-                </p>
-                <Link
-                  href="/inbox"
-                  style={{ fontSize: 14, fontWeight: 600, color: "var(--teal-deep)", display: "inline-block", marginTop: 12 }}
-                >
-                  {t("notificationsLink")}
-                </Link>
-              </div>
-            </article>
+            {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} tDash={tDash} /> : null}
           </div>
         </section>
 
         {showFieldMap ? <FieldMapSection schools={fieldMapSchools} /> : null}
 
         {role === "teacher" ? await myTeachingCard(session.user.id) : null}
+
+        {/* Last on the page, for every role. */}
+        <article className="card card-hi">
+          <header style={{ padding: "18px 20px 10px" }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
+              {tDash("confidentiality")}
+            </h2>
+            <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
+              {tDash("reminderForViewer")}
+            </div>
+          </header>
+          <div style={{ padding: "0 20px 18px" }}>
+            {/* What is true. This said "downloads are disabled": playback
+                links are bearer URLs that work until they expire, and the
+                anti-download guard deters rather than prevents. */}
+            <p style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.55, margin: 0 }}>
+              {t("confidentialityNote")}
+            </p>
+            <Link
+              href="/inbox"
+              style={{ fontSize: 14, fontWeight: 600, color: "var(--teal-deep)", display: "inline-block", marginTop: 12 }}
+            >
+              {t("notificationsLink")}
+            </Link>
+          </div>
+        </article>
       </div>
     </div>
   );
@@ -934,10 +938,8 @@ function TodoRow({ text, href }: { text: string; href: string }) {
         display: "flex",
         alignItems: "center",
         gap: 12,
-        padding: "12px 12px",
-        border: "1px solid var(--line)",
-        borderRadius: 10,
-        background: "var(--card-hi)",
+        padding: "14px 12px",
+        borderTop: "1px solid var(--paper-2)",
         fontSize: 14,
         fontWeight: 600,
         color: "var(--ink)",
@@ -946,9 +948,9 @@ function TodoRow({ text, href }: { text: string; href: string }) {
     >
       <span
         aria-hidden="true"
-        style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: 32, borderRadius: 8, background: "var(--teal-tint-2)", color: "var(--teal-deep)" }}
+        style={{ flex: "none", display: "grid", placeItems: "center", width: 36, height: 36, borderRadius: 9, background: "var(--teal-tint-2)", color: "var(--teal-deep)" }}
       >
-        <Icon name="checkSq" size={17} stroke={1.7} />
+        <Icon name="checkSq" size={18} stroke={1.7} />
       </span>
       <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
       <span aria-hidden="true" style={{ flex: "none", display: "inline-flex", color: "var(--teal-deep)" }}>
@@ -996,7 +998,8 @@ function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav:
                 border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
                 background: a.primary ? "var(--teal)" : "var(--card-hi)",
                 color: a.primary ? "#ffffff" : "var(--ink)",
-                fontSize: 14.5,
+                fontSize: 14,
+                lineHeight: 1.3,
                 fontWeight: 600,
                 textDecoration: "none",
               }}
@@ -1013,7 +1016,7 @@ function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav:
                   color: a.primary ? "#ffffff" : "var(--teal-deep)",
                 }}
               >
-                <Icon name={a.icon} size={17} stroke={1.7} />
+                <Icon name={a.icon} size={18} stroke={1.7} />
               </span>
               <span>{a.label}</span>
             </Link>
@@ -1026,11 +1029,12 @@ function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav:
 
 /**
  * An administrator's quick actions (the Goldenmile admin Home): the pages
- * they reach most, each one already in their menu, under its menu label.
+ * they reach most, each one already in their menu, under its menu label
+ * (Approvals reads as the action, "Review approvals").
  */
-function AdminQuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
+function AdminQuickActions({ t, tNav, tDash }: { t: Translate; tNav: Translate; tDash: Translate }) {
   const actions = [
-    { href: "/approvals", icon: "approvals", label: tNav("approvals"), primary: true },
+    { href: "/approvals", icon: "approvals", label: tDash("reviewApprovals"), primary: true },
     { href: "/repo/schools", icon: "school", label: tNav("schoolsClasses") },
     { href: "/admin/users", icon: "userPlus", label: tNav("peopleAccounts") },
     { href: "/admin/data/rtt-attendance", icon: "table", label: tNav("trainingAttendance") },
@@ -1040,7 +1044,7 @@ function AdminQuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
   return (
     <article className="card card-hi">
       <header style={{ padding: "18px 20px 6px" }}>
-        <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
       </header>
       <nav aria-label={t("quick.label")} style={{ padding: "10px 20px 20px" }}>
         <ul
@@ -1049,7 +1053,7 @@ function AdminQuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
             margin: 0,
             padding: 0,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
             gap: 10,
           }}
         >
@@ -1070,7 +1074,7 @@ function AdminQuickActions({ t, tNav }: { t: Translate; tNav: Translate }) {
                   border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
                   background: a.primary ? "var(--teal)" : "var(--card-hi)",
                   color: a.primary ? "#ffffff" : "var(--ink)",
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: 600,
                   textDecoration: "none",
                 }}
@@ -1107,6 +1111,8 @@ function ContinueLearning({ t, title, button }: { t: Translate; title: string; b
         position: "relative",
         overflow: "hidden",
         display: "grid",
+        // Continue sits at the bottom when the band is taller than the card.
+        gridTemplateRows: "auto auto 1fr",
         gap: 10,
         padding: "18px 20px 20px",
         borderRadius: 12,
@@ -1122,7 +1128,7 @@ function ContinueLearning({ t, title, button }: { t: Translate; title: string; b
       <svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", height: 90, pointerEvents: "none" }}>
         <path d="M0 70 L60 40 L100 58 L170 18 L230 60 L290 34 L350 62 L400 44 L400 90 L0 90 Z" fill="rgba(255,255,255,0.05)" />
       </svg>
-      <div style={{ position: "relative", marginTop: 6 }}>
+      <div style={{ position: "relative", marginTop: 6, alignSelf: "end" }}>
         <Link href="/rtt" className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
           {button}
           <Icon name="arrow" size={16} stroke={1.8} />

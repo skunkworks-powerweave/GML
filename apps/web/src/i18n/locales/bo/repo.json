@@ -156,7 +156,8 @@
     "intro": "སླེ་དང་ཀར་གིལ་རྫོང་ཁག་གི་གཞུང་གི་སློབ་གྲྭ་ {count}། ཐིག་ཕྲེང་གང་རུང་ལ་མནན་ནས་དེའི་འཛིན་གྲྭ། དགེ་རྒན། དུས་ཚོད་བཅས་ལ་གཟིགས་རོགས།",
     "searchLabel": "མིང་ཐོག་ནས་སློབ་གྲྭ་འཚོལ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་སློབ་གྲྭ་མེད།",
-    "cardCounts": "དགེ་རྒན་ {teachers} · འཛིན་གྲྭ་ {classes} · དུས་ཚོད་ {sessions}"
+    "cardCounts": "དགེ་རྒན་ {teachers} · འཛིན་གྲྭ་ {classes} · དུས་ཚོད་ {sessions}",
+    "cardCountsPlural": "{teachers, plural, other {དགེ་རྒན་ #}} · {classes, plural, other {འཛིན་གྲྭ་ #}} · {sessions, plural, other {དུས་ཚོད་ #}}"
   },
   "teachers": {
     "metaTitle": "དགེ་རྒན།",

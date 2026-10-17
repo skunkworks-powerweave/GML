@@ -25,12 +25,12 @@ export async function generateMetadata(): Promise<Metadata> {
 const TEACH_BACK_REVIEWERS: ReadonlySet<string> = new Set(["super_admin", "programme_admin", "mentor", "observer"]);
 
 const SUBJECT_PALETTE = [
-  { chip: "chip-indigo", stripe: "var(--indigo)" },
-  { chip: "chip-saffron", stripe: "var(--saffron)" },
-  { chip: "chip-lichen", stripe: "var(--lichen)" },
-  { chip: "chip-rust", stripe: "var(--rust)" },
-  { chip: "chip-ink", stripe: "var(--ink-2)" },
-  { chip: "chip-indigo", stripe: "oklch(0.40 0.10 320)" },
+  { chip: "chip", stripe: "var(--teal)" },
+  { chip: "chip", stripe: "var(--teal)" },
+  { chip: "chip", stripe: "var(--teal)" },
+  { chip: "chip", stripe: "var(--teal)" },
+  { chip: "chip", stripe: "var(--teal)" },
+  { chip: "chip", stripe: "var(--teal)" },
 ] as const;
 
 export default async function RttIndexPage({
@@ -74,7 +74,7 @@ export default async function RttIndexPage({
         {/* The programme's name, as the metadata, sign-in page and help say;
             "Recruit, Train, Transform" was the design prototype's (W3-72). */}
         <div className="label">{t("hub.programmeName")}</div>
-        <h1 style={{ fontFamily: "var(--serif)", fontSize: 28, marginTop: 4 }}>{t("hub.title")}</h1>
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: 32, marginTop: 4 }}>{t("hub.title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>
           {t("hub.summary", { phases: phaseRows.length, terms: termRows.length, subjects: subjectRows.length, ...where })}
         </p>
@@ -164,16 +164,16 @@ export default async function RttIndexPage({
                 ).length;
                 return (
                   <article key={p.id} className="card" style={{ padding: 18 }}>
-                    <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>
+                    <div style={{ fontSize: 12.5, color: "var(--slate)" }}>
                       {t("hub.phaseOf", { sequence: p.sequence, total: phaseRows.length })}
                       {/* teachers.current_phase_id existed and nothing read it. */}
                       {p.id === scope.currentPhaseId ? (
-                        <span className="chip chip-saffron" style={{ marginLeft: 8 }}>
+                        <span className="chip chip-indigo" style={{ marginLeft: 8 }}>
                           {t("hub.yourPhase")}
                         </span>
                       ) : null}
                     </div>
-                    <div style={{ fontFamily: "var(--serif)", fontSize: 22, marginTop: 6, letterSpacing: "-0.01em" }}>
+                    <div style={{ fontFamily: "var(--sans)", fontSize: 15, fontWeight: 600, marginTop: 6, letterSpacing: "-0.01em" }}>
                       {p.label}
                     </div>
                     {p.startDate ? (
@@ -182,7 +182,7 @@ export default async function RttIndexPage({
                         {p.endDate ? ` → ${fmtDate(p.endDate)}` : ""}
                       </div>
                     ) : null}
-                    <div className="mono" style={{ marginTop: 14, display: "flex", gap: 18, fontSize: 11, color: "var(--ink-3)" }}>
+                    <div style={{ marginTop: 14, display: "flex", gap: 18, fontSize: 12.5, color: "var(--slate)" }}>
                       <span>{t("hub.phaseSubjects", { count: phaseSubjectCount })}</span>
                       <span>{t("hub.phaseTerms", { count: phaseTerms.length })}</span>
                     </div>
@@ -219,7 +219,7 @@ export default async function RttIndexPage({
                                   className="card card-hi"
                                   style={{ padding: 0, overflow: "hidden", textDecoration: "none", color: "inherit", display: "block" }}
                                 >
-                                  <div style={{ height: 8, background: palette.stripe }} />
+                                  <div style={{ height: 4, background: palette.stripe }} />
                                   <div style={{ padding: 16 }}>
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                       <span className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>

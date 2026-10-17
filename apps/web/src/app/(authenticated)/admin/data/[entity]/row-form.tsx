@@ -63,9 +63,9 @@ function fieldDefault(zodType: Parameters<typeof isOptionalField>[0]): string {
 
 const inputClass = (invalid: boolean) =>
   // i18n-ignore: CSS class list
-  `rounded-md border ${
+  `min-h-11 rounded-lg border ${
     invalid ? "border-red-400" : "border-neutral-300"
-  } px-2 py-1.5 text-sm focus:border-neutral-900 focus:outline-none`;
+  } px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none`;
 
 export function RowForm({
   entitySlug,
@@ -130,8 +130,8 @@ export function RowForm({
         const choiceLabel = (v: string) => text.choices[field]?.[v] ?? v.replace(/_/g, " ");
         const help = text.fields[field]?.help;
         return (
-          <label key={field} className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-neutral-700">
+          <label key={field} className="flex flex-col gap-1.5 text-[13px]">
+            <span className="font-semibold text-neutral-900">
               {text.fields[field]?.label ?? field}
               {optional ? null : <span className="text-red-700"> *</span>}
             </span>
@@ -185,7 +185,7 @@ export function RowForm({
               <select
                 name={field}
                 defaultValue={initial || fieldDefault(shape[field])}
-                className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+                className="min-h-11 rounded-lg border border-neutral-300 px-3 py-2 text-sm"
               >
                 {/* With no default, the operator must choose: no silent "yes". */}
                 {fieldDefault(shape[field]) ? null : <option value="">{blank(optional)}</option>}
@@ -238,14 +238,14 @@ export function RowForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-sm text-white disabled:opacity-60"
+          className="h-11 rounded-lg bg-teal hover:bg-teal-deep px-4 text-sm font-semibold text-white disabled:opacity-60"
         >
           {pending ? pendingLabel : submitLabel}
         </button>
         {isEdit ? (
           <a
             href={`/admin/data/${entitySlug}`}
-            className="text-xs text-neutral-600 hover:underline"
+            className="inline-flex h-11 items-center rounded-lg border border-neutral-300 px-4 text-sm font-semibold text-neutral-800 hover:border-neutral-400"
           >
             {tAction("cancel")}
           </a>

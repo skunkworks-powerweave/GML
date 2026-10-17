@@ -563,6 +563,10 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     .map((r) => (r.id != null ? String(r.id) : ""))
     .filter(Boolean);
 
+  // The bold cell is the row's name: the first column, or the next one where
+  // the first is the login account (teachers, mentors).
+  const nameCol = entity.displayColumns[0]?.key === "userId" ? 1 : 0;
+
   // Failures from deleteRowAction / bulkDeleteAction, which used to be
   // swallowed into console.error while the page revalidated and re-rendered
   // the undeleted row -- so the button looked broken rather than refused.
@@ -604,7 +608,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     : null;
 
   return (
-    <main className="mx-auto max-w-6xl p-6">
+    <main className="page-body">
       {gridError ? (
         <div
           role="alert"
@@ -614,7 +618,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           {gridError}
         </div>
       ) : null}
-      <header className="mb-6 flex items-baseline justify-between">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-wide text-neutral-500">
             {t.rich("grid.crumb", {
@@ -627,8 +631,8 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           </p>
           <h1 className="text-2xl font-semibold">{title}</h1>
         </div>
-        <div className="relative flex items-center gap-3 text-xs text-neutral-500">
-          <span>{t("grid.pageRows", { page: pageNum, count: rows.length })}</span>
+        <div className="relative flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+          <span className="whitespace-nowrap">{t("grid.pageRows", { page: pageNum, count: rows.length })}</span>
           {canImport ? (
             <ImportCsv
               entitySlug={slug}
@@ -647,12 +651,12 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           {canExport ? (
             <a
               href={`/api/admin/data/${slug}/export`}
-              className="rounded-md border border-neutral-300 bg-white px-2 py-1 hover:border-neutral-400"
+              className="gml-btn-ink inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-3 text-[13.5px] font-semibold text-neutral-800 hover:border-neutral-400"
               title={t("grid.exportTitle")}
             >{t("grid.exportCsv")}</a>
           ) : (
             <span
-              className="rounded-md border border-neutral-200 px-2 py-1 text-neutral-400"
+              className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 text-[13.5px] font-semibold text-neutral-400"
               title={t("grid.exportLocked")}
             >{t("grid.exportCsv")}</span>
           )}
@@ -770,7 +774,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             const current = filters[c.key] ?? "";
             const cls =
               // i18n-ignore: CSS class list
-              "rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-neutral-900 focus:outline-none";
+              "h-10 rounded-lg border border-neutral-300 bg-white px-3 text-sm focus:border-teal focus:outline-none";
             const col = tableColumns[c.key] as { columnType?: string; enumValues?: readonly string[] } | undefined;
             const refs = refOptions[c.key];
             const choices = choicesFor(c.key);
@@ -819,23 +823,23 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               );
             }
             return (
-              <label key={c.key} className="flex min-w-[8rem] flex-col gap-1 text-[11px] text-neutral-600">
+              <label key={c.key} className="flex min-w-[8rem] flex-col gap-1 text-[13px] text-neutral-600">
                 <span className="font-medium">{header(c.key)}</span>
                 {control}
               </label>
             );
           })}
-          <div className="flex gap-2 pb-1">
+          <div className="flex gap-2">
             <button
               type="submit"
-              className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-xs text-white"
+              className="h-10 rounded-lg bg-navy px-3.5 text-[13.5px] font-semibold text-white hover:bg-neutral-800"
             >
               {t("grid.applyFilters")}
             </button>
             {Object.keys(appliedFilters).length > 0 ? (
               <a
                 href={`/admin/data/${slug}`}
-                className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs text-neutral-700 hover:border-neutral-400"
+                className="inline-flex h-10 items-center rounded-lg border border-neutral-300 px-3.5 text-[13.5px] font-semibold text-neutral-700 hover:border-neutral-400"
               >
                 {t("grid.clear")}
               </a>
@@ -866,17 +870,17 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           >
             <div>
               {pageNum > 1 ? (
-                <Link href={buildPageHref(pageNum - 1)} className="hover:underline">{t("grid.prev")}</Link>
+                <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
               ) : (
-                <span className="text-neutral-300">{t("grid.prev")}</span>
+                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
               )}
             </div>
             <div>{t("grid.page", { page: pageNum })}</div>
             <div>
               {rows.length === PAGE_SIZE ? (
-                <Link href={buildPageHref(pageNum + 1)} className="hover:underline">{t("grid.next")}</Link>
+                <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
               ) : (
-                <span className="text-neutral-300">{t("grid.next")}</span>
+                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
               )}
             </div>
           </nav>
@@ -894,7 +898,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           {canMutate ? <BulkDeleteToolbar entitySlug={slug} warning={deleteText ?? undefined} /> : null}
           <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
+            <thead className="gml-grid-head border-b border-neutral-200 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 {/* Spec 157: select-all checkbox column -- the checkbox only for a
                     role that may delete; the column stays, so the layout does not
@@ -926,10 +930,10 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
                         href={buildSortHref(c.key)}
                         role="button"
                         data-sort-header={c.key}
-                        className="inline-flex items-center gap-1 hover:text-neutral-900"
+                        className="inline-flex items-center gap-1 font-semibold text-neutral-600 hover:text-neutral-900"
                       >
                         {header(c.key)}
-                        <span aria-hidden="true">{arrow}</span>
+                        <span aria-hidden="true" className="text-teal">{arrow}</span>
                       </Link>
                     </th>
                   );
@@ -955,18 +959,18 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
                   return (
                     <tr key={rowId || i} className="border-t border-neutral-100">
                       {/* Spec 157: per-row bulk-select checkbox. */}
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-3">
                         {rowId && canMutate ? <BulkRowCheckbox rowId={rowId} /> : null}
                       </td>
-                      {entity.displayColumns.map((c) => (
-                        <td key={c.key} className="px-3 py-2">{fmt(c, row)}</td>
+                      {entity.displayColumns.map((c, ci) => (
+                        <td key={c.key} className={ci === nameCol ? "px-3 py-3 font-semibold text-neutral-900" : "px-3 py-3"}>{fmt(c, row)}</td>
                       ))}
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-3 text-right">
                         <div className="flex items-center justify-end gap-3">
                           {rowId ? (
                             <Link
                               href={`/admin/data/${slug}?edit=${encodeURIComponent(rowId)}`}
-                              className="text-xs text-neutral-700 hover:underline"
+                              className="text-[12.5px] font-semibold text-teal-deep hover:underline"
                               data-action={canMutate ? "edit-row" : "view-row"}
                             >
                               {canMutate ? tAction("edit") : t("grid.view")}
@@ -989,19 +993,19 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             </tbody>
           </table>
         </div>
-        <nav className="flex items-center justify-between border-t border-neutral-100 px-3 py-2 text-xs text-neutral-500">
+        <nav className="flex items-center justify-between border-t border-neutral-100 bg-neutral-50 px-4 py-2.5 text-xs text-neutral-500">
           <div>
             {pageNum > 1 ? (
-              <Link href={buildPageHref(pageNum - 1)} className="hover:underline">{t("grid.prev")}</Link>
+              <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
             ) : (
-              <span className="text-neutral-300">{t("grid.prev")}</span>
+              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
             )}
           </div>
           <div>
             {rows.length === PAGE_SIZE ? (
-              <Link href={buildPageHref(pageNum + 1)} className="hover:underline">{t("grid.next")}</Link>
+              <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
             ) : (
-              <span className="text-neutral-300">{t("grid.next")}</span>
+              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
             )}
           </div>
         </nav>

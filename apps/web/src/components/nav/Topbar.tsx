@@ -96,29 +96,36 @@ export async function Topbar({
         zIndex: 10,
       }}
     >
-      {/* Breadcrumbs. An explicit list still wins; otherwise they are derived
-          from the URL, because the layout that renders this cannot see the page
-          below it and so never supplied any. See Breadcrumbs.tsx. */}
-      <nav
-        aria-label={tCrumb("trail")}
-        style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-3)", overflow: "hidden" }}
-      >
-        {breadcrumbs.length === 0 ? (
-          <Breadcrumbs />
-        ) : (
-          breadcrumbs.map((crumb, i) => (
-            <span key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              {i > 0 ? <span aria-hidden="true" style={{ color: "var(--ink-4)" }}>›</span> : null}
-              <span
-                style={{ color: i === breadcrumbs.length - 1 ? "var(--ink)" : "var(--ink-3)", fontWeight: i === breadcrumbs.length - 1 ? 600 : 400 }}
-                aria-current={i === breadcrumbs.length - 1 ? "page" : undefined}
-              >
-                {crumb}
+      {/* The role as an eyebrow over the trail, whose current page reads as
+          the header's title (globals.css, .gml-topbar nav). */}
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1 }}>
+        <div style={{ fontSize: 11.5, lineHeight: 1.2, color: "var(--slate-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {tRole(user.role)}
+        </div>
+        {/* Breadcrumbs. An explicit list still wins; otherwise they are derived
+            from the URL, because the layout that renders this cannot see the page
+            below it and so never supplied any. See Breadcrumbs.tsx. */}
+        <nav
+          aria-label={tCrumb("trail")}
+          style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-3)", overflow: "hidden" }}
+        >
+          {breadcrumbs.length === 0 ? (
+            <Breadcrumbs />
+          ) : (
+            breadcrumbs.map((crumb, i) => (
+              <span key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {i > 0 ? <span aria-hidden="true" style={{ color: "var(--ink-4)" }}>›</span> : null}
+                <span
+                  style={{ color: i === breadcrumbs.length - 1 ? "var(--ink)" : "var(--ink-3)", fontWeight: i === breadcrumbs.length - 1 ? 600 : 400 }}
+                  aria-current={i === breadcrumbs.length - 1 ? "page" : undefined}
+                >
+                  {crumb}
+                </span>
               </span>
-            </span>
-          ))
-        )}
-      </nav>
+            ))
+          )}
+        </nav>
+      </div>
 
       {/* Right cluster */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>

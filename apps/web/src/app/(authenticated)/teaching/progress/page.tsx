@@ -55,7 +55,6 @@ export default async function StudentProgressPage({ searchParams }: { searchPara
     <div>
       <PageHeader label={t("hub.label")} title={t("progress.title")} intro={t("progress.intro")} back={{ href: "/teaching", text: t("hub.title") }} />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <RuleNote t={t} />
         {groups.length === 0 ? (
           <section className="card card-hi" style={{ padding: 16, display: "grid", gap: 10 }}>
             <Empty>{t("progress.noClasses")}</Empty>
@@ -85,6 +84,7 @@ export default async function StudentProgressPage({ searchParams }: { searchPara
             )}
           </Card>
         ))}
+        <RuleNote t={t} />
       </div>
     </div>
   );

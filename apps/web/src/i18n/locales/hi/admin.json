@@ -5,6 +5,20 @@
     "data": "डेटा",
     "entityMeta": "स्लग: {slug} · भूमिकाएँ: {roles}",
     "system": "सिस्टम",
+    "groups": {
+      "geography": "भूगोल",
+      "schoolsClasses": "विद्यालय और कक्षाएँ",
+      "people": "लोग",
+      "mentorship": "मेंटरशिप",
+      "teaching": "शिक्षण",
+      "training": "प्रशिक्षण",
+      "assessmentSetup": "मूल्यांकन की व्यवस्था",
+      "history": "इतिहास (केवल देखने के लिए)",
+      "other": "अन्य",
+      "securityAudit": "सुरक्षा और ऑडिट",
+      "learningTools": "सीखने के साधन",
+      "mediaPipeline": "मीडिया और पाइपलाइन"
+    },
     "links": {
       "users": {
         "title": "उपयोगकर्ता",

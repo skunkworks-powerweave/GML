@@ -18,7 +18,7 @@ export async function myTeachingCard(userId: string) {
   return (
     <article className="card card-hi" data-card="my-teaching">
       <header style={{ padding: "18px 20px 12px", borderBottom: "1px solid var(--paper-2)" }}>
-        <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, fontWeight: 500, color: "var(--navy)" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
           {t("dashboard.title")}
         </h2>
         <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
@@ -36,10 +36,10 @@ export async function myTeachingCard(userId: string) {
           <Link href="/teaching" className="btn btn-sm btn-primary">
             {t("dashboard.open")}
           </Link>
-          <Link href="/teaching/sessions" className="btn btn-sm btn-ghost">
+          <Link href="/teaching/sessions" className="btn btn-sm">
             {t("hub.links.sessions")}
           </Link>
-          <Link href="/teaching/progress" className="btn btn-sm btn-ghost">
+          <Link href="/teaching/progress" className="btn btn-sm">
             {t("hub.links.progress")}
           </Link>
         </div>

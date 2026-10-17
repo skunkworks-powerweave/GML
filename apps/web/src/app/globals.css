@@ -210,6 +210,8 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 .btn-danger { background: var(--card-hi); color: var(--error); border-color: #f3c9c4; }
 .btn-danger:hover { background: var(--error-tint); border-color: var(--error); }
 .btn-sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+/* An outlined ink button that is a link: ink, not the link colour. */
+.gml-btn-ink, .gml-btn-ink:visited { color: var(--ink); }
 
 /* Chips: status is always text + colour */
 .chip {
@@ -232,6 +234,11 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 .chip-lichen { background: var(--success-tint); border-color: transparent; color: var(--success-text); }
 .chip-rust { background: var(--error-tint); border-color: transparent; color: var(--error); }
 .chip-ink { background: var(--navy); color: #fff; border-color: var(--navy); }
+/* Filter chips on a narrow phone: smaller, so more fit on a row. The chips
+   set their size inline, hence !important. */
+@media (max-width: 480px) {
+  .gml-chip-tight { min-height: 30px !important; padding: 0 10px !important; font-size: 12.5px !important; }
+}
 
 /* Cards: white, bordered, no shadow */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-3); }
@@ -304,6 +311,21 @@ input.text:focus, textarea.text:focus, select.text:focus {
   outline-offset: -1px;
   border-color: var(--teal);
 }
+/* File pickers: the browser's "Choose file" as a teal button. */
+input[type="file"] { font-size: 13px; color: var(--ink-3); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  min-height: 38px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: var(--teal);
+  color: #fff;
+  font: 600 13.5px var(--sans);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: var(--teal-deep); border-color: var(--teal-deep); }
+input[type="checkbox"] { accent-color: var(--teal); }
 
 .divider { height: 1px; background: var(--line); }
 
@@ -422,6 +444,9 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 .gml-topbar-search-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gml-topbar-search-kbd { flex: none; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2); background: #fff; color: var(--slate-3); white-space: nowrap; }
 .gml-icon-button:hover, .gml-account-pill:hover { background: var(--paper) !important; text-decoration: none; }
+/* The trail's current page is the header's title, under the role eyebrow.
+   Breadcrumbs sets its weight inline, hence !important. */
+.gml-topbar nav [aria-current="page"] { font-size: 15px; font-weight: 600 !important; color: var(--ink); }
 @media (max-width: 1279px) {
   .gml-topbar-search { width: 38px; padding: 0; justify-content: center; }
   .gml-topbar-search-label, .gml-account-pill-text {
@@ -476,7 +501,7 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
   text-decoration: none;
 }
 .gml-workspace-tab:hover { color: var(--ink); text-decoration: none; }
-.gml-workspace-tab[aria-current="page"] { color: var(--teal-deep); border-bottom-color: var(--teal); }
+.gml-workspace-tab[aria-current="page"] { color: var(--teal-deep); border-bottom-color: var(--teal); font-weight: 700; }
 @media (max-width: 768px) {
   .gml-workspace-tabs { padding: 0 8px; }
   .gml-workspace-tab { min-height: 44px; font-size: 13.5px; }
@@ -503,8 +528,28 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 .gml-guide-tab:hover { color: var(--ink); }
 .gml-guide-tab[aria-selected="true"] { color: var(--teal-deep); border-bottom-color: var(--teal); }
 .gml-guide-row:hover { background: var(--paper) !important; }
+/* No rule under a list's last row. The rows set their border inline, hence
+   !important. */
+.gml-guide-row:last-child { border-bottom: 0 !important; }
+/* A walkthrough's summary: its title, and a chevron that turns when open. */
+.gml-guide-walk > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.gml-guide-walk > summary::-webkit-details-marker { display: none; }
+.gml-guide-walk > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.gml-guide-walk[open] > summary::after { transform: rotate(-135deg); }
 @media (max-width: 768px) {
   .gml-guide { top: 6vh !important; width: 100vw !important; border-left: 0 !important; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+  /* The "? anywhere" keyboard hint: a phone has no keyboard to press it on.
+     The footer's display is inline, hence !important. */
+  .gml-guide > footer { display: none !important; }
 }
 
 /* Link rows and tiles in pages (Home, My Teaching): a quiet hover. */
@@ -512,8 +557,34 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 .gml-row-link:hover { background: #f9fafb !important; }
 .gml-tile-primary:hover { background: var(--teal-deep) !important; border-color: var(--teal-deep) !important; }
 
+/* Home's band of cards: a column with nothing in it (a mentor's or an
+   observer's right-hand column) gives its width to the other one. Unlayered,
+   so it wins over the md:grid-cols utility. */
+.gml-home-band > div:empty { display: none; }
+@media (min-width: 768px) {
+  .gml-home-band:has(> div:empty) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* An approval request on a wide screen: the request and its history on the
+   left, the decision beside them and in view while scrolling. The markup's
+   order (request, decision, history) is the reading order everywhere. */
+@media (min-width: 1100px) {
+  .gml-ar { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-areas: 'req dec' 'hist dec'; align-items: start; }
+  .gml-ar-req { grid-area: req; }
+  .gml-ar-hist { grid-area: hist; }
+  .gml-ar-dec { grid-area: dec; position: sticky; top: 88px; }
+}
+@media (min-width: 769px) {
+  .gml-kv { grid-template-columns: max-content minmax(0, 1fr); }
+}
+/* One column on a phone: space after each value, so each label sits with its
+   own value. The values set their margin inline, hence !important. */
+@media (max-width: 768px) {
+  .gml-kv dd { margin: 0 0 10px !important; }
+}
+
 /* Page shell helpers */
-.page-header { padding: 28px 32px 8px; }
+.page-header { padding: 8px 32px 8px; }
 /* Page titles and card headings in the design's navy Newsreader, wherever a
    page sets them (most set the face and size inline; the weight is the
    design's 500 through font-synthesis below the body rule). */
@@ -522,13 +593,23 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
    (text-2xl font-semibold): the design's Newsreader in navy. */
 #main-content h1 { font-family: var(--serif); font-weight: 500; color: var(--navy); letter-spacing: -0.01em; }
 .card h2.serif, .card h3.serif, .card-hi h2.serif { color: var(--navy); font-weight: 500; }
-.page-body { padding: 20px 32px 80px; }
+.page-body { padding: 20px 32px 8px; }
 /* Below tablet width the shell's own <main> padding is the side gutter
    (MobileShell 16px, DesktopShell 28px); 32px more on top left a 360px phone
    a 264px column on every page. */
 @media (max-width: 768px) {
-  .page-header { padding: 20px 0 8px; }
-  .page-body { padding: 16px 0 80px; }
+  .page-header { padding: 4px 0 8px; }
+  /* 24px, not 80: MobileShell's own 80px reserve already keeps the footer
+     clear of the tab bar, and the footer clears the help button itself. */
+  .page-body { padding: 16px 0 24px; }
+  /* The uploads list on a phone: one stacked block per upload. The headers
+     stay in the markup for a screen reader, out of sight. table.t pads and
+     rules its cells, hence the longer cell selector. */
+  .gml-uploads-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .gml-uploads-table { display: block; width: 100%; }
+  .gml-uploads-table tbody { display: block; }
+  .gml-uploads-table tr { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  table.gml-uploads-table tbody td { display: block; padding: 0; border: 0; }
 }
 
 /* Watermark — used by HlsPlayer + PdfViewer */
@@ -570,6 +651,13 @@ table.t tbody tr:hover td:first-child { border-left: 2px solid var(--teal); padd
 table.t tbody tr td:first-child { border-left: 2px solid transparent; }
 table.t tbody tr.selected { background: var(--teal-tint-2); }
 table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-size: 0.92em; }
+/* A cell that stays on one line on a desktop and may wrap on a phone. */
+@media (min-width: 769px) {
+  .gml-nowrap-desk { white-space: nowrap; }
+}
+/* Sort links in a grid's header: the header's slate, not the link colour
+   (the a rule beats a Tailwind colour utility). */
+.gml-grid-head a, .gml-grid-head a:visited { color: var(--slate-2); }
 
 /* Status dots */
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -619,6 +707,54 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 .stepper .step.active .num { background: var(--teal); color: #fff; border-color: var(--teal); }
 .stepper .step.active { color: var(--ink); font-weight: 600; }
 .stepper .sep { color: var(--line-2); }
+/* The stepper as a row of cards (a teaching session's stages). Wraps to
+   fewer per row, down to one, on a phone. The cards in a row share one
+   height when a hint wraps. */
+.stepper-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; align-items: stretch; }
+.stepper-cards .step {
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.stepper-cards .step.active { background: var(--card-hi); border-color: var(--teal); color: var(--ink); font-weight: 700; }
+.stepper-cards .step .num { width: 28px; height: 28px; }
+.stepper-cards .step.done .num { background: var(--teal); border-color: var(--teal); color: #fff; }
+.stepper-cards .step.active .num { background: var(--navy); border-color: var(--navy); color: #fff; }
+.stepper-cards .sep { display: none; }
+
+/* Attendance marks (teaching/_components/MarkChoice): one segment per mark.
+   The radio itself stays visible, so the picked mark never depends on
+   :has(); the tints are an enhancement where it is supported. */
+.mark-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card-hi);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mark-choice input { flex: none; width: 16px; height: 16px; margin: 0 6px 0 0; accent-color: var(--teal); cursor: pointer; }
+.mark-choice[data-mark="present"]:has(input:checked) { background: var(--success-tint); border-color: var(--success-text); color: var(--success-text); }
+.mark-choice[data-mark="absent"]:has(input:checked) { background: var(--error-tint); border-color: var(--error); color: var(--error); }
+.mark-choice[data-mark="late"]:has(input:checked) { background: var(--amber-tint); border-color: var(--amber-text); color: var(--amber-text); }
+.mark-choice[data-mark="excused"]:has(input:checked) { background: var(--neutral-bg); border-color: var(--neutral-fg); color: var(--ink); }
+.mark-choice:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+/* A row whose one link covers the whole row (the link's row is
+   position: relative). */
+.gml-stretched::after { content: ''; position: absolute; inset: 0; }
 
 /* Progress bar */
 .bar { height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; }

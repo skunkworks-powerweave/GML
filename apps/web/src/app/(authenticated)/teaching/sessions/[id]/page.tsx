@@ -54,6 +54,7 @@ import {
   listRow,
   mutedText,
   PageHeader,
+  StateChip,
   wrapRow,
 } from "../../_components/ui";
 import { SessionFields } from "../session-fields";
@@ -199,13 +200,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <PageHeader
         label={t("session.label")}
         title={s.topic || t("sessions.untitled")}
-        intro={[when, cls, s.subject].filter(Boolean).join(" · ")}
+        intro={[cls, s.subject].filter(Boolean).join(" · ")}
         back={approver ? { href: "/approvals", text: t("approval.queue") } : { href: "/teaching/sessions", text: t("sessions.title") }}
+        meta={
+          <>
+            <StateChip t={t} state={s.state} />
+            <span>{when}</span>
+          </>
+        }
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <div className="card card-hi" style={{ padding: "14px 18px" }}>
-          <Stepper steps={steps} label={t("session.steps.label")} />
-        </div>
+        <Stepper steps={steps} label={t("session.steps.label")} />
         {approver ? <ApproverBanner t={t} teacher={s.teacherName ?? ""} /> : null}
         <ApprovalPanel
           t={t}
@@ -246,11 +251,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </Card>
         ) : (
           <Card title={t("session.detailsTitle")}>
-            <dl style={{ margin: 0, display: "grid", gap: 8 }}>
+            <dl style={{ margin: 0, display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
               {facts
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
-                  <div key={k} style={{ display: "grid", gap: 2 }}>
+                  <div key={k} style={{ display: "grid", gap: 2, minWidth: 0, gridColumn: k === t("fields.notes") ? "1 / -1" : undefined }}>
                     <dt className="label">{k}</dt>
                     <dd style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v}</dd>
                   </div>
@@ -292,7 +297,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           {takesAttendance && students.length > 0 ? (
             <ActionForm action={saveAttendanceAction}>
               <input type="hidden" name="id" value={s.id} />
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
                 {students.map((st) => {
                   // Only a mark that was recorded is selected: an unmarked student is not "present" until she says so.
                   const current = marks.get(st.id);
@@ -308,7 +313,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                         <legend style={{ fontWeight: 600, padding: 0, overflowWrap: "anywhere" }}>
                           {st.rollNumber ? t("session.studentWithRoll", { name: st.name, roll: st.rollNumber }) : st.name}
                         </legend>
-                        <div style={wrapRow}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 94px), 1fr))", gap: 6, maxWidth: 400, minWidth: 0 }}>
                           <MarkChoice name={`status_${st.id}`} current={current ?? null} options={markOptions} />
                         </div>
                       </fieldset>
@@ -329,7 +334,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </ActionForm>
           ) : null}
           {!takesAttendance && students.length > 0 ? (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 6 }}>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
               {students.map((st) => {
                 const a = marks.get(st.id);
                 return (

@@ -23,6 +23,7 @@ export const fieldGrid: CSSProperties = {
   display: "grid",
   gap: 12,
   gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+  alignItems: "start",
 };
 
 export const mutedText: CSSProperties = { fontSize: 13, color: "var(--ink-3)" };
@@ -37,14 +38,28 @@ export const listRow: CSSProperties = {
   gap: 8,
   alignItems: "center",
   justifyContent: "space-between",
-  padding: "12px 14px",
-  border: "1px solid var(--line)",
-  borderRadius: 10,
-  background: "var(--card-hi)",
+  padding: "12px 0",
+  border: 0,
+  borderBottom: "1px solid var(--paper-2)",
+  borderRadius: 0,
+  background: "transparent",
   minWidth: 0,
 };
 
-export function PageHeader({ label, title, intro, back }: { label: string; title: string; intro?: string; back?: { href: string; text: string } }) {
+export function PageHeader({
+  label,
+  title,
+  intro,
+  back,
+  meta,
+}: {
+  label: string;
+  title: string;
+  intro?: string;
+  back?: { href: string; text: string };
+  /** A row under the back link: a record's state chip and date, say. */
+  meta?: ReactNode;
+}) {
   return (
     <div className="page-header">
       {back ? (
@@ -52,13 +67,16 @@ export function PageHeader({ label, title, intro, back }: { label: string; title
           ← {back.text}
         </Link>
       ) : null}
+      {meta ? (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "4px 0 6px", fontSize: 13, color: "var(--ink-3)" }}>{meta}</div>
+      ) : null}
       <div className="label">{label}</div>
       <h1
         style={{
           margin: "6px 0 0",
           fontFamily: "var(--serif)",
           fontWeight: 500,
-          fontSize: "clamp(26px, 4vw, 32px)",
+          fontSize: "clamp(28px, 8.5vw, 32px)",
           lineHeight: 1.15,
           letterSpacing: "-0.01em",
           color: "var(--navy)",
@@ -88,7 +106,7 @@ export function Card({ title, sub, children, id }: { title: string; sub?: string
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
+    <label style={{ display: "grid", gap: 4, minWidth: 0, alignContent: "start" }}>
       <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>{label}</span>
       {children}
       {hint ? <span style={{ ...mutedText, fontSize: 12, color: "var(--ink-4)" }}>{hint}</span> : null}
@@ -97,7 +115,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p style={{ ...mutedText, fontSize: 14, margin: 0 }}>{children}</p>;
+  return <p style={{ ...mutedText, fontSize: 14, margin: 0, textAlign: "center", padding: "24px 16px" }}>{children}</p>;
 }
 
 const STATE_CHIP: Record<string, string> = {
@@ -212,7 +230,7 @@ export async function ApprovalPanel({
       {history.length > 0 ? (
         <details>
           <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 600, color: "var(--teal-deep)" }}>{t("approval.history", { count: history.length })}</summary>
-          <ol style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 8 }}>
+          <ol style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 0 }}>
             {history.map((h, i) => (
               <li key={i} style={{ ...listRow, display: "grid", gap: 4 }}>
                 <div style={wrapRow}>

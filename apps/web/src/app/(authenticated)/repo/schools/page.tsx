@@ -253,7 +253,7 @@ export default async function RepoSchoolsIndexPage({
           <form
             method="GET"
             action="/repo/schools"
-            style={{ display: "flex", gap: 6, alignItems: "center" }}
+            style={{ display: "flex", gap: 6, alignItems: "center", flex: "1 1 260px", flexWrap: "wrap" }}
           >
             {districtFilter !== "all" ? (
               <input type="hidden" name="district" value={districtFilter} />
@@ -264,9 +264,10 @@ export default async function RepoSchoolsIndexPage({
               defaultValue={qFilter ?? ""}
               aria-label={t("schools.searchLabel")}
               title={t("schools.searchLabel")}
+              placeholder={t("schools.searchLabel")}
               maxLength={SEARCH_Q_MAX}
               className="text"
-              style={{ padding: "5px 10px", fontSize: 12, minWidth: 160 }}
+              style={{ padding: "0 12px", height: 40, fontSize: 14, minWidth: 0, flex: "1 1 180px" }}
             />
             <button type="submit" className="btn btn-sm">
               {t("common.search")}
@@ -323,7 +324,7 @@ export default async function RepoSchoolsIndexPage({
                   { label: t("common.code"), value: s.code, mono: true },
                   { label: t("common.zone"), value: s.zoneName ?? "—" },
                   {
-                    value: t("schools.cardCounts", {
+                    value: t("schools.cardCountsPlural", {
                       teachers: s.teachersTotal ?? 0,
                       classes: s.classesTotal ?? 0,
                       sessions: s.sessionsTotal ?? 0,

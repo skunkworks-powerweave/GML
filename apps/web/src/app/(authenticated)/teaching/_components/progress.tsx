@@ -19,7 +19,7 @@ const factGrid: CSSProperties = { display: "grid", gap: "6px 12px", gridTemplate
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <dt className="label">{label}</dt>
+      <dt style={{ fontSize: 11.5, color: "var(--ink-4)" }}>{label}</dt>
       <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{children}</dd>
     </div>
   );
@@ -28,8 +28,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** What the figures mean, in words: the attendance rule, what "held of planned" counts, the marks rule and the highlight. */
 export function RuleNote({ t }: { t: Translate }) {
   return (
-    <section className="card" style={{ padding: 12, display: "grid", gap: 4 }}>
-      <div className="label">{t("progress.howTitle")}</div>
+    <section className="card" style={{ padding: "12px 16px", display: "grid", gap: 4, background: "var(--paper)", border: 0, borderRadius: 12 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)" }}>{t("progress.howTitle")}</div>
       <p style={{ ...mutedText, margin: 0 }}>{t("progress.rule.attendance")}</p>
       <p style={{ ...mutedText, margin: 0 }}>{t("progress.rule.sessions")}</p>
       <p style={{ ...mutedText, margin: 0 }}>{t("progress.rule.marks")}</p>
@@ -61,11 +61,11 @@ export function FiguresGrid({ t, figures, lowCount }: { t: Translate; figures: C
   return (
     <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
       {tiles.map(([label, value]) => (
-        <div key={label} className="card" style={{ padding: 10, minWidth: 0 }}>
-          <div className="label">{label}</div>
-          <div className="serif" style={{ fontSize: 22, marginTop: 4, overflowWrap: "anywhere" }}>
+        <div key={label} className="card card-hi" style={{ padding: "10px 12px", minWidth: 0 }}>
+          <div style={{ fontSize: 20, fontWeight: 600, color: "var(--ink)", fontVariantNumeric: "tabular-nums", lineHeight: 1.2, overflowWrap: "anywhere" }}>
             {value}
           </div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>{label}</div>
         </div>
       ))}
     </div>
@@ -104,17 +104,13 @@ export function SortLinks({ t, basePath, current }: { t: Translate; basePath: st
 /**
  * One row per student: name and roll, then attendance (with sessions attended
  * of marked), marks and the last session. A student under the threshold is
- * outlined and says so in words -- colour is not the only signal.
+ * marked by a chip that says so in words -- colour is not the only signal.
  */
 export function StudentRows({ t, students, fmtDate }: { t: Translate; students: StudentProgress[]; fmtDate: (iso: string | null) => string }) {
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
       {students.map((s) => (
-        <li
-          key={s.id}
-          data-low={s.low ? "true" : undefined}
-          style={{ ...listRow, display: "grid", gap: 6, ...(s.low ? { borderColor: "var(--rust)", background: "var(--rust-soft)" } : null) }}
-        >
+        <li key={s.id} data-low={s.low ? "true" : undefined} style={{ ...listRow, display: "grid", gap: 6 }}>
           <div style={{ ...wrapRow, justifyContent: "space-between" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{s.name}</div>
@@ -124,10 +120,13 @@ export function StudentRows({ t, students, fmtDate }: { t: Translate; students: 
                   .join(" · ")}
               </div>
             </div>
-            {s.low ? <span className="chip chip-rust">{t("progress.low")}</span> : null}
+            {s.low ? <span className="chip chip-saffron">{t("progress.low")}</span> : null}
           </div>
           <dl style={factGrid}>
             <Fact label={t("progress.student.attendance")}>
+              <span style={{ display: "block", height: 6, maxWidth: 160, margin: "4px 0", borderRadius: 999, background: "var(--paper-2)" }}>
+                <span style={{ display: "block", height: "100%", width: `${s.attendancePct ?? 0}%`, borderRadius: 999, background: s.low ? "var(--amber)" : "var(--teal)" }} />
+              </span>
               {s.attendancePct == null
                 ? t("progress.student.notMarked")
                 : s.pctFromRoster

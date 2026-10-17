@@ -92,7 +92,7 @@ export function DeleteRowButton({ entitySlug, rowId, rowLabel, warning }: Props)
       <button
         type="submit"
         disabled={pending}
-        className="text-xs text-red-700 hover:underline disabled:opacity-50"
+        className="text-[12.5px] font-semibold text-red-700 hover:underline disabled:opacity-50"
       >
         {pending ? t("deleteRow.deleting") : tAction("delete")}
       </button>

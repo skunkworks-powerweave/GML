@@ -27,16 +27,20 @@ export async function ConfidentialityFooter({ user, compact = false }: FooterPro
         display: "flex",
         alignItems: "flex-start",
         gap: 10,
-        padding: compact ? "12px 16px" : "16px 32px 20px",
+        // Compact (the phone): the right padding clears the help button
+        // floating at the screen's right edge (MobileHelpFAB, 14px + 44px).
+        // The desktop shell puts this in the content column, which sets the
+        // side gutter.
+        padding: compact ? "12px 72px 12px 16px" : "16px 0 20px",
         borderTop: "1px solid var(--line)",
-        background: "var(--paper)",
+        background: compact ? "var(--paper)" : "transparent",
         fontSize: compact ? 11.5 : 12.5,
         color: "var(--slate-2)",
         lineHeight: 1.5,
       }}
     >
       <Icon name="shield" size={16} stroke={1.6} className="gml-footer-icon" />
-      <span>{compact ? t.rich("compact", tags) : t.rich("full", { ...tags, stamp })}</span>
+      <span>{t.rich("full", { ...tags, stamp })}</span>
     </footer>
   );
 }

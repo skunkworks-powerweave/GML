@@ -58,19 +58,16 @@ export default async function TeachingHubPage() {
               <div style={{ ...mutedText, fontWeight: 600, color: "var(--teal-deep)", marginTop: 6 }}>{t(`hub.links.${s.key}`)} →</div>
             </Link>
           ))}
-        </section>
-
-        <div style={wrapRow}>
-          <Link href="/teaching/progress" className="btn btn-sm">
-            {t("hub.links.progress")}
+          <Link href="/teaching/progress" className="card card-hi gml-row-link" style={{ padding: "14px 16px", color: "var(--ink)", textDecoration: "none", display: "block" }}>
+            <div style={{ ...mutedText, fontWeight: 600, color: "var(--teal-deep)" }}>{t("hub.links.progress")} →</div>
           </Link>
-        </div>
+        </section>
 
         <Card title={t("hub.returnedTitle", { count: returned.length })} sub={t("hub.returnedSub")}>
           {returned.length === 0 ? (
             <Empty>{t("hub.returnedEmpty")}</Empty>
           ) : (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
               {returned.map((r: Returned) => {
                 const comment = comments.get(`${r.kind}:${r.id}`);
                 return (

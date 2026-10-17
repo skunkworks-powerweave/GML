@@ -67,10 +67,14 @@ export function DesktopShell({
         <WorkspaceTabs role={user.role} />
         {/* tabIndex -1: the skip link's target must take focus, so the next
             Tab starts inside the page rather than back at the sidebar. */}
-        <main id={MAIN_CONTENT_ID} tabIndex={-1} style={{ flex: 1, width: "100%", maxWidth: 1304, margin: "0 auto", padding: "24px 32px 80px" }}>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} style={{ flex: 1, width: "100%", maxWidth: 1304, margin: "0 auto", padding: "24px 32px 32px" }}>
           {children}
         </main>
-        <ConfidentialityFooter user={{ name: user.name, email: user.email }} />
+        {/* In the content column (main's 32px + the page's 32px), outside
+            <main> so it stays the page's contentinfo landmark. */}
+        <div style={{ width: "100%", maxWidth: 1304, margin: "0 auto", padding: "0 64px", boxSizing: "border-box" }}>
+          <ConfidentialityFooter user={{ name: user.name, email: user.email }} />
+        </div>
       </div>
     </div>
   );

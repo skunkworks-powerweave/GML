@@ -37,55 +37,48 @@ export async function FieldMapSection({ schools }: { schools: FieldMapSchool[] }
     for (let i = 0; i < s.code.length; i++) h = (h * 31 + s.code.charCodeAt(i)) >>> 0;
     const d = (s.districtCode ? DISTRICTS[s.districtCode] : undefined) ?? ELSEWHERE;
     const x = d.x0 + (h % d.span);
-    const y = 80 + ((h >>> 8) % 200);
+    const y = 30 + ((h >>> 8) % 140);
     return { ...s, x, y, color: d.color };
   });
   return (
     <article className="card card-hi">
-      <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-        <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+      <header style={{ padding: "18px 20px 12px" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
           {t("title")}
         </h2>
-        <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+        <div style={{ fontSize: 13, color: "var(--slate-2)", marginTop: 2 }}>
           {t("summary", { count: schools.length })}
-        </div>
-        {/* What the two colours mean. */}
-        <div style={{ display: "flex", gap: 12, marginTop: 6, fontSize: 11, color: "var(--ink-3)" }}>
-          {Object.values(DISTRICTS).map((d) => (
-            <span key={d.label} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              <span className="dot" style={{ background: d.color }} />
-              {t(d.label)}
-            </span>
-          ))}
         </div>
       </header>
       <div style={{ padding: 14 }}>
         {schools.length === 0 ? (
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("empty")}</div>
         ) : (
-          <div style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: "1px solid var(--line)", background: "var(--paper-2)" }}>
-            <svg viewBox="0 0 520 320" style={{ width: "100%", display: "block" }}>
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <div style={{ position: "relative", borderRadius: 10, overflow: "hidden", background: "var(--sand)", maxWidth: 676, margin: "0 auto" }}>
+            {/* Capped: full width at 1440 it drew 1034x397. The sand box is
+                capped with it (676 = 260 x 520/200), so the contours reach
+                its edges instead of stopping short of flat flanks. */}
+            <svg viewBox="0 0 520 200" style={{ width: "100%", maxHeight: 260, display: "block" }}>
+              {[0, 1, 2, 3].map((i) => (
                 <path
                   key={i}
-                  d={`M0 ${40 + i * 38} Q ${130 + i * 4} ${20 + i * 40} ${260 + i * 2} ${50 + i * 38} T 520 ${30 + i * 40}`}
+                  d={`M0 ${30 + i * 40} Q ${130 + i * 4} ${15 + i * 40} ${260 + i * 2} ${38 + i * 40} T 520 ${25 + i * 40}`}
                   fill="none"
-                  stroke="var(--line-2)"
-                  strokeWidth="0.6"
-                  opacity={0.7}
+                  stroke="#E1D6C4"
+                  strokeWidth="1.2"
                 />
               ))}
-              <text x="200" y="290" fill="var(--ink-3)" fontFamily="var(--mono)" fontSize="10" letterSpacing="2">
+              <text x="170" y="192" fill="#6E5B3E" fontFamily="var(--sans)" fontSize="12" letterSpacing="0.3em" textAnchor="middle">
                 {t("kargilMap")}
               </text>
-              <text x="400" y="290" fill="var(--ink-3)" fontFamily="var(--mono)" fontSize="10" letterSpacing="2">
+              <text x="400" y="192" fill="#6E5B3E" fontFamily="var(--sans)" fontSize="12" letterSpacing="0.3em" textAnchor="middle">
                 {t("lehMap")}
               </text>
-              <line x1="280" y1="60" x2="280" y2="270" stroke="var(--line-2)" strokeDasharray="3 4" />
+              <line x1="280" y1="20" x2="280" y2="180" stroke="#C9B89C" strokeDasharray="4 5" />
               {placed.map((m) => (
                 <a key={m.id} href={`/repo/school/${m.id}`}>
                   <g style={{ cursor: "pointer" }}>
-                    <circle cx={m.x} cy={m.y} r="6" fill={m.color} stroke="var(--paper)" strokeWidth="2" />
+                    <circle cx={m.x} cy={m.y} r="7" fill={m.color} stroke="#ffffff" strokeWidth="2.5" />
                     {/* ONE string child. `{m.name} ({m.code})` is four children,
                         and React's server renderer writes a <title> only for a
                         single string: the served HTML had <title></title>, the
@@ -98,6 +91,15 @@ export async function FieldMapSection({ schools }: { schools: FieldMapSchool[] }
             </svg>
           </div>
         )}
+      </div>
+      {/* What the two colours mean, under the map. */}
+      <div style={{ display: "flex", gap: 12, padding: "0 14px 14px", fontSize: 12.5, color: "var(--ink-3)" }}>
+        {Object.values(DISTRICTS).map((d) => (
+          <span key={d.label} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span className="dot" style={{ width: 9, height: 9, background: d.color }} />
+            {t(d.label)}
+          </span>
+        ))}
       </div>
     </article>
   );

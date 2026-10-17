@@ -22,12 +22,15 @@ export async function SessionVideosCard({
   videos,
   upload,
   showSession = false,
+  compact = false,
 }: {
   videos: SessionVideo[];
   /** Absent when the viewer may look but not upload. */
   upload?: UploadChoice | null;
   /** Name the session each clip belongs to (a class page lists several). */
   showSession?: boolean;
+  /** A side column of a repository page: its plain 15px card heading, not the session page's serif title. */
+  compact?: boolean;
 }) {
   const t = await getTranslations("video");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
@@ -43,13 +46,27 @@ export async function SessionVideosCard({
     <section className="card card-hi" style={{ minWidth: 0 }} data-testid="session-videos">
       {/* A video still processing: keep its status current without a reload. */}
       <RefreshWhileProcessing active={videos.some((v) => isVideoProcessing(v.status))} />
-      <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-        <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+      <header
+        style={{
+          padding: compact ? "12px 16px" : "16px 18px 12px",
+          borderBottom: compact ? "1px solid var(--line)" : "1px solid var(--paper-2)",
+        }}
+      >
+        <h2
+          className={compact ? undefined : "serif"}
+          style={
+            compact
+              ? { fontSize: 15, fontWeight: 600 }
+              : { fontSize: 21, fontWeight: 500, lineHeight: 1.2, color: "var(--navy)" }
+          }
+        >
           {t("sessionVideos.title")}
         </h2>
-        <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{t("sessionVideos.sub")}</div>
+        <div style={{ fontSize: compact ? 11 : 13, color: "var(--ink-3)", marginTop: compact ? 2 : 4 }}>
+          {t("sessionVideos.sub")}
+        </div>
       </header>
-      <div style={{ padding: 14, display: "grid", gap: 12, minWidth: 0 }}>
+      <div style={{ padding: compact ? "14px 16px 16px" : "14px 18px 18px", display: "grid", gap: 12, minWidth: 0 }}>
         {upload?.kind === "session" ? (
           <div>
             <Link
@@ -105,8 +122,8 @@ export async function SessionVideosCard({
                   justifyContent: "space-between",
                   padding: "10px 12px",
                   border: "1px solid var(--line)",
-                  borderRadius: "var(--r-2)",
-                  background: "var(--paper)",
+                  borderRadius: 10,
+                  background: "var(--card-hi)",
                   minWidth: 0,
                 }}
               >

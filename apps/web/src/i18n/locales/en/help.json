@@ -60,6 +60,8 @@
       "walkIntro": "Step by step, for the tasks you do most.",
       "walkNone": "There are no walkthroughs for your role. Browse the topics, or ask the helpdesk.",
       "open": "Open the page",
+      "takeMeThere": "Take me there",
+      "walkFootnote": "Walkthroughs never skip a section gate or save anything on your behalf.",
       "walk": {
         "teacher": {
           "classes": {

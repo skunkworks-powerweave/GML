@@ -84,6 +84,13 @@ const HEADER_ICON: CSSProperties = {
   textDecoration: "none",
 };
 
+/** The avatar's two letters, as the desktop Topbar's account pill draws them. */
+function initials(name?: string | null, email?: string | null): string {
+  const src = name ?? email ?? "?";
+  const parts = src.replace(/^(Dr\.|Prof\.|Mr\.|Ms\.|Mrs\.|Mohd\.)\s+/i, "").trim().split(/\s+/);
+  return (parts[0]?.[0] ?? "?").toUpperCase() + (parts[1]?.[0] ?? "").toUpperCase();
+}
+
 export async function MobileShell({
   user,
   title,
@@ -200,7 +207,7 @@ export async function MobileShell({
               fontWeight: 700,
             }}
           >
-            {(user.name?.[0] ?? user.email?.[0] ?? "?").toUpperCase()}
+            {initials(user.name, user.email)}
           </span>
         </Link>
         <form

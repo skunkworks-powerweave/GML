@@ -101,13 +101,15 @@ export function ChangePasswordForm({ required: requiredBySession = false }: { re
         onClick={() => setOpen(true)}
         data-testid="change-password-open"
         style={{
-          background: "none",
-          border: "none",
-          padding: 0,
-          color: "var(--indigo)",
-          fontSize: 12,
+          height: 34,
+          padding: "0 12px",
+          border: "1px solid var(--teal)",
+          borderRadius: 8,
+          background: "var(--card-hi)",
+          color: "var(--teal-deep)",
+          fontSize: 13,
+          fontWeight: 600,
           cursor: "pointer",
-          textDecoration: "none",
         }}
       >
         {t("open")}

@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { HELP, HELP_GROUPS, helpFor, searchHelp, type HelpText } from "@/lib/help";
+import { Icon } from "@/components/nav/Icon";
 import { useHelpEntries } from "./useHelpEntries";
 
 /**
@@ -306,9 +307,10 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
           textAlign: "left",
           width: "100%",
           padding: "10px 12px",
-          border: "1px solid transparent",
-          background: "transparent",
-          borderRadius: 10,
+          border: "none",
+          borderBottom: "1px solid var(--line)",
+          background: "var(--card-hi)",
+          borderRadius: 0,
           cursor: "pointer",
           color: "var(--ink)",
         }}
@@ -359,15 +361,22 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
             alignItems: "center",
             justifyContent: "space-between",
             gap: 8,
+            borderBottom: "1px solid var(--line)",
           }}
         >
-          <h2 style={{ fontFamily: "var(--serif)", fontSize: 24, fontWeight: 500, color: "var(--navy)", margin: 0 }}>{tg("title")}</h2>
+          <h2 style={{ fontFamily: "var(--sans)", fontSize: 16, fontWeight: 600, color: "var(--ink)", margin: 0, display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "inline-flex", color: "var(--teal)" }}>
+              <Icon name="help" size={20} />
+            </span>
+            {tg("title")}
+          </h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label={t("panel.closeLabel")}
             className="btn btn-sm"
           >
+            <Icon name="x" size={16} />
             {t("panel.close")}
           </button>
         </header>
@@ -402,23 +411,25 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
           ) : tab === "walkthroughs" ? (
             <div style={{ display: "grid", gap: 10 }}>
               <p style={{ fontSize: 14, color: "var(--ink-3)", margin: 0 }}>{walks.length > 0 ? tg("walkIntro") : tg("walkNone")}</p>
-              {walks.map((w) => (
-                <details key={w.id} className="card" style={{ padding: "12px 14px" }} data-help-walk={w.id}>
-                  <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, color: "var(--ink)" }}>
+              {walks.map((w, index) => (
+                <details key={w.id} className="card gml-guide-walk" open={index === 0} style={{ padding: "12px 14px" }} data-help-walk={w.id}>
+                  <summary style={{ cursor: "pointer", fontSize: 14.5, fontWeight: 600, color: "var(--ink)" }}>
                     {tg(`walk.${group}.${w.id}.title`)}
                   </summary>
-                  <ol style={{ margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 6, fontSize: 14, color: "var(--ink-2)", lineHeight: 1.5 }}>
+                  <ol style={{ margin: "10px 0 0", paddingLeft: 20, listStyle: "decimal", display: "grid", gap: 6, fontSize: 13.5, color: "var(--ink-2)", lineHeight: 1.5 }}>
                     {Array.from({ length: w.steps }, (_, i) => (
                       <li key={i}>{tg(`walk.${group}.${w.id}.step${i + 1}`)}</li>
                     ))}
                   </ol>
                   <div style={{ marginTop: 10 }}>
                     <Link href={w.href} onClick={() => setOpen(false)} className="btn btn-sm btn-primary">
-                      {tg("open")}
+                      {tg("takeMeThere")}
+                      <Icon name="arrow" size={14} />
                     </Link>
                   </div>
                 </details>
               ))}
+              <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "4px 0 0" }}>{tg("walkFootnote")}</p>
             </div>
           ) : !entries ? (
             <p role="status" style={{ fontSize: 14, color: "var(--ink-3)", marginTop: 4 }}>
@@ -521,7 +532,9 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
                   {HELP_GROUPS.map((g) => (
                     <div key={g.id} style={{ marginTop: 16 }}>
                       <div style={{ ...eyebrow, marginBottom: 4 }}>{t(`groups.${g.id}`)}</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>{g.keys.map((k) => topicRow(k, "data-help-row"))}</div>
+                      <div style={{ border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+                        <div style={{ display: "flex", flexDirection: "column" }}>{g.keys.map((k) => topicRow(k, "data-help-row"))}</div>
+                      </div>
                     </div>
                   ))}
                 </>

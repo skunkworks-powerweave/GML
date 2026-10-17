@@ -156,7 +156,8 @@
     "intro": "{count} government schools across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
     "searchLabel": "Search schools by name",
     "empty": "No schools match this filter.",
-    "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions"
+    "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions",
+    "cardCountsPlural": "{teachers, plural, one {# teacher} other {# teachers}} · {classes, plural, one {# class} other {# classes}} · {sessions, plural, one {# session} other {# sessions}}"
   },
   "teachers": {
     "metaTitle": "Teachers",

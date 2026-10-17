@@ -58,11 +58,15 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
       ? t("detail.publicForm")
       : t("queue.someone");
 
-  /** A label above its value: one column at every width. */
+  /**
+   * A label and its value. The wrapper is display:contents, so the <dl>'s
+   * grid (.gml-kv) lays them out: one column on a phone, label beside value
+   * from 769px.
+   */
   const field = (label: string, value: React.ReactNode) => (
-    <div style={{ display: "grid", gap: 2 }}>
-      <dt className="label">{label}</dt>
-      <dd style={{ margin: 0, fontSize: 14, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{value}</dd>
+    <div style={{ display: "contents" }}>
+      <dt style={{ fontSize: 13.5, color: "var(--ink-3)" }}>{label}</dt>
+      <dd style={{ margin: 0, fontSize: 14, fontWeight: 500, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{value}</dd>
     </div>
   );
   const section: React.CSSProperties = { padding: 16, display: "grid", gap: 12 };
@@ -76,7 +80,9 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           </Link>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 8 }}>
-          <span className="chip">{kind}</span>
+          <span className="chip" style={{ background: "#e8ecf4", color: "var(--navy)" }}>
+            {kind}
+          </span>
           <span className={STATUS_CHIP[approval.status] ?? "chip"} data-testid="approval-status">
             {t(`status.${approval.status}`)}
           </span>
@@ -89,12 +95,12 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
         ) : null}
       </div>
 
-      <div className="page-body" style={{ display: "grid", gap: 16, maxWidth: 760 }}>
-        <section className="card" style={section} aria-labelledby="approval-request">
+      <div className="page-body gml-ar" style={{ display: "grid", gap: 16, maxWidth: 1240 }}>
+        <section className="card gml-ar-req" style={section} aria-labelledby="approval-request">
           <h2 id="approval-request" style={{ fontSize: 16, fontWeight: 600 }}>
             {t("detail.request")}
           </h2>
-          <dl style={{ display: "grid", gap: 10, margin: 0 }}>
+          <dl className="gml-kv" style={{ display: "grid", gap: "8px 16px", margin: 0 }}>
             {field(t("detail.sentBy"), sender)}
             {field(t("detail.sentOn"), when(approval.submittedAt))}
             {approval.note && !account ? field(t("queue.note"), approval.note) : null}
@@ -121,7 +127,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           ) : null}
         </section>
 
-        <section className="card" style={section} aria-labelledby="approval-decision">
+        <section className="card gml-ar-dec" style={section} aria-labelledby="approval-decision">
           <h2 id="approval-decision" style={{ fontSize: 16, fontWeight: 600 }}>
             {t("detail.decision")}
           </h2>
@@ -129,7 +135,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
             <DecisionForm key={approval.id} approvalId={approval.id} decisions={decisionsFor(approval.itemType)} />
           ) : (
             <>
-              <dl style={{ display: "grid", gap: 10, margin: 0 }}>
+              <dl className="gml-kv" style={{ display: "grid", gap: "8px 16px", margin: 0 }}>
                 {field(t("detail.decidedBy"), current?.decidedBy ?? t("queue.someone"))}
                 {approval.decidedAt ? field(t("detail.decidedOn"), when(approval.decidedAt)) : null}
                 {approval.comment
@@ -143,7 +149,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           )}
         </section>
 
-        <section aria-labelledby="approval-history" style={{ display: "grid", gap: 8 }}>
+        <section className="gml-ar-hist" aria-labelledby="approval-history" style={{ display: "grid", gap: 8 }}>
           <h2 id="approval-history" style={{ fontSize: 16, fontWeight: 600 }}>
             {t("detail.history")}
           </h2>

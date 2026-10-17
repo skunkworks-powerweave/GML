@@ -14,7 +14,7 @@ export type Step = { label: ReactNode; state: StepState; hint?: ReactNode };
 
 export function Stepper({ steps, label }: { steps: Step[]; label: string }) {
   return (
-    <ol className="stepper" aria-label={label} style={{ flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0, rowGap: 8 }}>
+    <ol className="stepper stepper-cards" aria-label={label} style={{ flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0, rowGap: 8 }}>
       {steps.map((s, i) => (
         <li
           key={i}

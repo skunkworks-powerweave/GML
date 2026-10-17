@@ -5,6 +5,20 @@
     "data": "གཞི་གྲངས།",
     "entityMeta": "ཐོ་མིང་། {slug} · འགན་ཁུར། {roles}",
     "system": "ལམ་ལུགས།",
+    "groups": {
+      "geography": "ས་ཁམས།",
+      "schoolsClasses": "སློབ་གྲྭ་དང་འཛིན་གྲྭ།",
+      "people": "མི་སྣ།",
+      "mentorship": "ལམ་སྟོན།",
+      "teaching": "སློབ་ཁྲིད།",
+      "training": "སྦྱོང་བརྡར།",
+      "assessmentSetup": "ཚོད་དཔག་སྒྲིག་འགོད།",
+      "history": "ལོ་རྒྱུས། (ལྟ་བ་ཁོ་ན།)",
+      "other": "གཞན།",
+      "securityAudit": "བདེ་འཇགས་དང་ཞིབ་བཤེར།",
+      "learningTools": "སློབ་སྦྱོང་ལག་ཆ།",
+      "mediaPipeline": "བརྙན་ཕབ་དང་བཟོ་བཅོས་རིམ་པ།"
+    },
     "links": {
       "users": {
         "title": "བེད་སྤྱོད་པ།",
