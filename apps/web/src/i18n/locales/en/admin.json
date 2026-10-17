@@ -672,7 +672,34 @@
       "reason_required": "Say why the programme was not completed.",
       "forbidden": "Only programme admins record completion."
     },
-    "download": "Download as CSV"
+    "download": "Download as CSV",
+    "allocation": {
+      "title": "Trainers and assistants",
+      "download": "Download allocation as CSV",
+      "noSessions": "This cohort has no sessions yet.",
+      "unstaffed": "Nobody is staffed on this session.",
+      "people": "Live duties per person",
+      "live": "{count, plural, one {# live duty} other {# live duties}}",
+      "sessionStatus": {
+        "scheduled": "Scheduled",
+        "held": "Held",
+        "cancelled": "Cancelled"
+      },
+      "role": {
+        "trainer": "Trainer",
+        "assistant_trainer": "Assistant trainer",
+        "indigenous_trainer": "Indigenous trainer",
+        "training_observer": "Training observer",
+        "support": "Support"
+      },
+      "engagement": {
+        "staff": "staff",
+        "volunteer": "volunteer"
+      },
+      "programmeRole": "Programme role: {role} · {engagement}",
+      "assigned": "Assigned {when}",
+      "removed": "Removed {when}: {reason}"
+    }
   },
   "ascendParticipant": {
     "metaTitle": "ASCEND participant",
