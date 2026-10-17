@@ -5,7 +5,8 @@
     "assessment": "Marks",
     "teach_back": "Teach-back",
     "observation_signoff": "Observation sign-off",
-    "account_request": "Account request"
+    "account_request": "Account request",
+    "assignment_submission": "Assignment"
   },
   "notify": {
     "submitted": "{kind} waiting for approval: {title}",

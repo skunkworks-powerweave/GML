@@ -270,6 +270,17 @@ A consent form is stored in the private `documents` bucket and served only by `/
 |---|---|---|
 | `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
 | `document.viewed` | A consent form was served by `GET /api/documents/[id]` | `fileId`, `participantId` |
+| `consent.verified` | A programme admin verified a received consent on `/admin/programmes/consent` | `participantId`, `from` (the status before) |
+| `consent.rejected` | A programme admin rejected a received consent, with a reason (stored on the consent as `review_note`) | `participantId`, `from`, `hasNote` |
+| `consent.withdrawn` | An admin recorded that the participant withdrew a received or verified consent | `participantId`, `from` |
+| `consent.erased` | A super admin erased the consent: the form is deleted from storage (docs/operations.md, "Erasing a consent form"), the row is kept as `erased` | `participantId`, `from` |
+
+## programme_enrolment.* — completion (spec 172, AR-01)
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `programme_enrolment.completion_recorded` | A programme admin recorded an open enrolment's outcome on `/admin/programmes/cohorts/[id]`: completed, or not completed with a reason. Written in the same transaction as the status change (`ended_on` is today, IST). No rule decides it (BQ-25); the indicators are the warnings shown beside the button, recomputed on the server. `entity_type` `programme_enrolment`, `entity_id` the enrolment, `user_id` the admin | `outcome`, `from` (the status before), `hasReason`, `indicators` (keys of the warnings shown: `missed`, `phasesOpen`, `tasksOpen`, `consent`) |
+| `programme.report_exported` | A programme admin downloaded a cohort's report from `/api/admin/programmes/cohorts/[id]/report` (each enrolment by name, its status and figures). `entity_type` `cohort`, `entity_id` the cohort | `rowCount` |
 
 ## system_settings.* — platform-wide tunables (spec 124)
 
@@ -356,6 +367,13 @@ account requests. `entity_type` is the item type (`session`, `lesson_plan`,
 |---|---|---|
 | `approval.submitted` | An item was sent for approval and its pending request recorded | `approvalId` |
 | `approval.decided` | An approver approved, requested changes or rejected a pending request | `approvalId`, `decision` ("approved" / "changes_requested" / "rejected") |
+
+For an assignment attempt (`entity_type` `assignment_submission`, spec 172 AS-12) both rows are written INSIDE the submission's and the decision's transactions: the attempt cannot become submitted, or be decided, without its row.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `assignment.submitted` | A participant submitted an attempt at a task that needs no review (a reflection); it is final at submitted. `entity_type` `assignment_submission`, `entity_id` the attempt, `user_id` the participant. Written in the same transaction | `review` (always false) |
+| `assignment.file_added` | A participant added a file to her own draft attempt through `POST /api/documents` (purpose `assignment`); stored in the private `documents` bucket and served only by `/api/documents/[id]` (a `document.viewed` row with `entity_type` `assignment_submission`). Written in the same transaction as the file | `fileId`, `type` (the sniffed type), `bytes` |
 
 ## account_request.* — "Request an account" (`/request-account`, `/approvals`, `lib/approvals/account-requests.ts`)
 
@@ -446,6 +464,29 @@ The `/admin/data/teacher-postings` grid and its CSV write CLOSED postings only, 
 | `teacher.posting.added` | An administrator added an earlier, closed posting the history lacked | `postingId`, `schoolId`, `startYear` (null = years to be confirmed), `endYear` |
 | `teacher_postings.bulk_import` | A teacher-postings CSV was imported (closed postings; teacher and school may be named). `entity_type` `teacher-postings` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
 | `teacher_postings.bulk_export` | The teacher-postings CSV was downloaded. `entity_type` `teacher-postings` | `rowCount`, `filename`, `truncated` |
+
+## certification.* and the training-delivery and ASCEND data tables (`/admin/data/<slug>`)
+
+Training delivery (migration 0047; spec 172 RT-15, RT-16) and ASCEND (migration 0048; AS-04) are administered in the data tables `certifications`, `programme-staff`, `session-staff`, `training-observations` (read-only), `states`, `designations` and `ascend-participants`, plus the new columns of `rtt-sessions` and `districts`. Certifications, programme staff, session staff and ASCEND participants are compliance records: every grid and CSV write also writes its `admin.row.create` / `admin.row.update` / `admin.row.delete` row INSIDE the write's transaction (`entity_type` the slug), so the change and its audit row commit or roll back together. An update's row carries the `changes` from/to, including the stamps the server sets (a certification's `certifiedByUserId`, a session duty's `removedAt` / `removedByUserId`); for `ascend-participants` (personal data) it names the changed fields only, never their values. A certification and a session duty are never deleted from the grid (a refused delete is refused by the entity's guard, as for any other row), and a certification has no CSV import. Their CSV import and export are audited under the entity's `auditName` (`programme-staff` -> `programme_staff`, and so on), `programme_admin` or `super_admin` as `user_id`.
+
+The one action of its own is the revoke at `/admin/certifications/[id]/revoke` (reached from Revoke beside a certification), written by that page's server action INSIDE the transaction that revokes: a refused revoke (no reason, already revoked) writes nothing. The roles and duties that rest on the certification are ended by the database in the same transaction; their counts are in the row.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `certification.revoked` | An administrator revoked a certification with a reason: it was marked revoked, the programme roles resting on it were revoked, and those people's session duties from today on were removed. `entity_type` `certifications`, `entity_id` the certification, `user_id` the administrator | `holderUserId` (the certified person's login), `kind`, `reason`, `revokedRoles` (programme roles ended), `removedDuties` (session duties removed) |
+| `certifications.bulk_export` | The certifications CSV was downloaded (there is no import). `entity_type` `certifications` | `rowCount`, `filename`, `truncated` |
+| `programme_staff.bulk_import` | A programme-staff CSV was imported (person, programme and cohort may be named). `entity_type` `programme-staff` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `programme_staff.bulk_export` | The programme-staff CSV was downloaded. `entity_type` `programme-staff` | `rowCount`, `filename`, `truncated` |
+| `session_staff.bulk_import` | A session-staff CSV was imported (session and programme role may be named; a removal reason removes the duty). `entity_type` `session-staff` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `session_staff.bulk_export` | The session-staff CSV was downloaded. `entity_type` `session-staff` | `rowCount`, `filename`, `truncated` |
+| `training_observations.bulk_export` | The training-observations CSV was downloaded (what the grid shows; not the feedback text). `entity_type` `training-observations` | `rowCount`, `filename`, `truncated` |
+| `states.bulk_import` | A States CSV was imported. `entity_type` `states` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `states.bulk_export` | The States CSV was downloaded. `entity_type` `states` | `rowCount`, `filename`, `truncated` |
+| `designations.bulk_import` | A designations CSV was imported. `entity_type` `designations` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `designations.bulk_export` | The designations CSV was downloaded. `entity_type` `designations` | `rowCount`, `filename`, `truncated` |
+| `ascend_participants.view` | The ASCEND participants data table `/admin/data/ascend-participants` rendered (personal data: its rows and pickers name leaders). `entity_type` `ascend-participants`, `user_id` the reader | `rowCount`, `page`, `filters` (the filters applied), `skippedFilters` (those that could not apply) |
+| `ascend_participants.bulk_import` | An ASCEND participants CSV was imported (school, zone, district, State, designation and login may be named; the place is filled in from the most specific one given). `entity_type` `ascend-participants` | `inserted`, `updated`, `skipped`, `updates` (field names changed per updated row, never values), `updatesTruncated` (only past 200 updates) |
+| `ascend_participants.bulk_export` | The ASCEND participants CSV was downloaded. `entity_type` `ascend-participants` | `rowCount`, `filename`, `truncated` |
 
 ## Deferred prefixes (reserved but not yet wired)
 

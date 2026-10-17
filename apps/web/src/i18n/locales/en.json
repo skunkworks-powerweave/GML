@@ -49,7 +49,8 @@
     "attendanceMarking": "Mark training attendance",
     "grading": "Grading",
     "studentProgress": "Student progress",
-    "training": "Training"
+    "training": "Training",
+    "myProgrammes": "My programmes"
   },
   "navSection": {
     "programme": "Programme",
@@ -125,7 +126,15 @@
     "trail": "Breadcrumb",
     "training": "Training",
     "observe": "Observe",
-    "postings": "Postings"
+    "profile": "My profile",
+    "assignments": "My tasks",
+    "postings": "Postings",
+    "consent": "Consent forms",
+    "programmes": "Programmes",
+    "certifications": "Certifications",
+    "revoke": "Revoke",
+    "submissions": "Assignment attempts",
+    "cohorts": "Cohorts"
   },
   "role": {
     "super_admin": "Super Admin",

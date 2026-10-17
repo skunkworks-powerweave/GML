@@ -49,7 +49,8 @@
     "attendanceMarking": "སྦྱོང་བརྡར་ཚོགས་འཛུལ་འགོད།",
     "grading": "སྐར་རིམ།",
     "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།",
-    "training": "སྦྱོང་བརྡར།"
+    "training": "སྦྱོང་བརྡར།",
+    "myProgrammes": "ངའི་ལས་གཞི།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",
@@ -125,7 +126,15 @@
     "trail": "ལམ་ཕྲན།",
     "training": "སྦྱོང་བརྡར།",
     "observe": "ལྟ་རྟོག",
-    "postings": "ལས་གནས།"
+    "profile": "ངའི་ཁྱད་ཡིག",
+    "assignments": "ངའི་ལས་འགན།",
+    "postings": "ལས་གནས།",
+    "consent": "ཆོག་མཆན་ཡིག་ཆ།",
+    "programmes": "ལས་གཞི།",
+    "certifications": "ལག་ཁྱེར།",
+    "revoke": "ཕྱིར་བླང་།",
+    "submissions": "ལས་བགོས་ཀྱི་ཚོད་ལྟ།",
+    "cohorts": "ཚོགས་པ།"
   },
   "role": {
     "super_admin": "སྤྱི་ཁྱབ་འགན་འཛིན།",

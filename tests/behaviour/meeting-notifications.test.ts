@@ -117,7 +117,7 @@ async function seedMeetings(w: World) {
 const meetingCount = async (w: World) =>
   (await w.q<{ n: number }>(`SELECT count(*)::int AS n FROM mentor_meetings WHERE pairing_id = $1`, [w.pairingA]))[0]!.n;
 
-test("the mentor can cancel an upcoming meeting: it goes, the counters follow, the mentee is told", { skip }, async () => {
+test("the mentor can cancel an upcoming meeting: it is kept as cancelled, the counters follow, the mentee is told", { skip }, async () => {
   await withWorld(async (w) => {
     const { past, upcoming } = await seedMeetings(w);
     const { cancelMeetingAction } = await actions();
@@ -126,8 +126,11 @@ test("the mentor can cancel an upcoming meeting: it goes, the counters follow, t
     );
     assert.deepEqual(r, { kind: "redirect", to: `/mentorship/${w.pairingA}` });
 
-    const left = await w.q<{ id: string }>(`SELECT id FROM mentor_meetings WHERE pairing_id = $1`, [w.pairingA]);
+    // Kept on the record as cancelled, with who cancelled it (spec 172, AR-05).
+    const left = await w.q<{ id: string }>(`SELECT id FROM mentor_meetings WHERE pairing_id = $1 AND status <> 'cancelled'`, [w.pairingA]);
     assert.deepEqual(left.map((m) => m.id), [past.id]);
+    const [kept] = await w.q<{ status: string; cancelled_by_user_id: string }>(`SELECT status, cancelled_by_user_id FROM mentor_meetings WHERE id = $1`, [upcoming.id]);
+    assert.deepEqual(kept, { status: "cancelled", cancelled_by_user_id: w.mentor.id });
     const [p] = await w.q<{ meetings_count: number; last_meeting_at: Date }>(
       `SELECT meetings_count, last_meeting_at FROM mentor_pairings WHERE id = $1`,
       [w.pairingA],
@@ -201,14 +204,15 @@ test("cancelling asks first: a post without the confirmation changes nothing and
   });
 });
 
-test("a meeting that already happened is removed from the record, and nobody is told it was cancelled", { skip }, async () => {
+test("a meeting that already happened is taken off the count, kept as cancelled, and nobody is told", { skip }, async () => {
   await withWorld(async (w) => {
     const { past, upcoming } = await seedMeetings(w);
     const { cancelMeetingAction } = await actions();
     const r = await as(w.mentor, () => cancelMeetingAction(formData({ pairingId: w.pairingA, meetingId: past.id, confirm: "1" })));
     assert.deepEqual(r, { kind: "redirect", to: `/mentorship/${w.pairingA}` });
-    const left = await w.q<{ id: string }>(`SELECT id FROM mentor_meetings WHERE pairing_id = $1`, [w.pairingA]);
+    const left = await w.q<{ id: string }>(`SELECT id FROM mentor_meetings WHERE pairing_id = $1 AND status <> 'cancelled'`, [w.pairingA]);
     assert.deepEqual(left.map((m) => m.id), [upcoming.id]);
+    assert.equal(await meetingCount(w), 2, "the row is kept");
     const [p] = await w.q<{ meetings_count: number }>(`SELECT meetings_count FROM mentor_pairings WHERE id = $1`, [w.pairingA]);
     assert.equal(p!.meetings_count, 1);
     assert.deepEqual(await notes(w, w.teacherA.id), [], "no 'cancelled' notice about a meeting that took place");
@@ -224,11 +228,25 @@ test("a mentee cannot cancel a meeting, and one with a recording is kept", { ski
     );
     assert.deepEqual(byMentee, { kind: "redirect", to: `/mentorship/${w.pairingA}?error=meetings_mentor_only` });
 
-    await w.q(`UPDATE mentor_meetings SET recording_video_id = gen_random_uuid() WHERE id = $1`, [past.id]);
-    const withRecording = await as(w.mentor, () =>
-      cancelMeetingAction(formData({ pairingId: w.pairingA, meetingId: past.id, confirm: "1" })),
+    // A real recording: recording_video_id is a foreign key since 0050.
+    const [file] = await w.q<{ id: string }>(
+      `INSERT INTO files (bucket, object_key, mime_type, kind, status) VALUES ('videos-original', 'mm/' || gen_random_uuid() || '.mp4', 'video/mp4', 'video_original', 'stored') RETURNING id`,
     );
-    assert.deepEqual(withRecording, { kind: "redirect", to: `/mentorship/${w.pairingA}?error=meeting_has_recording` });
+    const [video] = await w.q<{ id: string }>(
+      `INSERT INTO video_submissions (file_id, source, context_type, context_id) VALUES ($1, 'direct', 'mentor_meeting', $2) RETURNING id`,
+      [file!.id, past.id],
+    );
+    try {
+      await w.q(`UPDATE mentor_meetings SET recording_video_id = $2 WHERE id = $1`, [past.id, video!.id]);
+      const withRecording = await as(w.mentor, () =>
+        cancelMeetingAction(formData({ pairingId: w.pairingA, meetingId: past.id, confirm: "1" })),
+      );
+      assert.deepEqual(withRecording, { kind: "redirect", to: `/mentorship/${w.pairingA}?error=meeting_has_recording` });
+    } finally {
+      await w.q(`UPDATE mentor_meetings SET recording_video_id = NULL WHERE id = $1`, [past.id]);
+      await w.q(`DELETE FROM video_submissions WHERE id = $1`, [video!.id]);
+      await w.q(`DELETE FROM files WHERE id = $1`, [file!.id]);
+    }
 
     assert.equal(await meetingCount(w), 2);
   });

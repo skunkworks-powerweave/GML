@@ -384,7 +384,7 @@ export function activeNavIdFor(
   const path = pathname.split("?")[0] ?? pathname;
 
   let best: { id: string; len: number } | undefined;
-  for (const section of navFor(role, { training: true })) {
+  for (const section of navFor(role, { training: true, programmes: true })) {
     for (const item of section.items) {
       const href = item.href.split("?")[0] ?? item.href; // "/rtt/teach-back?status=..." is /rtt/teach-back
       const matches =
@@ -404,7 +404,7 @@ export function activeTabIdFor(
   const path = pathname.split("?")[0] ?? pathname;
 
   let best: { id: string; len: number } | undefined;
-  for (const tab of tabsFor(role, { training: true })) {
+  for (const tab of tabsFor(role, { training: true, programmes: true })) {
     const href = tab.href;
     const matches = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
     if (matches && (!best || href.length > best.len)) best = { id: tab.id, len: href.length };
@@ -414,9 +414,14 @@ export function activeTabIdFor(
 
 const TRAINING_ITEM: NavItem = { id: "training", labelKey: "training", icon: "users", href: "/training" };
 const TRAINING_TAB: MobileTab = { id: "training", labelKey: "training", icon: "users", href: "/training" };
+const PROGRAMMES_ITEM: NavItem = { id: "programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
+const PROGRAMMES_TAB: MobileTab = { id: "programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
 
-/** What decides the menu besides the role (spec 172, RT-19): a live programme role adds Training. */
-export type NavContext = { training?: boolean };
+/**
+ * What decides the menu besides the role (spec 172, RT-19, AS-08): a live
+ * programme role adds Training; a participant record (ASCEND) adds My programmes.
+ */
+export type NavContext = { training?: boolean; programmes?: boolean };
 
 /**
  * The role's sidebar, plus Training at the end of its first section for a
@@ -425,13 +430,15 @@ export type NavContext = { training?: boolean };
  */
 export function navFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
   const base = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.member;
-  if (!ctx.training) return base;
+  const extra = [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
+  if (!extra.length) return base;
   const [first, ...rest] = base;
-  return [{ ...first!, items: [...first!.items, TRAINING_ITEM] }, ...rest];
+  return [{ ...first!, items: [...first!.items, ...extra] }, ...rest];
 }
 
 /** The role's phone tabs, with Training before Menu for a login with a live programme role. */
 export function tabsFor(role: RoleName, ctx: NavContext = {}): MobileTab[] {
   const base = TABS_BY_ROLE[role] ?? TABS_BY_ROLE.member;
-  return ctx.training ? [...base.slice(0, -1), TRAINING_TAB, base.at(-1)!] : base;
+  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
+  return extra.length ? [...base.slice(0, -1), ...extra, base.at(-1)!] : base;
 }

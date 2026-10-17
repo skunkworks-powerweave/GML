@@ -408,6 +408,7 @@ const getMentorChrome = cache(async (userId: string) => {
             eq(mentorPairings.mentorId, mentorId),
             gte(mentorMeetings.scheduledAt, weekStart),
             lt(mentorMeetings.scheduledAt, weekEnd),
+            ne(mentorMeetings.status, "cancelled"),
           ),
         ),
     ),
@@ -438,6 +439,7 @@ const getMentorChrome = cache(async (userId: string) => {
             sql`EXISTS (
               SELECT 1 FROM ${mentorMeetings} m
               WHERE m.pairing_id = ${mentorPairings.id}
+                AND m.status <> 'cancelled'
                 AND m.scheduled_at <= now()
                 AND m.scheduled_at > COALESCE((
                   SELECT max(r.submitted_at) FROM ${feedbackResponses} r
@@ -538,6 +540,7 @@ async function getMentorTodos(t: Translate, userId: string): Promise<TodoRow[]> 
               eq(mentorPairings.mentorId, mentorId),
               gte(mentorMeetings.scheduledAt, dayStart),
               lt(mentorMeetings.scheduledAt, dayEnd),
+              ne(mentorMeetings.status, "cancelled"),
             ),
           )
           .orderBy(mentorMeetings.scheduledAt)

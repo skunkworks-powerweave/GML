@@ -184,4 +184,20 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * deliberate act.
    */
   duplicateKey?: string[];
+  /**
+   * No CSV import: the panel is not offered and the importer refuses the file
+   * (certifications: one is awarded on evidence, never in bulk). Export stays.
+   */
+  noImport?: true;
+  /**
+   * Links to a page that does what a field edit cannot (revoking a
+   * certification, with its reason): shown beside Edit on each row that
+   * `show` accepts (every row if absent), for a writer. The link's words are
+   * `adminData.entities.<slug>.actions.<key>`.
+   */
+  rowLinks?: Array<{
+    key: string;
+    href: (row: Record<string, unknown>) => string;
+    show?: (row: Record<string, unknown>) => boolean;
+  }>;
 };

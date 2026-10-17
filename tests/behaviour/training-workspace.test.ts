@@ -77,6 +77,8 @@ test("the menu gains Training only with a live programme role, and is otherwise 
     assert.deepEqual(withTraining.slice(1), NAV_BY_ROLE[role].slice(1), `${role}: only the first section changes`);
     const tabs = tabsFor(role, { training: true });
     assert.deepEqual(tabs.map((t) => t.id).slice(-2), ["training", "menu"], `${role}: Training sits before Menu`);
+    assert.ok(navFor(role, { programmes: true }).flatMap((s) => s.items).some((i) => i.href === "/programmes"), `${role}: a participant gets My programmes`);
+    assert.deepEqual(tabsFor(role, { programmes: true, training: true }).map((t) => t.id).slice(-3), ["programmes", "training", "menu"]);
   }
   assert.deepEqual(
     NAV_BY_ROLE.member.flatMap((s) => s.items).map((i) => i.href),

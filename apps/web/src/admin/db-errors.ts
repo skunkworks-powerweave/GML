@@ -18,13 +18,112 @@ import { lookupOwn } from "@/lib/lookup";
 import type { Translate } from "./labels";
 import type { AdminEntity } from "./types";
 
-type PgError = { code?: string; detail?: string; column?: string; constraint?: string };
+type PgError = { code?: string; detail?: string; column?: string; constraint?: string; message?: string };
 
-/** Constraints that name the rule broken: constraint -> adminData message key (a sentence of its own). */
-const CONSTRAINT_MESSAGES: Record<string, string> = {
+/**
+ * Constraints that name the rule broken: constraint -> adminData message key (a
+ * sentence of its own). The unique keys that only make a composite foreign key
+ * possible (`*_id_user_uq` and the like) cannot be broken and are not here; a
+ * plain duplicate (a certificate number, a State's name) is the generic
+ * "field: a row with this value already exists".
+ */
+export const CONSTRAINT_MESSAGES: Record<string, string> = {
   teacher_postings_no_overlap: "dbError.postingOverlap",
   teacher_postings_one_open_uq: "dbError.postingOneOpen",
   teacher_postings_years_check: "dbError.postingYears",
+  // Migration 0047: certifications, programme staff, session duties, observations, sessions, attendance.
+  certifications_kind_check: "dbError.certificationKind",
+  certifications_teacher_check: "dbError.certificationTeacher",
+  certifications_dates_check: "dbError.certificationDates",
+  certifications_revoke_check: "dbError.revokeNeedsReason",
+  certifications_live_uq: "dbError.certificationLive",
+  programme_staff_role_check: "dbError.staffRoleUnknown",
+  programme_staff_engagement_check: "dbError.staffEngagementUnknown",
+  programme_staff_certified_check: "dbError.staffNeedsCertification",
+  programme_staff_dates_check: "dbError.staffDates",
+  programme_staff_revoke_check: "dbError.revokeNeedsReason",
+  programme_staff_cohort_fk: "dbError.staffCohort",
+  programme_staff_certification_fk: "dbError.staffCertificationPerson",
+  session_staff_responsibility_check: "dbError.dutyUnknown",
+  session_staff_removal_check: "dbError.removalNeedsReason",
+  session_staff_programme_staff_fk: "dbError.dutyRolePerson",
+  session_staff_live_uq: "dbError.dutyAlreadyOnSession",
+  training_observations_status_check: "dbError.observationStatus",
+  training_observations_distinct_check: "dbError.observationDistinct",
+  training_observations_submitted_check: "dbError.observationSubmittedAt",
+  training_observations_pair_uq: "dbError.observationPair",
+  training_observations_observer_fk: "dbError.observationStaffed",
+  training_observations_observed_fk: "dbError.observationStaffed",
+  rtt_sessions_programme_shape: "dbError.sessionShape",
+  rtt_sessions_status_check: "dbError.sessionStatus",
+  rtt_sessions_cancel_check: "dbError.sessionCancel",
+  rtt_sessions_cohort_fk: "dbError.sessionCohort",
+  rtt_sessions_phase_fk: "dbError.sessionPhase",
+  rtt_attendance_one_participant: "dbError.attendanceOneParticipant",
+  rtt_attendance_minutes_check: "dbError.attendanceMinutes",
+  rtt_attendance_session_enrolment_uq: "dbError.attendanceEnrolmentTwice",
+  // Migration 0048: ASCEND participants, consent, enrolments of participants.
+  ascend_participants_institution_shape: "dbError.participantShape",
+  ascend_participants_place_check: "dbError.participantPlace",
+  ascend_participants_years_check: "dbError.participantYears",
+  ascend_participants_language_check: "dbError.participantLanguage",
+  ascend_participants_kind_check: "dbError.participantKind",
+  ascend_participants_user_uq: "dbError.participantLoginTaken",
+  ascend_participants_school_fk: "dbError.participantSchoolZone",
+  ascend_participants_zone_fk: "dbError.participantZoneDistrict",
+  ascend_participants_district_fk: "dbError.participantDistrictState",
+  consent_documents_status_check: "dbError.consentStatus",
+  consent_documents_reviewed_check: "dbError.consentReviewed",
+  consent_documents_withdrawn_check: "dbError.consentWithdrawn",
+  consent_documents_erased_check: "dbError.consentErased",
+  consent_documents_current_uq: "dbError.consentCurrent",
+  consent_documents_supersedes_fk: "dbError.consentSupersedes",
+  consent_documents_file_id_unique: "dbError.consentFileUsed",
+  programme_enrolments_participant_check: "dbError.enrolmentParticipant",
+  programme_enrolments_cohort_participant_uq: "dbError.enrolmentParticipantCohort",
+  programme_enrolments_open_participant_uq: "dbError.enrolmentParticipantOpen",
+};
+
+/**
+ * The rules _post/019's triggers hold, raised under one constraint name for
+ * several reasons. The reason is the trigger's own English text, matched here
+ * as a pattern (so it is not mistaken for interface copy) and never shown:
+ * each is said in the viewer's language, and an unlisted one falls back to the
+ * rule's general sentence.
+ */
+export const TRIGGER_RULES: Record<string, { fallback: string; reasons: ReadonlyArray<readonly [RegExp, string]> }> = {
+  session_staff_consistent: {
+    fallback: "dbError.dutyRefused",
+    reasons: [
+      [/the session is cancelled/, "dbError.dutySessionCancelled"],
+      [/in another programme/, "dbError.dutyOtherProgramme"],
+      [/for another cohort/, "dbError.dutyOtherCohort"],
+      // Before the role's: "the certification is not live on the session date" contains it.
+      [/certification is not live/, "dbError.dutyCertificationNotLive"],
+      [/not live on the session date/, "dbError.dutyRoleNotLive"],
+      [/does not fit the role/, "dbError.dutyDoesNotFit"],
+      [/login is not active/, "dbError.dutyLoginInactive"],
+      [/remove the duty first/, "dbError.dutyKeepsRoleScheduled"],
+      [/adjust the staffing first/, "dbError.dutyKeepsSessionStaffed"],
+    ],
+  },
+  programme_staff_certified: {
+    fallback: "dbError.staffCertificationLive",
+    reasons: [[/starts before it was awarded/, "dbError.staffStartsBeforeAward"]],
+  },
+  certification_teacher_matches: { fallback: "dbError.certificationTeacherMatches", reasons: [] },
+  rtt_attendance_consistent: {
+    fallback: "dbError.attendanceRefused",
+    reasons: [
+      [/the session is cancelled/, "dbError.attendanceSessionCancelled"],
+      [/is for a teacher/, "dbError.attendanceRttTeacher"],
+      [/enrolment in the session/, "dbError.attendanceEnrolmentCohort"],
+    ],
+  },
+  training_observation_consistent: {
+    fallback: "dbError.observationRefused",
+    reasons: [[/cannot change/, "dbError.observationSubmitted"]],
+  },
 };
 
 /** The form field whose SQL column is `sqlName`, or the SQL name if none. */
@@ -47,7 +146,11 @@ function keyColumns(detail: string | undefined): string[] {
 function writeProblem(entity: AdminEntity, err: unknown): { fields: string[]; key: string } {
   const e = (err ?? {}) as PgError;
   const fields = () => keyColumns(e.detail).map((c) => fieldFor(entity, c));
-  // A rule the database holds that is worth its own sentence (postings), before the generic ones below.
+  // A rule the database holds that is worth its own sentence (postings, training, ASCEND), before the generic ones below.
+  const trigger = lookupOwn(TRIGGER_RULES, e.constraint);
+  if (trigger) {
+    return { fields: [], key: trigger.reasons.find(([part]) => part.test(e.message ?? ""))?.[1] ?? trigger.fallback };
+  }
   const named = lookupOwn(CONSTRAINT_MESSAGES, e.constraint);
   if (named) return { fields: [], key: named };
   switch (e.code) {

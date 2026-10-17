@@ -383,7 +383,28 @@
     "postingsTitle": "Posting history",
     "managePostings": "Manage postings",
     "present": "present",
-    "yearsToConfirm": "years to be confirmed"
+    "yearsToConfirm": "years to be confirmed",
+    "participationTitle": "Programmes",
+    "enrolledIn": "{programme} · {cohort}",
+    "volunteer": "volunteer",
+    "revoked": "Revoked",
+    "enrolmentStatus": {
+      "active": "Active",
+      "paused": "Paused",
+      "withdrawn": "Withdrawn",
+      "completed": "Completed",
+      "not_completed": "Not completed"
+    },
+    "staffRole": {
+      "trainer": "Trainer",
+      "assistant_trainer": "Assistant trainer",
+      "indigenous_trainer": "Indigenous trainer",
+      "training_observer": "Training observer",
+      "support": "Support"
+    },
+    "certification": {
+      "indigenous_trainer": "Certified indigenous trainer"
+    }
   },
   "mentor": {
     "metaTitle": "Mentor",

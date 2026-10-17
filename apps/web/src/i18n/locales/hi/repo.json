@@ -383,7 +383,28 @@
     "postingsTitle": "पदस्थापन का इतिहास",
     "managePostings": "पदस्थापन प्रबंधित करें",
     "present": "वर्तमान",
-    "yearsToConfirm": "वर्ष पुष्टि होने बाकी"
+    "yearsToConfirm": "वर्ष पुष्टि होने बाकी",
+    "participationTitle": "कार्यक्रम",
+    "enrolledIn": "{programme} · {cohort}",
+    "volunteer": "स्वयंसेवक",
+    "revoked": "रद्द",
+    "enrolmentStatus": {
+      "active": "सक्रिय",
+      "paused": "रोका गया",
+      "withdrawn": "वापस लिया",
+      "completed": "पूर्ण",
+      "not_completed": "अपूर्ण"
+    },
+    "staffRole": {
+      "trainer": "प्रशिक्षक",
+      "assistant_trainer": "सहायक प्रशिक्षक",
+      "indigenous_trainer": "स्वदेशी प्रशिक्षक",
+      "training_observer": "प्रशिक्षण पर्यवेक्षक",
+      "support": "सहयोग"
+    },
+    "certification": {
+      "indigenous_trainer": "प्रमाणित स्वदेशी प्रशिक्षक"
+    }
   },
   "mentor": {
     "metaTitle": "मेंटर",

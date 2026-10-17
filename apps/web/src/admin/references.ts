@@ -109,7 +109,17 @@ const LABELS: Record<string, LabelSource> = {
   },
   rtt_subjects: { table: s.rttSubjects, id: s.rttSubjects.id, label: sql<string>`${s.rttSubjects.name}` },
   rtt_modules: { table: s.rttModules, id: s.rttModules.id, label: sql<string>`${s.rttModules.title}` },
-  rtt_sessions: { table: s.rttSessions, id: s.rttSessions.id, label: sql<string>`${s.rttSessions.title}` },
+  // "Webinar 1" recurs in every subject and programme: named with its date and programme (spec 172).
+  rtt_sessions: {
+    table: s.rttSessions,
+    id: s.rttSessions.id,
+    label: sql<string>`${s.rttSessions.title}
+      || coalesce(' · ' || to_char(${s.rttSessions.scheduledAt} AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'), '')
+      || ' · ' || ${s.programmes.code}`,
+    join: { table: s.programmes, on: eq(s.programmes.id, s.rttSessions.programmeId) },
+    // Its title alone still names it in a CSV (an attendance file written before the label grew).
+    keys: [sql<string>`${s.rttSessions.title}`],
+  },
   subjects: { table: s.subjects, id: s.subjects.id, label: sql<string>`${s.subjects.name}` },
   // Likewise "Grade 3" exists in every school. The word is the viewer's.
   classes: {
@@ -194,7 +204,65 @@ const LABELS: Record<string, LabelSource> = {
       { table: s.cohorts, on: eq(s.cohorts.id, s.programmeEnrolments.cohortId) },
     ],
   },
+  // Training delivery (migration 0047): a person is named with the role and
+  // programme, since one person holds several, and a certification with its kind
+  // and date. Revoked certifications and roles are not offered for new links.
+  certifications: {
+    table: s.certifications,
+    id: s.certifications.id,
+    label: (t) =>
+      sql<string>`${personName} || ' · ' || ${named(s.certifications.kind, t, "references.certificationKind", s.CERTIFICATION_KINDS)} || ' · ' || ${s.certifications.certifiedOn}::text`,
+    join: { table: s.users, on: eq(s.users.id, s.certifications.userId) },
+    hide: isNull(s.certifications.revokedAt),
+  },
+  programme_staff: {
+    table: s.programmeStaff,
+    id: s.programmeStaff.id,
+    label: (t) =>
+      sql<string>`${personName} || ' · ' || ${named(s.programmeStaff.staffRole, t, "references.staffRole", s.STAFF_ROLES_IN_PROGRAMME)} || ' · ' || ${s.programmes.code}`,
+    join: [
+      { table: s.users, on: eq(s.users.id, s.programmeStaff.userId) },
+      { table: s.programmes, on: eq(s.programmes.id, s.programmeStaff.programmeId) },
+    ],
+    hide: isNull(s.programmeStaff.revokedAt),
+  },
+  session_staff: {
+    table: s.sessionStaff,
+    id: s.sessionStaff.id,
+    label: (t) =>
+      sql<string>`${personName} || ' · ' || ${named(s.sessionStaff.responsibility, t, "references.staffRole", s.STAFF_ROLES_IN_PROGRAMME)} || ' · ' || ${s.rttSessions.title}`,
+    join: [
+      { table: s.users, on: eq(s.users.id, s.sessionStaff.userId) },
+      { table: s.rttSessions, on: eq(s.rttSessions.id, s.sessionStaff.rttSessionId) },
+    ],
+  },
+  // ASCEND (migration 0048).
+  states: {
+    table: s.states,
+    id: s.states.id,
+    label: sql<string>`${s.states.name}`,
+    keys: [sql<string>`${s.states.code}`],
+  },
+  designations: {
+    table: s.designations,
+    id: s.designations.id,
+    label: sql<string>`${s.designations.label}`,
+    hide: eq(s.designations.active, true),
+  },
 };
+
+/** A person as the account pickers name them, for a label that joins `users`. */
+const personName = sql<string>`CASE WHEN coalesce(${s.users.name}, '') = '' THEN ${s.users.email} ELSE ${s.users.name} END`;
+
+/**
+ * A coded column as its name in the viewer's language, in SQL: CASE col WHEN
+ * 'trainer' THEN <t(prefix.trainer)> ... ELSE col END. Roles in a picker would
+ * otherwise read as codes in Hindi and Bhoti.
+ */
+function named(column: PgColumn, t: Translate, prefix: string, values: readonly string[]): SQL<string> {
+  const whens = values.map((v) => sql`WHEN ${v} THEN ${t(`${prefix}.${v}`)}::text`);
+  return sql<string>`CASE ${column} ${sql.join(whens, sql` `)} ELSE ${column}::text END`;
+}
 
 /**
  * Links Drizzle cannot show as a single-column foreign key: the composite ones
@@ -204,6 +272,17 @@ const LABELS: Record<string, LabelSource> = {
 const COMPOSITE_LINKS: Record<string, Record<string, string>> = {
   programme_enrolments: { programmeId: "programmes", cohortId: "cohorts" },
   enrolment_phases: { enrolmentId: "programme_enrolments", programmeId: "programmes", phaseId: "phases" },
+  // Training delivery: each key is half of a composite foreign key, so Drizzle sees no single-column link.
+  rtt_sessions: { cohortId: "cohorts", phaseId: "phases" },
+  programme_staff: { cohortId: "cohorts", certificationId: "certifications" },
+  session_staff: { programmeStaffId: "programme_staff", userId: "users" },
+  training_observations: {
+    rttSessionId: "rtt_sessions",
+    observerSessionStaffId: "session_staff",
+    observedSessionStaffId: "session_staff",
+  },
+  // A leader's place: the school, zone and district keep one another consistent (ascend_participants_*_fk).
+  ascend_participants: { schoolId: "schools", zoneId: "zones", districtId: "districts" },
 };
 
 /**

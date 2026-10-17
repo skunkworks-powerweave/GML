@@ -38,7 +38,7 @@ import {
   teachers,
 } from "@gml/db/schema";
 import { enqueue } from "@gml/db/queue";
-import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { BUCKETS } from "@gml/shared/storage/buckets";
 import { maskIp, recordAudit } from "@/lib/audit";
@@ -456,7 +456,8 @@ async function acceptVideoMessage(
       const [mtg] = await db
         .select({ id: mentorMeetings.id })
         .from(mentorMeetings)
-        .where(eq(mentorMeetings.id, ctx.code))
+        // An MM- code of a cancelled meeting attaches nothing to it (spec 172, AR-05).
+        .where(and(eq(mentorMeetings.id, ctx.code), ne(mentorMeetings.status, "cancelled")))
         .limit(1);
       if (mtg?.id) {
         contextId = mtg.id;

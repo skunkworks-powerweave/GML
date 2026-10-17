@@ -47,6 +47,7 @@ import { MobileDetailFrame } from "@/components/shells";
 import {
   logMeetingAction,
   cancelMeetingAction,
+  setMeetingOutcomeAction,
   completePairingAction,
   toggleCommitmentAction,
   addCommitmentAction,
@@ -478,6 +479,15 @@ export default async function PairingDetailPage({
                   }}
                 />
               </label>
+              <label style={{ fontSize: 12 }}>
+                <div className="label" style={{ marginBottom: 4 }}>{t("pairing.meetingForm.mode")}</div>
+                <select name="mode" defaultValue="" style={{ width: "100%", padding: "6px 8px", border: "1px solid var(--line)", borderRadius: 4 }}>
+                  <option value="">{t("pairing.meetingForm.modeUnset")}</option>
+                  <option value="in_person">{t("pairing.meetings.mode.in_person")}</option>
+                  <option value="phone">{t("pairing.meetings.mode.phone")}</option>
+                  <option value="video">{t("pairing.meetings.mode.video")}</option>
+                </select>
+              </label>
             </div>
             <label style={{ fontSize: 12 }}>
               <div className="label" style={{ marginBottom: 4 }}>{t("pairing.meetingForm.notes")}</div>
@@ -671,6 +681,7 @@ export default async function PairingDetailPage({
                   const mon = t(`pairing.meetings.month.${MONTH_KEYS[d.getMonth()]}`);
                   const recordings = recordingsOf(m);
                   const upcoming = isUpcoming(d);
+                  const cancelled = m.status === "cancelled";
                   const when = d.toLocaleDateString(intl, { day: "numeric", month: "long" });
                   return (
                     <div
@@ -694,9 +705,13 @@ export default async function PairingDetailPage({
                           <span style={{ fontWeight: 500 }}>
                             {d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit" })}
                           </span>
-                          {m.durationMin ? (
+                          {cancelled || !upcoming ? (
+                            <span className="chip" data-meeting-status={m.status}>{t(`pairing.meetings.status.${m.status}`)}</span>
+                          ) : null}
+                          {m.mode ? <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t(`pairing.meetings.mode.${m.mode}`)}</span> : null}
+                          {m.durationMinutes ?? m.durationMin ? (
                             <span className="chip" style={{ marginLeft: "auto" }}>
-                              {t("pairing.meetings.minutes", { minutes: m.durationMin })}
+                              {t("pairing.meetings.minutes", { minutes: m.durationMinutes ?? m.durationMin ?? "" })}
                             </span>
                           ) : null}
                         </div>
@@ -721,7 +736,22 @@ export default async function PairingDetailPage({
                             ))}
                           </ul>
                         ) : null}
-                        {!canLogMeeting ? null : recordings.length > 0 ? (
+                        {canLogMeeting && !cancelled && !upcoming ? (
+                          // Held or missed (spec 172, AR-05).
+                          <form action={setMeetingOutcomeAction} style={{ display: "inline-flex", gap: 6, marginTop: 4, marginRight: 6 }}>
+                            <input type="hidden" name="pairingId" value={pairingId} />
+                            <input type="hidden" name="meetingId" value={m.id} />
+                            <SubmitButton
+                              name="outcome"
+                              value={m.status === "missed" ? "held" : "missed"}
+                              className="btn btn-sm btn-ghost"
+                              style={{ fontSize: 11 }}
+                            >
+                              {m.status === "missed" ? t("pairing.meetings.markHeld") : t("pairing.meetings.markMissed")}
+                            </SubmitButton>
+                          </form>
+                        ) : null}
+                        {!canLogMeeting || cancelled ? null : recordings.length > 0 ? (
                           // The next part of a long meeting, or a replacement
                           // for a wrong file or a failed transcode. A meeting
                           // with a recording is kept: no Cancel or Remove.

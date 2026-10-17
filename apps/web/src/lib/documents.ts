@@ -1,6 +1,7 @@
-// Documents people hand in (spec 172, AS-03/AS-05; ADR-16): an ASCEND
-// participant's consent form, kept in the private `documents` bucket
-// (_post/020) and only ever served by /api/documents/[id].
+// Documents people hand in (spec 172, AS-03/AS-05/AS-11; ADR-16): an ASCEND
+// participant's consent form, or the files of an assignment attempt, kept in
+// the private `documents` bucket (_post/020) and only ever served by
+// /api/documents/[id].
 //
 //   who        a consent is handed in and seen by the participant's own login
 //              and by programme admins; nobody else (BQ-24's proposed viewers --
@@ -18,8 +19,9 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@gml/db";
-import { ascendParticipants, consentDocuments, files } from "@gml/db/schema";
+import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
 import { BUCKETS, storage } from "@/lib/video/storage";
 
@@ -161,36 +163,60 @@ export type OpenResult =
   | { status: 200; body: ReadableStream; size: number; type: string; filename: string }
   | { status: 404 | 410 | 502 | 503 };
 
-/**
- * Serve the document `fileId` to `actor`, or say why not. Only a consent form
- * is a document today; anything else, and anything `actor` may not see, is
- * 404. An erased consent is 410 to those who could see it.
- */
-export async function openDocument(actor: Actor, fileId: string): Promise<OpenResult> {
-  const [doc] = await db
-    .select({
-      consentId: consentDocuments.id,
-      participantId: consentDocuments.participantId,
-      status: consentDocuments.status,
-      key: files.objectKey,
-      type: files.mimeType,
-    })
+type Resolved = { entityType: string; entityId: string; key: string; type: string; erased: boolean; name: string; metadata: Record<string, unknown> };
+
+/** What `fileId` is -- a consent form or an attempt's evidence -- if `actor` may see it. */
+async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved | null> {
+  const [consent] = await db
+    .select({ id: consentDocuments.id, participantId: consentDocuments.participantId, status: consentDocuments.status, key: files.objectKey, type: files.mimeType })
     .from(consentDocuments)
     .innerJoin(files, eq(files.id, consentDocuments.fileId))
     .where(and(eq(consentDocuments.fileId, fileId), eq(files.bucket, BUCKETS.documents)))
     .limit(1);
-  if (!doc || !(await consentSubject(actor, doc.participantId))) return { status: 404 };
-  if (doc.status === "erased") return { status: 410 };
+  if (consent) {
+    if (!(await consentSubject(actor, consent.participantId))) return null;
+    return {
+      entityType: "consent_document",
+      entityId: consent.id,
+      key: consent.key,
+      type: consent.type,
+      erased: consent.status === "erased",
+      name: "consent",
+      metadata: { fileId, participantId: consent.participantId },
+    };
+  }
+  const [evidence] = await db
+    .select({ submissionId: assignmentSubmissionFiles.submissionId, key: files.objectKey, type: files.mimeType })
+    .from(assignmentSubmissionFiles)
+    .innerJoin(files, eq(files.id, assignmentSubmissionFiles.fileId))
+    .where(and(eq(assignmentSubmissionFiles.fileId, fileId), eq(files.bucket, BUCKETS.documents), isNull(files.deletedAt)))
+    .limit(1);
+  // An attempt's evidence: its participant, and the admins who review it (BQ-17 may add a cohort's trainers).
+  if (!evidence || !(hasAnyRole(actor.role, ADMIN_ROLES) || (await ownAttempt(db, actor.id, evidence.submissionId)))) return null;
+  return {
+    entityType: "assignment_submission",
+    entityId: evidence.submissionId,
+    key: evidence.key,
+    type: evidence.type,
+    erased: false,
+    name: "evidence",
+    metadata: { fileId },
+  };
+}
+
+/**
+ * Serve the document `fileId` to `actor`, or say why not. A consent form or
+ * an attempt's evidence; anything else, and anything `actor` may not see, is
+ * 404. An erased consent is 410 to those who could see it.
+ */
+export async function openDocument(actor: Actor, fileId: string): Promise<OpenResult> {
+  const doc = await resolveDocument(actor, fileId);
+  if (!doc) return { status: 404 };
+  if (doc.erased) return { status: 410 };
 
   // Attributable first: a view that cannot be recorded is not served.
   try {
-    await recordAuditTx(db, {
-      action: "document.viewed",
-      entityType: "consent_document",
-      entityId: doc.consentId,
-      userId: actor.id,
-      metadata: { fileId, participantId: doc.participantId },
-    });
+    await recordAuditTx(db, { action: "document.viewed", entityType: doc.entityType, entityId: doc.entityId, userId: actor.id, metadata: doc.metadata });
   } catch (err) {
     console.error("[documents] could not audit a view; refusing it", err);
     return { status: 503 };
@@ -198,8 +224,132 @@ export async function openDocument(actor: Actor, fileId: string): Promise<OpenRe
   try {
     const stream = await storage.stream(BUCKETS.documents, doc.key);
     const ext = doc.key.slice(doc.key.lastIndexOf(".") + 1);
-    return { status: 200, body: stream.body, size: stream.size, type: doc.type, filename: `consent.${ext}` };
+    return { status: 200, body: stream.body, size: stream.size, type: doc.type, filename: `${doc.name}.${ext}` };
   } catch {
     return { status: 502 };
   }
+}
+
+/** The most files one attempt carries. */
+export const ATTEMPT_MAX_FILES = 10;
+
+/** Add a file to her own draft attempt (AS-11). The file, its link and the audit row commit together. */
+export async function storeAssignmentFile(input: { actor: Actor; submissionId: string; bytes: Uint8Array; filename: string | null }): Promise<
+  { ok: true; fileId: string } | { ok: false; error: DocumentRefusal | "not_found" | "not_draft" | "too_many" | "storage" }
+> {
+  const attempt = await ownAttempt(db, input.actor.id, input.submissionId);
+  if (!attempt) return { ok: false, error: "not_found" };
+  if (attempt.status !== "draft" || !attempt.enrolmentOpen) return { ok: false, error: "not_draft" };
+  if (attempt.files >= ATTEMPT_MAX_FILES) return { ok: false, error: "too_many" };
+  const sniffed = sniffDocument(input.bytes);
+  if ("refused" in sniffed) return { ok: false, error: sniffed.refused };
+
+  const key = `assignment/${input.submissionId}/${randomUUID()}.${EXTENSION[sniffed.type]}`;
+  try {
+    await storage.put(BUCKETS.documents, key, input.bytes, sniffed.type);
+  } catch (err) {
+    console.error("[documents] storage refused an assignment file", err);
+    return { ok: false, error: "storage" };
+  }
+  try {
+    return await db.transaction(async (tx) => {
+      const [file] = await tx
+        .insert(files)
+        .values({
+          bucket: BUCKETS.documents,
+          objectKey: key,
+          mimeType: sniffed.type,
+          sizeBytes: input.bytes.byteLength,
+          checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
+          originalFilename: input.filename?.slice(0, 200) ?? null,
+          kind: "attachment",
+          status: "stored",
+          ownerUserId: input.actor.id,
+          verifiedAt: new Date(),
+        })
+        .returning({ id: files.id });
+      // _post/021 refuses this unless the attempt is still a draft.
+      await tx.insert(assignmentSubmissionFiles).values({ submissionId: input.submissionId, fileId: file!.id });
+      await recordAuditTx(tx, {
+        action: "assignment.file_added",
+        entityType: "assignment_submission",
+        entityId: input.submissionId,
+        userId: input.actor.id,
+        metadata: { fileId: file!.id, type: sniffed.type, bytes: input.bytes.byteLength },
+      });
+      return { ok: true as const, fileId: file!.id };
+    });
+  } catch (err) {
+    await storage.remove(BUCKETS.documents, [key]).catch(() => undefined);
+    if ((err as { code?: string }).code === "23514") return { ok: false, error: "not_draft" };
+    throw err;
+  }
+}
+
+export type ConsentChange = "verified" | "rejected" | "withdrawn" | "erased";
+export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "forbidden" | "state" | "note_required" };
+
+/** From which statuses each change may be made. */
+const FROM: Record<ConsentChange, readonly string[]> = {
+  verified: ["received"],
+  rejected: ["received"],
+  withdrawn: ["received", "verified"],
+  erased: ["received", "verified", "rejected", "superseded", "withdrawn"],
+};
+
+/**
+ * An administrator's decision on a consent (AS-05): verify or reject one that
+ * was received (a rejection says why), record that it was withdrawn, or -- a
+ * super admin only -- erase it: the stored form is deleted and the row stays
+ * as the record that a consent existed and was erased. Each change and its
+ * audit row commit together; the object is removed after the commit (a failure
+ * there is logged for the erasure runbook in docs/operations.md, and the
+ * document already answers 410).
+ */
+export async function changeConsent(actor: Actor, consentId: string, change: ConsentChange, note: string | null): Promise<ChangeResult> {
+  if (!hasAnyRole(actor.role, ADMIN_ROLES) || (change === "erased" && actor.role !== "super_admin")) {
+    return { ok: false, error: "forbidden" };
+  }
+  if (change === "rejected" && !note?.trim()) return { ok: false, error: "note_required" };
+  const now = new Date();
+  const result = await db.transaction(async (tx) => {
+    const [c] = await tx
+      .select({ status: consentDocuments.status, fileId: consentDocuments.fileId, participantId: consentDocuments.participantId })
+      .from(consentDocuments)
+      .where(eq(consentDocuments.id, consentId))
+      .for("update");
+    if (!c) return { ok: false as const, error: "not_found" as const };
+    if (!FROM[change].includes(c.status)) return { ok: false as const, error: "state" as const };
+    const reviewed = change === "verified" || change === "rejected";
+    await tx
+      .update(consentDocuments)
+      .set({
+        status: change,
+        updatedAt: now,
+        ...(reviewed ? { reviewedAt: now, reviewedByUserId: actor.id, reviewNote: note?.trim().slice(0, 240) || null } : {}),
+        ...(change === "withdrawn" ? { withdrawnAt: now } : {}),
+        ...(change === "erased" ? { erasedAt: now, erasedByUserId: actor.id } : {}),
+      })
+      .where(eq(consentDocuments.id, consentId));
+    let key: string | null = null;
+    if (change === "erased") {
+      const [f] = await tx.update(files).set({ deletedAt: now }).where(eq(files.id, c.fileId)).returning({ key: files.objectKey });
+      key = f?.key ?? null;
+    }
+    await recordAuditTx(tx, {
+      action: `consent.${change}`,
+      entityType: "consent_document",
+      entityId: consentId,
+      userId: actor.id,
+      metadata: { participantId: c.participantId, from: c.status, ...(change === "rejected" ? { hasNote: true } : {}) },
+    });
+    return { ok: true as const, key };
+  });
+  if (!result.ok) return result;
+  if (result.key) {
+    await storage.remove(BUCKETS.documents, [result.key]).catch((err) => {
+      console.error(`[documents] consent ${consentId} erased but its object was not removed; see the erasure runbook`, err);
+    });
+  }
+  return { ok: true };
 }

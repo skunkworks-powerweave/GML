@@ -289,8 +289,9 @@ export async function importCsv(slug: string, csv: string): Promise<{
   const entity = getEntityOrThrow(slug);
   const session = await requireRole(mutateRolesFor(entity));
   const t = await translator();
+  if (entity.noImport) return { ok: false, inserted: 0, updated: 0, skipped: 0, errors: [{ row: -1, message: t("import.disabled") }] };
   // The columns the server sets itself on each row it writes (AdminEntity.writeStamp).
-  const stamp = (op: "create" | "update", change?: { before: Record<string, unknown>; after: Record<string, unknown> }) =>
+  const stamp =(op: "create" | "update", change?: { before: Record<string, unknown>; after: Record<string, unknown> }) =>
     entity.writeStamp?.({ userId: session.user.id, op, ...change }) ?? {};
 
   const parsed = Papa.parse<Record<string, string>>(csv, {

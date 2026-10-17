@@ -5,7 +5,8 @@
     "assessment": "ཐོབ་སྐར།",
     "teach_back": "ཕྱིར་སློབ།",
     "observation_signoff": "བལྟ་ཞིབ་མིང་རྟགས།",
-    "account_request": "རྩིས་ཐོའི་རེ་ཞུ།"
+    "account_request": "རྩིས་ཐོའི་རེ་ཞུ།",
+    "assignment_submission": "ལས་བགོས།"
   },
   "notify": {
     "submitted": "{kind} ཆོག་མཆན་སྒུག་བཞིན། {title}",

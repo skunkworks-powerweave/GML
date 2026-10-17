@@ -122,7 +122,8 @@ export async function assertContextAllowed(
       const [meeting] = await db
         .select({ pairingId: mentorMeetings.pairingId })
         .from(mentorMeetings)
-        .where(eq(mentorMeetings.id, contextId))
+        // A cancelled meeting takes no recording (spec 172, AR-05).
+        .where(and(eq(mentorMeetings.id, contextId), ne(mentorMeetings.status, "cancelled")))
         .limit(1);
       if (!meeting) notFound();
       if (pairingClosed(await assertCanAccessPairing(actor, meeting.pairingId))) {
@@ -427,7 +428,7 @@ export async function openUploadContexts(actor: Actor): Promise<{ options: Uploa
         .innerJoin(teachers, eq(teachers.id, mentorPairings.teacherId))
         // With or without a recording: a meeting can have several (the next
         // part of a long one, a replacement), and the pairing page lists each.
-        .where(and(eq(mentorPairings.status, "active"), lte(mentorMeetings.scheduledAt, new Date()), access.where))
+        .where(and(eq(mentorPairings.status, "active"), lte(mentorMeetings.scheduledAt, new Date()), ne(mentorMeetings.status, "cancelled"), access.where))
         .orderBy(desc(mentorMeetings.scheduledAt))
         .limit(10);
       const date = await dateFormatter();

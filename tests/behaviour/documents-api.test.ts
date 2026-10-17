@@ -149,3 +149,39 @@ test("a new form supersedes the current one; erased is 410; a view that cannot b
     assert.equal((await f.c.query(`SELECT count(*)::int AS n FROM consent_documents WHERE participant_id = $1 AND programme_id IS NULL`, [participant])).rows[0].n, 0);
   });
 });
+
+test("an attempt's evidence: added only to her own draft, read by her and admins, never by others", { skip }, async () => {
+  const { startAttempt } = await import("../../apps/web/src/lib/assignments.ts");
+  const webDb = () => (webRequire("@gml/db") as typeof import("@gml/db")).db;
+  await withWorld(async ({ f, t, participant, dolma, admin, other }) => {
+    const cohort = await f.row("cohorts", { programme_id: ASCEND, code: `e${t.slice(-6)}`, label: `Evidence ${t}` });
+    const enrolment = await f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: participant });
+    const task = await f.row("assignments", { programme_id: ASCEND, cohort_id: cohort, title: `Plan ${t}` });
+    f.defer(`SET session_replication_role = origin`, []);
+    f.defer(`DELETE FROM files WHERE id IN (SELECT file_id FROM assignment_submission_files WHERE submission_id IN (SELECT id FROM assignment_submissions WHERE enrolment_id = $1))`, [enrolment]);
+    f.defer(`DELETE FROM assignment_submission_files WHERE submission_id IN (SELECT id FROM assignment_submissions WHERE enrolment_id = $1)`, [enrolment]);
+    f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [enrolment]);
+    f.defer(`SET session_replication_role = replica`, []);
+    const started = await startAttempt(webDb(), { id: dolma, role: "member" }, task);
+    assert.ok(started.ok, JSON.stringify(started));
+    const submissionId = (started as { submissionId: string }).submissionId;
+    const add = (who: { id: string; role: string }) => {
+      signIn(who);
+      return upload({ purpose: "assignment", submissionId }, PNG, {}, "photo.png");
+    };
+
+    assert.equal((await add({ id: other, role: "member" })).status, 404, "not someone else's attempt");
+    const res = await add({ id: dolma, role: "member" });
+    assert.equal(res.status, 201, await res.clone().text());
+    const { fileId } = (await res.json()) as { fileId: string };
+    assert.equal((await f.c.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'assignment.file_added' AND entity_id = $1`, [submissionId])).rows[0].n, 1);
+    assert.equal((await read(fileId)).status, 200, "hers");
+    signIn({ id: admin, role: "programme_admin" });
+    assert.equal((await read(fileId)).status, 200, "an admin who reviews it");
+    signIn({ id: other, role: "member" });
+    assert.equal((await read(fileId)).status, 404, "nobody else");
+
+    await f.c.query(`UPDATE assignment_submissions SET status = 'submitted', submitted_at = now() WHERE id = $1`, [submissionId]);
+    assert.equal((await add({ id: dolma, role: "member" })).status, 409, "no files after submitting");
+  });
+});

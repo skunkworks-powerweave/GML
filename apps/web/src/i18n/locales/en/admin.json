@@ -41,6 +41,14 @@
       "transcodeJobs": {
         "title": "Transcode jobs",
         "hint": "Inspect the dead-letter queue · retry or drop failed transcodes"
+      },
+      "consent": {
+        "title": "Consent forms",
+        "hint": "Review the consent forms ASCEND participants handed in"
+      },
+      "programmes": {
+        "title": "Programmes and cohorts",
+        "hint": "Rosters, progress and completion, per cohort"
       }
     }
   },
@@ -520,5 +528,150 @@
       "endYear": "Last year",
       "submit": "Add posting"
     }
+  },
+  "consent": {
+    "metaTitle": "Consent forms",
+    "title": "Consent forms",
+    "back": "← Administration",
+    "intro": "The consent forms ASCEND participants handed in. Open one to check it, then verify it or say why it is rejected. Erasing a form deletes it for good.",
+    "general": "Not tied to a programme",
+    "status": {
+      "received": "Received",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "superseded": "Replaced",
+      "withdrawn": "Withdrawn",
+      "erased": "Erased"
+    },
+    "handedIn": "Handed in {when} by {by}",
+    "someone": "someone",
+    "open": "Open the form",
+    "verify": "Verify",
+    "reason": "Why it is rejected",
+    "reject": "Reject",
+    "withdraw": "Record withdrawal",
+    "eraseConfirm": "Delete the form for good",
+    "erase": "Erase",
+    "done": {
+      "verified": "Verified.",
+      "rejected": "Rejected.",
+      "withdrawn": "Recorded as withdrawn.",
+      "erased": "Erased: the form is deleted."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "confirm": "Tick the box to confirm erasing the form.",
+      "not_found": "That form is not there any more.",
+      "forbidden": "Only a super admin can erase a form.",
+      "state": "That form has already moved on; reload the page.",
+      "note_required": "Say why the form is rejected."
+    },
+    "waiting": "{count, plural, =0 {Waiting for review} one {# waiting for review} other {# waiting for review}}",
+    "none": "Nothing is waiting.",
+    "reviewed": "Reviewed"
+  },
+  "certificationRevoke": {
+    "eyebrow": "Revoke a certification",
+    "summary": "{kind}, certified on {certifiedOn}. Teacher record: {teacher}. Valid until: {validUntil}.",
+    "dataTable": "Back to the certifications table",
+    "kind": {
+      "indigenous_trainer": "indigenous trainer"
+    },
+    "title": "Revoke this certification",
+    "effects": "Revoking it ends {roles, plural, one {# programme role} other {# programme roles}} resting on it and removes {duties, plural, one {# session duty} other {# session duties}} from today on. Past duties stay as history. This cannot be undone.",
+    "reason": "Reason",
+    "reasonHelp": "Required, up to 240 characters. It is kept with the certification and in the audit log.",
+    "submit": "Revoke certification",
+    "revokedTitle": "Revoked",
+    "revokedOn": "Revoked on {date}. Reason: {reason}",
+    "done": {
+      "revoked": "Certification revoked. The roles and duties that rested on it have been ended."
+    },
+    "errors": {
+      "reason": "Give the reason: it is required (up to 240 characters).",
+      "alreadyRevoked": "This certification was already revoked.",
+      "notFound": "That certification no longer exists.",
+      "failed": "Nothing was changed because the record could not be saved. Try again; if it keeps failing, tell IT."
+    }
+  },
+  "submission": {
+    "metaTitle": "Assignment attempt",
+    "back": "← Approvals",
+    "attempt": "Attempt {n}",
+    "decide": "Decide on it",
+    "instructions": "The task",
+    "answer": "Her answer",
+    "noAnswer": "No written answer.",
+    "link": "Link:",
+    "file": "A file",
+    "earlier": "Earlier attempts",
+    "status": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "changes_requested": "Changes requested",
+      "rejected": "Rejected"
+    }
+  },
+  "cohort": {
+    "indexTitle": "Programmes and cohorts",
+    "metaTitle": "Cohort",
+    "back": "← Programmes and cohorts",
+    "consentWaiting": "{count, plural, =0 {No consent form is waiting for review} one {# consent form is waiting for review} other {# consent forms are waiting for review}}",
+    "cohortStatus": {
+      "planned": "Planned",
+      "running": "Running",
+      "closed": "Closed"
+    },
+    "counts": "{enrolled} enrolled, {open} open",
+    "totals": "{enrolments} counted, {withdrawn} withdrawn · {held} sessions held · {attended} of {possible} possible attendances",
+    "empty": "Nobody is enrolled in this cohort yet.",
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "withdrawn": "Withdrawn",
+      "completed": "Completed",
+      "not_completed": "Not completed"
+    },
+    "attended": "{attended} of {held} sessions",
+    "tasks": "{done} of {required} required tasks",
+    "consent": {
+      "none": "No consent form",
+      "received": "Consent received",
+      "verified": "Consent verified",
+      "rejected": "Consent rejected"
+    },
+    "phase": {
+      "not_started": "not started",
+      "in_progress": "in progress",
+      "completed": "completed",
+      "incomplete": "incomplete",
+      "exempt": "exempt"
+    },
+    "indicator": {
+      "missed": "{count, plural, one {# session missed or not marked} other {# sessions missed or not marked}}",
+      "phasesOpen": "{count, plural, one {# phase not completed} other {# phases not completed}}",
+      "tasksOpen": "{count, plural, one {# required task not done} other {# required tasks not done}}",
+      "consent": {
+        "none": "No consent form",
+        "received": "Consent form not verified yet",
+        "rejected": "Consent form rejected"
+      }
+    },
+    "reason": "Reason (needed for not completed)",
+    "complete": "Record as completed",
+    "notComplete": "Record as not completed",
+    "done": {
+      "completed": "Recorded as completed.",
+      "not_completed": "Recorded as not completed."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "not_found": "That enrolment is not in this cohort.",
+      "not_open": "That enrolment is already closed.",
+      "reason_required": "Say why the programme was not completed.",
+      "forbidden": "Only programme admins record completion."
+    },
+    "download": "Download as CSV"
   }
 }

@@ -23,7 +23,7 @@ import type { NavCounts } from "@/lib/chrome-counts";
 import { MAIN_CONTENT_ID, SkipLink } from "./SkipLink";
 
 type MobileShellProps = {
-  user: { id: string; name?: string | null; email?: string | null; role: RoleName; image?: string | null; training?: boolean };
+  user: { id: string; name?: string | null; email?: string | null; role: RoleName; image?: string | null; training?: boolean; programmes?: boolean };
   title?: string;
   activeTab?: string;
   /** Spec 128 — live nav counts forwarded to BottomTabs. */
@@ -140,6 +140,7 @@ export async function MobileShell({
       <BottomTabs
         role={user.role}
         training={user.training}
+        programmes={user.programmes}
         activeTab={activeTab}
         counts={navCounts}
         unreadCount={unreadCount}

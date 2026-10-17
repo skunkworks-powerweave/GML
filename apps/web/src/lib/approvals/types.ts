@@ -56,4 +56,10 @@ export type ApprovalHandler = {
    * holding one of `deciderRoles`.
    */
   approverUserIds?(db: DbOrTx, itemId: string): Promise<string[]>;
+  /**
+   * A compliance record (spec 172, F1-08): the approval.submitted and
+   * approval.decided audit rows are written INSIDE the submission's and the
+   * decision's transactions, so neither can land without its audit row.
+   */
+  auditInTransaction?: boolean;
 };

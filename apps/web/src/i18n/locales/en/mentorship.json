@@ -60,7 +60,9 @@
       "duration": "Duration (min)",
       "notes": "Notes",
       "notesPlaceholder": "What was discussed, what did the mentee commit to?",
-      "save": "Save meeting"
+      "save": "Save meeting",
+      "mode": "How",
+      "modeUnset": "Not said"
     },
     "quarter": {
       "subtitle1": "Baseline + onboarding",
@@ -119,7 +121,20 @@
       "keep": "Keep it",
       "pagesLabel": "Meeting pages",
       "newer": "← Newer",
-      "older": "Older →"
+      "older": "Older →",
+      "status": {
+        "scheduled": "Scheduled",
+        "held": "Held",
+        "missed": "Missed",
+        "cancelled": "Cancelled"
+      },
+      "mode": {
+        "in_person": "In person",
+        "phone": "By phone",
+        "video": "By video call"
+      },
+      "markMissed": "Mark as missed",
+      "markHeld": "Mark as held"
     },
     "videos": {
       "title": "Quarterly videos",

@@ -28,6 +28,7 @@ import { mentorshipAccess, observationAccess } from "@/lib/visibility";
 import { mayOpenTeacher, repoScope } from "@/lib/teaching/visibility";
 import { myClassLinks } from "@/lib/teaching";
 import { postingHistory } from "@/lib/teachers/postings";
+import { teacherParticipation } from "@/lib/programmes/participation";
 import { getDeviceType } from "@/lib/device";
 import { MobileDetailFrame } from "@/components/shells";
 import { districtLabel, enumLabel, present, repoIntlLocale } from "@/components/repo/repo-i18n";
@@ -125,12 +126,14 @@ export default async function RepoTeacherDetailPage({
   // wider staff view).
   const isAdmin = role === "programme_admin" || role === "super_admin";
   const showLogin = isAdmin || (teacher.userId !== null && teacher.userId === actor.id);
-  const [postings, links, login] = await Promise.all([
+  const [postings, links, login, participation] = await Promise.all([
     postingHistory(db, id),
     myClassLinks(db, id),
     showLogin && teacher.userId
       ? db.select({ email: users.email }).from(users).where(eq(users.id, teacher.userId)).limit(1).then((r) => r[0] ?? null)
       : null,
+    // Her programmes, roles and certifications (spec 172, AR-03).
+    teacherParticipation(db, id, teacher.userId),
   ]);
   const grades = [...new Set(links.map((l) => l.grade))].sort((a, b) => a - b);
 
@@ -491,6 +494,42 @@ export default async function RepoTeacherDetailPage({
               ))}
             </ul>
           </section>
+
+          {participation.enrolments.length || participation.roles.length || participation.certifications.length ? (
+            <section className="card card-hi" data-testid="participation">
+              <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", fontWeight: 600, fontSize: 13 }}>
+                {t("teacher.participationTitle")}
+              </div>
+              <ul style={{ listStyle: "none", margin: 0, padding: "4px 14px 10px", fontSize: 12 }}>
+                {participation.enrolments.map((e) => (
+                  <li key={e.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t("teacher.enrolledIn", { programme: e.programme, cohort: e.cohort })}{" "}
+                    <span className="chip">{t(`teacher.enrolmentStatus.${e.status}`)}</span>
+                  </li>
+                ))}
+                {participation.roles.map((r) => (
+                  <li key={r.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t(`teacher.staffRole.${r.role}`)} · {r.cohort ? `${r.programme} · ${r.cohort}` : r.programme}
+                    {r.engagement === "volunteer" ? ` · ${t("teacher.volunteer")}` : null}{" "}
+                    <span className="mono" style={{ color: "var(--ink-3)" }}>
+                      {r.validFrom}–{r.validTo ?? t("teacher.present")}
+                    </span>
+                    {r.revokedAt ? <span className="chip" style={{ marginLeft: 6 }}>{t("teacher.revoked")}</span> : null}
+                  </li>
+                ))}
+                {participation.certifications.map((c) => (
+                  <li key={c.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t(`teacher.certification.${c.kind}`)}{" "}
+                    <span className="mono" style={{ color: "var(--ink-3)" }}>
+                      {c.certifiedOn}
+                      {c.validUntil ? `–${c.validUntil}` : ""}
+                    </span>
+                    {c.revokedAt ? <span className="chip" style={{ marginLeft: 6 }}>{t("teacher.revoked")}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="card card-hi">
             <div

@@ -1,15 +1,16 @@
-// POST /api/documents -- hand in a document (spec 172, AS-03). Multipart:
-// `purpose` (consent), `participantId`, optional `programmeId`, and one `file`
-// (PDF, JPEG or PNG, at most 9 MiB). lib/documents.ts decides who may and
-// stores it; this route only reads the request safely.
+// POST /api/documents -- hand in a document (spec 172, AS-03, AS-11). Multipart
+// with one `file` (PDF, JPEG or PNG, at most 9 MiB) and its `purpose`:
+//   consent     `participantId`, optional `programmeId` -> 201 { consentId, fileId }
+//   assignment  `submissionId` (her own draft attempt)  -> 201 { fileId }
+// lib/documents.ts decides who may and stores it; this route only reads the
+// request safely.
 //
 // A route handler, not a server action: an action's body is capped at 1 MB.
-// Answers JSON codes: 201 { consentId, fileId }, or { error } with 400 / 401 /
-// 403 / 404 / 409 / 413 / 422 / 429 / 502 / 503.
+// Errors are { error } with 400 / 401 / 403 / 404 / 409 / 413 / 422 / 429 / 502 / 503.
 
 import { NextResponse } from "next/server";
 import { apiRateLimit, requireApiSession } from "@/lib/api-guards";
-import { DOCUMENT_MAX_BODY_BYTES, DOCUMENT_MAX_BYTES, storeConsent } from "@/lib/documents";
+import { DOCUMENT_MAX_BODY_BYTES, DOCUMENT_MAX_BYTES, storeAssignmentFile, storeConsent } from "@/lib/documents";
 import { isUuid } from "@/lib/ids";
 import { readCapped, sameOrigin } from "@/lib/request-body";
 
@@ -22,6 +23,8 @@ const STATUS: Record<string, number> = {
   truncated: 422,
   not_found: 404,
   conflict: 409,
+  not_draft: 409,
+  too_many: 409,
   storage: 502,
 };
 
@@ -45,12 +48,26 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "bad_form" }, { status: 400 });
   }
+  const file = form.get("file");
+  const purpose = form.get("purpose");
+  if (purpose === "assignment") {
+    const submissionId = form.get("submissionId");
+    if (!isUuid(submissionId)) return NextResponse.json({ error: "bad_form" }, { status: 400 });
+    if (!(file instanceof Blob)) return NextResponse.json({ error: "no_file" }, { status: 400 });
+    const added = await storeAssignmentFile({
+      actor,
+      submissionId,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      filename: file instanceof File ? file.name : null,
+    });
+    if (!added.ok) return NextResponse.json({ error: added.error }, { status: STATUS[added.error] ?? 400 });
+    return NextResponse.json({ fileId: added.fileId }, { status: 201 });
+  }
   const participantId = form.get("participantId");
   const programmeId = form.get("programmeId") || null;
-  if (form.get("purpose") !== "consent" || !isUuid(participantId) || (programmeId !== null && !isUuid(programmeId))) {
+  if (purpose !== "consent" || !isUuid(participantId) || (programmeId !== null && !isUuid(programmeId))) {
     return NextResponse.json({ error: "bad_form" }, { status: 400 });
   }
-  const file = form.get("file");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "no_file" }, { status: 400 });
 
   const result = await storeConsent({

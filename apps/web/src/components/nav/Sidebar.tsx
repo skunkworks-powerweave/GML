@@ -27,6 +27,8 @@ type SidebarProps = {
   role: RoleName;
   /** A live programme role: the menu adds Training (config/nav.ts navFor). */
   training?: boolean;
+  /** A participant record: the menu adds My programmes. */
+  programmes?: boolean;
   /** Slug of the currently active route's nav id (best-effort highlight). */
   activeId?: string;
   /** Spec 128 — live count badges keyed by nav item id. Optional; falls back
@@ -41,11 +43,11 @@ type SidebarProps = {
   locked?: boolean;
 };
 
-export async function Sidebar({ role, training = false, activeId, counts, locked = false }: SidebarProps) {
+export async function Sidebar({ role, training = false, programmes = false, activeId, counts, locked = false }: SidebarProps) {
   // Static config + live counts merge. When `counts` is absent (layout opted
   // out, or the chrome is rendered outside the authenticated route group),
   // applyNavCounts is a no-op and the prototype's seed numbers remain.
-  const baseSections = navFor(role, { training });
+  const baseSections = navFor(role, { training, programmes });
   const sections = counts ? applyNavCounts(baseSections, counts) : baseSections;
   const tNav = await getTranslations("nav");
   const tSection = await getTranslations("navSection");

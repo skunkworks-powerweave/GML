@@ -383,7 +383,28 @@
     "postingsTitle": "ལས་གནས་ཀྱི་ལོ་རྒྱུས།",
     "managePostings": "ལས་གནས་འཛིན་སྐྱོང་།",
     "present": "ད་ལྟ།",
-    "yearsToConfirm": "ལོ་ངེས་གཏན་བྱེད་དགོས།"
+    "yearsToConfirm": "ལོ་ངེས་གཏན་བྱེད་དགོས།",
+    "participationTitle": "ལས་གཞི།",
+    "enrolledIn": "{programme} · {cohort}",
+    "volunteer": "རང་འགུལ་ཞབས་ཞུ་བ།",
+    "revoked": "ཕྱིར་བསྡུས།",
+    "enrolmentStatus": {
+      "active": "ལས་ཀ་བྱེད་བཞིན།",
+      "paused": "མཚམས་བཞག",
+      "withdrawn": "ཕྱིར་བུད།",
+      "completed": "ལེགས་གྲུབ།",
+      "not_completed": "མ་གྲུབ།"
+    },
+    "staffRole": {
+      "trainer": "སྦྱོང་བརྡར་བ།",
+      "assistant_trainer": "སྦྱོང་བརྡར་བའི་ལག་རོགས།",
+      "indigenous_trainer": "ས་གནས་སྦྱོང་བརྡར་བ།",
+      "training_observer": "སྦྱོང་བརྡར་ལྟ་རྟོག་པ།",
+      "support": "རོགས་རམ།"
+    },
+    "certification": {
+      "indigenous_trainer": "ལག་འཁྱེར་ཐོབ་པའི་ས་གནས་སྦྱོང་བརྡར་བ།"
+    }
   },
   "mentor": {
     "metaTitle": "ལམ་སྟོན་པ།",

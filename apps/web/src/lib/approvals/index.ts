@@ -23,7 +23,7 @@ import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { APPROVAL_DECISIONS, approvals, users, type ApprovalDecision, type ApprovalItemType } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
-import { recordAudit } from "@/lib/audit";
+import { recordAudit, recordAuditTx } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
 import type { Actor, Db } from "@/lib/visibility";
 import { APPROVAL_HANDLERS } from "./registry";
@@ -68,6 +68,7 @@ export async function submitForApproval(
         })
         .returning({ id: approvals.id });
       await handler.onSubmit?.(tx, input.itemId);
+      if (handler.auditInTransaction) await recordAuditTx(tx, submittedAudit(input, row!.id));
       return row!.id;
     });
   } catch (err) {
@@ -78,13 +79,7 @@ export async function submitForApproval(
     throw err;
   }
 
-  await recordAudit({
-    action: "approval.submitted",
-    entityType: input.itemType,
-    entityId: input.itemId,
-    userId: input.actor.id,
-    metadata: { approvalId },
-  });
+  if (!handler.auditInTransaction) await recordAudit(submittedAudit(input, approvalId));
 
   const summary = (await handler.describe(db, [input.itemId])).get(input.itemId);
   const approverIds = handler.approverUserIds
@@ -108,6 +103,14 @@ export async function submitForApproval(
   return { ok: true, approvalId };
 }
 
+const submittedAudit = (input: { itemType: ApprovalItemType; itemId: string; actor: Actor }, approvalId: string) => ({
+  action: "approval.submitted",
+  entityType: input.itemType,
+  entityId: input.itemId,
+  userId: input.actor.id,
+  metadata: { approvalId },
+});
+
 /** Decide a pending request. Changes requested and rejections need a comment. */
 export async function decideApproval(
   db: Db,
@@ -124,6 +127,13 @@ export async function decideApproval(
   if (handler.canDecide && !(await handler.canDecide(db, input.actor, row.itemId))) return { ok: false, error: "not_allowed" };
   if (!decisionsFor(row.itemType).includes(input.decision)) return { ok: false, error: "decision_not_allowed" };
 
+  const decidedAudit = () => ({
+    action: "approval.decided",
+    entityType: row.itemType,
+    entityId: row.itemId,
+    userId: input.actor.id,
+    metadata: { approvalId: row.id, decision: input.decision },
+  });
   const decided = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(approvals)
@@ -132,17 +142,12 @@ export async function decideApproval(
       .returning({ id: approvals.id });
     if (!updated) return false;
     await handler.onDecision(tx, row.itemId, input.decision, { actor: input.actor, comment });
+    if (handler.auditInTransaction) await recordAuditTx(tx, decidedAudit());
     return true;
   });
   if (!decided) return { ok: false, error: "not_pending" };
 
-  await recordAudit({
-    action: "approval.decided",
-    entityType: row.itemType,
-    entityId: row.itemId,
-    userId: input.actor.id,
-    metadata: { approvalId: row.id, decision: input.decision },
-  });
+  if (!handler.auditInTransaction) await recordAudit(decidedAudit());
 
   if (row.submittedByUserId) {
     const summary = (await handler.describe(db, [row.itemId])).get(row.itemId);

@@ -92,6 +92,28 @@ export default async function AdminIndexPage() {
           </li>
           <li>
             <Link
+              href="/admin/programmes"
+              className="block rounded-md border border-neutral-200 bg-white p-3 hover:border-neutral-400"
+            >
+              <div className="text-sm font-medium">{t("index.links.programmes.title")}</div>
+              <div className="text-xs text-neutral-500">
+                {t("index.links.programmes.hint")}
+              </div>
+            </Link>
+          </li>
+          <li>
+            <Link
+              href="/admin/programmes/consent"
+              className="block rounded-md border border-neutral-200 bg-white p-3 hover:border-neutral-400"
+            >
+              <div className="text-sm font-medium">{t("index.links.consent.title")}</div>
+              <div className="text-xs text-neutral-500">
+                {t("index.links.consent.hint")}
+              </div>
+            </Link>
+          </li>
+          <li>
+            <Link
               href="/admin/audit"
               className="block rounded-md border border-neutral-200 bg-white p-3 hover:border-neutral-400"
             >

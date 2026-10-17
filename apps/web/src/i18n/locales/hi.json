@@ -49,7 +49,8 @@
     "attendanceMarking": "प्रशिक्षण उपस्थिति दर्ज करें",
     "grading": "ग्रेडिंग",
     "studentProgress": "विद्यार्थी प्रगति",
-    "training": "प्रशिक्षण"
+    "training": "प्रशिक्षण",
+    "myProgrammes": "मेरे कार्यक्रम"
   },
   "navSection": {
     "programme": "कार्यक्रम",
@@ -125,7 +126,15 @@
     "trail": "नेविगेशन पथ",
     "training": "प्रशिक्षण",
     "observe": "अवलोकन",
-    "postings": "पदस्थापन"
+    "profile": "मेरी प्रोफ़ाइल",
+    "assignments": "मेरे कार्य",
+    "postings": "पदस्थापन",
+    "consent": "सहमति पत्र",
+    "programmes": "कार्यक्रम",
+    "certifications": "प्रमाणन",
+    "revoke": "निरस्त करें",
+    "submissions": "असाइनमेंट प्रयास",
+    "cohorts": "समूह"
   },
   "role": {
     "super_admin": "सुपर एडमिन",

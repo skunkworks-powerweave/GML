@@ -19,6 +19,8 @@ type BottomTabsProps = {
   role: RoleName;
   /** A live programme role: the tabs add Training (config/nav.ts tabsFor). */
   training?: boolean;
+  /** A participant record: the tabs add My programmes. */
+  programmes?: boolean;
   activeTab?: string;
   /** Spec 128 — live count badges keyed by nav id (see chrome-counts). */
   counts?: NavCounts;
@@ -71,8 +73,8 @@ const TAB_BADGE: Record<string, (c: NavCounts, unread: number) => number | undef
   inbox: (_, unread) => (unread > 0 ? unread : undefined),
 };
 
-export async function BottomTabs({ role, training = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
-  const tabs = tabsFor(role, { training });
+export async function BottomTabs({ role, training = false, programmes = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
+  const tabs = tabsFor(role, { training, programmes });
   const tNav = await getTranslations("nav");
   const t = await getTranslations("home");
   // Label size per script. 10px was set for every locale, which is small but
