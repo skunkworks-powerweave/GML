@@ -23,6 +23,7 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } from "@/lib/rtt/attendance";
 import { placeLabel } from "@/lib/rtt/scope";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
+import type { VisibleParticipant } from "@/lib/programmes/visibility";
 import { cohortRoster, cohortSession } from "@/lib/training/attendance";
 import { saveAttendanceAction } from "./actions";
 
@@ -55,7 +56,7 @@ export default async function AttendanceSessionPage({
 }) {
   // A malformed id is a session that does not exist, not a Postgres 500.
   const id = uuidOrNotFound((await params).rttSessionId);
-  const { isAdmin, session: actor } = await requireAttendanceMarker(id);
+  const { isAdmin, viewer, session: actor } = await requireAttendanceMarker(id);
   // A trainer is not on her own roster (no self-marking; ./actions.ts refuses it too).
   const except = isAdmin ? undefined : actor.user.id;
   const sp = await searchParams;
@@ -68,10 +69,10 @@ export default async function AttendanceSessionPage({
   const cohort = rtt ? null : await cohortSession(db, id);
   const session = rtt ?? cohort;
   if (!session) notFound();
-  type Row = { key: string; fullName: string; hindiName: string | null; where: string; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean };
+  type Row = { key: string; who: VisibleParticipant; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean };
   const roster: Row[] = rtt
-    ? (await sessionRoster(db, rtt, except)).map((r) => ({ ...r, key: r.teacherId, where: `${r.schoolName} · ${r.zoneName}` }))
-    : (await cohortRoster(db, cohort!, except)).map((r) => ({ ...r, key: r.enrolmentId, where: r.workplace ?? "" }));
+    ? (await sessionRoster(db, rtt, viewer, except)).map((r) => ({ ...r, key: r.teacherId }))
+    : (await cohortRoster(db, cohort!, viewer, except)).map((r) => ({ ...r, key: r.enrolmentId }));
 
   const tally = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
   for (const r of roster) tally[r.status ?? "unmarked"] += 1;
@@ -79,6 +80,11 @@ export default async function AttendanceSessionPage({
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const when = (d: Date) =>
     new Date(d).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
+  // Whatever of where she works, her designation and her training language she may be shown (lib/programmes/visibility.ts).
+  const about = (w: VisibleParticipant) =>
+    [w.institution, w.place, w.designation, w.trainingLanguage && t("marking.trainingLanguage", { language: t(`marking.language.${w.trainingLanguage}`) })]
+      .filter(Boolean)
+      .join(" · ");
 
   return (
     <div>
@@ -152,14 +158,17 @@ export default async function AttendanceSessionPage({
                         choices; it has to be the fieldset's first child. */}
                     <fieldset style={{ border: 0, margin: 0, padding: 0, minWidth: 0, display: "grid", gap: 6 }}>
                       <legend style={{ padding: 0 }}>
-                        <span style={{ fontWeight: 500, fontSize: 13 }}>{r.fullName}</span>
-                        {r.hindiName ? (
+                        <span style={{ fontWeight: 500, fontSize: 13 }}>{r.who.name?.en}</span>
+                        {r.who.name?.hi ? (
                           <span style={{ fontFamily: "var(--deva)", color: "var(--ink-3)", marginLeft: 8, fontSize: 12 }}>
-                            {r.hindiName}
+                            {r.who.name.hi}
                           </span>
                         ) : null}
-                        {r.where ? (
-                          <span style={{ display: "block", fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{r.where}</span>
+                        {about(r.who) || r.who.consent ? (
+                          <span style={{ display: "block", fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+                            {about(r.who)}
+                            {r.who.consent ? <span className="chip" style={{ marginLeft: about(r.who) ? 6 : 0 }}>{t(`marking.consent.${r.who.consent}`)}</span> : null}
+                          </span>
                         ) : null}
                       </legend>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>

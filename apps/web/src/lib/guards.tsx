@@ -40,8 +40,10 @@ export async function requireCapability(capability: Capability, sessionId: strin
 export async function requireAttendanceMarker(sessionId: string) {
   const session = await auth();
   if (!session?.user) redirect("/login");
-  if (hasAnyRole(session.user.role, ADMIN_ROLES)) return { session, isAdmin: true };
-  return { session: (await requireCapability("attendance.mark", sessionId)).session, isAdmin: false };
+  if (hasAnyRole(session.user.role, ADMIN_ROLES)) return { session, isAdmin: true, viewer: "admin" as const };
+  const { duty } = await requireCapability("attendance.mark", sessionId);
+  // `viewer`: what the sheet may show her (lib/programmes/visibility.ts).
+  return { session, isAdmin: false, viewer: duty.duty };
 }
 
 export async function getSessionOrRedirect(nextPath = "/") {

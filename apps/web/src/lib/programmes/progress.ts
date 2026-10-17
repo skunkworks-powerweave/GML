@@ -98,7 +98,7 @@ async function sessionCounts(db: Db, cohortIds: string[], now: Date): Promise<Ma
 }
 
 /** The consent of each (participant, programme) pair asked for, keyed `participant:programme`. */
-async function consents(db: Db, participantIds: string[], programmeIds: string[]): Promise<Map<string, Consent>> {
+export async function consents(db: Db, participantIds: string[], programmeIds: string[]): Promise<Map<string, Consent>> {
   const out = new Map<string, Consent>();
   if (!participantIds.length || !programmeIds.length) return out;
   for (const r of await rows(

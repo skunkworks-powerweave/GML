@@ -10,7 +10,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { rttSessions, sessionStaff, trainingObservations, users } from "@gml/db/schema";
@@ -18,6 +18,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireCapability } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { loginLabel } from "@/lib/programmes/visibility";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { saveObservationAction } from "./actions";
 
@@ -48,6 +49,7 @@ export default async function ObserveTrainingPage({
   const { session, duty } = await requireCapability("observation.write", id);
   const sp = await searchParams;
   const t = await getTranslations("training");
+  const tRtt = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
 
@@ -61,7 +63,7 @@ export default async function ObserveTrainingPage({
     .select({
       id: sessionStaff.id,
       duty: sessionStaff.responsibility,
-      name: sql<string>`coalesce(${users.name}, ${users.email})`,
+      name: loginLabel(duty.duty),
     })
     .from(sessionStaff)
     .innerJoin(users, eq(users.id, sessionStaff.userId))
@@ -112,7 +114,7 @@ export default async function ObserveTrainingPage({
           return (
             <section key={o.id} className="card card-hi" data-observed-id={o.id} style={{ padding: "12px 14px", display: "grid", gap: 10 }}>
               <h2 style={{ fontWeight: 600, fontSize: 14, margin: 0 }}>
-                {o.name} <span className="chip">{t(`duty.${o.duty}`)}</span>
+                {o.name ?? tRtt("marking.someone")} <span className="chip">{t(`duty.${o.duty}`)}</span>
               </h2>
               {done ? (
                 <>

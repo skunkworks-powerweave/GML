@@ -487,6 +487,17 @@
       "cancelled": "This session was cancelled. Nothing was saved."
     },
     "rosterIntroCohort": "{cohort}: everyone enrolled, and anyone already marked here.",
-    "noEnrolments": "Nobody is enrolled in this session's cohort yet."
+    "noEnrolments": "Nobody is enrolled in this session's cohort yet.",
+    "trainingLanguage": "Training language: {language}",
+    "language": {
+      "en": "English",
+      "hi": "Hindi"
+    },
+    "consent": {
+      "none": "No consent form",
+      "received": "Consent received",
+      "verified": "Consent verified",
+      "rejected": "Consent rejected"
+    }
   }
 }
