@@ -77,7 +77,12 @@ export default async function CohortPage({
             return (
               <li key={e.enrolmentId} data-enrolment-id={e.enrolmentId} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "grid", gap: 6 }}>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-                  <span style={{ fontWeight: 500, fontSize: 13 }}>{e.name}</span>
+                  {/* An ASCEND participant's name opens her page (AS-06); an RTT teacher has none here. */}
+                  {e.participantId ? (
+                    <Link href={`/admin/programmes/participants/${e.participantId}`} style={{ fontWeight: 500, fontSize: 13 }}>{e.name}</Link>
+                  ) : (
+                    <span style={{ fontWeight: 500, fontSize: 13 }}>{e.name}</span>
+                  )}
                   <span className="chip">{t(`cohort.status.${e.status}`)}</span>
                   <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
                     {t("cohort.attended", { attended: e.attended, held: e.sessions.held })}

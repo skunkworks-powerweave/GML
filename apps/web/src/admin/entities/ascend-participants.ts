@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { ascendParticipants, districts, INSTITUTION_KINDS, schools, TRAINING_LANGUAGES, zones } from "@gml/db/schema";
+import type { RoleName } from "@gml/shared/auth/roles";
 import { toIstDate } from "../dates";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 
@@ -42,6 +43,9 @@ function normalisePhone(raw: string): string | null {
 }
 
 const year = z.coerce.number().int().min(1950).max(2100);
+
+/** The logins a participant may hold: a member (an ASCEND leader) or a teacher (a headmaster also in RTT); never an admin's. */
+export const ASCEND_LOGIN_ROLES: RoleName[] = ["member", "teacher"];
 
 /**
  * The zone, district and State of the most specific place given (a State may be
@@ -94,8 +98,7 @@ export const ascendParticipantsEntity: AdminEntity = {
   mutateRoles: ["programme_admin", "super_admin"],
   piiAudited: true,
   auditInTransaction: true,
-  // Her own login: a member (an ASCEND leader) or a teacher (a headmaster also in RTT); never an admin's.
-  fields: { userId: { userRoles: ["member", "teacher"] } },
+  fields: { userId: { userRoles: ASCEND_LOGIN_ROLES } },
   displayColumns: [
     { key: "fullName" },
     { key: "phone" },
@@ -175,5 +178,7 @@ export const ascendParticipantsEntity: AdminEntity = {
   validate: placeIsComplete,
   // A roster re-uploaded after a partial import (csv.ts); the phone tells two leaders of one name apart.
   duplicateKey: ["fullName", "phone"],
+  // Her page: profile, login (linked there too), enrolments, consent (AS-06).
+  rowLinks: [{ key: "open", href: (r) => `/admin/programmes/participants/${String(r.id)}` }],
   describeRow: (r) => `ascend-participant:${r.fullName ?? r.id}`,
 };

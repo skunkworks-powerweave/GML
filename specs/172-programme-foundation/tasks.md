@@ -91,7 +91,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | AS-03 `/api/documents` | IMPLEMENTED | c5b181e, b2457e7. Test: `documents-api` (4) |
 | AS-04 ASCEND entities (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-ascend-participants` (8) |
 | AS-05 Consent lifecycle + erasure runbook | IMPLEMENTED | b2457e7. Test: `consent-review`. Blocking or flag, retention and viewers: BQ-24 (flag only today; retention needs legal review) |
-| AS-06 ASCEND admin overview + participant detail + login link | IN PROGRESS | Overview and cohort page done (AR-01). A participant's own detail page and linking a login to her profile from it are still to do (the registry grid edits `user_id`) |
+| AS-06 ASCEND admin overview + participant detail + login link | IMPLEMENTED | Overview and cohort page (AR-01); `/admin/programmes/participants/[id]`: profile, login (compare-and-set link, audited in its transaction), enrolments, consent state. Entry points: the cohort roster and the data table's "Open". Test: `admin-ascend-participant-detail` (4) |
 | AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Test: `cohort-attendance` |
 | AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant` |
 | AS-09 Progress library (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-progress` |

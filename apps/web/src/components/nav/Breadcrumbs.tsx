@@ -97,6 +97,7 @@ const CRUMB_KEY: Record<string, string> = {
   training: "training",
   consent: "consent",
   cohorts: "cohorts",
+  participants: "participants",
   submissions: "submissions",
   programmes: "programmes",
   // a participant's own view (spec 172, AS-08)
@@ -170,6 +171,7 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes",
   "/admin/programmes/consent",
   "/admin/programmes/cohorts/[id]",
+  "/admin/programmes/participants/[id]",
   "/admin/programmes/submissions/[id]",
   // An ASCEND participant's own progress and profile (spec 172, AS-08).
   "/programmes",

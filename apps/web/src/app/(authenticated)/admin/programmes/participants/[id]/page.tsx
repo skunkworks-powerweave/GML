@@ -1,0 +1,272 @@
+// /admin/programmes/participants/[id] — one ASCEND participant (spec 172, AS-06):
+// her profile, the login she signs in with (or the form that links one),
+// her enrolments and the state of her consent form. Programme admins and super
+// admins only. PERSONAL DATA: opening it is an audited read
+// (`ascend_participants.view`, as the data table's is). The consent file is not
+// served here; the consent page opens it, through /api/documents/[id].
+
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { getLocale, getTranslations } from "next-intl/server";
+import { db } from "@gml/db";
+import {
+  ascendParticipants,
+  cohorts,
+  consentDocuments,
+  designations,
+  districts,
+  programmeEnrolments,
+  programmes,
+  schools,
+  states,
+  users,
+  zones,
+} from "@gml/db/schema";
+import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { SubmitButton } from "@/components/SubmitButton";
+import { INTL_LOCALE, type Locale } from "@/i18n/config";
+import { recordAudit } from "@/lib/audit";
+import { requireRole } from "@/lib/guards";
+import { uuidOrNotFound } from "@/lib/ids";
+import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
+import { linkLoginAction } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("admin"))("ascendParticipant.metaTitle") };
+}
+
+const DONE = new Set(["linked"]);
+const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed"]);
+/** shortcut: the picker lists the first 1,000 free logins; add a search when there are more. */
+const LOGIN_LIMIT = 1000;
+
+const labelText: React.CSSProperties = { fontSize: 11, color: "var(--ink-2)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em" };
+const field: React.CSSProperties = {
+  padding: "8px 10px",
+  border: "1px solid var(--line-2)",
+  borderRadius: "var(--r-2, 8px)",
+  background: "var(--card-hi)",
+  fontSize: 13,
+  width: "100%",
+};
+
+/** One label and its value; the minmax(0, ...) column keeps a long address inside the card on a phone. */
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(96px, 36%) minmax(0, 1fr)", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)", overflowWrap: "anywhere" }}>
+      <dt style={{ ...labelText, color: "var(--ink-3)", paddingTop: 2 }}>{label}</dt>
+      <dd style={{ margin: 0, fontSize: 13 }}>{children ?? "—"}</dd>
+    </div>
+  );
+}
+
+export default async function AscendParticipantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ done?: string; error?: string }>;
+}) {
+  await requireRole(["programme_admin", "super_admin"]);
+  const id = uuidOrNotFound((await params).id);
+  const sp = await searchParams;
+  const t = await getTranslations("admin");
+  const tl = await getTranslations("adminData");
+  const intl = INTL_LOCALE[(await getLocale()) as Locale];
+  const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
+
+  const [p] = await db
+    .select({
+      userId: ascendParticipants.userId,
+      fullName: ascendParticipants.fullName,
+      hindiName: ascendParticipants.hindiName,
+      phone: ascendParticipants.phone,
+      institutionKind: ascendParticipants.institutionKind,
+      institutionName: ascendParticipants.institutionName,
+      designationDetail: ascendParticipants.designationDetail,
+      roleJoinedYear: ascendParticipants.roleJoinedYear,
+      expectedRetirementYear: ascendParticipants.expectedRetirementYear,
+      leadershipYears: ascendParticipants.leadershipYears,
+      language: ascendParticipants.preferredTrainingLanguage,
+      active: ascendParticipants.active,
+      designation: designations.label,
+      school: schools.name,
+      schoolCode: schools.code,
+      zone: zones.name,
+      district: districts.name,
+      state: states.name,
+      loginName: users.name,
+      loginEmail: users.email,
+    })
+    .from(ascendParticipants)
+    .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
+    .leftJoin(schools, eq(schools.id, ascendParticipants.schoolId))
+    .leftJoin(zones, eq(zones.id, ascendParticipants.zoneId))
+    .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
+    .leftJoin(states, eq(states.id, ascendParticipants.stateId))
+    .leftJoin(users, eq(users.id, ascendParticipants.userId))
+    .where(eq(ascendParticipants.id, id))
+    .limit(1);
+  if (!p) notFound();
+
+  // SM-9: a read of personal data is recorded. Fire-and-forget, as the data table's is.
+  void recordAudit({
+    action: "ascend_participants.view",
+    entityType: "ascend_participant",
+    entityId: id,
+    metadata: { route: "/admin/programmes/participants/[id]" },
+  });
+
+  const [enrolments, [consent], logins] = await Promise.all([
+    db
+      .select({
+        id: programmeEnrolments.id,
+        programme: programmes.name,
+        cohortId: cohorts.id,
+        cohort: cohorts.label,
+        status: programmeEnrolments.status,
+        enrolledOn: programmeEnrolments.enrolledOn,
+        endedOn: programmeEnrolments.endedOn,
+      })
+      .from(programmeEnrolments)
+      .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
+      .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
+      .where(eq(programmeEnrolments.ascendParticipantId, id))
+      .orderBy(desc(programmeEnrolments.enrolledOn), asc(programmes.name)),
+    // The current one: a valid form (received, verified) before any other, else the latest; a replaced form is not current.
+    db
+      .select({ status: consentDocuments.status })
+      .from(consentDocuments)
+      .where(and(eq(consentDocuments.participantId, id), ne(consentDocuments.status, "superseded")))
+      .orderBy(sql`(${consentDocuments.status} IN ('received', 'verified')) DESC`, desc(consentDocuments.createdAt))
+      .limit(1),
+    p.userId
+      ? []
+      : db
+          .select({ id: users.id, name: users.name, email: users.email })
+          .from(users)
+          .where(
+            and(
+              isNull(users.deletedAt),
+              eq(users.active, true),
+              inArray(users.role, ASCEND_LOGIN_ROLES),
+              notExists(db.select({ one: sql`1` }).from(ascendParticipants).where(eq(ascendParticipants.userId, users.id))),
+            ),
+          )
+          .orderBy(asc(sql`lower(coalesce(nullif(${users.name}, ''), ${users.email}))`))
+          .limit(LOGIN_LIMIT),
+  ]);
+
+  const done = sp.done && DONE.has(sp.done) ? sp.done : null;
+  const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
+  const tCol = (key: string) => tl(`entities.ascend-participants.columns.${key}`);
+  const tField = (key: string) => tl(`entities.ascend-participants.fields.${key}`);
+  const consentState = consent?.status ?? "none";
+
+  return (
+    <div>
+      <div className="page-header">
+        <Link href="/admin/programmes" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>{t("cohort.back")}</Link>
+        <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>{t("ascendParticipant.eyebrow")}</div>
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>
+          {p.fullName}
+          {p.hindiName ? (
+            <span className="deva" style={{ fontFamily: "var(--deva)", fontSize: 18, color: "var(--ink-3)", fontWeight: 400, marginLeft: 10 }}>{p.hindiName}</span>
+          ) : null}
+        </h1>
+      </div>
+      <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`ascendParticipant.done.${done}`)}</p> : null}
+        {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`ascendParticipant.error.${error}`)}</p> : null}
+
+        <section className="card" data-section="profile" style={{ padding: 14 }}>
+          <h2 className="label">{t("ascendParticipant.profile")}</h2>
+          <dl style={{ margin: "8px 0 0" }}>
+            <Row label={tCol("phone")}>{p.phone ? <span className="mono" style={{ fontSize: 12 }}>{p.phone}</span> : null}</Row>
+            <Row label={tCol("institutionKind")}>{tl(`entities.ascend-participants.enum.institutionKind.${p.institutionKind}`)}</Row>
+            {p.school ? <Row label={tCol("schoolId")}>{p.school} ({p.schoolCode})</Row> : null}
+            {p.institutionName ? <Row label={tCol("institutionName")}>{p.institutionName}</Row> : null}
+            <Row label={tCol("zoneId")}>{p.zone}</Row>
+            <Row label={tCol("districtId")}>{p.district}</Row>
+            <Row label={tCol("stateId")}>{p.state}</Row>
+            <Row label={tCol("designationId")}>{[p.designation, p.designationDetail].filter(Boolean).join(" · ") || null}</Row>
+            <Row label={tField("roleJoinedYear")}>{p.roleJoinedYear}</Row>
+            <Row label={tField("expectedRetirementYear")}>{p.expectedRetirementYear}</Row>
+            <Row label={tField("leadershipYears")}>{p.leadershipYears}</Row>
+            <Row label={tField("preferredTrainingLanguage")}>{p.language ? tl(`entities.ascend-participants.enum.preferredTrainingLanguage.${p.language}`) : null}</Row>
+            <Row label={tCol("active")}>{t(p.active ? "ascendParticipant.yes" : "ascendParticipant.no")}</Row>
+          </dl>
+        </section>
+
+        <section className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
+          <h2 className="label">{t("ascendParticipant.login.title")}</h2>
+          {p.userId ? (
+            <dl style={{ margin: 0 }}>
+              <Row label={t("ascendParticipant.login.name")}>{p.loginName || null}</Row>
+              <Row label={t("ascendParticipant.login.email")}>{p.loginEmail}</Row>
+            </dl>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontSize: 13 }}>{t("ascendParticipant.login.none")}</p>
+              {logins.length ? (
+                <form action={linkLoginAction} style={{ display: "grid", gap: 8 }}>
+                  <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.login.help")}</p>
+                  <input type="hidden" name="participantId" value={id} />
+                  <label style={{ display: "grid", gap: 4 }}>
+                    <span style={labelText}>{t("ascendParticipant.login.pick")}</span>
+                    <select name="userId" required defaultValue="" style={field}>
+                      <option value="" disabled>{t("ascendParticipant.login.choose")}</option>
+                      {logins.map((l) => (
+                        <option key={l.id} value={l.id}>{l.name ? `${l.name} <${l.email}>` : l.email}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div>
+                    <SubmitButton className="btn btn-sm btn-primary">{t("ascendParticipant.login.submit")}</SubmitButton>
+                  </div>
+                </form>
+              ) : (
+                <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.login.noneFree")}</p>
+              )}
+            </>
+          )}
+        </section>
+
+        <section className="card" data-section="enrolments">
+          <h2 className="label" style={{ padding: "12px 14px 0" }}>{t("ascendParticipant.enrolments.title")}</h2>
+          {enrolments.length ? (
+            <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
+              {enrolments.map((e, i) => (
+                <li key={e.id} data-enrolment-id={e.id} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "grid", gap: 4 }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+                    <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{e.programme}</span>
+                    <Link href={`/admin/programmes/cohorts/${e.cohortId}`} style={{ fontWeight: 500, fontSize: 13 }}>{e.cohort}</Link>
+                    <span className="chip">{t(`cohort.status.${e.status}`)}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                    {t("ascendParticipant.enrolments.enrolledOn", { date: day(e.enrolledOn) })}
+                    {e.endedOn ? ` · ${t("ascendParticipant.enrolments.endedOn", { date: day(e.endedOn) })}` : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p style={{ margin: 0, padding: "8px 14px 12px", fontSize: 13, color: "var(--ink-3)" }}>{t("ascendParticipant.enrolments.none")}</p>
+          )}
+        </section>
+
+        <section className="card" data-section="consent" data-consent={consentState} style={{ padding: 14, display: "grid", gap: 8 }}>
+          <h2 className="label">{t("ascendParticipant.consent.title")}</h2>
+          <p style={{ margin: 0, fontSize: 13 }}>
+            <span className="chip">{consent ? t(`consent.status.${consent.status}`) : t("ascendParticipant.consent.none")}</span>
+          </p>
+          <Link href="/admin/programmes/consent" style={{ fontSize: 13 }}>{t("ascendParticipant.consent.review")}</Link>
+        </section>
+      </div>
+    </div>
+  );
+}
