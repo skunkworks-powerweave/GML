@@ -120,3 +120,29 @@ On `integration/redesign-programmes`, with `next dev` against a local database a
 | scripts | 141 tests: 141 pass, 0 fail |
 | behaviour | 1,648 tests: 1,614 pass, 4 fail, 30 skip. The four (`breadcrumbs` F131, `ui-chrome-i18n` F134, two `programme-reports` cases) are fixed in 2fa4df0 |
 | upgrade check from `origin/main` (fcf6535) | PASS |
+
+## Final full suites (18 Oct)
+
+**Feature branch at 17a2986** (detached worktree, fresh databases):
+
+| Check | Result |
+|---|---|
+| migrate on an empty database; second run | pass; the second run applies nothing |
+| catalog check | manifest match; every invariant 0 |
+| typecheck, lint, build | all pass |
+| governance | 1,668 tests: 1,666 pass, 0 fail, 2 skip (FR-007 harness logs, skipped when `workspace/` is absent) |
+| behaviour | 1,649 tests: 1,619 pass, 0 fail, 30 skip |
+| scripts | 141 tests: 141 pass, 0 fail |
+| upgrade check from `origin/main` (fcf6535) | PASS |
+
+**Integration branch `integration/redesign-programmes`** (redesign + spec 172, local):
+
+| Check | Result |
+|---|---|
+| at 4625abb: migrate, typecheck, lint, build | all pass |
+| at 4625abb: governance | 1 real failure: the redesign's l10n review register still had the old `nav.programmes` wording; plus FR-007, which runs only because the worktree holds the local browser-test files under `workspace/` |
+| fix 09aa5d2 | register updated; `crumb.programmes` (the word for the `/admin/programmes` and `/programmes` pages) restored to "Programmes", which f6cd32c had renamed by mistake, with a test |
+| at 09aa5d2: governance (with `workspace/` set aside, as in a fresh checkout) | 1,672 tests: 1,670 pass, 0 fail, 2 skip |
+| at 09aa5d2: behaviour, fresh database | 1,676 tests: 1,646 pass, 0 fail, 30 skip |
+
+Not run anywhere: CI (nothing is pushed), staging, a real Supabase project (`_post/020` storage policies are skipped on plain Postgres), a real phone, the smoke test against a deployment.
