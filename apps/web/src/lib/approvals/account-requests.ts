@@ -348,9 +348,13 @@ export async function approveAccountRequest(
       `);
       if (role === "teacher") {
         // Exactly one active, unlinked roster row at this school with this
-        // number (last 10 digits, as the WhatsApp webhook matches) is her. None
-        // or several: a new row. Never the name.
+        // number (last 10 digits, as the WhatsApp webhook matches) AND this
+        // name (case and spacing aside) is her. None or several: a new row. The
+        // request form is public and checks neither, and a school or family
+        // phone can be shared: number and school alone would hand one
+        // teacher's records to whoever asked with them.
         const digits = (request.phone ?? "").replace(/\D/g, "");
+        const name = request.fullName.trim().replace(/\s+/g, " ").toLowerCase();
         const roster =
           digits.length < 10
             ? []
@@ -363,6 +367,7 @@ export async function approveAccountRequest(
                     eq(teachers.active, true),
                     isNull(teachers.userId),
                     sql`regexp_replace(coalesce(${teachers.phone}, ''), '[^0-9]', '', 'g') LIKE ${"%" + digits.slice(-10)}`,
+                    sql`lower(regexp_replace(btrim(${teachers.fullName}), '\\s+', ' ', 'g')) = ${name}`,
                   ),
                 )
                 .limit(2);

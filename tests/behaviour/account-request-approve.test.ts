@@ -217,16 +217,19 @@ test("a mentor's request makes a mentor login and no teacher record", { skip }, 
 const approvedAudit = async (requestId: string) =>
   (await pg.query(`SELECT metadata FROM audit_log WHERE action = 'account_request.approved' AND entity_id = $1`, [requestId])).rows;
 
-test("a teacher request links the unlinked roster row with her phone number instead of adding a second person", { skip }, async () => {
+test("a teacher request links the unlinked roster row with her name and phone number instead of adding a second person", { skip }, async () => {
   const f = fixture(pg, tag("al"));
   try {
     const w = await world(f, tag("alw"));
     const code = w.t.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase();
     const { rows: [{ zone_id }] } = await pg.query(`SELECT zone_id FROM schools WHERE id = $1`, [w.school]);
     const other = await f.row("schools", { zone_id, name: `Other ${w.t}`, code: `O${code}` });
-    // The same number as the request, written as an admin imported it.
-    const rosterId = await f.row("teachers", { school_id: w.school, full_name: `Roster Name ${w.t}`, phone: "098765 43210" });
-    // Not her: her name with another number; her number at another school; her number, but inactive.
+    // Her name and the same number as the request, written as an admin imported them.
+    const rosterId = await f.row("teachers", { school_id: w.school, full_name: ` tsering  DOLMA ${w.t}`, phone: "098765 43210" });
+    // Not her: her number under another name (a shared phone, or someone who
+    // knows it: the request form is public); her name with another number; her
+    // number at another school; her number, but inactive.
+    const impostor = await f.row("teachers", { school_id: w.school, full_name: `Roster Name ${w.t}`, phone: "+919876543210" });
     await f.row("teachers", { school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+919000000000" });
     await f.row("teachers", { school_id: other, full_name: `Elsewhere ${w.t}`, phone: "+919876543210" });
     await f.row("teachers", { school_id: w.school, full_name: `Gone ${w.t}`, phone: "+919876543210", active: false });
@@ -237,12 +240,13 @@ test("a teacher request links the unlinked roster row with her phone number inst
     const login = fakeUser(w.email)!;
 
     const { rows: atSchool } = await pg.query(`SELECT id, user_id, full_name FROM teachers WHERE school_id = $1 ORDER BY full_name`, [w.school]);
-    assert.equal(atSchool.length, 3, "no second record was made for her");
+    assert.equal(atSchool.length, 4, "no second record was made for her");
     assert.deepEqual(
       atSchool.filter((t) => t.user_id).map((t) => [t.id, t.user_id, t.full_name]),
-      [[rosterId, login.id, `Roster Name ${w.t}`]],
+      [[rosterId, login.id, ` tsering  DOLMA ${w.t}`]],
       "the roster row, as it was, is now her login's",
     );
+    assert.equal(atSchool.find((t) => t.id === impostor)?.user_id, null, "her number under another name is not hers");
     assert.equal((await pg.query(`SELECT 1 FROM teachers WHERE school_id = $1 AND user_id IS NULL`, [other])).rowCount, 1, "and the other school's row is untouched");
     assert.equal((await pg.query(`SELECT phone FROM users WHERE id = $1`, [login.id])).rows[0].phone, "+919876543210");
 
@@ -261,12 +265,12 @@ test("a teacher request links the unlinked roster row with her phone number inst
   }
 });
 
-test("two roster rows with her number are ambiguous: a new record is made and neither is linked", { skip }, async () => {
+test("two roster rows with her name and number are ambiguous: a new record is made and neither is linked", { skip }, async () => {
   const f = fixture(pg, tag("ab"));
   try {
     const w = await world(f, tag("abw"));
-    const first = await f.row("teachers", { school_id: w.school, full_name: `First ${w.t}`, phone: "98765 43210" });
-    const second = await f.row("teachers", { school_id: w.school, full_name: `Second ${w.t}`, phone: "+91-98765-43210" });
+    const first = await f.row("teachers", { school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "98765 43210" });
+    const second = await f.row("teachers", { school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "+91-98765-43210" });
 
     as(w.padmin, "programme_admin");
     const r = await decide(w.approvalId, "approved");
@@ -295,7 +299,7 @@ test("undoing an approval that was linked to a roster row releases the row and d
   const trigger = `test_fault_${randomUUID().replace(/-/g, "")}`;
   try {
     const w = await world(f, tag("auw"));
-    const rosterId = await f.row("teachers", { school_id: w.school, full_name: `Roster ${w.t}`, phone: "09876543210" });
+    const rosterId = await f.row("teachers", { school_id: w.school, full_name: `Tsering Dolma ${w.t}`, phone: "09876543210" });
     // The decision itself fails, after the login and the link are made.
     await pg.query(
       `CREATE FUNCTION public.${trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$
