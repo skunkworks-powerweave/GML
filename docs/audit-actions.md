@@ -281,6 +281,7 @@ A consent form is stored in the private `documents` bucket and served only by `/
 |---|---|---|
 | `programme_enrolment.completion_recorded` | A programme admin recorded an open enrolment's outcome on `/admin/programmes/cohorts/[id]`: completed, or not completed with a reason. Written in the same transaction as the status change (`ended_on` is today, IST). No rule decides it (BQ-25); the indicators are the warnings shown beside the button, recomputed on the server. `entity_type` `programme_enrolment`, `entity_id` the enrolment, `user_id` the admin | `outcome`, `from` (the status before), `hasReason`, `indicators` (keys of the warnings shown: `missed`, `phasesOpen`, `tasksOpen`, `consent`) |
 | `programme.report_exported` | A programme admin downloaded a cohort's report from `/api/admin/programmes/cohorts/[id]/report` (each enrolment by name, its status and figures). `entity_type` `cohort`, `entity_id` the cohort | `rowCount` |
+| `programme.allocation_exported` | A programme admin downloaded a cohort's trainer and assistant allocation from `/api/admin/programmes/cohorts/[id]/allocation` (spec 172, TA-09: each duty on each session by the person's name, removed ones with when and why, and the person's live duties). `entity_type` `cohort`, `entity_id` the cohort | `rowCount` |
 
 ## ascend_participant.* — a participant's login (spec 172, AS-06)
 
