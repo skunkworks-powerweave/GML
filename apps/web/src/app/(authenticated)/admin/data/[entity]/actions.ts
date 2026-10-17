@@ -21,7 +21,6 @@ import { getTranslations } from "next-intl/server";
 import { unwrapShape, coerceFormValues } from "@/admin/zod-shape";
 import { redirect } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
 import { entityFilledColumns, entityRowProblems } from "@/admin/access";
 import type { AdminDb, AdminMessage } from "@/admin/types";
@@ -31,6 +30,7 @@ import { issueLine, issueMessage } from "@/admin/issues";
 import { adminMessage, problemsText, type Translate } from "@/admin/labels";
 import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
+import { actorTransaction } from "@/admin/actor-transaction";
 import { requireRole } from "@/lib/guards";
 import { assertSectionGate } from "@/lib/gates";
 import { recordAudit, recordAuditTx, withAudit } from "@/lib/audit";
@@ -259,7 +259,7 @@ export async function createRowAction(
     async () =>
       // In a transaction with the numbers the row moves (a student's
       // attendance: its session's counts; admin/derived-counts.ts).
-      db.transaction(async (tx) =>
+      actorTransaction(session.user.id, async (tx) =>
         keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [values], async () => {
           // RETURNING the row so the audit entry carries its id (see withAudit).
           const inserted = tx.insert(entity.table as never).values(values as never) as unknown as {
@@ -335,7 +335,7 @@ export async function updateRowAction(
   };
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) => {
+      actorTransaction(session.user.id, async (tx) => {
         const idCol = (entity.table as unknown as { id: unknown }).id;
         const [before] = (await tx
           .select()
@@ -411,7 +411,7 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
   const deleteDetail = (before: Record<string, unknown>) => ({ row: auditRowLabel(entity, before), before: deleteImage(entity, before) });
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) => {
+      actorTransaction(session.user.id, async (tx) => {
         // Drizzle's loose `eq(table.id, value)` needs the `id` column to exist.
         // All admin-editable tables in v2 do (uuid pk).
         const idCol = (entity.table as unknown as { id: unknown }).id;
@@ -512,7 +512,7 @@ function gridErrorQuery(err: unknown): string {
  * FormData under the repeated key "rowIds", then posts here. We:
  *
  *   1. Role-gate identically to deleteRowAction (mutateRolesFor(entity)).
- *   2. Run DELETE ... WHERE id IN (...) inside `db.transaction(...)` so
+ *   2. Run DELETE ... WHERE id IN (...) inside `actorTransaction(...)` so
  *      either every row is deleted or none are.
  *   3. Audit "admin.row.bulk_delete" AFTER the transaction commits (same
  *      commit-then-audit shape as spec 148 / spec 152). Metadata carries
@@ -538,7 +538,7 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
   let befores: Record<string, unknown>[] = [];
 
   try {
-    await db.transaction(async (tx) => {
+    await actorTransaction(session.user.id, async (tx) => {
       // The same guard as the single-row delete, for EVERY selected row, and
       // the whole batch is refused if any one is refused -- otherwise the bulk
       // toolbar would be the way round it.

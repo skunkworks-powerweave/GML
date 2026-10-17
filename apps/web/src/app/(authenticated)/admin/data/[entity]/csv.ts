@@ -25,6 +25,7 @@ import { auditRowLabel, MutationRefused, updateAudit } from "@/admin/audit-image
 import { acceptsNull, coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
+import { actorTransaction } from "@/admin/actor-transaction";
 import { requireRole } from "@/lib/guards";
 import { getActiveGrant } from "@/lib/gates";
 import { referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
@@ -534,7 +535,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
 
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) =>
+      actorTransaction(session.user.id, async (tx) =>
         // The numbers the rows move (a student's attendance: its session's
         // counts), brought up to date in the same transaction
         // (admin/derived-counts.ts): the rows as the file gives them, and as
