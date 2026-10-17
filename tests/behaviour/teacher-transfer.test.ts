@@ -41,7 +41,7 @@ test("Nyoma 2022-2023 then Leh 2023-present: both postings kept, RTT records unt
       const klass = await f.row("classes", { school_id: nyoma, grade: 5, stage: "primary" });
       await f.row("teacher_classes", { teacher_id: teacher, class_id: klass });
       // An RTT attendance mark taken while she was at Nyoma.
-      const phase = (await c.query("SELECT id FROM phases ORDER BY sequence LIMIT 1")).rows[0]?.id;
+      const phase = (await c.query("SELECT id FROM phases WHERE programme_id = '00000000-0000-0000-0000-000000000101' ORDER BY sequence LIMIT 1")).rows[0]?.id;
       let session: string | null = null;
       if (phase) {
         const term = await f.row("terms", { phase_id: phase, name: `T ${t}`, sequence: 900 + Math.floor(Math.random() * 99) });

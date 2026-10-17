@@ -22,6 +22,8 @@ export const BUCKETS = {
   pdfs: "pdfs",
   /** SCORM package files, served same-origin by /api/scorm/content (_post/009). */
   scormPackages: "scorm-packages",
+  /** Documents people hand in (consent forms), read only through /api/documents (_post/020). */
+  documents: "documents",
 } as const;
 
 export type BucketName = (typeof BUCKETS)[keyof typeof BUCKETS];

@@ -2,16 +2,32 @@
 // Seeded with Leh + Kargil (districts) and the 6 Kargil zones in spec 086.
 
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { phases } from "./rtt";
 import { users } from "./identity";
 
-export const districts = pgTable("districts", {
+// A State or Union Territory (spec 172, AS-01): ASCEND leaders come from
+// beyond Ladakh. Ladakh is the one row the migration adds; admins add others.
+export const states = pgTable("states", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 80 }).notNull().unique(),
-  code: varchar("code", { length: 16 }).notNull().unique(),
+  code: varchar("code", { length: 8 }).notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 });
+
+export const districts = pgTable(
+  "districts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 80 }).notNull().unique(),
+    code: varchar("code", { length: 16 }).notNull().unique(),
+    // 0048 and the seed put Ladakh's districts in Ladakh; NULL until an admin places a new one.
+    stateId: uuid("state_id").references(() => states.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  // Targets of composite FKs that keep a profile's district inside its State.
+  (t) => [unique("districts_id_state_uq").on(t.id, t.stateId)],
+);
 
 export const zones = pgTable(
   "zones",
@@ -21,7 +37,7 @@ export const zones = pgTable(
     name: varchar("name", { length: 80 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("zones_district_name_uq").on(t.districtId, t.name)],
+  (t) => [uniqueIndex("zones_district_name_uq").on(t.districtId, t.name), unique("zones_id_district_uq").on(t.id, t.districtId)],
 );
 
 export const schools = pgTable(
@@ -42,6 +58,7 @@ export const schools = pgTable(
   },
   (t) => [
     index("schools_zone_idx").on(t.zoneId),
+    unique("schools_id_zone_uq").on(t.id, t.zoneId),
     check("schools_management_check", sql`${t.management} IS NULL OR ${t.management} IN ('government', 'private')`),
   ],
 );

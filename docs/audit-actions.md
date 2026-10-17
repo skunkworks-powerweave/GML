@@ -262,6 +262,15 @@ Written on `/training/observe/[sessionId]` by the training observer staffed on t
 | `training.observation.saved` | A draft observation of a trainer or assistant on the session was saved (created or changed) | `rttSessionId`, `observedSessionStaffId` (the duty observed), `filled` (which feedback fields have text) |
 | `training.observation.submitted` | The observation was submitted; from then on the database refuses any change to it | `rttSessionId`, `observedSessionStaffId`, `filled` |
 
+## consent.* / document.* — documents people hand in (spec 172, AS-03)
+
+A consent form is stored in the private `documents` bucket and served only by `/api/documents/[id]`. The upload's files row, consent row and audit row commit together; a view is recorded BEFORE any byte is sent, and a view that cannot be recorded is refused (503). `entity_type` `consent_document`, `entity_id` the consent, `user_id` who uploaded or viewed (the participant's own login or a programme admin).
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
+| `document.viewed` | A consent form was served by `GET /api/documents/[id]` | `fileId`, `participantId` |
+
 ## system_settings.* — platform-wide tunables (spec 124)
 
 | Action | Fires when | Metadata captured |

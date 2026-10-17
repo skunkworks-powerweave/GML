@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 48,
+  "numberedApplied": 49,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -20,7 +20,8 @@
     "016_learner_follows_class.sql",
     "017_class_carries_students.sql",
     "018_teacher_postings.sql",
-    "019_training_delivery.sql"
+    "019_training_delivery.sql",
+    "020_documents_bucket.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
@@ -38,13 +39,16 @@
     "_post_migrations_applied",
     "account_requests",
     "approvals",
+    "ascend_participants",
     "assessment_marks",
     "assessments",
     "audit_log",
     "certifications",
     "classes",
     "cohorts",
+    "consent_documents",
     "course_outlines",
+    "designations",
     "districts",
     "enrolment_phases",
     "feedback_forms",
@@ -93,6 +97,7 @@
     "session_attendance",
     "session_staff",
     "sessions",
+    "states",
     "subjects",
     "system_settings",
     "teacher_classes",

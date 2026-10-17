@@ -2,8 +2,8 @@
 // cohort, their status and their per-phase participation.
 //
 // An enrolment points at a roster row, not a login: RTT teachers without a
-// login must be enrollable. R2 ships the teacher half (teacher_id required);
-// R5 adds ascend_participant_id and widens the participant check to "exactly one".
+// login must be enrollable: an RTT teacher (teacher_id) or an ASCEND leader
+// (ascend_participant_id, R5), exactly one of the two.
 // Per-phase participation (enrolment_phases) lives beside phases in rtt.ts.
 // Completion is the status column, recorded by an admin (BQ-25).
 
@@ -12,6 +12,7 @@ import { check, date, foreignKey, index, pgTable, timestamp, unique, uniqueIndex
 import { teachers } from "./geography";
 import { users } from "./identity";
 import { cohorts } from "./programmes";
+import { ascendParticipants } from "./ascend";
 
 export const ENROLMENT_STATUSES = ["active", "paused", "withdrawn", "completed", "not_completed"] as const;
 export const ENROLMENT_SOURCES = ["manual", "import", "backfill"] as const;
@@ -23,6 +24,7 @@ export const programmeEnrolments = pgTable(
     programmeId: uuid("programme_id").notNull(),
     cohortId: uuid("cohort_id").notNull(),
     teacherId: uuid("teacher_id").references(() => teachers.id, { onDelete: "restrict" }),
+    ascendParticipantId: uuid("ascend_participant_id").references(() => ascendParticipants.id, { onDelete: "restrict" }),
     status: varchar("status", { length: 16 }).notNull().default("active"),
     enrolledOn: date("enrolled_on", { mode: "string" })
       .notNull()
@@ -48,7 +50,7 @@ export const programmeEnrolments = pgTable(
       sql`${t.status} IN ('active', 'paused', 'withdrawn', 'completed', 'not_completed')`,
     ),
     check("programme_enrolments_source_check", sql`${t.source} IN ('manual', 'import', 'backfill')`),
-    check("programme_enrolments_participant_check", sql`${t.teacherId} IS NOT NULL`),
+    check("programme_enrolments_participant_check", sql`num_nonnulls(${t.teacherId}, ${t.ascendParticipantId}) = 1`),
     // An open enrolment has no end date; a closed one has one.
     check("programme_enrolments_open_check", sql`(${t.status} IN ('active', 'paused')) = (${t.endedOn} IS NULL)`),
     uniqueIndex("programme_enrolments_cohort_teacher_uq")
@@ -59,5 +61,11 @@ export const programmeEnrolments = pgTable(
       .on(t.programmeId, t.teacherId)
       .where(sql`${t.teacherId} IS NOT NULL AND ${t.status} IN ('active', 'paused')`),
     index("programme_enrolments_teacher_idx").on(t.teacherId),
+    uniqueIndex("programme_enrolments_cohort_participant_uq")
+      .on(t.cohortId, t.ascendParticipantId)
+      .where(sql`${t.ascendParticipantId} IS NOT NULL`),
+    uniqueIndex("programme_enrolments_open_participant_uq")
+      .on(t.programmeId, t.ascendParticipantId)
+      .where(sql`${t.ascendParticipantId} IS NOT NULL AND ${t.status} IN ('active', 'paused')`),
   ],
 );

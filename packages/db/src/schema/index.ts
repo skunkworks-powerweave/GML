@@ -27,3 +27,4 @@ export * from "./teaching";
 export * from "./programmes";
 export * from "./enrolments";
 export * from "./training";
+export * from "./ascend";
