@@ -30,6 +30,7 @@ type Props = {
 };
 
 const ROLE_VALUES: RoleName[] = [
+  "member",
   "teacher",
   "observer",
   "mentor",

@@ -104,7 +104,8 @@
       "uploadLessonVideo": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་སློབ་ཁྲིད་ཀྱི་བརྙན་ཕབ་འགྲེམས་སྤེལ་གནང་རོགས།",
       "submitPostForm": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་བལྟ་ཞིབ་རྗེས་ཀྱི་ཤོག་བྱང་ཕུལ་རོགས།",
       "openQuizzes": "ཁ་ཕྱེ་ཡོད་པའི་ཚོད་ལྟ་ {count, plural, other {#}}",
-      "fillObserverForm": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་བལྟ་ཞིབ་མཁན་གྱི་ཤོག་བྱང་འབྲི་རོགས།"
+      "fillObserverForm": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་བལྟ་ཞིབ་མཁན་གྱི་ཤོག་བྱང་འབྲི་རོགས།",
+      "trainingSessions": "{count, plural, other {ཁྱེད་རང་བསྐོ་བཞག་བྱས་པའི་སྦྱོང་བརྡར་དུས་ཚོད་ #}}"
     },
     "fieldMap": {
       "title": "ས་གནས་ཀྱི་ལས་ཀ",

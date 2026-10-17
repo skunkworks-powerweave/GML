@@ -42,6 +42,7 @@ import { cache } from "react";
 import { db } from "@gml/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
+import { actorTrainingContext } from "@/lib/guards";
 import {
   mentorPairings,
   mentorMeetings,
@@ -677,7 +678,7 @@ const getFieldMapSchools = cache(async () => {
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = session.user.role ?? "teacher";
+  const role = session.user.role;
   const tDash = await getTranslations("dashboard");
   const t = await getTranslations("home.dashboard");
   const tRole = await getTranslations("role");
@@ -723,6 +724,11 @@ export default async function DashboardPage() {
       gatedStat(t, t("stats.awaitingSignOff"), chrome.awaitingSignOff, t("stats.postFormIn"), "observation"),
     ];
     todos = await getObserverTodos(t, session.user.id);
+  } else if (role === "member") {
+    // spec 172: a member has no records of her own here; her work is her
+    // training duties, if she holds any.
+    const { duties } = await actorTrainingContext(session.user.id).catch(() => ({ duties: [] }));
+    todos = duties.length ? [{ text: t("todos.trainingSessions", { count: duties.length }), href: "/training" }] : [];
   } else {
     // teacher
     const chrome = await getTeacherChrome(session.user.id);

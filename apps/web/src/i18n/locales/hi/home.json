@@ -104,7 +104,8 @@
       "uploadLessonVideo": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए पाठ का वीडियो अपलोड करें",
       "submitPostForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकन-पश्चात फॉर्म जमा करें",
       "openQuizzes": "{count, plural, one {# खुली क्विज़} other {# खुली क्विज़}}",
-      "fillObserverForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकनकर्ता फॉर्म भरें"
+      "fillObserverForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकनकर्ता फॉर्म भरें",
+      "trainingSessions": "{count, plural, one {# प्रशिक्षण सत्र जिसमें आप नियुक्त हैं} other {# प्रशिक्षण सत्र जिनमें आप नियुक्त हैं}}"
     },
     "fieldMap": {
       "title": "क्षेत्रीय कार्य",

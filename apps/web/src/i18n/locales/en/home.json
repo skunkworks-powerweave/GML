@@ -104,7 +104,8 @@
       "uploadLessonVideo": "Upload lesson video for {count, plural, one {# cycle} other {# cycles}}",
       "submitPostForm": "Submit post-form for {count, plural, one {# cycle} other {# cycles}}",
       "openQuizzes": "{count, plural, one {# open quiz} other {# open quizzes}}",
-      "fillObserverForm": "Fill observer form for {count, plural, one {# cycle} other {# cycles}}"
+      "fillObserverForm": "Fill observer form for {count, plural, one {# cycle} other {# cycles}}",
+      "trainingSessions": "{count, plural, one {# training session you are staffed on} other {# training sessions you are staffed on}}"
     },
     "fieldMap": {
       "title": "Field operations",
