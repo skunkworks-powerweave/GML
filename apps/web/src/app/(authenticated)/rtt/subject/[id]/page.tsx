@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
@@ -169,7 +169,8 @@ export default async function RttSubjectPage({
       isUpcoming: sql<boolean>`(${rttSessions.scheduledAt} IS NULL OR ${rttSessions.scheduledAt} > now())`,
     })
     .from(rttSessions)
-    .where(eq(rttSessions.rttSubjectId, id))
+    // A cancelled session is kept, not deleted (spec 172): it is off the teacher's list, as on the calendar.
+    .where(and(eq(rttSessions.rttSubjectId, id), ne(rttSessions.status, "cancelled")))
     .orderBy(rttSessions.sequence);
   const readings = await db.select().from(rttReadings).where(eq(rttReadings.rttSubjectId, id)).orderBy(rttReadings.sequence);
 

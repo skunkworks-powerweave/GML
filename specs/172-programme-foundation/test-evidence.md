@@ -59,3 +59,62 @@ All runs are local: a Windows host, against the `gml-qa-pg` container (Postgres 
 Earlier full behaviour run at a93b143: 1,478 tests, 1,449 pass, 0 fail, 29 skip.
 
 Commits after b2457e7 (deaca1b assignments table, 72dd553 login picker, 1e86723 catalog invariants, a7fb71a role revoke) were verified by targeted runs only: `admin-*` and `i18n-*` 307/307, `catalog-check` 3/3, `programme-role-revoke` + `admin-programme-staff` + `breadcrumbs` + `audit-doc-metadata` 15/15. CI has not run: the branch is not pushed.
+
+## Full suites at 96db712 (frozen worktree, fresh database)
+
+| Suite | Result |
+|---|---|
+| migrate, typecheck, lint, build | all pass |
+| governance | 1,666 tests: 1,664 pass, 0 fail, 2 skip |
+| scripts | 141 tests: 138 pass, 3 fail. The three are `deploy-flow` cases that failed to start a process (Windows exit 3221225794, `STATUS_DLL_INIT_FAILED`) while a dev server and other jobs were running; all 141 pass at 8436ceb on a quiet machine |
+| behaviour | 1,545 tests: 1,516 pass, 0 fail, 29 skip |
+
+## Independent review (17 Oct, read-only, workflow `wf_9122660d-802`)
+
+Four reviewers (security, database, RTT regression, flows), each finding re-checked by a separate verifier, and a reconciliation of all 93 requirement rows. Critical and high findings, all fixed and re-tested:
+
+| Finding | Severity | Fix | Test |
+|---|---|---|---|
+| FLOW-1 / DB-3 / FLOW-2: no screen could enrol an ASCEND participant; the enrolment picker hid participants | critical / high | 39a70df | `admin-programme-enrolments` (9/9); browser |
+| SEC-1: account approval linked a teacher's roster row on phone and school alone | high | b2dccf3 (name must match too) | `account-request-approve` (10/10) |
+| FLOW-4: a trainer could mark her own attendance | high | dca5dac (her own row is off her roster) | `rtt-attendance-marking`, `cohort-attendance` |
+| FLOW-3: admins had no way to a cohort session's attendance | high | dca5dac (Take attendance link per session) | `cohort-attendance` |
+| SEC-2: a member could open the RTT hub (captions, resource links) and stream resource PDFs | medium (was high) | 8f944f9 (legacy roles only) | `proxy-role-matrix`, `admin-platform-pdf-upload` |
+
+The medium and low findings left open are listed in `readiness-report.md` and `release-readiness.md`.
+
+## Browser and phone walkthrough (17 Oct, local isolated stack)
+
+On `integration/redesign-programmes`, with `next dev` against a local database and the behaviour suite's fake Auth and Storage (no cloud service reached), test logins created for the run. Desktop 1366x900 and phone 375x812.
+
+- ASCEND end to end: cohort and participant created; participant enrolled from the grid (after the 39a70df fix; before it, impossible); trainer staffed; webinar scheduled; assignment set.
+- Participant on a phone: My programmes (sessions, phases, consent), consent PDF uploaded (201, "Received"), assignment attempt 1 with answer, link and image, sent.
+- Trainer on a phone: /training lists only her session; attendance marked; refused /admin, /repo/teachers, another person's attempt and the consent file. Found: a member could open /rtt (fixed in 8f944f9).
+- Programme admin: consent verified (no erase button for her); changes requested with a comment. Participant: attempt 2 sent. Super admin: approved; completion recorded with indicators shown; cohort CSV has a byte order mark; each step has its audit row.
+- RTT regression: teacher dashboard (redesign), /rtt (her phase and subjects), /teaching, empty /training, 404 on /programmes, /admin refused; mentor and observer dashboards, section gates as before, admin pages refused.
+- Found and fixed on the integration branch (f6cd32c): the redesign's admin index put every spec 172 table under "Other"; the super admin's "Programmes" item opened Observation (now "Observation & mentoring", BQ-48 default).
+
+## Remaining engineering (17 Oct, implemented by Sonnet agents, each reviewed by an Opus reviewer, follow-ups applied)
+
+| Item | Commits | Tests |
+|---|---|---|
+| F1-02 teacher-role fallbacks | 1d20cdb | `test_185` |
+| F1-07 executed API role matrix; WhatsApp member sender | 5826d41, 467834b | `api-role-matrix` (81: 80 pass, 1 skipped with reason), `whatsapp-sender` (5/5) |
+| QR-02 smoke checks | 51cf74e, 8436ceb | `node --check`; not run against a deployment |
+| AS-06 participant detail page and login link | 3416682, 467834b | `admin-ascend-participant-detail` (5/5) |
+| TA-01 calendar names staffed trainers; DM-06 actor on trigger postings | 0a1a771, 506d351 | `rtt-calendar-trainers`, `admin-teacher-postings` |
+| SC-02 staff PII projection | de226a3, 8436ceb | `staff-pii-projection` (3/3) |
+| TA-09 allocation report | 5902a2e, 8436ceb | `programme-allocation-report` (3/3) |
+| AR-02 programme reports | 0b5ae9f, 8436ceb, 2fa4df0 | `programme-reports` (5/5; 25/25 three times when run in parallel with the files that add programmes and phases) |
+
+## Full suites at 8436ceb (frozen worktree, fresh database `gml_full`)
+
+| Check | Result |
+|---|---|
+| migrate on an empty database; second run | pass; the second run applies nothing |
+| catalog check | manifest match; every invariant 0 |
+| typecheck, lint, build | all pass |
+| governance | 1,668 tests: 1,666 pass, 0 fail, 2 skip |
+| scripts | 141 tests: 141 pass, 0 fail |
+| behaviour | 1,648 tests: 1,614 pass, 4 fail, 30 skip. The four (`breadcrumbs` F131, `ui-chrome-i18n` F134, two `programme-reports` cases) are fixed in 2fa4df0 |
+| upgrade check from `origin/main` (fcf6535) | PASS |
