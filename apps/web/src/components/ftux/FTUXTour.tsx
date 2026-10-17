@@ -34,7 +34,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
-type Role = "super_admin" | "programme_admin" | "mentor" | "observer" | "teacher";
+type Role = "super_admin" | "programme_admin" | "mentor" | "observer" | "teacher" | "member";
 
 type Step = {
   target: string;
@@ -82,6 +82,8 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
   ],
   // help.jsx::FTUX_TOURS.super_admin = FTUX_TOURS.programme_admin
   super_admin: [],
+  // spec 172: a member's menu is home and inbox; there is nothing to tour (no steps: no overlay).
+  member: [],
   observer: [
     { target: "[data-help-anchor='nav-observation']", key: "observerCycles" },
     { target: "[data-help-anchor='nav-teach-back']", key: "observerTeachBack" },

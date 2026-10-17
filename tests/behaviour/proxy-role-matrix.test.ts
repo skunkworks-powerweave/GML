@@ -19,8 +19,8 @@
 //        forbidden  rewrite to /forbidden, status 403 (signed in, role not allowed)
 //        pass       NextResponse.next()
 //
-// A new prefix is one row in EXPECTED. A new role (spec 172's `member`) is a
-// failure until it is added to ROLES_UNDER_TEST and given its column.
+// A new prefix is one row in EXPECTED. A new role is a failure until it is
+// added to ROLES_UNDER_TEST and given its column; spec 172's `member` has one.
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -55,11 +55,12 @@ const EXPECTED: ReadonlyArray<readonly [prefix: string, allow: readonly string[]
   ["/approvals", SIGNED_IN],
   ["/teaching", LEGACY],
   ["/attendance", SIGNED_IN],
+  ["/training", SIGNED_IN],
 ];
 
-const ROLES_UNDER_TEST = ["teacher", "observer", "mentor", "programme_admin", "super_admin"];
-/** A role claim the app does not recognise: the shape spec 172's `member` has until it is added to ROLES. */
-const UNKNOWN_ROLE = "member";
+const ROLES_UNDER_TEST = ["member", "teacher", "observer", "mentor", "programme_admin", "super_admin"];
+/** A role claim the app does not recognise (a future enum value an older image meets). */
+const UNKNOWN_ROLE = "ghost";
 const NO_SESSION = "no session";
 const WHO = [...ROLES_UNDER_TEST, UNKNOWN_ROLE, NO_SESSION];
 
@@ -122,7 +123,7 @@ async function run(path: string, who: string): Promise<Outcome | string> {
   return res.status === 200 && res.headers.get("x-middleware-next") === "1" ? "pass" : `other ${res.status}`;
 }
 
-test("EXPECTED is exactly the POLICIES table in proxy.ts, and the roles are the five the app has", () => {
+test("EXPECTED is exactly the POLICIES table in proxy.ts, and the roles are the six the app has", () => {
   assert.deepEqual([...ROLES].sort(), [...ROLES_UNDER_TEST].sort(), `a role was added to ROLES: give it a column here (and, if it is ${UNKNOWN_ROLE}, drop it as the unknown sentinel)`);
   assert.deepEqual([...LEGACY_ROLES].sort(), [...LEGACY].sort(), "LEGACY_ROLES changed");
 

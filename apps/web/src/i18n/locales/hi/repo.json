@@ -370,7 +370,20 @@
     "cyclesTitleCount": "हाल के अवलोकन चक्र ({count})",
     "noCycles": "अभी कोई चक्र नहीं है।",
     "lockedMentorship": "मेंटरशिप का विवरण सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>",
-    "lockedObservation": "अवलोकन इतिहास सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>"
+    "lockedObservation": "अवलोकन इतिहास सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>",
+    "currentSchool": "वर्तमान विद्यालय",
+    "schoolType": "विद्यालय का प्रकार",
+    "management": {
+      "government": "सरकारी",
+      "private": "निजी"
+    },
+    "gradesTaught": "पढ़ाई जाने वाली कक्षाएँ",
+    "loginEmail": "लॉगिन ईमेल",
+    "noLogin": "अभी कोई लॉगिन नहीं",
+    "postingsTitle": "पदस्थापन का इतिहास",
+    "managePostings": "पदस्थापन प्रबंधित करें",
+    "present": "वर्तमान",
+    "yearsToConfirm": "वर्ष पुष्टि होने बाकी"
   },
   "mentor": {
     "metaTitle": "मेंटर",

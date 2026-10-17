@@ -112,6 +112,8 @@ export type MarkingSessionRow = {
   scheduledAt: Date | null;
   type: string | null;
   durationMin: number | null;
+  /** scheduled | held | cancelled (a cancelled session takes no new marks). */
+  status: string;
   subjectId: string;
   subjectName: string;
   subjectActive: boolean;
@@ -150,6 +152,7 @@ async function sessionRows(db: Db, where: SQL | undefined, order: SQL[]): Promis
       scheduledAt: rttSessions.scheduledAt,
       type: rttSessions.type,
       durationMin: rttSessions.durationMin,
+      status: rttSessions.status,
       subjectId: rttSubjects.id,
       subjectName: rttSubjects.name,
       subjectActive: rttSubjects.active,
@@ -231,6 +234,7 @@ export async function markingSession(db: Db, sessionId: string): Promise<Marking
       scheduledAt: rttSessions.scheduledAt,
       type: rttSessions.type,
       durationMin: rttSessions.durationMin,
+      status: rttSessions.status,
       subjectId: rttSubjects.id,
       subjectName: rttSubjects.name,
       subjectActive: rttSubjects.active,
@@ -290,7 +294,7 @@ export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" |
 
 export type MarkResult =
   | { ok: true; changed: number; counts: Record<AttendanceStatus, number> }
-  | { ok: false; error: "not_found" | "not_on_roster" };
+  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" };
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
   Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;
@@ -312,6 +316,7 @@ export async function markAttendance(
 ): Promise<MarkResult> {
   const session = await markingSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
+  if (session.status === "cancelled") return { ok: false, error: "cancelled" };
   const roster = await sessionRoster(db, session);
   const known = new Set(roster.map((r) => r.teacherId));
   for (const teacherId of input.marks.keys()) {

@@ -19,7 +19,13 @@
 // Roles are now exact set membership. A caller that wants several roles must
 // list every one of them; nothing is implied.
 
+// `member` (spec 172, F1-06; migration 0044) is the inert base role of a login
+// whose work is programme duties -- a trainer, an assistant, a training
+// observer, a volunteer, an ASCEND participant. It grants nothing by itself:
+// every surface admits roles by allow-list (LEGACY_ROLES, STAFF_ROLES,
+// ADMIN_ROLES), and its duties are rows read per request (lib/training/access.ts).
 export const ROLES = [
+  "member",
   "teacher",
   "observer",
   "mentor",

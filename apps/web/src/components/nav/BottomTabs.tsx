@@ -9,7 +9,7 @@
 // (mobile real-estate is tight) and tolerate `counts` being absent.
 
 import { getLocale, getTranslations } from "next-intl/server";
-import { TABS_BY_ROLE } from "@/config/nav";
+import { tabsFor } from "@/config/nav";
 import type { NavCounts } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { ActiveNavLink } from "./ActiveNavLink";
@@ -17,6 +17,8 @@ import { Icon } from "./Icon";
 
 type BottomTabsProps = {
   role: RoleName;
+  /** A live programme role: the tabs add Training (config/nav.ts tabsFor). */
+  training?: boolean;
   activeTab?: string;
   /** Spec 128 — live count badges keyed by nav id (see chrome-counts). */
   counts?: NavCounts;
@@ -69,8 +71,8 @@ const TAB_BADGE: Record<string, (c: NavCounts, unread: number) => number | undef
   inbox: (_, unread) => (unread > 0 ? unread : undefined),
 };
 
-export async function BottomTabs({ role, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
-  const tabs = TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher;
+export async function BottomTabs({ role, training = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
+  const tabs = tabsFor(role, { training });
   const tNav = await getTranslations("nav");
   const t = await getTranslations("home");
   // Label size per script. 10px was set for every locale, which is small but

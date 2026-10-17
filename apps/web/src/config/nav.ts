@@ -38,6 +38,18 @@ export type NavSection = {
  * Desktop sidebar groups. Match `shell.jsx::NAV_BY_ROLE` exactly.
  */
 export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
+  // spec 172 (F1-06): a login whose work is programme duties. Nothing of its
+  // own beyond home and inbox (settings is appended below); navFor adds
+  // Training when it holds a live programme role.
+  member: [
+    {
+      section: "myWork",
+      items: [
+        { id: "dashboard", labelKey: "dashboard", icon: "home", href: "/dashboard" },
+        { id: "inbox", labelKey: "inbox", icon: "chat", href: "/inbox" },
+      ],
+    },
+  ],
   super_admin: [
     {
       section: "programme",
@@ -298,6 +310,11 @@ const MENU_TAB: MobileTab = { id: "menu", labelKey: "menu", icon: "menu", href: 
  * way to Uploads and lives in Menu.
  */
 export const TABS_BY_ROLE: Record<RoleName, MobileTab[]> = {
+  member: [
+    { id: "home", labelKey: "dashboard", icon: "home", href: "/dashboard" },
+    { id: "inbox", labelKey: "inbox", icon: "chat", href: "/inbox" },
+    MENU_TAB,
+  ],
   teacher: [
     { id: "home", labelKey: "dashboard", icon: "home", href: "/dashboard" },
     { id: "learn", labelKey: "rtt", icon: "book", href: "/rtt" },
@@ -367,7 +384,7 @@ export function activeNavIdFor(
   const path = pathname.split("?")[0] ?? pathname;
 
   let best: { id: string; len: number } | undefined;
-  for (const section of NAV_BY_ROLE[role] ?? []) {
+  for (const section of navFor(role, { training: true })) {
     for (const item of section.items) {
       const href = item.href.split("?")[0] ?? item.href; // "/rtt/teach-back?status=..." is /rtt/teach-back
       const matches =
@@ -387,10 +404,34 @@ export function activeTabIdFor(
   const path = pathname.split("?")[0] ?? pathname;
 
   let best: { id: string; len: number } | undefined;
-  for (const tab of TABS_BY_ROLE[role] ?? TABS_BY_ROLE.teacher) {
+  for (const tab of tabsFor(role, { training: true })) {
     const href = tab.href;
     const matches = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
     if (matches && (!best || href.length > best.len)) best = { id: tab.id, len: href.length };
   }
   return best?.id;
+}
+
+const TRAINING_ITEM: NavItem = { id: "training", labelKey: "training", icon: "users", href: "/training" };
+const TRAINING_TAB: MobileTab = { id: "training", labelKey: "training", icon: "users", href: "/training" };
+
+/** What decides the menu besides the role (spec 172, RT-19): a live programme role adds Training. */
+export type NavContext = { training?: boolean };
+
+/**
+ * The role's sidebar, plus Training at the end of its first section for a
+ * login with a live programme role (an indigenous trainer keeps her teacher
+ * menu). Without one it is exactly NAV_BY_ROLE[role].
+ */
+export function navFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
+  const base = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.member;
+  if (!ctx.training) return base;
+  const [first, ...rest] = base;
+  return [{ ...first!, items: [...first!.items, TRAINING_ITEM] }, ...rest];
+}
+
+/** The role's phone tabs, with Training before Menu for a login with a live programme role. */
+export function tabsFor(role: RoleName, ctx: NavContext = {}): MobileTab[] {
+  const base = TABS_BY_ROLE[role] ?? TABS_BY_ROLE.member;
+  return ctx.training ? [...base.slice(0, -1), TRAINING_TAB, base.at(-1)!] : base;
 }

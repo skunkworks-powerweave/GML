@@ -2,14 +2,15 @@
 // or six destinations and a phone renders no sidebar, so everything else (a
 // mentee's pairing and forms, the review queue, Forms & quizzes, the
 // repository pages) had no mobile route (FR-28). The same items and labels as
-// the desktop sidebar (NAV_BY_ROLE: each item's and section's own key).
+// the desktop sidebar (navFor: each item's and section's own key).
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
-import { NAV_BY_ROLE } from "@/config/nav";
+import { navFor } from "@/config/nav";
+import { actorTrainingContext } from "@/lib/guards";
 import { Icon } from "@/components/nav/Icon";
 import type { RoleName } from "@gml/shared/auth/roles";
 
@@ -23,7 +24,8 @@ export default async function MenuPage() {
   const role = session.user.role as RoleName;
   const tNav = await getTranslations("nav");
   const tSection = await getTranslations("navSection");
-  const sections = NAV_BY_ROLE[role] ?? NAV_BY_ROLE.teacher;
+  const training = await actorTrainingContext(session.user.id).then((ctx) => ctx.staffIds.length > 0, () => false);
+  const sections = navFor(role, { training });
 
   return (
     <main>

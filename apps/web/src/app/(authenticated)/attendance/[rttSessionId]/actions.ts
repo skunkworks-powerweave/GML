@@ -5,8 +5,8 @@
 // The page's form posts one radio group per teacher (status:<teacherId> =
 // present / late / absent / excused) and one of two buttons: Save, or Mark
 // all present, which also marks everyone left unmarked present. Who may, and
-// what is written, is decided here, not by the form: programme admins and
-// super admins only (requireRole), teachers on the session's roster only, and
+// what is written, is decided here, not by the form: programme admins, or a
+// trainer staffed on this session (requireAttendanceMarker), teachers on the session's roster only, and
 // each changed mark stamped with who took it and when (lib/rtt/attendance.ts
 // markAttendance). A plain <form> posts here, so it works with no client
 // JavaScript on a slow link; the redirect says how many marks changed.
@@ -15,7 +15,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@gml/db";
 import { recordAudit } from "@/lib/audit";
-import { requireRole } from "@/lib/guards";
+import { requireAttendanceMarker } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { isAttendanceStatus, markAttendance } from "@/lib/rtt/attendance";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
@@ -23,9 +23,9 @@ import type { AttendanceStatus } from "@/lib/rtt/progress";
 const FIELD = "status:";
 
 export async function saveAttendanceAction(formData: FormData): Promise<void> {
-  const session = await requireRole(["programme_admin", "super_admin"]);
   const sessionId = formData.get("rttSessionId");
   if (!isUuid(sessionId)) notFound();
+  const { session } = await requireAttendanceMarker(sessionId);
   const back = `/attendance/${sessionId}`;
 
   const marks = new Map<string, AttendanceStatus>();

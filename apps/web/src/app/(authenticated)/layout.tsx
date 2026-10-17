@@ -24,6 +24,7 @@ import {
 } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { activeNavIdFor, activeTabIdFor } from "@/config/nav";
+import { actorTrainingContext } from "@/lib/guards";
 
 // Spec 088 — every authenticated route renders the AntiDownloadGuard alongside
 // the shell. The guard is a 'use client' island that attaches global keydown
@@ -66,7 +67,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     id: session.user.id,
     name: session.user.name ?? null,
     email: session.user.email ?? null,
-    role: (session.user.role ?? "teacher") as RoleName,
+    role: session.user.role as RoleName,
     image: session.user.image ?? null,
   };
 
@@ -120,10 +121,12 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   // them in this layout AND from any descendant server component yields one
   // DB / Redis round-trip per request. All loaders fail-closed (empty/0) so
   // the chrome stays readable when the data source is down.
-  const [navCounts, unreadCount, queueDepth] = await Promise.all([
+  const [navCounts, unreadCount, queueDepth, training] = await Promise.all([
     loadNavCounts(user.id, user.role),
     loadUnreadNotifications(user.id),
     loadQueueDepth(user.role),
+    // A live programme role adds Training to the menu (spec 172, RT-19); a failed read hides it.
+    actorTrainingContext(user.id).then((ctx) => ctx.staffIds.length > 0, () => false),
   ]);
 
   // WHICH NAV ITEM IS CURRENT.
@@ -151,7 +154,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
 
   const content = device === "mobile" ? (
     <MobileShell
-      user={user}
+      user={{ ...user, training }}
       navCounts={navCounts}
       unreadCount={unreadCount}
       activeTab={activeTabIdFor(user.role, pathname)}
@@ -161,7 +164,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     </MobileShell>
   ) : (
     <DesktopShell
-      user={user}
+      user={{ ...user, training }}
       navCounts={navCounts}
       unreadCount={unreadCount}
       queueDepth={queueDepth}

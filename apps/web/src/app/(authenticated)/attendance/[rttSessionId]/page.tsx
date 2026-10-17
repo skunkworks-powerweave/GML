@@ -6,7 +6,8 @@
 // late, absent or excused, and each mark says who took it and when. "Mark all
 // present" saves the choices made and marks everyone left unmarked present.
 //
-// Programme admins and super admins only; the action checks again
+// Programme admins, and a trainer staffed on the session (spec 172, RT-17);
+// the action checks again
 // (./actions.ts). One column at phone width: a teacher's name, then her four
 // choices, which wrap under it.
 
@@ -17,7 +18,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
-import { requireRole } from "@/lib/guards";
+import { requireAttendanceMarker } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
 import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } from "@/lib/rtt/attendance";
 import { placeLabel } from "@/lib/rtt/scope";
@@ -41,7 +42,7 @@ const CHOSEN: Record<string, { bg: string; ink: string }> = {
   excused: { bg: "var(--paper-2)", ink: "var(--ink-2)" },
 };
 
-const ERRORS = new Set(["not_on_roster", "invalid"]);
+const ERRORS = new Set(["not_on_roster", "invalid", "cancelled"]);
 
 export default async function AttendanceSessionPage({
   params,
@@ -50,9 +51,9 @@ export default async function AttendanceSessionPage({
   params: Promise<{ rttSessionId: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireRole(["programme_admin", "super_admin"]);
   // A malformed id is a session that does not exist, not a Postgres 500.
   const id = uuidOrNotFound((await params).rttSessionId);
+  const { isAdmin } = await requireAttendanceMarker(id);
   const sp = await searchParams;
   const t = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
@@ -71,7 +72,7 @@ export default async function AttendanceSessionPage({
   return (
     <div>
       <div className="page-header">
-        <Link href="/attendance" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>
+        <Link href={isAdmin ? "/attendance" : "/training"} className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>
           {t("marking.back")}
         </Link>
         <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>
@@ -110,7 +111,9 @@ export default async function AttendanceSessionPage({
           {t("marking.tally", tally)}
         </p>
 
-        {roster.length === 0 ? (
+        {session.status === "cancelled" ? (
+          <p role="status" style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("marking.cancelled")}</p>
+        ) : roster.length === 0 ? (
           <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("marking.noTeachers")}</p>
         ) : (
           <form action={saveAttendanceAction} style={{ display: "grid", gap: 12 }}>

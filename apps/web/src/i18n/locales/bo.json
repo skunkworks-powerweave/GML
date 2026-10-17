@@ -48,7 +48,8 @@
     "approvals": "ཆོག་མཆན།",
     "attendanceMarking": "སྦྱོང་བརྡར་ཚོགས་འཛུལ་འགོད།",
     "grading": "སྐར་རིམ།",
-    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།"
+    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།",
+    "training": "སྦྱོང་བརྡར།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",
@@ -121,14 +122,18 @@
     "rubrics": "ཚད་གཞི།",
     "scales": "སྐར་རིམ་གྱི་ཚད་ཐིག",
     "details": "ཞིབ་ཕྲ།",
-    "trail": "ལམ་ཕྲན།"
+    "trail": "ལམ་ཕྲན།",
+    "training": "སྦྱོང་བརྡར།",
+    "observe": "ལྟ་རྟོག",
+    "postings": "ལས་གནས།"
   },
   "role": {
     "super_admin": "སྤྱི་ཁྱབ་འགན་འཛིན།",
     "programme_admin": "ལས་གཞིའི་འགན་འཛིན།",
     "mentor": "ལམ་སྟོན་པ།",
     "observer": "བལྟ་ཞིབ་མཁན།",
-    "teacher": "དགེ་རྒན།"
+    "teacher": "དགེ་རྒན།",
+    "member": "ཚོགས་མི།"
   },
   "action": {
     "save": "ཉར་ཚགས།",

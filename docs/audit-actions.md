@@ -251,7 +251,16 @@ decision is an `approval.decided` row as well as the row below.
 
 | Action | Fires when | Metadata captured |
 |---|---|---|
-| `rtt.attendance.marked` | A `programme_admin` or `super_admin` saved teachers' attendance at an RTT session on `/attendance/[rttSessionId]` and at least one mark changed (a save that changes nothing writes nothing). Only teachers on the session's roster can be marked; each changed row records `marked_by_user_id` and `marked_at`. `entity_type` `rtt_session`, `entity_id` the session, `user_id` who marked | `changed` (rows written), `counts` (how many were set to each status: present / late / absent / excused), `allPresent` (true when "Mark all present" was pressed) |
+| `rtt.attendance.marked` | A `programme_admin`, a `super_admin`, or a trainer staffed on the session (spec 172, RT-17: a live `trainer` duty) saved teachers' attendance at an RTT session on `/attendance/[rttSessionId]` and at least one mark changed (a save that changes nothing writes nothing). Only teachers on the session's roster can be marked; each changed row records `marked_by_user_id` and `marked_at`. `entity_type` `rtt_session`, `entity_id` the session, `user_id` who marked | `changed` (rows written), `counts` (how many were set to each status: present / late / absent / excused), `allPresent` (true when "Mark all present" was pressed) |
+
+## training.observation.* — a training observer's feedback (spec 172, RT-20)
+
+Written on `/training/observe/[sessionId]` by the training observer staffed on that session (no one else can reach the form), INSIDE the write's transaction, so the observation and its audit row commit or roll back together. `entity_type` `training_observation`, `entity_id` the observation, `user_id` the observer.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `training.observation.saved` | A draft observation of a trainer or assistant on the session was saved (created or changed) | `rttSessionId`, `observedSessionStaffId` (the duty observed), `filled` (which feedback fields have text) |
+| `training.observation.submitted` | The observation was submitted; from then on the database refuses any change to it | `rttSessionId`, `observedSessionStaffId`, `filled` |
 
 ## system_settings.* — platform-wide tunables (spec 124)
 
@@ -414,6 +423,20 @@ which fields changed.
 | `teaching.session.updated` | A teacher changed an editable session (`session`) | `classId`, `subjectId`, `scheduledDate`, `status` |
 | `teaching.attendance.saved` | A teacher saved an editable session's attendance (`session`) from the roster form: every student marked, or Mark all present; the session's counts were recomputed in the same transaction | `present`, `absent`, `late`, `excused` (students marked each way), `attended` (present + late), `total` |
 | `teaching.attendance.imported` | A teacher uploaded an editable session's attendance as a CSV (`session`), written only when at least one student was marked; students the file does not name keep the mark they had, and the session's counts were recomputed in the same transaction | `rows` (data rows in the file), `marked` (students marked), `rejected` (rows not used), `present`, `absent`, `late`, `excused` (students the file marked each way), `attended` (present + late, over the whole session), `total` (students marked on the session) |
+
+## teacher.posting.* / teacher_postings.* — a teacher's posting history (`/admin/teachers/[id]/postings`, `lib/teachers/postings.ts`)
+
+A teacher's postings (migration 0046; spec 172 RT-04, RT-05) are a compliance record. The three `teacher.posting.*` rows are written by the server actions of `app/(authenticated)/admin/teachers/[id]/postings`, by `programme_admin` or `super_admin` (`user_id`), INSIDE the transaction that makes the change (`recordAuditTx`): the postings, `teachers.school_id` and the audit row commit or roll back together, and a refused operation writes nothing. `entity_type` is `teacher` and `entity_id` the teacher. Years only (BD-2); `schools` are ids, never names.
+
+The `/admin/data/teacher-postings` grid and its CSV write CLOSED postings only, through `admin.row.*` above (also inside the write's transaction); their CSV import and export are audited under the entity's `auditName` (`teacher-postings` -> `teacher_postings`), `entity_type` `teacher-postings`.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `teacher.posting.transferred` | An administrator transferred a teacher to another school: her current posting was closed in the year she left, a posting at the new school opened, and `teachers.school_id` moved | `fromSchoolId`, `toSchoolId`, `leftYear`, `startYear`, `closedPostingId`, `openedPostingId`, `removedClassLinks` (how many of her links to classes at other schools were removed; 0 unless the administrator asked) |
+| `teacher.posting.corrected` | An administrator corrected a current school that was recorded wrongly: the open posting was rewritten in place (no history row) and her links to classes at any other school were removed | `fromSchoolId`, `toSchoolId`, `correctedPostingId`, `removedClassLinks` |
+| `teacher.posting.added` | An administrator added an earlier, closed posting the history lacked | `postingId`, `schoolId`, `startYear` (null = years to be confirmed), `endYear` |
+| `teacher_postings.bulk_import` | A teacher-postings CSV was imported (closed postings; teacher and school may be named). `entity_type` `teacher-postings` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
+| `teacher_postings.bulk_export` | The teacher-postings CSV was downloaded. `entity_type` `teacher-postings` | `rowCount`, `filename`, `truncated` |
 
 ## Deferred prefixes (reserved but not yet wired)
 

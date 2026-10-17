@@ -127,7 +127,8 @@
     "attendance": "Attendance",
     "attendanceIntro": "Attendance taken at RTT sessions for {who, select, mentees {your mentees} other {every teacher}}{inPlace, select, yes { in {place}} other {}}, newest session first.",
     "noAttendance": "No attendance has been taken yet.",
-    "more": "Showing the first {limit} rows. Choose a subject to narrow the list."
+    "more": "Showing the first {limit} rows. Choose a subject to narrow the list.",
+    "currentSchool": "Current school: {school}"
   },
   "attendance": {
     "present": "Present",
@@ -466,6 +467,7 @@
     "more": "Each list shows the first {limit} sessions. Choose a subject or a day to see others.",
     "markedOf": "{marked} of {total} marked",
     "back": "← All sessions",
+    "cancelled": "This session was cancelled; attendance is not taken.",
     "tally": "{present} present · {late} late · {absent} absent · {excused} excused · {unmarked} not marked",
     "rosterTitle": "Teachers ({count})",
     "rosterIntroPlace": "Every active teacher at a school in {place}, where this subject is taught.",
@@ -481,7 +483,8 @@
     "saved": "{count, plural, =0 {Saved. Nothing had changed.} one {Saved: # mark changed.} other {Saved: # marks changed.}}",
     "error": {
       "not_on_roster": "One of those teachers is not on this session's roster. Nothing was saved.",
-      "invalid": "That form could not be read. Nothing was saved."
+      "invalid": "That form could not be read. Nothing was saved.",
+      "cancelled": "This session was cancelled. Nothing was saved."
     }
   }
 }

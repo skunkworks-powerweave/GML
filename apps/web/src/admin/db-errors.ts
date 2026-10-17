@@ -14,10 +14,18 @@
 // The sentence is in the viewer's language (adminData.dbError).
 
 import { getTableColumns } from "drizzle-orm";
+import { lookupOwn } from "@/lib/lookup";
 import type { Translate } from "./labels";
 import type { AdminEntity } from "./types";
 
 type PgError = { code?: string; detail?: string; column?: string; constraint?: string };
+
+/** Constraints that name the rule broken: constraint -> adminData message key (a sentence of its own). */
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  teacher_postings_no_overlap: "dbError.postingOverlap",
+  teacher_postings_one_open_uq: "dbError.postingOneOpen",
+  teacher_postings_years_check: "dbError.postingYears",
+};
 
 /** The form field whose SQL column is `sqlName`, or the SQL name if none. */
 function fieldFor(entity: AdminEntity, sqlName: string): string {
@@ -39,6 +47,9 @@ function keyColumns(detail: string | undefined): string[] {
 function writeProblem(entity: AdminEntity, err: unknown): { fields: string[]; key: string } {
   const e = (err ?? {}) as PgError;
   const fields = () => keyColumns(e.detail).map((c) => fieldFor(entity, c));
+  // A rule the database holds that is worth its own sentence (postings), before the generic ones below.
+  const named = lookupOwn(CONSTRAINT_MESSAGES, e.constraint);
+  if (named) return { fields: [], key: named };
   switch (e.code) {
     case "23505": {
       const f = fields();

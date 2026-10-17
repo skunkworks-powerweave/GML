@@ -47,6 +47,7 @@ import { programmesEntity } from "./entities/programmes";
 import { cohortsEntity } from "./entities/cohorts";
 import { programmeEnrolmentsEntity } from "./entities/programme-enrolments";
 import { enrolmentPhasesEntity } from "./entities/enrolment-phases";
+import { teacherPostingsEntity } from "./entities/teacher-postings";
 
 export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   // The tops of both hierarchies. Only the seed ever wrote them, so the
@@ -105,6 +106,10 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   cohorts: cohortsEntity,
   "programme-enrolments": programmeEnrolmentsEntity,
   "enrolment-phases": enrolmentPhasesEntity,
+  // A teacher's postings over time (migration 0046; spec 172 RT-05): closed postings only here,
+  // the current one is moved on /admin/teachers/[id]/postings. Audited inside the write.
+  // Test: tests/behaviour/admin-teacher-postings.test.ts.
+  "teacher-postings": teacherPostingsEntity,
 };
 
 export type AdminEntitySlug = keyof typeof ADMIN_ENTITIES;

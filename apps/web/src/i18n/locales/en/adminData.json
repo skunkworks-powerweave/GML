@@ -39,10 +39,21 @@
         "zoneId": "Zone",
         "contactPhone": "Phone",
         "headTeacherName": "Head",
-        "active": "Active"
+        "active": "Active",
+        "management": "Type"
       },
       "fields": {
-        "address": "Address"
+        "address": "Address",
+        "management": "School type"
+      },
+      "help": {
+        "management": "Government or private. Empty until recorded."
+      },
+      "enum": {
+        "management": {
+          "government": "government",
+          "private": "private"
+        }
       }
     },
     "zones": {
@@ -730,6 +741,30 @@
           "exempt": "exempt"
         }
       }
+    },
+    "teacher-postings": {
+      "label": "Teacher postings",
+      "columns": {
+        "teacherId": "Teacher",
+        "schoolId": "School",
+        "startYear": "First year",
+        "endYear": "Last year",
+        "source": "Source",
+        "notes": "Notes"
+      },
+      "help": {
+        "startYear": "Empty: the years are to be confirmed.",
+        "endYear": "Required here. A posting without an end year is the current school, which is changed on the teacher's postings page.",
+        "notes": "Optional, up to 240 characters."
+      },
+      "enum": {
+        "source": {
+          "backfill": "existing record (years not known)",
+          "auto": "recorded when the school changed",
+          "transfer": "transfer",
+          "admin": "entered by an administrator"
+        }
+      }
     }
   },
   "grid": {
@@ -820,7 +855,10 @@
     "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
     "phaseRecordProgramme": "must be the enrolment's programme, {programme}. Leave it blank to use that.",
     "phaseOfOtherProgramme": "must be a phase of the enrolment's programme, {programme}",
-    "phaseCompletedOn": "A completed phase needs the date it was completed; any other status has no date."
+    "phaseCompletedOn": "A completed phase needs the date it was completed; any other status has no date.",
+    "postingOpenOnPage": "A posting without an end year is the teacher's current school, so it cannot be added or re-opened here. Use Transfer or Correct the current school on the teacher's postings page (from the teacher's profile).",
+    "postingCurrentOnPage": "The current posting (no end year) must equal the teacher's current school. Its teacher, school and end year are changed on the teacher's postings page (Transfer or Correct the current school); only its start year and notes can be edited here.",
+    "postingEndsBeforeStart": "A posting cannot end before it starts"
   },
   "zod": {
     "required": "Required",
@@ -856,7 +894,10 @@
     "check": "a value is outside what this table allows",
     "format": "a value is not in the format this column needs",
     "tooLong": "a value is too long for its column",
-    "unknown": "the row could not be saved"
+    "unknown": "the row could not be saved",
+    "postingOverlap": "this teacher already has a posting that overlaps these years (two postings may share only the year of a move)",
+    "postingOneOpen": "this teacher already has a current posting (without an end year); change it on the teacher's postings page",
+    "postingYears": "the years are outside 1950-2100, or the end year is before the start year"
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
@@ -865,7 +906,8 @@
     "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first.",
     "programmeRttFixed": "RTT is built into the system: its code and workflow cannot be changed.",
     "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
-    "enrolmentHasPhases": "This enrolment has {count, plural, one {# phase record} other {# phase records}}. Delete {count, plural, one {it} other {them}} first, under Enrolment phases, so each removal is recorded."
+    "enrolmentHasPhases": "This enrolment has {count, plural, one {# phase record} other {# phase records}}. Delete {count, plural, one {it} other {them}} first, under Enrolment phases, so each removal is recorded.",
+    "postingOpen": "This is the teacher's current posting, so it cannot be deleted here. Use Transfer on the teacher's postings page to end it, or Correct the current school if it is wrong."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",
@@ -873,6 +915,7 @@
     "deletedAccount": "{label} (deleted account)",
     "wrongRole": "{label} (not a {roles} account)",
     "roleNoun": {
+      "member": "member",
       "teacher": "teacher",
       "observer": "observer",
       "mentor": "mentor",
@@ -1036,6 +1079,7 @@
       "empty": "Nobody has opened this package yet.",
       "notCounted": "not counted",
       "role": {
+        "member": "member",
         "teacher": "teacher",
         "observer": "observer",
         "mentor": "mentor",

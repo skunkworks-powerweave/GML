@@ -48,7 +48,8 @@
     "approvals": "Approvals",
     "attendanceMarking": "Mark training attendance",
     "grading": "Grading",
-    "studentProgress": "Student progress"
+    "studentProgress": "Student progress",
+    "training": "Training"
   },
   "navSection": {
     "programme": "Programme",
@@ -121,14 +122,18 @@
     "rubrics": "Rubrics",
     "scales": "Grade scales",
     "details": "Details",
-    "trail": "Breadcrumb"
+    "trail": "Breadcrumb",
+    "training": "Training",
+    "observe": "Observe",
+    "postings": "Postings"
   },
   "role": {
     "super_admin": "Super Admin",
     "programme_admin": "Programme Admin",
     "mentor": "Mentor",
     "observer": "Observer",
-    "teacher": "Teacher"
+    "teacher": "Teacher",
+    "member": "Member"
   },
   "action": {
     "save": "Save",

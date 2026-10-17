@@ -79,6 +79,7 @@ const CRUMB_KEY: Record<string, string> = {
   subjects: "subjects",
   teacher: "teacher",
   teachers: "teachers",
+  postings: "postings",
   online: "online",
   synchronous: "synchronous",
   asynchronous: "asynchronous",
@@ -89,6 +90,9 @@ const CRUMB_KEY: Record<string, string> = {
   // attendance and the grade scales and rubrics
   approvals: "approvals",
   attendance: "attendance",
+  // the staff workspace (spec 172)
+  training: "training",
+  observe: "observe",
   teaching: "teaching",
   classes: "classes",
   plans: "plans",
@@ -135,6 +139,8 @@ export const ROUTABLE: readonly string[] = [
   "/admin/scorm",
   "/admin/scorm/[id]",
   "/admin/system-settings",
+  // A teacher's posting history (spec 172, RT-04); /admin/teachers itself is not a page.
+  "/admin/teachers/[id]/postings",
   "/admin/transcode-jobs",
   "/admin/users",
   "/admin/whatsapp-log",
@@ -144,6 +150,9 @@ export const ROUTABLE: readonly string[] = [
   // Admins marking teachers' RTT attendance (teaching-records design).
   "/attendance",
   "/attendance/[rttSessionId]",
+  // The staff workspace and a training observer's form (spec 172, RT-18/RT-20).
+  "/training",
+  "/training/observe/[sessionId]",
   "/dashboard",
   "/forms",
   "/forms/[slug]",

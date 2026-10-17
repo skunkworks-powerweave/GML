@@ -96,6 +96,8 @@ const POLICIES: PolicyRule[] = [
   // initial password could keep records before choosing its own.
   { prefix: "/teaching", roles: LEGACY },
   { prefix: "/attendance", loggedIn: true },
+  // Any login: the page lists only its own live duties (spec 172, RT-18).
+  { prefix: "/training", loggedIn: true },
   // PUBLIC, and so deliberately absent: /login (and /login/*), /auth/*, and
   // /request-account -- "Request an account" is for someone with no login yet.
   // A path with no rule here passes straight through (matchPolicy below).
