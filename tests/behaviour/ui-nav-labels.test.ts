@@ -148,6 +148,8 @@ test("F126: in English the role-specific wording survives (a mentor's teach-back
   const adminSide = sidebarLabels(await render(h(Sidebar, { role: "super_admin" })));
   // Observation and mentorship, not a programme: "Programmes" now names RTT and ASCEND (spec 172, BQ-48 default).
   assert.equal(adminSide.get("programmes"), "Observation & mentoring");
+  // The breadcrumb word for the /admin/programmes and /programmes pages is not that item: it stays "Programmes".
+  assert.equal((loadMessages("en") as { crumb: Record<string, string> }).crumb.programmes, "Programmes");
   assert.equal(adminSide.get("users"), "People & Accounts");
 });
 
