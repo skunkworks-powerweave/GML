@@ -407,6 +407,7 @@ export const PRIMARY_NAV: Partial<Record<RoleName, NavItem[]>> = {
     { id: "repo", labelKey: "schoolsClasses", icon: "school", href: "/repo/schools", match: ["/repo"] },
     { id: "users", labelKey: "peopleAccounts", icon: "userPlus", href: "/admin/users" },
     { id: "rtt", labelKey: "rttTraining", icon: "rtt", href: "/rtt" },
+    // Labelled "Observation & mentoring" (nav.programmes): RTT and ASCEND are the programmes (spec 172, BQ-48 default).
     { id: "programmes", labelKey: "programmes", icon: "layers", href: "/observation", gate: "observation", match: ["/mentorship"] },
     { id: "tbl-all", labelKey: "management", icon: "grid", href: "/admin" },
     MORE_ITEM,

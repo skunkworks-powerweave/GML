@@ -37,14 +37,15 @@ type DataGroupId =
   | "mentorship"
   | "teaching"
   | "training"
+  | "programmes"
   | "assessmentSetup"
   | "history"
   | "other";
 
 const DATA_GROUPS: ReadonlyArray<{ id: DataGroupId; slugs: readonly string[] }> = [
-  { id: "geography", slugs: ["districts", "zones"] },
+  { id: "geography", slugs: ["states", "districts", "zones"] },
   { id: "schoolsClasses", slugs: ["schools", "classes", "subjects"] },
-  { id: "people", slugs: ["teachers", "learners", "teacher-classes"] },
+  { id: "people", slugs: ["teachers", "teacher-postings", "learners", "teacher-classes"] },
   { id: "mentorship", slugs: ["mentors", "mentor-pairings", "observation-cycles"] },
   {
     id: "teaching",
@@ -62,6 +63,23 @@ const DATA_GROUPS: ReadonlyArray<{ id: DataGroupId; slugs: readonly string[] }> 
   {
     id: "training",
     slugs: ["phases", "terms", "rtt-attendance", "rtt-sessions", "rtt-subjects", "rtt-modules", "rtt-lessons", "rtt-readings"],
+  },
+  // Spec 172: who takes part (RTT or ASCEND), who delivers it, and the tasks set.
+  {
+    id: "programmes",
+    slugs: [
+      "programmes",
+      "cohorts",
+      "programme-enrolments",
+      "enrolment-phases",
+      "ascend-participants",
+      "designations",
+      "assignments",
+      "programme-staff",
+      "session-staff",
+      "certifications",
+      "training-observations",
+    ],
   },
   {
     id: "assessmentSetup",
@@ -106,6 +124,7 @@ export default async function AdminIndexPage() {
     mentorship: t("index.groups.mentorship"),
     teaching: t("index.groups.teaching"),
     training: t("index.groups.training"),
+    programmes: t("index.groups.programmes"),
     assessmentSetup: t("index.groups.assessmentSetup"),
     history: t("index.groups.history"),
     other: t("index.groups.other"),

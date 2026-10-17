@@ -146,7 +146,8 @@ test("F126: in English the role-specific wording survives (a mentor's teach-back
   assert.equal(teacherSide.get("rtt"), "RTT Training");
   assert.equal(teacherSide.get("observation"), "My observations");
   const adminSide = sidebarLabels(await render(h(Sidebar, { role: "super_admin" })));
-  assert.equal(adminSide.get("programmes"), "Programmes");
+  // Observation and mentorship, not a programme: "Programmes" now names RTT and ASCEND (spec 172, BQ-48 default).
+  assert.equal(adminSide.get("programmes"), "Observation & mentoring");
   assert.equal(adminSide.get("users"), "People & Accounts");
 });
 
