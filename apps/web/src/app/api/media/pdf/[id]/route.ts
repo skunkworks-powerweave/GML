@@ -21,7 +21,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@gml/db";
 import { resources } from "@gml/db/schema";
-import { auth } from "@/auth";
+import { LEGACY_ROLES } from "@gml/shared/auth/roles";
+import { requireApiRole } from "@/lib/api-guards";
 import { recordAudit } from "@/lib/audit";
 import { storage, BUCKETS } from "@/lib/video/storage";
 
@@ -33,10 +34,10 @@ export async function GET(
 ) {
   const { id } = await params;
 
-  const session = await auth();
-  if (!session) {
-    return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-  }
+  // Reading material is for the five pre-spec-172 roles: a `member` (a trainer,
+  // a participant, a volunteer) has no RTT content until BQ-40 grants it.
+  const gate = await requireApiRole(LEGACY_ROLES);
+  if (gate.response) return gate.response;
 
   const [res] = await db
     .select({ id: resources.id, name: resources.name, fileKey: resources.fileKey, kind: resources.kind })
@@ -44,8 +45,8 @@ export async function GET(
     .where(eq(resources.id, id))
     .limit(1);
 
-  // Reading material is programme-wide by design -- any authenticated member of
-  // staff may open it -- so there is no per-object ownership check here, unlike
+  // Reading material is programme-wide by design -- any of the roles above may
+  // open it -- so there is no per-object ownership check here, unlike
   // video. A missing row still returns 404 rather than a distinct error.
   if (!res || !res.fileKey) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });

@@ -77,7 +77,7 @@ export default async function RepoSchoolsIndexPage({
 }) {
   const session = await auth();
   const t = await getTranslations("repo");
-  const role = session?.user?.role ?? "teacher";
+  const role = session?.user?.role ?? "member";
   // Mirrors src/admin/entities/schools.ts readRoles. The export route enforces
   // it server-side regardless; this only decides whether to offer the control.
   const canExport = role === "programme_admin" || role === "super_admin";

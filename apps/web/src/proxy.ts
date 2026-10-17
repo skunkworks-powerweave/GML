@@ -78,7 +78,7 @@ const POLICIES: PolicyRule[] = [
   { prefix: "/progress", roles: ["programme_admin", "super_admin"] },
   { prefix: "/dashboard", loggedIn: true },
   { prefix: "/observation", roles: LEGACY },
-  { prefix: "/rtt", loggedIn: true },
+  { prefix: "/rtt", roles: LEGACY },
   { prefix: "/mentorship", roles: LEGACY },
   { prefix: "/gate", roles: LEGACY },
   { prefix: "/videos", roles: LEGACY },

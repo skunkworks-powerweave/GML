@@ -26,7 +26,7 @@ const FIELD = "status:";
 export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const sessionId = formData.get("rttSessionId");
   if (!isUuid(sessionId)) notFound();
-  const { session } = await requireAttendanceMarker(sessionId);
+  const { session, isAdmin } = await requireAttendanceMarker(sessionId);
   const back = `/attendance/${sessionId}`;
 
   const marks = new Map<string, AttendanceStatus>();
@@ -40,7 +40,8 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   }
   const allPresent = formData.get("intent") === "all_present";
 
-  const input = { sessionId, marks, fillPresent: allPresent, actorId: session.user.id };
+  // A trainer never marks herself: her own row is off her roster (lib/rtt/attendance.ts sessionRoster).
+  const input = { sessionId, marks, fillPresent: allPresent, actorId: session.user.id, exceptUserId: isAdmin ? undefined : session.user.id };
   const result = (await cohortSession(db, sessionId)) ? await markCohortAttendance(db, input) : await markAttendance(db, input);
   if (!result.ok) {
     if (result.error === "not_found") notFound();

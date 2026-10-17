@@ -78,8 +78,15 @@ export type CohortRosterEntry = {
 
 const OPEN = ["active", "paused"];
 
-/** The cohort's open enrolments, and anyone already marked at the session. */
-export async function cohortRoster(db: Db, session: Pick<CohortSession, "id" | "cohortId">): Promise<CohortRosterEntry[]> {
+/**
+ * The cohort's open enrolments, and anyone already marked at the session.
+ * `exceptUserId`: the marking trainer's own enrolment is left out (no self-marking).
+ */
+export async function cohortRoster(
+  db: Db,
+  session: Pick<CohortSession, "id" | "cohortId">,
+  exceptUserId?: string,
+): Promise<CohortRosterEntry[]> {
   const rows = await db
     .select({
       enrolmentId: programmeEnrolments.id,
@@ -101,6 +108,9 @@ export async function cohortRoster(db: Db, session: Pick<CohortSession, "id" | "
       and(
         eq(programmeEnrolments.cohortId, session.cohortId),
         or(inArray(programmeEnrolments.status, OPEN), sql`${rttAttendance.id} IS NOT NULL`),
+        exceptUserId
+          ? sql`coalesce(${ascendParticipants.userId}, ${teachers.userId}) IS DISTINCT FROM ${exceptUserId}::uuid`
+          : undefined,
       ),
     )
     .orderBy(asc(sql`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})`), asc(programmeEnrolments.id));
@@ -113,12 +123,12 @@ const emptyCounts = (): Record<AttendanceStatus, number> =>
 /** Save marks for a cohort session as `actorId`; the same contract as lib/rtt/attendance.ts markAttendance. */
 export async function markCohortAttendance(
   db: Db,
-  input: { sessionId: string; marks: ReadonlyMap<string, AttendanceStatus>; fillPresent?: boolean; actorId: string },
+  input: { sessionId: string; marks: ReadonlyMap<string, AttendanceStatus>; fillPresent?: boolean; actorId: string; exceptUserId?: string },
 ): Promise<MarkResult> {
   const session = await cohortSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
   if (session.status === "cancelled") return { ok: false, error: "cancelled" };
-  const roster = await cohortRoster(db, session);
+  const roster = await cohortRoster(db, session, input.exceptUserId);
   const known = new Set(roster.map((r) => r.enrolmentId));
   for (const id of input.marks.keys()) if (!known.has(id)) return { ok: false, error: "not_on_roster" };
 

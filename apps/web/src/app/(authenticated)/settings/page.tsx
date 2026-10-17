@@ -46,7 +46,7 @@ export default async function SettingsPage() {
   const userId = session.user.id;
   const passwordRequired = session.user.mustChangePassword === true;
   const email = session.user.email ?? "—";
-  const role = session.user.role ?? "teacher";
+  const role = session.user.role ?? "member";
   const t = await getTranslations("home.settings");
   const tNav = await getTranslations("nav");
   const tRole = await getTranslations("role");

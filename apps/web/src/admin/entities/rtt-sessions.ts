@@ -162,5 +162,7 @@ export const rttSessionsEntity: AdminEntity = {
   // what tells the rows of one parent apart, so a file of thousands is not
   // compared against itself in one lump. A cohort's sessions have no subject: the cohort tells them apart.
   duplicateKey: ["title", "rttSubjectId", "sequence", "cohortId"],
+  // The way to a cohort session's attendance: /attendance lists sessions by RTT subject only.
+  rowLinks: [{ key: "attendance", href: (r) => `/attendance/${String(r.id)}`, show: (r) => r.status !== "cancelled" }],
   describeRow: (r) => `rtt-session:${r.title ?? r.id}`,
 };

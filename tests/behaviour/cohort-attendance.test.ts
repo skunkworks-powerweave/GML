@@ -13,6 +13,7 @@ import { signIn, outcome, form, closeAppDb, type TestUser } from "./_server-acti
 import { render, withAppRouter, openingTags, attr, decodeEntities } from "./_ui.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture } from "./_admin-fixture.js";
+import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -35,7 +36,8 @@ test("a cohort session's roster, marks keyed by enrolment, and who may take them
       const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
       const school = await f.row("schools", { zone_id: zone, name: `School ${t}`, code: `s${t.slice(-11)}` });
       const head = await f.row("teachers", { school_id: school, full_name: `Headmaster ${t}` });
-      const dolma = await f.row("programme_enrolments", { programme_id: programme, cohort_id: c1, ascend_participant_id: await leader("Dolma") });
+      const dolmaLeader = await leader("Dolma");
+      const dolma = await f.row("programme_enrolments", { programme_id: programme, cohort_id: c1, ascend_participant_id: dolmaLeader });
       const left = await f.row("programme_enrolments", { programme_id: programme, cohort_id: c1, ascend_participant_id: await leader("Left"), status: "withdrawn", ended_on: "2026-01-01" });
       const other = await f.row("programme_enrolments", { programme_id: programme, cohort_id: c2, ascend_participant_id: await leader("Other") });
       const headEnrol = await f.row("programme_enrolments", { programme_id: programme, cohort_id: c1, teacher_id: head });
@@ -58,8 +60,14 @@ test("a cohort session's roster, marks keyed by enrolment, and who may take them
       const marks = async () =>
         new Map((await c.query(`SELECT enrolment_id, status, marked_by_user_id FROM rtt_attendance WHERE rtt_session_id = $1`, [session])).rows.map((r) => [r.enrolment_id, r]));
 
+      // /attendance lists RTT sessions by subject; an admin reaches this one from the sessions table.
+      const link = ADMIN_ENTITIES["rtt-sessions"]!.rowLinks!.find((l) => l.key === "attendance")!;
+      assert.equal(link.href({ id: session, status: "scheduled" }), `/attendance/${session}`);
+      assert.equal(link.show!({ id: session, status: "cancelled" }), false, "not on a cancelled session");
+
       const page = await open(admin);
       assert.equal(page.kind, "returned", JSON.stringify(page));
+      assert.match(String((page as { value: unknown }).value), /href="\/admin\/data\/rtt-sessions"/, "and Back returns there");
       const html = String((page as { value: unknown }).value);
       const ids = openingTags(html, "li").map((tg) => attr(tg, "data-enrolment-id")).filter(Boolean);
       assert.deepEqual(new Set(ids), new Set([dolma, headEnrol]), "her cohort's open enrolments, no one else");
@@ -80,6 +88,19 @@ test("a cohort session's roster, marks keyed by enrolment, and who may take them
       await f.row("session_staff", { rtt_session_id: session, programme_staff_id: staff, user_id: trainer.id, responsibility: "trainer" });
       assert.deepEqual(await save(trainer, { [dolma]: "excused" }), { kind: "redirect", location: `/attendance/${session}?saved=1` });
       assert.equal((await marks()).get(dolma)?.marked_by_user_id, trainer.id);
+      // She never marks herself (plan E.9 B): a trainer enrolled in the cohort she trains is off her own roster.
+      await c.query(`UPDATE ascend_participants SET user_id = $1 WHERE id = $2`, [trainer.id, dolmaLeader]);
+      try {
+        const own = await open(trainer);
+        assert.equal(own.kind, "returned", JSON.stringify(own));
+        const ownIds = openingTags(String((own as { value: unknown }).value), "li").map((tg) => attr(tg, "data-enrolment-id"));
+        assert.ok(!ownIds.includes(dolma) && ownIds.includes(headEnrol), "her own row is not on her roster; the others are");
+        assert.deepEqual(await save(trainer, { [dolma]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=not_on_roster` });
+        assert.deepEqual(await save(trainer, {}, "all_present"), { kind: "redirect", location: `/attendance/${session}?saved=1` }, "Mark all present marks the others");
+        assert.equal((await marks()).get(dolma)?.status, "excused", "and leaves her own mark alone");
+      } finally {
+        await c.query(`UPDATE ascend_participants SET user_id = NULL WHERE id = $1`, [dolmaLeader]);
+      }
       const stranger: TestUser = { id: await f.user("member", "stranger"), role: "member" };
       assert.deepEqual(await open(stranger), { kind: "notFound" });
       assert.deepEqual(await save(stranger, { [dolma]: "present" }), { kind: "notFound" });
