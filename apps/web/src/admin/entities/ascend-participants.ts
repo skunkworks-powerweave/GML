@@ -94,6 +94,8 @@ export const ascendParticipantsEntity: AdminEntity = {
   mutateRoles: ["programme_admin", "super_admin"],
   piiAudited: true,
   auditInTransaction: true,
+  // Her own login: a member (an ASCEND leader) or a teacher (a headmaster also in RTT); never an admin's.
+  fields: { userId: { userRoles: ["member", "teacher"] } },
   displayColumns: [
     { key: "fullName" },
     { key: "phone" },
