@@ -19,10 +19,12 @@ import { touches } from "../rules";
 //
 // Rules the database also holds, said in words first (a raw foreign-key or
 // unique-index error names neither field): the cohort must be one of the
-// enrolment's programme (programme_enrolments_cohort_fk), a teacher has at
-// most one open (active or paused) enrolment per programme
-// (programme_enrolments_open_teacher_uq), and an open enrolment has no end
-// date while a closed one has one (programme_enrolments_open_check).
+// enrolment's programme (programme_enrolments_cohort_fk), an enrolment is for
+// exactly one person, a teacher or an ASCEND participant
+// (programme_enrolments_participant_check), that person has at most one open
+// (active or paused) enrolment per programme (programme_enrolments_open_*_uq),
+// and an open enrolment has no end date while a closed one has one
+// (programme_enrolments_open_check).
 //
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
 // Test: tests/behaviour/admin-programme-enrolments.test.ts.
@@ -34,7 +36,7 @@ async function enrolmentRules(
   row: Record<string, unknown>,
   before?: Record<string, unknown>,
 ): Promise<Record<string, AdminMessage> | null> {
-  const { programmeId, cohortId, teacherId, status } = row;
+  const { programmeId, cohortId, teacherId, ascendParticipantId, status } = row;
   const problems: Record<string, AdminMessage> = {};
 
   if (typeof programmeId === "string" && typeof cohortId === "string" && touches(["programmeId", "cohortId"], row, before)) {
@@ -50,12 +52,17 @@ async function enrolmentRules(
     }
   }
 
+  // The person is whichever of the two is set; the form refuses both or neither.
+  const [field, column, person] =
+    typeof teacherId === "string"
+      ? (["teacherId", programmeEnrolments.teacherId, teacherId] as const)
+      : (["ascendParticipantId", programmeEnrolments.ascendParticipantId, ascendParticipantId] as const);
   if (
     typeof programmeId === "string" &&
-    typeof teacherId === "string" &&
+    typeof person === "string" &&
     typeof status === "string" &&
     OPEN.includes(status) &&
-    touches(["programmeId", "teacherId", "status"], row, before)
+    touches(["programmeId", field, "status"], row, before)
   ) {
     const [other] = await db
       .select({ cohort: cohorts.code })
@@ -64,13 +71,13 @@ async function enrolmentRules(
       .where(
         and(
           eq(programmeEnrolments.programmeId, programmeId),
-          eq(programmeEnrolments.teacherId, teacherId),
+          eq(column, person),
           inArray(programmeEnrolments.status, [...OPEN]),
           typeof before?.id === "string" ? ne(programmeEnrolments.id, before.id) : undefined,
         ),
       )
       .limit(1);
-    if (other) problems.teacherId = { key: "validation.oneOpenEnrolment", values: { cohort: other.cohort } };
+    if (other) problems[field] = { key: "validation.oneOpenEnrolment", values: { cohort: other.cohort } };
   }
 
   return Object.keys(problems).length ? problems : null;
@@ -107,6 +114,7 @@ export const programmeEnrolmentsEntity: AdminEntity = {
     { key: "programmeId" },
     { key: "cohortId" },
     { key: "teacherId" },
+    { key: "ascendParticipantId" },
     { key: "status" },
     { key: "enrolledOn" },
     { key: "endedOn" },
@@ -119,7 +127,8 @@ export const programmeEnrolmentsEntity: AdminEntity = {
     .object({
       programmeId: z.string().uuid(),
       cohortId: z.string().uuid(),
-      teacherId: z.string().uuid(),
+      teacherId: z.string().uuid().optional().nullable(),
+      ascendParticipantId: z.string().uuid().optional().nullable(),
       status: z.enum(ENROLMENT_STATUSES).default("active"),
       // DATE columns: ISO only (admin/dates.ts). Blank on a new row: today (IST), the column's default.
       enrolledOn: z.string().trim().date("validation.isoDate").optional(),
@@ -131,8 +140,13 @@ export const programmeEnrolmentsEntity: AdminEntity = {
     .refine((v) => OPEN.includes(v.status) === !v.endedOn, {
       message: "validation.enrolmentOpenEnded",
       path: ["endedOn"],
+    })
+    // Also a CHECK in the database (programme_enrolments_participant_check).
+    .refine((v) => !v.teacherId !== !v.ascendParticipantId, {
+      message: "validation.enrolmentOnePerson",
+      path: ["teacherId"],
     }),
-  formFields: ["programmeId", "cohortId", "teacherId", "status", "enrolledOn", "endedOn", "statusReason", "source"],
+  formFields: ["programmeId", "cohortId", "teacherId", "ascendParticipantId", "status", "enrolledOn", "endedOn", "statusReason", "source"],
   // Who moved the status, and when: on a new enrolment, and whenever an edit or an import changes it.
   writeStamp: ({ userId, op, before, after }) => ({
     ...(op === "update" ? { updatedAt: new Date() } : {}),
@@ -142,5 +156,5 @@ export const programmeEnrolmentsEntity: AdminEntity = {
   }),
   validate: enrolmentRules,
   guardMutation: noPhaseRecords,
-  describeRow: (r) => `enrolment:${r.teacherId}/${r.cohortId}`,
+  describeRow: (r) => `enrolment:${r.teacherId ?? r.ascendParticipantId}/${r.cohortId}`,
 };

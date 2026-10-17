@@ -193,13 +193,16 @@ const LABELS: Record<string, LabelSource> = {
     join: { table: s.programmes, on: eq(s.programmes.id, s.cohorts.programmeId) },
     keys: [sql<string>`${s.programmes.code} || ' · ' || ${s.cohorts.code}`],
   },
-  // A person can be enrolled in several programmes and cohorts.
+  // A person can be enrolled in several programmes and cohorts. The person is a
+  // teacher or an ASCEND participant (exactly one), so neither is an inner join.
   programme_enrolments: {
     table: s.programmeEnrolments,
     id: s.programmeEnrolments.id,
-    label: sql<string>`${s.teachers.fullName} || ' · ' || ${s.programmes.code} || ' · ' || ${s.cohorts.code}`,
+    label: sql<string>`coalesce(
+      (SELECT ${s.teachers.fullName} FROM ${s.teachers} WHERE ${s.teachers.id} = ${s.programmeEnrolments.teacherId}),
+      (SELECT ${s.ascendParticipants.fullName} FROM ${s.ascendParticipants} WHERE ${s.ascendParticipants.id} = ${s.programmeEnrolments.ascendParticipantId})
+    ) || ' · ' || ${s.programmes.code} || ' · ' || ${s.cohorts.code}`,
     join: [
-      { table: s.teachers, on: eq(s.teachers.id, s.programmeEnrolments.teacherId) },
       { table: s.programmes, on: eq(s.programmes.id, s.programmeEnrolments.programmeId) },
       { table: s.cohorts, on: eq(s.cohorts.id, s.programmeEnrolments.cohortId) },
     ],
@@ -248,6 +251,12 @@ const LABELS: Record<string, LabelSource> = {
     id: s.designations.id,
     label: sql<string>`${s.designations.label}`,
     hide: eq(s.designations.active, true),
+  },
+  ascend_participants: {
+    table: s.ascendParticipants,
+    id: s.ascendParticipants.id,
+    label: sql<string>`${s.ascendParticipants.fullName}`,
+    hide: eq(s.ascendParticipants.active, true),
   },
 };
 
