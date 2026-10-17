@@ -268,6 +268,39 @@ test("an enrolment names a cohort of its own programme and one open enrolment pe
   });
 });
 
+test("an ASCEND participant is enrolled from the grid; both people or neither is refused, and one open enrolment per programme, in words", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-ascend");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const leader = await f.row("ascend_participants", { full_name: `Angmo ${t}`, institution_kind: "na" });
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      const cohort3 = await f.row("cohorts", { programme_id: w.prog2, code: `D${w.cohort2Code}`.slice(0, 16), label: `Third cohort ${t}` });
+      as(w.padmin, "programme_admin");
+      const base = { programmeId: w.prog2, cohortId: w.cohort2, status: "active", source: "manual" };
+
+      const neither = await create("programme-enrolments", base);
+      assert.equal(neither.ok, false, JSON.stringify(neither));
+      assert.match(neither.fieldErrors?.teacherId ?? "", /exactly one person/, JSON.stringify(neither));
+      const both = await create("programme-enrolments", { ...base, teacherId: w.t1, ascendParticipantId: leader });
+      assert.match(both.fieldErrors?.teacherId ?? "", /exactly one person/, JSON.stringify(both));
+
+      const made = await create("programme-enrolments", { ...base, ascendParticipantId: leader });
+      assert.equal(made.ok, true, JSON.stringify(made));
+      const { rows } = await c.query(`SELECT teacher_id, cohort_id FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      assert.deepEqual(rows, [{ teacher_id: null, cohort_id: w.cohort2 }]);
+
+      const second = await create("programme-enrolments", { ...base, cohortId: cohort3, ascendParticipantId: leader });
+      assert.equal(second.ok, false, JSON.stringify(second));
+      assert.match(second.fieldErrors?.ascendParticipantId ?? "", new RegExp(`already has an open enrolment in this programme \\(cohort ${w.cohort2Code}\\)`), JSON.stringify(second));
+      assert.doesNotMatch(JSON.stringify(second), /duplicate key|unique constraint|programme_enrolments_/i);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
 test("an enrolment's status change is undone when its audit row cannot be written", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("pe-fault");
