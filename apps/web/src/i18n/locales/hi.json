@@ -134,7 +134,8 @@
     "certifications": "प्रमाणन",
     "revoke": "निरस्त करें",
     "submissions": "असाइनमेंट प्रयास",
-    "cohorts": "समूह"
+    "cohorts": "समूह",
+    "programmeStaff": "कार्यक्रम स्टाफ़"
   },
   "role": {
     "super_admin": "सुपर एडमिन",

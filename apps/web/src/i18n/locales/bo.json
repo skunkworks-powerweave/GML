@@ -134,7 +134,8 @@
     "certifications": "ལག་ཁྱེར།",
     "revoke": "ཕྱིར་བླང་།",
     "submissions": "ལས་བགོས་ཀྱི་ཚོད་ལྟ།",
-    "cohorts": "ཚོགས་པ།"
+    "cohorts": "ཚོགས་པ།",
+    "programmeStaff": "ལས་གཞིའི་ལས་བྱེད།"
   },
   "role": {
     "super_admin": "སྤྱི་ཁྱབ་འགན་འཛིན།",

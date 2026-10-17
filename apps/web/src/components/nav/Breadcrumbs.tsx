@@ -82,6 +82,7 @@ const CRUMB_KEY: Record<string, string> = {
   postings: "postings",
   certifications: "certifications",
   revoke: "revoke",
+  "programme-staff": "programmeStaff",
   online: "online",
   synchronous: "synchronous",
   asynchronous: "asynchronous",
@@ -138,6 +139,7 @@ export const ROUTABLE: readonly string[] = [
   "/admin/audit",
   // A certification's revoke form (spec 172, RT-15); /admin/certifications itself is not a page.
   "/admin/certifications/[id]/revoke",
+  "/admin/programme-staff/[id]/revoke",
   "/admin/data/[entity]",
   "/admin/forms",
   "/admin/forms/[id]",

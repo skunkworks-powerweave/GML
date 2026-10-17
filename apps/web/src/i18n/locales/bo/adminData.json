@@ -859,6 +859,9 @@
           "staff": "ལས་བྱེད།",
           "volunteer": "རང་འདུན་ཞབས་ཞུ་བ།"
         }
+      },
+      "actions": {
+        "revoke": "ཕྱིར་བསྡུ།"
       }
     },
     "session-staff": {

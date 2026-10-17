@@ -859,6 +859,9 @@
           "staff": "कर्मचारी",
           "volunteer": "स्वयंसेवक"
         }
+      },
+      "actions": {
+        "revoke": "रद्द करें"
       }
     },
     "session-staff": {

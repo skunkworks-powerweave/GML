@@ -673,5 +673,25 @@
       "forbidden": "Only programme admins record completion."
     },
     "download": "Download as CSV"
+  },
+  "programmeStaffRevoke": {
+    "eyebrow": "Revoke a programme role",
+    "summary": "{role}, {programme}, from {validFrom} to {validTo}.",
+    "dataTable": "Back to the programme staff table",
+    "title": "End this role now",
+    "effects": "Revoking it removes {duties, plural, one {# session duty} other {# session duties}} from today on; past duties stay as history. The person loses that access on their next page. This cannot be undone.",
+    "reason": "Reason (required, kept in the audit log)",
+    "submit": "Revoke role",
+    "revokedTitle": "Revoked",
+    "revokedOn": "Revoked on {date}. Reason: {reason}",
+    "done": {
+      "revoked": "Role revoked. Its duties from today on have been removed."
+    },
+    "errors": {
+      "reason": "Give a reason for revoking the role.",
+      "alreadyRevoked": "This role was already revoked.",
+      "notFound": "That role is not there any more.",
+      "failed": "The role could not be revoked. Nothing changed; try again."
+    }
   }
 }

@@ -474,6 +474,7 @@ The one action of its own is the revoke at `/admin/certifications/[id]/revoke` (
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `certification.revoked` | An administrator revoked a certification with a reason: it was marked revoked, the programme roles resting on it were revoked, and those people's session duties from today on were removed. `entity_type` `certifications`, `entity_id` the certification, `user_id` the administrator | `holderUserId` (the certified person's login), `kind`, `reason`, `revokedRoles` (programme roles ended), `removedDuties` (session duties removed) |
+| `programme_staff.revoked` | A programme admin revoked a programme role on `/admin/programme-staff/[id]/revoke`, with a reason; written in the same transaction, after which the database removes the role's session duties from today on. `entity_type` `programme-staff`, `entity_id` the role | `holderUserId`, `staffRole`, `reason`, `removedDuties` |
 | `certifications.bulk_export` | The certifications CSV was downloaded (there is no import). `entity_type` `certifications` | `rowCount`, `filename`, `truncated` |
 | `programme_staff.bulk_import` | A programme-staff CSV was imported (person, programme and cohort may be named). `entity_type` `programme-staff` | `inserted`, `updated`, `skipped`, `updates`, `updatesTruncated` |
 | `programme_staff.bulk_export` | The programme-staff CSV was downloaded. `entity_type` `programme-staff` | `rowCount`, `filename`, `truncated` |

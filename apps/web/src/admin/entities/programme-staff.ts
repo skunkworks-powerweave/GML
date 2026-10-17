@@ -128,5 +128,7 @@ export const programmeStaffEntity: AdminEntity = {
   guardMutation: revokedStays,
   // A hand-made roster re-uploaded after a partial import (csv.ts): nothing in the table is unique.
   duplicateKey: ["userId", "programmeId", "staffRole", "validFrom"],
+  // End a role now, with a reason (its own page; the grid never edits the revoke fields).
+  rowLinks: [{ key: "revoke", href: (r) => `/admin/programme-staff/${String(r.id)}/revoke`, show: (r) => !r.revokedAt }],
   describeRow: (r) => `programme-staff:${r.userId}/${r.programmeId}/${r.staffRole}`,
 };
