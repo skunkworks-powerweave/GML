@@ -80,6 +80,7 @@ Four reviewers (security, database, RTT regression, flows), each finding re-chec
 | FLOW-4: a trainer could mark her own attendance | high | dca5dac (her own row is off her roster) | `rtt-attendance-marking`, `cohort-attendance` |
 | FLOW-3: admins had no way to a cohort session's attendance | high | dca5dac (Take attendance link per session) | `cohort-attendance` |
 | SEC-2: a member could open the RTT hub (captions, resource links) and stream resource PDFs | medium (was high) | 8f944f9 (legacy roles only) | `proxy-role-matrix`, `admin-platform-pdf-upload` |
+| RTT-2: a cancelled session still showed on the teacher's subject page with a Join link | medium (RTT regression) | b78b04d | `rtt-session-links` |
 
 The medium and low findings left open are listed in `readiness-report.md` and `release-readiness.md`.
 
@@ -92,6 +93,7 @@ On `integration/redesign-programmes`, with `next dev` against a local database a
 - Trainer on a phone: /training lists only her session; attendance marked; refused /admin, /repo/teachers, another person's attempt and the consent file. Found: a member could open /rtt (fixed in 8f944f9).
 - Programme admin: consent verified (no erase button for her); changes requested with a comment. Participant: attempt 2 sent. Super admin: approved; completion recorded with indicators shown; cohort CSV has a byte order mark; each step has its audit row.
 - RTT regression: teacher dashboard (redesign), /rtt (her phase and subjects), /teaching, empty /training, 404 on /programmes, /admin refused; mentor and observer dashboards, section gates as before, admin pages refused.
+- Re-check after round 2 (integration branch at c163963): admin index groups every table (no "Other"), the sidebar reads "Observation & mentoring", the participant detail page, the programme reports page (also at phone width: no page-level horizontal scroll) and the cohort's allocation section render the walkthrough's data correctly.
 - Found and fixed on the integration branch (f6cd32c): the redesign's admin index put every spec 172 table under "Other"; the super admin's "Programmes" item opened Observation (now "Observation & mentoring", BQ-48 default).
 
 ## Remaining engineering (17 Oct, implemented by Sonnet agents, each reviewed by an Opus reviewer, follow-ups applied)
