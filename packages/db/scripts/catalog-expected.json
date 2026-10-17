@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 49,
+  "numberedApplied": 51,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -21,7 +21,8 @@
     "017_class_carries_students.sql",
     "018_teacher_postings.sql",
     "019_training_delivery.sql",
-    "020_documents_bucket.sql"
+    "020_documents_bucket.sql",
+    "021_assignment_rules.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
@@ -42,6 +43,9 @@
     "ascend_participants",
     "assessment_marks",
     "assessments",
+    "assignment_submission_files",
+    "assignment_submissions",
+    "assignments",
     "audit_log",
     "certifications",
     "classes",

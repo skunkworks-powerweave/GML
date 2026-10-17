@@ -129,14 +129,17 @@ function reportNotices(pool: Pool): void {
 }
 
 /**
- * Report ledger rows that no migration file accounts for, before anything runs.
+ * Refuse to migrate when the ledger holds a row no migration file accounts for.
  *
  * drizzle's migrate() compares only the newest created_at and never checks a
  * stored hash, so a released file edited afterwards, or a ledger written from
- * another branch, goes unnoticed and the environments drift apart. Report-only
- * for now (spec 172, P0-08); task F2-06 makes a foreign row fatal.
+ * another branch, goes unnoticed and the environments drift apart. Such a row
+ * now stops the run BEFORE any DDL (spec 172, F2-06): deploy.sh migrates before
+ * anything serving changes, so the old stack keeps running. Run the read-only
+ * catalog check (packages/db/scripts/catalog-check.ts, foreignLedgerRows) to see
+ * it before a deploy.
  */
-async function reportLedger(pool: Pool, migrationsFolder: string): Promise<void> {
+async function checkLedger(pool: Pool, migrationsFolder: string): Promise<void> {
   const { rows: found } = await pool.query("SELECT to_regclass('drizzle.__drizzle_migrations') AS t");
   if (!found[0]?.t) return; // fresh database: nothing applied yet
   const known = new Set(readMigrationFiles({ migrationsFolder }).map((m) => m.hash));
@@ -146,7 +149,10 @@ async function reportLedger(pool: Pool, migrationsFolder: string): Promise<void>
   const foreign = rows.filter((r) => !known.has(r.hash));
   console.log(`[migrate] ledger: ${rows.length - foreign.length}/${rows.length} applied rows match a migration file`);
   for (const r of foreign) {
-    console.warn(`[migrate] WARNING: ledger row ${r.id} (hash ${r.hash.slice(0, 12)}) matches no migration file`);
+    console.error(`[migrate] ledger row ${r.id} (hash ${r.hash.slice(0, 12)}) matches no migration file`);
+  }
+  if (foreign.length) {
+    throw new Error(`${foreign.length} ledger row(s) match no migration file; nothing was migrated. Reconcile them first (catalog-check foreignLedgerRows).`);
   }
 }
 
@@ -164,7 +170,7 @@ async function main() {
   reportNotices(pool);
   const db = drizzle(pool);
   const migrationsFolder = resolve(__dirname, "..", "src", "migrations");
-  await reportLedger(pool, migrationsFolder);
+  await checkLedger(pool, migrationsFolder);
   console.log(`[migrate] applying drizzle migrations from ${migrationsFolder} ...`);
   await migrate(db, { migrationsFolder });
   console.log("[migrate] drizzle migrations done; applying _post SQL ...");

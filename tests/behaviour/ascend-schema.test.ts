@@ -6,6 +6,7 @@
 // enrolment; one current consent per participant and programme.
 
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
@@ -16,8 +17,9 @@ type PgError = { code?: string; constraint?: string };
 const violates = (constraint: string) => (e: PgError) => e.constraint === constraint;
 
 async function place(f: Fixture, t: string) {
-  const state = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
-  const other = await f.row("states", { name: `Other ${t}`, code: `o${t.slice(-7)}` });
+  // Random codes: varchar(8) and unique, shared with every other test that makes a State.
+  const state = await f.row("states", { name: `State ${t}`, code: randomUUID().slice(0, 8) });
+  const other = await f.row("states", { name: `Other ${t}`, code: randomUUID().slice(0, 8) });
   const district = await f.row("districts", { name: `D ${t}`, code: t.slice(-12), state_id: state });
   const district2 = await f.row("districts", { name: `D2 ${t}`, code: `x${t.slice(-11)}`, state_id: state });
   const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
