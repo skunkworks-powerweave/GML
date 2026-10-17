@@ -26,7 +26,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | P0-07 Upgrade check (CI) | IMPLEMENTED | `scripts/upgrade-check.sh`, `packages/db/scripts/fingerprint.ts`, job `upgrade` in `test.yml`. Passes locally; CI not yet run (branch not pushed) |
 | P0-08 Migration discipline | IMPLEMENTED | `tests/governance/test_182_migration_discipline.test.mjs`, `released-migrations.sha256`, ledger report in `migrate.ts` |
 | P0-09 Release the redesign | BLOCKED (owner: push, merge, deploy) | |
-| P0-10 Release runbook | NOT STARTED | |
+| P0-10 Release runbook | IMPLEMENTED (draft) | `release-runbook.md`. Needs IT review |
 | P0-11 Decision log | IN PROGRESS | `decisions.md`: proposed defaults await the owner |
 
 ## R1 (security and role foundation)
@@ -34,8 +34,8 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | Task | Status | Notes |
 |---|---|---|
 | F1-01 Allow-lists instead of "not a teacher means staff" | IMPLEMENTED | `STAFF_ROLES` in `roles.ts`; `rttScope`, `repoScope` and upload titles use it. Test: `role-least-privilege` |
-| F1-02 Remove `role ?? "teacher"` fallbacks | IN PROGRESS | Layout, Sidebar, BottomTabs and /menu now fall back to nothing / `member` (with F1-06). Dashboard, repo pages and settings still to do, on top of P0-09 |
-| F1-03 Allow-lists on legacy surfaces | IMPLEMENTED (partly) | Proxy: legacy prefixes (including `/gate`) limited to `LEGACY_ROLES`; quickfind returns nothing to other roles. The shared observer-eligibility helper is skipped (no behaviour change; revisit in R4) |
+| F1-02 Remove `role ?? "teacher"` fallbacks | IMPLEMENTED | Layout, Sidebar, BottomTabs and /menu (with F1-06); admin users, the four /repo pages and settings (1d20cdb) fall back to `member`. Governance: `test_185` refuses a teacher fallback anywhere in `apps/web/src` (the public request form's default choice is the named exception). Holds on the integration branch too |
+| F1-03 Allow-lists on legacy surfaces | IMPLEMENTED (partly) | Proxy: legacy prefixes (including `/gate`, and `/rtt` since 8f944f9) limited to `LEGACY_ROLES`; `/api/media/pdf` too; quickfind returns nothing to other roles. The shared observer-eligibility helper is skipped (no behaviour change; revisit in R4) |
 | F1-04 `actorStatus` for every role | IMPLEMENTED | `auth.ts`: per-request read for every role, an inactive mentors row locks the login, and `mentorIdFor` filters active. Tests: `role-deactivation`; auth fixtures given profiles |
 | F1-05 `recordAuditTx` | IMPLEMENTED | `lib/audit.ts`. Test: `audit-in-transaction` |
 | F1-06 `member` enum value and nav entries | IMPLEMENTED | 0044 (ADD VALUE alone); `member` in shared `ROLES`; nav and tabs: Home, Inbox, Settings; labels in en/hi/bo; empty FTUX tour. The redesign (P0-09) must carry these entries when it lands |
@@ -44,7 +44,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | DF-01 Draft privacy | BLOCKED (owner, BQ-31) | Fix the copy or the queries once decided |
 | DF-02 Upload tray final status (Sonnet) | IMPLEMENTED | `api/videos/[id]/status` + `WatchTranscode` in `UploadProgress.tsx`. Test: `upload-tray-status` |
 | DF-03 Session delete with videos refused (Sonnet) | IMPLEMENTED | Async `guardMutation` (with db) at all call sites; `guard.sessionHasVideos` in en/hi/bo. Test: `admin-session-video-guard` |
-| DF-04 Account approval links the roster row and keeps the phone (Sonnet) | IMPLEMENTED | `account-requests.ts`. Test: `account-request-approve` |
+| DF-04 Account approval links the roster row and keeps the phone (Sonnet) | IMPLEMENTED | `account-requests.ts`; links only on school + phone + name (b2dccf3, review finding SEC-1). Test: `account-request-approve` |
 
 ## R2 (programme spine)
 
@@ -75,11 +75,11 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | RT-13 `_post/019` rules | IMPLEMENTED | ee9ef8f. Test: `training-delivery-rules` (6), incl. revoke-vs-staff races |
 | RT-14 Capability map, per-request context, `requireCapability` | IMPLEMENTED | eeede0d. Tests: `training-access`, `test_184` |
 | RT-15 Certifications entity + revoke action (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-certifications`. Who awards and expiry rules: BQ-18 |
-| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. A revoke page for a programme role is a follow-up (a role ends by its end date or its certification) |
-| RT-17 Trainer attendance | IMPLEMENTED | eeede0d, a93b143. Assistants and an edit window wait on BQ-16 |
+| RT-16 Staffing entities (Sonnet) | IMPLEMENTED | b2457e7. Tests: `admin-programme-staff`, `admin-session-staff`, `admin-rtt-sessions`, `admin-db-errors-training`. Programme-role revoke page: a7fb71a, test `programme-role-revoke` |
+| RT-17 Trainer attendance | IMPLEMENTED | eeede0d, a93b143; no self-marking (dca5dac, review finding FLOW-4). Tests: `rtt-attendance-marking`, `cohort-attendance`. Assistants and an edit window wait on BQ-16 |
 | RT-18 `/training` workspace | IMPLEMENTED | eeede0d. Test: `training-workspace` |
 | RT-19 Merged nav | IMPLEMENTED | eeede0d, b2457e7 (My programmes). Test: `training-workspace` |
-| RT-20 Training observation form | IMPLEMENTED | eeede0d. Readers beyond the observer and admins wait on BQ-19 |
+| RT-20 Training observation form | IMPLEMENTED (part) | eeede0d. The calendar still shows the facilitator from session notes, not the staffed trainers (TA-01). Readers beyond the observer and admins wait on BQ-19 |
 | RT-21 Trainer access to RTT content | BLOCKED (BQ-40) | |
 
 ## R5 (ASCEND tracking)
@@ -92,7 +92,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | AS-04 ASCEND entities (Sonnet) | IMPLEMENTED | b2457e7. Test: `admin-ascend-participants` (8) |
 | AS-05 Consent lifecycle + erasure runbook | IMPLEMENTED | b2457e7. Test: `consent-review`. Blocking or flag, retention and viewers: BQ-24 (flag only today; retention needs legal review) |
 | AS-06 ASCEND admin overview + participant detail + login link | IN PROGRESS | Overview and cohort page done (AR-01). A participant's own detail page and linking a login to her profile from it are still to do (the registry grid edits `user_id`) |
-| AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Test: `cohort-attendance` |
+| AS-07 Cohort-session attendance | IMPLEMENTED | a93b143. Admins reach it from the sessions table (dca5dac, review finding FLOW-3). Test: `cohort-attendance`. Webinar minutes have no writer yet (FLOW-7, BQ-26) |
 | AS-08 Participant view (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-participant` |
 | AS-09 Progress library (Sonnet) | IMPLEMENTED | b2457e7. Test: `programmes-progress` |
 
@@ -101,7 +101,7 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 | Task | Status | Notes |
 |---|---|---|
 | AS-10 Migration 0049 + `_post/021` | IMPLEMENTED | 895e890. Test: `assignments` (3) |
-| AS-11 Library + participant pages (Sonnet) + evidence files | IMPLEMENTED | b2457e7. Tests: `assignments`, `programmes-assignments` (7), `documents-api`. An admin grid for creating tasks: use the registry once an `assignments` entity is added (follow-up) |
+| AS-11 Library + participant pages (Sonnet) + evidence files | IMPLEMENTED | b2457e7. Tests: `assignments`, `programmes-assignments` (7), `documents-api`. Admin grid for tasks: `assignments` entity (deaca1b), test `admin-assignments` |
 | AS-12 Approvals handler, admin review | IMPLEMENTED | b2457e7. Audited in the transaction |
 | AS-13 Trainer review | BLOCKED (BQ-17) | |
 
@@ -118,4 +118,9 @@ Task definitions, dependencies and acceptance criteria are in `plan.md` §G.2. E
 
 ## QA
 
-All QR-01..07 tasks need staging (P0-02) except QR-03 and QR-07, which are NOT STARTED.
+All QR-01..07 tasks need staging (P0-02) except QR-03 and QR-07.
+
+| Task | Status | Notes |
+|---|---|---|
+| QR-03 Post-deploy invariants | IMPLEMENTED (part) | 1e86723: `catalog-check.ts` invariants (one open posting per teacher at her school, programmes present, one participant per enrolment, no future duties under revoked roles); exit 1 on a broken one. Not yet: the RTT-enrolment invariant (waits on F2-05) and a PUBLIC EXECUTE check |
+| QR-07 Release docs | IMPLEMENTED (part) | `release-readiness.md`, `release-runbook.md` |

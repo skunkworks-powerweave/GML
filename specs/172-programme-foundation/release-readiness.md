@@ -16,7 +16,7 @@
 
 - **P0-06:** IT runs the read-only catalog check against production (see `quickstart.md`). Not run.
 - **P0-09:** the redesign is pushed, reviewed, merged and released. Not done; the owner must approve.
-- **P0-10:** release runbook (mandatory pre-release backup, CSV freeze, rollback floors). Not written yet.
+- **P0-10:** release runbook drafted in `release-runbook.md` (pre-release backup, CSV freeze, rollback floors, checks). Needs IT review.
 - **P0-11:** owner sign-off on the MVP-blocking business questions (`decisions.md`). Pending.
 - **Backup and restore:** the drill covers the database only (`storage_verified:false`). A storage drill is planned in QR-06.
 
@@ -29,7 +29,7 @@
   - Before release, run the catalog check's `mentorLoginsWithoutActiveMentorRow` count against production. Accounts with an *inactive* row will be locked out.
 - **Load:** one extra primary-key read per request for non-admin roles. PR #23 must be merged first.
 - **Sessions with videos:** deleting a classroom session with videos attached is refused in the admin grid.
-- **Account approval** links an existing unlinked roster row (same school, same phone) instead of creating a duplicate, and stores the phone on the login.
+- **Account approval** links an existing unlinked roster row only when the school, the phone and the name all match (b2dccf3; number and school alone could hand one teacher's records to someone else), instead of creating a duplicate, and stores the phone on the login.
 
 ## Schema releases on this branch (none applied outside scratch databases)
 
@@ -56,7 +56,8 @@
 ## Behaviour changes in R2-R7 that operators must know about
 
 - **New role `member`.** Admins can create logins with it. It opens nothing by itself: Home, Inbox and Settings, plus Training when the login holds a live programme role, and My programmes when it has an ASCEND profile.
-- **Trainers take attendance** at the sessions they are staffed on. Assistants do not until BQ-16 is answered.
+- **Trainers take attendance** at the sessions they are staffed on, never their own row (dca5dac). Assistants do not until BQ-16 is answered. Admins reach a cohort session's sheet from the sessions table.
+- **`/rtt` and reading-material PDFs** are for the five pre-spec-172 roles only (8f944f9); a `member` gets 403 until BQ-40 is answered.
 - **Indigenous trainers** need a live certification (BD-4). The database refuses a role or a duty without one, for every writer including CSV.
 - **Consent forms** are stored in the private `documents` bucket. Only the participant and programme admins can open one, and each view is audited first. Erasing a form is a super admin's job and has a runbook in `docs/operations.md`: the DR mirror keeps a copy that a person must delete.
 - **Meeting cancellation keeps the meeting** as cancelled instead of deleting it. Cancelled meetings leave every count.
@@ -66,6 +67,7 @@
 ## Known gaps to close before release
 
 - Hindi and Bhoti strings added in spec 172 are drafts and need native review, the consent wording first.
-- Nothing has been looked at in a real browser or on a phone; rendering is covered by server-render tests only.
-- The redesign (P0-09) still has to absorb the nav entries for `member`, Training and My programmes.
-- Still to build: F2-05 (blocked on BQ-02/03), F2-07, AS-13, the dashboard's programme filter (AR-02), and a revoke page for a programme role.
+- Browser and phone walkthrough done on the local integration branch (17 Oct, local stack only; `test-evidence.md`). Not done on staging or a real device.
+- The redesign absorbs the nav entries for `member`, Training and My programmes on the local branch `integration/redesign-programmes`; it is not pushed or reviewed (P0-09).
+- `_post` files run with no `lock_timeout` (review finding DB-2, medium): run releases in the window and watch for blocked writes.
+- Still to build: F2-05 (blocked on BQ-02/03), F2-07 (BQ-39), AS-13 (BQ-17), the dashboard's programme filter and the phase/zone reports (AR-02), the staff PII projection (SC-02), the allocation report (TA-09). Medium and low review findings are listed in `test-evidence.md`.
