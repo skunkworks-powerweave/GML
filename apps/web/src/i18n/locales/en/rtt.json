@@ -485,6 +485,8 @@
       "not_on_roster": "One of those teachers is not on this session's roster. Nothing was saved.",
       "invalid": "That form could not be read. Nothing was saved.",
       "cancelled": "This session was cancelled. Nothing was saved."
-    }
+    },
+    "rosterIntroCohort": "{cohort}: everyone enrolled, and anyone already marked here.",
+    "noEnrolments": "Nobody is enrolled in this session's cohort yet."
   }
 }

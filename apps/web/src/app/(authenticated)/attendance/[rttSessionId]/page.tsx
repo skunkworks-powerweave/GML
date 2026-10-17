@@ -22,6 +22,8 @@ import { requireAttendanceMarker } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
 import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } from "@/lib/rtt/attendance";
 import { placeLabel } from "@/lib/rtt/scope";
+import type { AttendanceStatus } from "@/lib/rtt/progress";
+import { cohortRoster, cohortSession } from "@/lib/training/attendance";
 import { saveAttendanceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -58,9 +60,16 @@ export default async function AttendanceSessionPage({
   const t = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
 
-  const session = await markingSession(db, id);
+  // An RTT session, whose subject's place decides the roster, or a cohort's,
+  // whose open enrolments do (spec 172, AS-07; lib/training/attendance.ts).
+  const rtt = await markingSession(db, id);
+  const cohort = rtt ? null : await cohortSession(db, id);
+  const session = rtt ?? cohort;
   if (!session) notFound();
-  const roster = await sessionRoster(db, session);
+  type Row = { key: string; fullName: string; hindiName: string | null; where: string; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean };
+  const roster: Row[] = rtt
+    ? (await sessionRoster(db, rtt)).map((r) => ({ ...r, key: r.teacherId, where: `${r.schoolName} · ${r.zoneName}` }))
+    : (await cohortRoster(db, cohort!)).map((r) => ({ ...r, key: r.enrolmentId, where: r.workplace ?? "" }));
 
   const tally = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
   for (const r of roster) tally[r.status ?? "unmarked"] += 1;
@@ -76,7 +85,7 @@ export default async function AttendanceSessionPage({
           {t("marking.back")}
         </Link>
         <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>
-          {session.subjectName}
+          {rtt ? rtt.subjectName : `${cohort!.programmeName} · ${cohort!.cohortLabel}`}
         </div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{session.title}</h1>
         <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -85,7 +94,7 @@ export default async function AttendanceSessionPage({
             <span>· {SESSION_TYPES.has(session.type) ? t(`sessionType.${session.type}`) : session.type}</span>
           ) : null}
           {session.durationMin ? <span>· {t("common.minutes", { minutes: session.durationMin })}</span> : null}
-          <span>· {session.place ? t("subject.onlyIn", { place: placeLabel(session.place) }) : t("placePicker.whole")}</span>
+          {rtt ? <span>· {rtt.place ? t("subject.onlyIn", { place: placeLabel(rtt.place) }) : t("placePicker.whole")}</span> : null}
         </div>
       </div>
 
@@ -114,7 +123,7 @@ export default async function AttendanceSessionPage({
         {session.status === "cancelled" ? (
           <p role="status" style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("marking.cancelled")}</p>
         ) : roster.length === 0 ? (
-          <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("marking.noTeachers")}</p>
+          <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t(rtt ? "marking.noTeachers" : "marking.noEnrolments")}</p>
         ) : (
           <form action={saveAttendanceAction} style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="rttSessionId" value={session.id} />
@@ -122,16 +131,18 @@ export default async function AttendanceSessionPage({
               <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
                 <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t("marking.rosterTitle", { count: roster.length })}</h2>
                 <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
-                  {session.place
-                    ? t("marking.rosterIntroPlace", { place: placeLabel(session.place) })
-                    : t("marking.rosterIntroWhole")}
+                  {cohort
+                    ? t("marking.rosterIntroCohort", { cohort: cohort.cohortLabel })
+                    : rtt!.place
+                      ? t("marking.rosterIntroPlace", { place: placeLabel(rtt!.place) })
+                      : t("marking.rosterIntroWhole")}
                 </div>
               </div>
               <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                 {roster.map((r, i) => (
                   <li
-                    key={r.teacherId}
-                    data-teacher-id={r.teacherId}
+                    key={r.key}
+                    {...(rtt ? { "data-teacher-id": r.key } : { "data-enrolment-id": r.key })}
                     style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none" }}
                   >
                     {/* The legend names the teacher for each of her four
@@ -144,9 +155,9 @@ export default async function AttendanceSessionPage({
                             {r.hindiName}
                           </span>
                         ) : null}
-                        <span style={{ display: "block", fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
-                          {r.schoolName} · {r.zoneName}
-                        </span>
+                        {r.where ? (
+                          <span style={{ display: "block", fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{r.where}</span>
+                        ) : null}
                       </legend>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                         {MARKING_ORDER.map((status) => {
@@ -170,7 +181,7 @@ export default async function AttendanceSessionPage({
                             >
                               <input
                                 type="radio"
-                                name={`status:${r.teacherId}`}
+                                name={`status:${r.key}`}
                                 value={status}
                                 defaultChecked={chosen}
                               />

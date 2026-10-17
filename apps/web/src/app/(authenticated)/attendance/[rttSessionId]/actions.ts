@@ -18,6 +18,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireAttendanceMarker } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { isAttendanceStatus, markAttendance } from "@/lib/rtt/attendance";
+import { cohortSession, markCohortAttendance } from "@/lib/training/attendance";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 
 const FIELD = "status:";
@@ -31,14 +32,16 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const marks = new Map<string, AttendanceStatus>();
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith(FIELD)) continue;
-    const teacherId = key.slice(FIELD.length);
+    // A teacher (an RTT session) or an enrolment (a cohort's session).
+    const who = key.slice(FIELD.length);
     // The form offers these values only: anything else is a crafted post.
-    if (!isUuid(teacherId) || !isAttendanceStatus(value)) redirect(`${back}?error=invalid`);
-    marks.set(teacherId, value);
+    if (!isUuid(who) || !isAttendanceStatus(value)) redirect(`${back}?error=invalid`);
+    marks.set(who, value);
   }
   const allPresent = formData.get("intent") === "all_present";
 
-  const result = await markAttendance(db, { sessionId, marks, fillPresent: allPresent, actorId: session.user.id });
+  const input = { sessionId, marks, fillPresent: allPresent, actorId: session.user.id };
+  const result = (await cohortSession(db, sessionId)) ? await markCohortAttendance(db, input) : await markAttendance(db, input);
   if (!result.ok) {
     if (result.error === "not_found") notFound();
     redirect(`${back}?error=${result.error}`);
