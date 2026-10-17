@@ -144,6 +144,10 @@ test("an administrator uploads a PDF, saves the resource, and the viewer serves 
     const served = await media.GET(new Request(`http://app.test/api/media/pdf/${id.id}`), { params: Promise.resolve({ id: id.id }) });
     assert.equal(served.status, 200);
     assert.deepEqual(Buffer.from(await served.arrayBuffer()), PDF);
+    // A member (a trainer, an ASCEND participant) has no RTT reading material until BQ-40 grants it.
+    signIn({ id: padmin, role: "member" });
+    const refused = await media.GET(new Request(`http://app.test/api/media/pdf/${id.id}`), { params: Promise.resolve({ id: id.id }) });
+    assert.equal(refused.status, 403);
 
     // A web link on its own still makes a resource.
     signIn({ id: padmin, role: "programme_admin" });

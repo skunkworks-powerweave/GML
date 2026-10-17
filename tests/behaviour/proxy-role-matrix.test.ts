@@ -40,7 +40,7 @@ const EXPECTED: ReadonlyArray<readonly [prefix: string, allow: readonly string[]
   ["/progress", ADMIN],
   ["/dashboard", SIGNED_IN],
   ["/observation", LEGACY],
-  ["/rtt", SIGNED_IN],
+  ["/rtt", LEGACY],
   ["/mentorship", LEGACY],
   ["/gate", LEGACY],
   ["/videos", LEGACY],
