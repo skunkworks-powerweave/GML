@@ -703,7 +703,7 @@
   },
   "report": {
     "title": "Programme reports",
-    "note": "One row for each programme, cohort and phase. The enrolment, session, attendance and task figures belong to the cohort and repeat on each of its phases, so do not add them across phases. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",
+    "note": "One row for each programme, cohort and phase. A cohort's enrolment, session, attendance and task figures are on its first row only, so each column adds up. RTT shows — for sessions, attendance and phases: RTT sessions are not held per cohort, and a teacher's phase is kept on her record. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",
     "filters": {
       "programme": "Programme",
       "cohort": "Cohort",

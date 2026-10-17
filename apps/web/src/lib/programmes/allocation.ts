@@ -8,6 +8,9 @@
 //
 // A session with nobody staffed on it is listed too, with no duties: an
 // allocation report that hid the gaps would hide the thing an admin looks for.
+// A cancelled session keeps its duties as history (_post/019), listed under it,
+// but they are not live: that session will never run (as lib/programmes/progress.ts
+// keeps cancelled sessions out of every figure).
 
 import { asc, eq, sql } from "drizzle-orm";
 import { programmeStaff, rttSessions, sessionStaff, users } from "@gml/db/schema";
@@ -98,7 +101,7 @@ export async function cohortAllocation(db: Db, cohortId: string): Promise<Cohort
     };
     session.duties.push(duty);
     const total = people.get(duty.userId) ?? { userId: duty.userId, person: duty.person, live: 0 };
-    if (!duty.removedAt) total.live += 1;
+    if (!duty.removedAt && session.status !== "cancelled") total.live += 1;
     people.set(duty.userId, total);
   }
   return {

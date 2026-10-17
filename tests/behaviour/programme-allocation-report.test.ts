@@ -77,9 +77,13 @@ async function allocated(f: Fixture, c: Client, t: string) {
   await w.duty(s2, roles.nameless, nameless, "support");
   await c.query(`UPDATE session_staff SET removed_at = now(), removed_by_user_id = $2, removal_reason = 'fell ill' WHERE id = $1`, [first, w.admin]);
   await w.duty(s2, roles.assistant, assistant, "assistant_trainer");
+  // Staffed, then cancelled: the duty stays as history but is no longer live.
+  const s4 = await w.session(7);
+  await w.duty(s4, roles.trainer, trainer, "trainer");
+  await c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now(), cancelled_by_user_id = $2, cancel_reason = 'snow on the pass' WHERE id = $1`, [s4, w.admin]);
   // Deleted first, before the sessions and roles they stand on.
-  f.defer(`DELETE FROM session_staff WHERE rtt_session_id = ANY($1)`, [[s1, s2, s3, elsewhere]]);
-  return { ...w, trainer, assistant, observer, nameless, sessions: [s1, s2, s3], other };
+  f.defer(`DELETE FROM session_staff WHERE rtt_session_id = ANY($1)`, [[s1, s2, s3, s4, elsewhere]]);
+  return { ...w, trainer, assistant, observer, nameless, sessions: [s1, s2, s3, s4], other };
 }
 
 /** The report as the database says it: every duty on the cohort's sessions, and each person's live total. */
@@ -97,7 +101,7 @@ async function rawReport(c: Client, cohort: string) {
     )
   ).rows;
   const live = new Map<string, number>();
-  for (const r of rows) live.set(r.user_id, (live.get(r.user_id) ?? 0) + (r.removed_at ? 0 : 1));
+  for (const r of rows) live.set(r.user_id, (live.get(r.user_id) ?? 0) + (r.removed_at || r.status === "cancelled" ? 0 : 1));
   const unstaffed = (
     await c.query(`SELECT count(*)::int AS n FROM rtt_sessions s WHERE s.cohort_id = $1 AND NOT EXISTS (SELECT 1 FROM session_staff WHERE rtt_session_id = s.id)`, [cohort])
   ).rows[0].n as number;
@@ -112,10 +116,10 @@ test("the allocation report equals a raw SQL query on the page and in the CSV; a
     try {
       const w = await allocated(f, c, t);
       const { rows, live, unstaffed } = await rawReport(c, w.cohort);
-      assert.equal(rows.length, 6, "the duties of the first two sessions, the removed one included");
+      assert.equal(rows.length, 7, "the duties of the staffed sessions, the removed one and the cancelled session's included");
       assert.equal(unstaffed, 1);
       assert.equal(live.get(w.assistant), 1, "the removed duty is not counted");
-      assert.equal(live.get(w.trainer), 2, "the other cohort's duty is not counted");
+      assert.equal(live.get(w.trainer), 2, "neither the other cohort's duty nor the cancelled session's is counted");
       signIn({ id: w.admin, role: "programme_admin" });
 
       const html = await view(w.cohort);

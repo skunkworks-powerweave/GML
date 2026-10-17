@@ -7,7 +7,7 @@
 import { db } from "@gml/db";
 import { apiRateLimit, requireApiRole } from "@/lib/api-guards";
 import { recordAudit } from "@/lib/audit";
-import { programmeReport, reportFilter } from "@/lib/programmes/reports";
+import { programmeReport, reportFilter, shown } from "@/lib/programmes/reports";
 import { csvDownload } from "@/lib/teaching/csv";
 
 export const dynamic = "force-dynamic";
@@ -47,27 +47,30 @@ export async function GET(req: Request) {
   });
 
   const rows = await programmeReport(db, filter);
-  const n = (v: number) => String(v);
-  const data = rows.map((r) => ({
-    programme: r.programme,
-    cohort: r.cohort,
-    phase: r.phase ?? "",
-    enrolments_active: n(r.enrolments.active),
-    enrolments_paused: n(r.enrolments.paused),
-    enrolments_withdrawn: n(r.enrolments.withdrawn),
-    enrolments_completed: n(r.enrolments.completed),
-    enrolments_not_completed: n(r.enrolments.not_completed),
-    sessions_held: n(r.sessionsHeld),
-    attended: n(r.attended),
-    possible: n(r.possible),
-    required_tasks_done: n(r.tasksDone),
-    required_tasks: n(r.tasksRequired),
-    phase_not_started: n(r.phaseStatus.not_started),
-    phase_in_progress: n(r.phaseStatus.in_progress),
-    phase_completed: n(r.phaseStatus.completed),
-    phase_incomplete: n(r.phaseStatus.incomplete),
-    phase_exempt: n(r.phaseStatus.exempt),
-  }));
+  // Blank where the page shows "—" (lib/programmes/reports.ts shown), so every column adds up.
+  const data = shown(rows).map(({ row: r, cohort, sessions, phase }) => {
+    const n = (v: number, on: boolean) => (on ? String(v) : "");
+    return {
+      programme: r.programme,
+      cohort: r.cohort,
+      phase: r.phase ?? "",
+      enrolments_active: n(r.enrolments.active, cohort),
+      enrolments_paused: n(r.enrolments.paused, cohort),
+      enrolments_withdrawn: n(r.enrolments.withdrawn, cohort),
+      enrolments_completed: n(r.enrolments.completed, cohort),
+      enrolments_not_completed: n(r.enrolments.not_completed, cohort),
+      sessions_held: n(r.sessionsHeld, sessions),
+      attended: n(r.attended, sessions),
+      possible: n(r.possible, sessions),
+      required_tasks_done: n(r.tasksDone, cohort),
+      required_tasks: n(r.tasksRequired, cohort),
+      phase_not_started: n(r.phaseStatus.not_started, phase),
+      phase_in_progress: n(r.phaseStatus.in_progress, phase),
+      phase_completed: n(r.phaseStatus.completed, phase),
+      phase_incomplete: n(r.phaseStatus.incomplete, phase),
+      phase_exempt: n(r.phaseStatus.exempt, phase),
+    };
+  });
   await recordAudit({
     action: "programme_report.exported",
     entityType: "programme_report",

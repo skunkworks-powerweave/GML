@@ -13,9 +13,14 @@
 //   phase          the status counts of THIS phase from enrolment_phases, over the
 //                  enrolments not withdrawn, "not_started" where she has no row
 //
-// A phase row repeats its cohort's enrolment, session, attendance and task
-// figures (they belong to the cohort, not to a phase), so those are never
-// added across the phases of one cohort.
+// A phase row carries its cohort's enrolment, session, attendance and task
+// figures (they belong to the cohort, not to a phase); `shown` puts them on the
+// cohort's first row only, so a column of the page or the CSV adds up.
+//
+// RTT's rows show no sessions, attendance or phase status: RTT sessions have no
+// cohort and RTT marks are keyed by teacher, and an RTT teacher's phase is her
+// record's (teachers.current_phase_id), not enrolment_phases. Zeros there would
+// read as real figures.
 //
 // A participant's place is her ASCEND profile's district and zone or, for an
 // RTT teacher, her current school's zone and its district. With a place chosen
@@ -34,6 +39,8 @@ export type ReportFilter = { programmeId: string | null; cohortId: string | null
 export type ReportRow = {
   programmeId: string;
   programme: string;
+  /** programmes.workflow: 'rtt' or 'tracking'. */
+  workflow: string;
   cohortId: string;
   cohort: string;
   /** Null for a programme that has no phases. */
@@ -52,7 +59,8 @@ export const PHASE_STATUSES = ["not_started", ...ENROLMENT_PHASE_STATUSES] as co
 
 /** The filter a request asks for: an id that is not a uuid is no filter, one that matches nothing shows nothing. */
 export function reportFilter(raw: { programme?: string; cohort?: string; district?: string; zone?: string }): ReportFilter {
-  const id = (v: string | undefined) => (isUuid(v) ? v : null);
+  // Lower case: the structure rows are compared in JS with the text Postgres returns.
+  const id = (v: string | undefined) => (isUuid(v) ? v.toLowerCase() : null);
   return { programmeId: id(raw.programme), cohortId: id(raw.cohort), districtId: id(raw.district), zoneId: id(raw.zone) };
 }
 
@@ -81,7 +89,7 @@ function enrolmentWhere(f: ReportFilter): SQL {
 export async function programmeReport(db: Db, filter: ReportFilter, now = new Date()): Promise<ReportRow[]> {
   const placed = !!(filter.districtId || filter.zoneId);
   const structure = ((await db.execute(
-    sql`SELECT pr.id AS programme_id, pr.name AS programme, c.id AS cohort_id, c.label AS cohort, p.id AS phase_id, p.label AS phase
+    sql`SELECT pr.id AS programme_id, pr.name AS programme, pr.workflow, c.id AS cohort_id, c.label AS cohort, p.id AS phase_id, p.label AS phase
         FROM programmes pr
         JOIN cohorts c ON c.programme_id = pr.id
         LEFT JOIN phases p ON p.programme_id = pr.id
@@ -113,6 +121,7 @@ export async function programmeReport(db: Db, filter: ReportFilter, now = new Da
     out.push({
       programmeId: s.programme_id as string,
       programme: s.programme as string,
+      workflow: s.workflow as string,
       cohortId: s.cohort_id as string,
       cohort: s.cohort as string,
       phaseId: (s.phase_id as string | null) ?? null,
@@ -127,4 +136,13 @@ export async function programmeReport(db: Db, filter: ReportFilter, now = new Da
     });
   }
   return out;
+}
+
+/** Which figures a row shows on the page and in the CSV (see the header): the rest are "—" or blank. */
+export function shown(rows: readonly ReportRow[]) {
+  return rows.map((row, i) => {
+    const cohort = i === 0 || rows[i - 1]!.cohortId !== row.cohortId;
+    const tracked = row.workflow !== "rtt";
+    return { row, cohort, sessions: cohort && tracked, phase: !!row.phase && tracked };
+  });
 }

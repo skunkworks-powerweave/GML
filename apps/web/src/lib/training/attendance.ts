@@ -74,7 +74,7 @@ export type CohortRosterEntry = {
   who: VisibleParticipant;
   status: AttendanceStatus | null;
   markedAt: Date | null;
-  /** Who took the mark, by name; null when unknown or the account has no name. */
+  /** Who took the mark: the account's name (an admin is shown its email when it has none); null when unknown. */
   markedBy: string | null;
   /** False for someone marked here whose enrolment is no longer open. */
   onRoster: boolean;

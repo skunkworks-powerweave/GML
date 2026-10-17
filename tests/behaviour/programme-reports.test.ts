@@ -24,6 +24,7 @@ import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { phoneLayoutIssues } from "./_phone-layout.js";
 import { loadMessages } from "../../apps/web/src/i18n/config.ts";
+import { shown as shownFigures } from "../../apps/web/src/lib/programmes/reports.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -398,21 +399,23 @@ test("the page shows the report's rows and filters, and only admins open it", { 
     const rows = await report({});
     const html = shown(await open(admin));
     const cells = tableRows(html);
-    for (const r of rows) {
+    // A cohort's own figures on its first row only, so columns add up; RTT shows no sessions, attendance or phases.
+    for (const { row: r, cohort, sessions, phase: phased } of shownFigures(rows)) {
       const got = cells.get(`${r.cohortId}:${r.phaseId ?? ""}`);
       assert.ok(got, `a row for ${r.cohort} / ${r.phase}`);
-      const phase = r.phase ? [r.phaseStatus.not_started, r.phaseStatus.in_progress, r.phaseStatus.completed, r.phaseStatus.incomplete, r.phaseStatus.exempt].map(String) : Array(5).fill("—");
+      const dash = (on: boolean, v: string[]) => (on ? v : v.map(() => "—"));
       assert.deepEqual(got, [
         r.programme,
         r.cohort,
         r.phase ?? "No phases",
-        ...[r.enrolments.active, r.enrolments.paused, r.enrolments.withdrawn, r.enrolments.completed, r.enrolments.not_completed].map(String),
-        String(r.sessionsHeld),
-        `${r.attended} of ${r.possible}`,
-        `${r.tasksDone} of ${r.tasksRequired}`,
-        ...phase,
+        ...dash(cohort, [r.enrolments.active, r.enrolments.paused, r.enrolments.withdrawn, r.enrolments.completed, r.enrolments.not_completed].map(String)),
+        ...dash(sessions, [String(r.sessionsHeld), `${r.attended} of ${r.possible}`]),
+        ...dash(cohort, [`${r.tasksDone} of ${r.tasksRequired}`]),
+        ...dash(phased, [r.phaseStatus.not_started, r.phaseStatus.in_progress, r.phaseStatus.completed, r.phaseStatus.incomplete, r.phaseStatus.exempt].map(String)),
       ]);
+      if (r.workflow === "rtt") assert.ok(!sessions && !phased, "RTT rows never show session or phase figures");
     }
+    assert.ok(shownFigures(rows).some((s) => !s.cohort), "a cohort with two phases shows its figures once");
     assert.equal(cells.size, rows.length, "one table row for each report row");
     assert.match(html, new RegExp(`href="/admin/programmes/cohorts/${w.cA1}"`), "a cohort opens its page");
 
@@ -501,17 +504,23 @@ test("the CSV: the page's rows, admins only, byte order mark, audited with its f
     // The same rows the page shows for that filter: A's two cohorts in district 2, each in both phases.
     const rows = await report({ programme: w.pA, district: w.d2 });
     assert.equal(lines.length - 1, rows.length);
+    const blank = (on: boolean, v: unknown[]) => (on ? v : v.map(() => ""));
     assert.deepEqual(
       lines.slice(1),
-      rows.map((r) =>
+      shownFigures(rows).map(({ row: r, cohort, sessions, phase }) =>
         [
           r.programme, r.cohort, r.phase,
-          r.enrolments.active, r.enrolments.paused, r.enrolments.withdrawn, r.enrolments.completed, r.enrolments.not_completed,
-          r.sessionsHeld, r.attended, r.possible, r.tasksDone, r.tasksRequired,
-          r.phaseStatus.not_started, r.phaseStatus.in_progress, r.phaseStatus.completed, r.phaseStatus.incomplete, r.phaseStatus.exempt,
+          ...blank(cohort, [r.enrolments.active, r.enrolments.paused, r.enrolments.withdrawn, r.enrolments.completed, r.enrolments.not_completed]),
+          ...blank(sessions, [r.sessionsHeld, r.attended, r.possible]),
+          ...blank(cohort, [r.tasksDone, r.tasksRequired]),
+          ...blank(phase, [r.phaseStatus.not_started, r.phaseStatus.in_progress, r.phaseStatus.completed, r.phaseStatus.incomplete, r.phaseStatus.exempt]),
         ].join(","),
       ),
     );
+    // Each column adds up: the active enrolments in the file equal the raw count for that filter, once per enrolment.
+    const activeCol = lines[0]!.split(",").indexOf("enrolments_active");
+    const fileActive = lines.slice(1).reduce((n, l) => n + Number(l.split(",")[activeCol] || 0), 0);
+    assert.equal(fileActive, rows.filter((r, i) => i === 0 || rows[i - 1]!.cohortId !== r.cohortId).reduce((n, r) => n + r.enrolments.active, 0));
     assert.deepEqual(lines[1]!.split(",").slice(0, 3), [`Prog A ${w.t}`, `CA1 ${w.t}`, `A1 ${w.t}`]);
 
     // Audited, with the filter it was cut by, and as documented.

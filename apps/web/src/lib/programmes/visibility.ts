@@ -12,8 +12,8 @@
 // no staff query reads them and there is nothing to forget to remove. Of
 // consent a trainer sees the status alone.
 //
-// An admin is outside the table (the admin pages hold the whole record) and
-// sees every field a sheet carries.
+// An admin's row carries every field a sheet has: the admin pages hold the
+// whole record anyway.
 //
 // Takes no database, so the behaviour suite can run it directly.
 

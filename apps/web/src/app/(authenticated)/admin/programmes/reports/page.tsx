@@ -13,7 +13,7 @@ import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { cohorts, ENROLMENT_STATUSES, programmes } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
-import { PHASE_STATUSES, programmeReport, reportFilter } from "@/lib/programmes/reports";
+import { PHASE_STATUSES, programmeReport, reportFilter, shown } from "@/lib/programmes/reports";
 import { placeOptions } from "@/lib/rtt/scope";
 
 export const dynamic = "force-dynamic";
@@ -133,19 +133,19 @@ export default async function ProgrammeReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {shown(rows).map(({ row: r, cohort, sessions, phase }) => (
                   <tr key={`${r.cohortId}:${r.phaseId ?? ""}`} data-cohort-id={r.cohortId} data-phase-id={r.phaseId ?? undefined}>
                     <td>{r.programme}</td>
                     <td><Link href={`/admin/programmes/cohorts/${r.cohortId}`}>{r.cohort}</Link></td>
                     <td>{r.phase ?? t("report.noPhase")}</td>
                     {ENROLMENT_STATUSES.map((s) => (
-                      <td key={s} className="mono">{r.enrolments[s]}</td>
+                      <td key={s} className="mono">{cohort ? r.enrolments[s] : "—"}</td>
                     ))}
-                    <td className="mono">{r.sessionsHeld}</td>
-                    <td className="mono">{t("report.attended", { attended: r.attended, possible: r.possible })}</td>
-                    <td className="mono">{t("report.tasks", { done: r.tasksDone, required: r.tasksRequired })}</td>
+                    <td className="mono">{sessions ? r.sessionsHeld : "—"}</td>
+                    <td className="mono">{sessions ? t("report.attended", { attended: r.attended, possible: r.possible }) : "—"}</td>
+                    <td className="mono">{cohort ? t("report.tasks", { done: r.tasksDone, required: r.tasksRequired }) : "—"}</td>
                     {PHASE_STATUSES.map((s) => (
-                      <td key={s} className="mono">{r.phase ? r.phaseStatus[s] : "—"}</td>
+                      <td key={s} className="mono">{phase ? r.phaseStatus[s] : "—"}</td>
                     ))}
                   </tr>
                 ))}
