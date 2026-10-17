@@ -26,3 +26,4 @@ export * from "./grading";
 export * from "./teaching";
 export * from "./programmes";
 export * from "./enrolments";
+export * from "./training";

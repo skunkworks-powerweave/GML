@@ -330,6 +330,13 @@
       "when": 1792237788396,
       "tag": "0046_teacher_postings",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1792238500032,
+      "tag": "0047_training_delivery",
+      "breakpoints": true
     }
   ]
 }

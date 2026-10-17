@@ -70,7 +70,7 @@ export async function postingHistory(db: Db, teacherId: string): Promise<Posting
 /** Why an operation was refused; the caller turns the code into a message. */
 export class PostingRefused extends Error {
   constructor(readonly code: "notFound" | "sameSchool" | "years" | "overlap") {
-    super(`posting refused: ${code}`);
+    super(`posting refused: ${code}`); // i18n-ignore: an exception's message, read by developers in the logs, never shown
   }
 }
 
