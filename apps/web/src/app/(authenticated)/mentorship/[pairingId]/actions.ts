@@ -37,6 +37,7 @@ import { actorFrom, assertCanAccessPairing, pairingClosed } from "@/lib/authz";
 import { assertSectionGate } from "@/lib/gates";
 import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
+import { countedMeeting } from "@/lib/mentor-meetings";
 
 /**
  * The two people on a pairing, as users, for notify(). Either may be null: a
@@ -62,6 +63,22 @@ function meetingWhen(d: Date, intl: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/**
+ * The pairing's cached counters, recomputed from the meetings that count
+ * (lib/mentor-meetings). Recomputed rather than stepped, so cancelling and the
+ * outcome toggle can be repeated in any order and stay right.
+ */
+async function recountMeetings(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], pairingId: string) {
+  const counted = sql`${mentorMeetings.pairingId} = ${pairingId} AND ${countedMeeting}`;
+  await tx
+    .update(mentorPairings)
+    .set({
+      meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${counted})`,
+      lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${counted})`,
+    })
+    .where(eq(mentorPairings.id, pairingId));
 }
 
 // ---------------------------------------------------------------------------
@@ -285,15 +302,8 @@ export async function cancelMeetingAction(formData: FormData): Promise<void> {
       .update(mentorMeetings)
       .set({ status: "cancelled", cancelledAt: new Date(), cancelledByUserId: actor.id, cancelReason: reason || null })
       .where(and(eq(mentorMeetings.id, meetingId), ne(mentorMeetings.status, "cancelled")));
-    // Recomputed from the meetings that still count, not decremented blind:
-    // the cached counters are what the list page and the dashboard read.
-    await tx
-      .update(mentorPairings)
-      .set({
-        meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId} AND ${mentorMeetings.status} <> 'cancelled')`,
-        lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId} AND ${mentorMeetings.status} <> 'cancelled')`,
-      })
-      .where(eq(mentorPairings.id, pairingId));
+    // The cached counters are what the list page reads.
+    await recountMeetings(tx, pairingId);
   });
 
   void recordAudit({
@@ -588,18 +598,24 @@ export async function setMeetingOutcomeAction(formData: FormData): Promise<void>
   const pairing = await assertCanAccessPairing(actor, pairingId);
   if (pairingClosed(pairing)) redirect(`/mentorship/${pairingId}?error=pairing_closed`);
   const present = String(formData.get("menteePresent") ?? "");
-  const [changed] = await db
-    .update(mentorMeetings)
-    .set({ status: outcome, menteePresent: present === "yes" ? true : present === "no" ? false : sql`${mentorMeetings.menteePresent}` })
-    .where(
-      and(
-        eq(mentorMeetings.id, meetingId),
-        eq(mentorMeetings.pairingId, pairingId),
-        ne(mentorMeetings.status, "cancelled"),
-        lte(mentorMeetings.scheduledAt, new Date()),
-      ),
-    )
-    .returning({ id: mentorMeetings.id });
+  // A missed meeting leaves the pairing's counters (and a held one rejoins
+  // them), so they are recomputed with the status, in one transaction.
+  const changed = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(mentorMeetings)
+      .set({ status: outcome, menteePresent: present === "yes" ? true : present === "no" ? false : sql`${mentorMeetings.menteePresent}` })
+      .where(
+        and(
+          eq(mentorMeetings.id, meetingId),
+          eq(mentorMeetings.pairingId, pairingId),
+          ne(mentorMeetings.status, "cancelled"),
+          lte(mentorMeetings.scheduledAt, new Date()),
+        ),
+      )
+      .returning({ id: mentorMeetings.id });
+    if (row) await recountMeetings(tx, pairingId);
+    return row;
+  });
   if (!changed) redirect(`/mentorship/${pairingId}?error=meeting_not_found`);
   void recordAudit({
     action: "mentor.meeting.outcome_recorded",

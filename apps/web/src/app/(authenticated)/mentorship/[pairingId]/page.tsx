@@ -43,6 +43,7 @@ import { lookupOwn } from "@/lib/lookup";
 import { parsePage } from "@/lib/observation/list";
 import { QUARTER_TO_KIND, quarterlyVersionByKind } from "@/lib/forms/quarterly";
 import { loadEnabledNotificationKinds } from "@/lib/notification-kinds";
+import { countedMeeting } from "@/lib/mentor-meetings";
 import { MobileDetailFrame } from "@/components/shells";
 import {
   logMeetingAction,
@@ -224,11 +225,15 @@ export default async function PairingDetailPage({
   // PAGED (?meetings=<page>), newest first. This was the newest 20 and no
   // more: with weekly contact every meeting past the 20th dropped off the page
   // with its recording controls, and the chip counted only the 20.
-  const [{ n: meetingTotal }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  //
+  // Two totals: the pager walks every row listed, while the headline and the
+  // chip count only the meetings that count (a cancelled or a missed one is
+  // listed and not counted), as the list page does from meetings_count.
+  const [{ listed: meetingsListed, n: meetingTotal }] = await db
+    .select({ listed: sql<number>`count(*)::int`, n: sql<number>`(count(*) FILTER (WHERE ${countedMeeting}))::int` })
     .from(mentorMeetings)
     .where(eq(mentorMeetings.pairingId, pairingId));
-  const meetingPages = Math.max(1, Math.ceil(meetingTotal / MEETINGS_PAGE_SIZE));
+  const meetingPages = Math.max(1, Math.ceil(meetingsListed / MEETINGS_PAGE_SIZE));
   const meetingPage = Math.min(parsePage(sp.meetings), meetingPages);
   const meetings = await db
     .select()
@@ -682,6 +687,10 @@ export default async function PairingDetailPage({
                   const recordings = recordingsOf(m);
                   const upcoming = isUpcoming(d);
                   const cancelled = m.status === "cancelled";
+                  // A meeting whose time has passed is held unless the mentor
+                  // said it was missed (setMeetingOutcomeAction), so one logged
+                  // in advance does not stay "Scheduled" for good.
+                  const status = m.status === "scheduled" && !upcoming ? "held" : m.status;
                   const when = d.toLocaleDateString(intl, { day: "numeric", month: "long" });
                   return (
                     <div
@@ -706,7 +715,7 @@ export default async function PairingDetailPage({
                             {d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit" })}
                           </span>
                           {cancelled || !upcoming ? (
-                            <span className="chip" data-meeting-status={m.status}>{t(`pairing.meetings.status.${m.status}`)}</span>
+                            <span className="chip" data-meeting-status={status}>{t(`pairing.meetings.status.${status}`)}</span>
                           ) : null}
                           {m.mode ? <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t(`pairing.meetings.mode.${m.mode}`)}</span> : null}
                           {m.durationMinutes ?? m.durationMin ? (

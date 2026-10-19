@@ -204,5 +204,9 @@ test("schools index renders the Repository label + serif h1 'Schools' + subtitle
   assert.match(src, /fontFamily:\s*"var\(--serif\)"/);
   readsCopy(src, "schools.title", "Schools", "the h1");
   readsCopy(src, "schools.intro", message("repo.schools.intro"), "the subtitle");
-  assert.match(message("repo.schools.intro"), /government schools across Leh and Kargil districts/);
+  assert.match(message("repo.schools.intro"), /across Leh and Kargil districts/);
+  // Schools carry a management type (government / private): the subtitle must not call them all government.
+  for (const locale of ["en", "hi", "bo"]) {
+    assert.doesNotMatch(message("repo.schools.intro", locale), /government|सरकारी|གཞུང་/, `${locale}: the schools subtitle says every school is government`);
+  }
 });
