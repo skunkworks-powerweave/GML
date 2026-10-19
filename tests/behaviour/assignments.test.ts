@@ -11,11 +11,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { Client } from "pg";
 import "./_ui.js";
-import { needsDatabase, withClient, tag } from "./_harness.js";
+import { needsDatabase, withClient, tag, DATABASE_URL } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb } from "./_server-actions.js";
 import { withRowFault } from "./_fake_gotrue.js";
+import { describeWriteError } from "../../apps/web/src/admin/db-errors.ts";
+import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
+import { loadMessages } from "../../apps/web/src/i18n/config.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -120,6 +124,109 @@ test("DB-7: a file cannot be moved off a submitted attempt onto a draft", { skip
       assert.equal((await c.query(`SELECT count(*)::int AS n FROM assignment_submission_files WHERE submission_id = $1`, [a1])).rows[0].n, 1);
       assert.equal((await c.query(`SELECT count(*)::int AS n FROM assignment_submission_files WHERE submission_id = $1`, [a2])).rows[0].n, 0);
     } finally {
+      await cleanup(f);
+    }
+  });
+});
+
+test("DB-1: an enrolment cannot change cohort while it has an attempt at a task of another cohort than the new one", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-move-enrol");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const task = await w.task();
+      const anyone = await w.task({ cohort_id: null, title: `Open ${t}` });
+      const dolma = await w.person("Dolma", w.c1);
+      const idle = await w.person("Idle", w.c1);
+      const attempt = (taskId: string, enrolment: string) =>
+        f.row("assignment_submissions", { assignment_id: taskId, programme_id: w.programme, enrolment_id: enrolment, attempt: 1 });
+      const move = (enrolment: string, cohort: string) => c.query(`UPDATE programme_enrolments SET cohort_id = $2 WHERE id = $1`, [enrolment, cohort]);
+      const cohortOf = async (enrolment: string) => (await c.query(`SELECT cohort_id FROM programme_enrolments WHERE id = $1`, [enrolment])).rows[0].cohort_id as string;
+
+      // A task with no cohort is open to every cohort: an attempt at it holds nobody.
+      await attempt(anyone, dolma);
+      await move(dolma, w.c2);
+      await move(dolma, w.c1);
+      // An attempt at a task of her own cohort does.
+      const held = await attempt(task, dolma);
+      const error = await move(dolma, w.c2).then(() => null, (e: unknown) => e as PgError & { message?: string });
+      assert.ok(error && error.code === "23514" && error.constraint === "assignment_submission_rules" && /tasks of another cohort/.test(error.message ?? ""), String(error));
+      assert.equal(await cohortOf(dolma), w.c1, "the refused move changed nothing");
+      // Changing anything else about her is not the rule's business.
+      await c.query(`UPDATE programme_enrolments SET status = 'paused', cohort_id = cohort_id WHERE id = $1`, [dolma]);
+      await c.query(`UPDATE programme_enrolments SET status = 'active' WHERE id = $1`, [dolma]);
+      // Nobody without attempts is held, and once the draft is gone neither is she.
+      await move(idle, w.c2);
+      await c.query(`DELETE FROM assignment_submissions WHERE id = $1`, [held]);
+      await move(dolma, w.c2);
+      assert.equal(await cohortOf(dolma), w.c2);
+
+      // The administrator reads the refusal in her own language, with no constraint name in it.
+      for (const locale of ["en", "hi", "bo"] as const) {
+        const adminData = loadMessages(locale).adminData;
+        const translate = Object.assign((key: string) => key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], adminData) as string, { has: () => true });
+        const words = (adminData as unknown as { dbError: Record<string, string> }).dbError.enrolmentHasAttempts;
+        assert.equal(describeWriteError(translate as never, ADMIN_ENTITIES["programme-enrolments"]!, error!).text, words, locale);
+        assert.ok(words.length > 0 && !words.includes("assignment_submission_rules"));
+      }
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
+test("DB-1: a move of an enrolment and an attempt at a task that race wait for each other, in either order", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-race");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    const b = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    await b.connect();
+    try {
+      const w = await world(f, t);
+      const task = await w.task();
+      const dolma = await w.person("Dolma", w.c1);
+      f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+      const start = "INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, attempt) VALUES ($1, $2, $3, 1)";
+      const move = "UPDATE programme_enrolments SET cohort_id = $1 WHERE id = $2";
+      /** Something has started waiting on `holder`'s open transaction. */
+      const waitsOn = async (holder: Client) => {
+        const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+        const until = Date.now() + 5_000;
+        while (Date.now() < until) {
+          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0) return true;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        return false;
+      };
+      const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as PgError & { message?: string });
+
+      // The attempt is being made: the move waits for it, then finds it and is refused.
+      await a.query("BEGIN");
+      await a.query(start, [task, w.programme, dolma]);
+      const moving = settle(b.query(move, [w.c2, dolma]));
+      const movedWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedMove = await moving;
+      assert.ok(movedWaited, "the move did not wait for the attempt being made");
+      assert.ok(refusedMove && /tasks of another cohort/.test(refusedMove.message ?? ""), `the move was not refused after the attempt committed: ${String(refusedMove)}`);
+
+      // The move is being made: the attempt waits for it, then sees the new cohort and is refused.
+      await c.query(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+      await a.query("BEGIN");
+      await a.query(move, [w.c2, dolma]);
+      const starting = settle(b.query(start, [task, w.programme, dolma]));
+      const startWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedAttempt = await starting;
+      assert.ok(startWaited, "the attempt did not wait for the move");
+      assert.ok(refusedAttempt && /not open to this participant/.test(refusedAttempt.message ?? ""), `the attempt was not refused after the move committed: ${String(refusedAttempt)}`);
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
+      await b.end();
       await cleanup(f);
     }
   });

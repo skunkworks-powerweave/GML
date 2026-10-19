@@ -122,6 +122,11 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
       [/marks of the enrolment on sessions/, "dbError.attendanceEnrolmentHasMarks"],
     ],
   },
+  // _post/022: the attempts' rule, raised when an enrolment's cohort moves from under them; its other reasons keep the general sentence.
+  assignment_submission_rules: {
+    fallback: "dbError.check",
+    reasons: [[/tasks of another cohort/, "dbError.enrolmentHasAttempts"]],
+  },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",
     reasons: [[/cannot change/, "dbError.observationSubmitted"]],
