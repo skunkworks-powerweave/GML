@@ -426,8 +426,8 @@ const getMentorChrome = cache(async (userId: string) => {
     // one, and counting on it made submitting a form push the number UP. What
     // makes the next form owed is mentoring since the last one. current_quarter
     // is not read, so a pairing the admin grid created (NULL, i.e. Q1) counts
-    // like any other. A meeting booked for later has not been held. 'final'
-    // opens no quarter (completePairingAction closes the pairing).
+    // like any other. A meeting booked for later has not been held, nor has one
+    // marked missed or cancelled. 'final' opens no quarter (completePairingAction closes the pairing).
     //
     // Before that the count was a proxy that never read feedback_responses,
     // and sat at 4 beside "Nothing pending — your queue is clear".
@@ -442,7 +442,7 @@ const getMentorChrome = cache(async (userId: string) => {
             sql`EXISTS (
               SELECT 1 FROM ${mentorMeetings} m
               WHERE m.pairing_id = ${mentorPairings.id}
-                AND m.status <> 'cancelled'
+                AND m.status NOT IN ('cancelled', 'missed')
                 AND m.scheduled_at <= now()
                 AND m.scheduled_at > COALESCE((
                   SELECT max(r.submitted_at) FROM ${feedbackResponses} r
@@ -470,7 +470,8 @@ const getMentorChrome = cache(async (userId: string) => {
 });
 
 // ── today-checklist rows (mentor variant) ────────────────────────────────────
-type TodoRow = { text: string; href: string };
+// `id` is the React key where text and link can repeat (programme rows).
+type TodoRow = { text: string; href: string; id?: string };
 
 /**
  * What a locked section puts on the list in place of its to-dos: something may
@@ -735,7 +736,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   } else if (role === "member") {
     // spec 172: a member has no records of her own here; her work is her
     // training duties and, for an ASCEND participant, her programme items.
-    todos = await programmeTodos(t, session.user.id, when);
+    // A failed read leaves her Home without them, not broken.
+    todos = await programmeTodos(t, session.user.id, when).catch(() => []);
   } else {
     // teacher
     const chrome = await getTeacherChrome(session.user.id);
@@ -746,7 +748,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       { label: t("stats.openQuizzes"), value: chrome.openQuizzes, hint: t("stats.notYetTaken") },
     ];
     // Plus the staff and participant items of a teacher who is also a trainer or an ASCEND participant (none for a plain teacher).
-    todos = [...(await getTeacherTodos(t, session.user.id)), ...(await programmeTodos(t, session.user.id, when))];
+    todos = [...(await getTeacherTodos(t, session.user.id)), ...(await programmeTodos(t, session.user.id, when).catch(() => []))];
   }
 
   // Best-effort dashboard view audit (does not block render on failure).
@@ -901,7 +903,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                   {t("nothingPending")}
                 </div>
               ) : (
-                todos.map((todo) => <TodoRow key={todo.href + todo.text} text={todo.text} href={todo.href} />)
+                todos.map((todo) => <TodoRow key={todo.id ?? todo.href + todo.text} text={todo.text} href={todo.href} />)
               )}
             </div>
           </article>

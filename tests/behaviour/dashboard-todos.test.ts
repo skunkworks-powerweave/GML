@@ -170,6 +170,35 @@ test("a mentor's quarterly form is owed after a meeting and cleared by submittin
   }
 });
 
+// A meeting marked missed did not take place, as a cancelled one did not: only a
+// held (or still-scheduled, past) meeting makes the next form owed.
+test("a missed or cancelled meeting does not make a quarterly form due; a held one does", { skip }, async () => {
+  const w = await observationWorld("dashmissed");
+  try {
+    await w.grant(w.mentor.id, "mentorship");
+    const due = async () => Number(((await dashboard(w.mentor)).stats.match(/Q-progress forms due (\S+)/) ?? [])[1]);
+    const meeting = (
+      await w.c.query(
+        `INSERT INTO mentor_meetings (pairing_id, scheduled_at, status) VALUES ($1, now() - interval '1 day', 'missed') RETURNING id`,
+        [w.pairingId],
+      )
+    ).rows[0].id as string;
+    const setStatus = (status: string) =>
+      w.c.query(`UPDATE mentor_meetings SET status = $2::varchar, cancelled_at = CASE WHEN $2::varchar = 'cancelled' THEN now() END WHERE id = $1`, [meeting, status]);
+
+    assert.equal(await due(), 0, "the only meeting was missed: no mentoring has been held");
+    await setStatus("cancelled");
+    assert.equal(await due(), 0, "cancelled, likewise");
+    await setStatus("held");
+    assert.equal(await due(), 1, "held: the baseline form is owed");
+    await setStatus("missed");
+    assert.equal(await due(), 0, "marked missed after all");
+  } finally {
+    await w.c.query(`DELETE FROM mentor_meetings WHERE pairing_id = $1`, [w.pairingId]);
+    await w.cleanup();
+  }
+});
+
 // ── F23: the dashboard follows the section gates, as the nav badge does ──────
 //
 // The observation badge withholds its number until the viewer has unlocked the

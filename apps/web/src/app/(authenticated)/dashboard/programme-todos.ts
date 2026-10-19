@@ -23,7 +23,8 @@ import { DUTY_CAPABILITIES, type LiveDuty } from "@/lib/training/access";
 import { cohortRoster } from "@/lib/training/attendance";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
-export type ProgrammeTodo = { text: string; href: string };
+/** `id` is the row's React key: text and link repeat (two tasks of one title, one link), what a row is about does not. */
+export type ProgrammeTodo = { id: string; text: string; href: string };
 
 /** shortcut: only this many of the latest past sessions are checked (a roster read each); older ones stay on /training. Raise it if trainers keep more outstanding. */
 const PAST_SESSIONS_CHECKED = 5;
@@ -40,7 +41,7 @@ async function notMarked(userId: string, duty: LiveDuty): Promise<number> {
 async function staffTodos(t: Translate, userId: string, when: (d: Date) => string): Promise<ProgrammeTodo[]> {
   const { duties } = await actorTrainingContext(userId).catch(() => ({ duties: [] as LiveDuty[] }));
   if (!duties.length) return [];
-  const todos: ProgrammeTodo[] = [{ text: t("todos.trainingSessions", { count: duties.length }), href: "/training" }];
+  const todos: ProgrammeTodo[] = [{ id: "sessions", text: t("todos.trainingSessions", { count: duties.length }), href: "/training" }];
 
   // A cancelled session takes no marks and is not coming up.
   const dated = (
@@ -57,11 +58,11 @@ async function staffTodos(t: Translate, userId: string, when: (d: Date) => strin
   const past = dated.filter((s) => s.scheduledAt < now && markers.has(s.id)).reverse().slice(0, PAST_SESSIONS_CHECKED);
   const counts = await Promise.all(past.map((s) => notMarked(userId, markers.get(s.id)!)));
   past.forEach((s, i) => {
-    if (counts[i]) todos.push({ text: t("todos.markAttendance", { title: s.title, date: when(s.scheduledAt), count: counts[i] }), href: `/attendance/${s.id}` });
+    if (counts[i]) todos.push({ id: `mark:${s.id}`, text: t("todos.markAttendance", { title: s.title, date: when(s.scheduledAt), count: counts[i] }), href: `/attendance/${s.id}` });
   });
 
   const next = dated.find((s) => s.scheduledAt >= now);
-  if (next) todos.push({ text: t("todos.nextSession", { title: next.title, date: when(next.scheduledAt) }), href: "/training" });
+  if (next) todos.push({ id: `next:${next.id}`, text: t("todos.nextSession", { title: next.title, date: when(next.scheduledAt) }), href: "/training" });
   return todos;
 }
 
@@ -74,19 +75,21 @@ async function participantTodos(t: Translate, userId: string): Promise<Programme
   const todos: ProgrammeTodo[] = [];
   // Her consent form is her own page's to send (/programmes); a pending or verified one asks nothing.
   if (consent.state === "none" || consent.state === "rejected") {
-    todos.push({ text: t(consent.state === "none" ? "todos.consentNone" : "todos.consentRejected"), href: "/programmes" });
+    todos.push({ id: "consent", text: t(consent.state === "none" ? "todos.consentNone" : "todos.consentRejected"), href: "/programmes" });
   }
   for (const e of enrolments) {
     const open = e.status === "active" || e.status === "paused";
     for (const k of e.tasks) {
       const last = k.latest;
+      // The same task can sit in two of her enrolments (a programme-wide one).
+      const id = `task:${e.enrolmentId}:${k.assignmentId}`;
       // Sent back, or begun and not sent: its attempt page. Never begun: the list, where it is started.
       if (last?.status === "changes_requested" && k.canStart) {
-        todos.push({ text: t("todos.taskChanges", { title: k.title }), href: `/programmes/assignments/${last.id}` });
+        todos.push({ id, text: t("todos.taskChanges", { title: k.title }), href: `/programmes/assignments/${last.id}` });
       } else if (last?.status === "draft" && open) {
-        todos.push({ text: t("todos.taskDraft", { title: k.title }), href: `/programmes/assignments/${last.id}` });
+        todos.push({ id, text: t("todos.taskDraft", { title: k.title }), href: `/programmes/assignments/${last.id}` });
       } else if (!last && k.canStart) {
-        todos.push({ text: t("todos.taskStart", { title: k.title }), href: "/programmes/assignments" });
+        todos.push({ id, text: t("todos.taskStart", { title: k.title }), href: "/programmes/assignments" });
       }
     }
   }

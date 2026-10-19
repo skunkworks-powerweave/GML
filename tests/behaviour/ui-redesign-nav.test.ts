@@ -412,7 +412,7 @@ test("super admin and programme admin: Programmes (/admin/programmes) is a desti
   }
 });
 
-test("the sidebar's subtitle names RTT, except for a member whose programme is not RTT (a participant, no programme role)", async () => {
+test("the sidebar's subtitle names RTT, except for a member with no live RTT role who is a participant or holds a role in another programme", async () => {
   const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
   const subtitle = async (props: Record<string, unknown>) => {
     resetRequest();
@@ -421,9 +421,13 @@ test("the sidebar's subtitle names RTT, except for a member whose programme is n
   };
   assert.equal(await subtitle({ role: "member" }), "RTT · Member", "a member with no grant");
   assert.equal(await subtitle({ role: "member", programmes: true }), "Member", "an ASCEND participant");
-  assert.equal(await subtitle({ role: "member", programmes: true, training: true }), "RTT · Member", "a participant who also holds a programme role");
-  assert.equal(await subtitle({ role: "member", training: true }), "RTT · Member", "a trainer");
+  // `training`: a live role in some programme; `rtt`: one of them is RTT's (trainingContext).
+  assert.equal(await subtitle({ role: "member", training: true }), "Member", "an ASCEND trainer or assistant, no RTT role");
+  assert.equal(await subtitle({ role: "member", programmes: true, training: true }), "Member", "an ASCEND participant who is also ASCEND staff");
+  assert.equal(await subtitle({ role: "member", training: true, rtt: true }), "RTT · Member", "an RTT trainer or volunteer");
+  assert.equal(await subtitle({ role: "member", programmes: true, training: true, rtt: true }), "RTT · Member", "a participant who also holds an RTT role");
   assert.equal(await subtitle({ role: "teacher", programmes: true }), "RTT · Teacher", "a teacher stays as she was");
+  assert.equal(await subtitle({ role: "teacher", training: true }), "RTT · Teacher", "a teacher who is ASCEND staff stays as she was");
   const roles = loadMessages("en").role as Strings;
   assert.equal(await subtitle({ role: "super_admin" }), `RTT · ${roles.super_admin}`);
   assert.equal(await subtitle({ role: "programme_admin" }), `RTT · ${roles.programme_admin}`);

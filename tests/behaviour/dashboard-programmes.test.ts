@@ -255,6 +255,9 @@ async function figuresWorld(f: Fixture, w: TrainingWorld) {
       ...(status === "active" || status === "paused" ? {} : { ended_on: day(0) }),
     });
   await c.query(`UPDATE cohorts SET status = 'closed' WHERE id = $1`, [w.otherCohort]);
+  // Two phases: every cohort has two report rows, each carrying the cohort's figures; the panel counts a cohort once (its first row).
+  await f.row("phases", { programme_id: w.programme, label: `Ph1 ${w.programme.slice(0, 8)}`, sequence: 1 });
+  await f.row("phases", { programme_id: w.programme, label: `Ph2 ${w.programme.slice(0, 8)}`, sequence: 2 });
   const e = {
     a1: await enrol(w.cohort, "A1"),
     a2: await enrol(w.cohort, "A2"),
@@ -453,5 +456,101 @@ test("the Programmes panel on Home: the selector, each figure with its value and
     // Only administrators have it.
     const teacher = await w.teacherOf("NoPanel");
     assert.ok(!(await home({ id: teacher.user, role: "teacher" })).includes('data-testid="programmes-panel"'));
+  });
+});
+
+// ── Home stays up; its rows have their own keys ──────────────────────────────
+
+/** Keys that two siblings share anywhere in a rendered element tree (React drops or repeats such rows on update). */
+function duplicateKeys(node: unknown, found: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    const keys = node.flatMap((c) => (c && typeof c === "object" && (c as { key?: unknown }).key != null ? [String((c as { key: unknown }).key)] : []));
+    for (const k of keys) if (keys.indexOf(k) !== keys.lastIndexOf(k) && !found.includes(k)) found.push(k);
+    node.forEach((c) => duplicateKeys(c, found));
+  } else if (node && typeof node === "object" && "props" in node) {
+    duplicateKeys((node as { props: { children?: unknown } }).props.children, found);
+  }
+  return found;
+}
+
+test("two tasks with one title give two rows with the same text and link, and no two rows share a React key", { skip }, async () => {
+  await withFixture("dashkeys", async (f, tg) => {
+    const tashi: TestUser = { id: await f.user("member", "tashi"), role: "member" };
+    const p = await participant(f, tg, tashi, "Tashi");
+    await f.row("assignments", { programme_id: ASCEND, cohort_id: p.cohort, title: p.title, requires_review: true, required_for_completion: true });
+
+    signIn(tashi);
+    const { default: Page } = await dashboard();
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    const same = rows(await render(withAppRouter(tree))).filter((r) => r.text === `Start your task: ${p.title}`);
+    assert.equal(same.length, 2, "both tasks are listed, though they read alike");
+    assert.deepEqual(duplicateKeys(tree), []);
+
+    const { programmeTodos } = await import("../../apps/web/src/app/(authenticated)/dashboard/programme-todos.ts");
+    const { getTranslations } = await import("next-intl/server");
+    const list = await programmeTodos(await getTranslations("home.dashboard"), tashi.id, (d) => d.toISOString());
+    assert.equal(new Set(list.map((r) => r.id)).size, list.length, "each programme row has its own id");
+    assert.ok(list.length >= 3 && list.every((r) => r.id), "the consent form and both tasks");
+  });
+});
+
+test("Home still renders when the programme rows cannot be read (a member's, and a teacher's own rows stay)", { skip }, async () => {
+  await withFixture("dashfail", async (f, tg) => {
+    const w = await trainingWorld(f, tg);
+    const tashi: TestUser = { id: await f.user("member", "tashi"), role: "member" };
+    await participant(f, tg, tashi, "Tashi");
+    const padma = await w.teacherOf("Padma");
+    await participant(f, `${tg}b`, { id: padma.user, role: "teacher" }, "Padma");
+    assert.ok(todo(await home(tashi), /consent form/i), "the rows are there when the read works");
+
+    // Her consent form's table cannot be read: the one read both roles' participant rows make.
+    await f.c.query(`ALTER TABLE consent_documents RENAME TO consent_documents_down`);
+    try {
+      const member = await home(tashi);
+      assert.deepEqual(rows(member), []);
+      assert.match(text(member), /Nothing pending/);
+      const teacher = await home({ id: padma.user, role: "teacher" });
+      assert.ok(todo(teacher, /Unlock Observation/), "her own rows are there");
+      assert.ok(!todo(teacher, /your task/), "and not the programme's");
+    } finally {
+      await f.c.query(`ALTER TABLE consent_documents_down RENAME TO consent_documents`);
+    }
+  });
+});
+
+// ── the sidebar's subtitle, through the real layout ──────────────────────────
+
+test("the sidebar names RTT for a member only with a live RTT role: an ASCEND trainer or participant reads Member, an RTT trainer or volunteer RTT · Member", { skip }, async () => {
+  await withFixture("dashsub", async (f, tg) => {
+    const w = await trainingWorld(f, tg);
+    const subtitle = async (who: TestUser) => {
+      signIn(who);
+      request.cookies["gml-device"] = "desktop";
+      const { default: Layout } = await import("../../apps/web/src/app/(authenticated)/layout.tsx");
+      const html = (await render(withAppRouter(await Layout({ children: null })))).replace(/<!-- -->/g, "");
+      return html.match(/letter-spacing:0\.12em[^>]*>([^<]*)</)?.[1];
+    };
+    const member = async (name: string, staff?: [programme: string, role: string, extra?: Record<string, unknown>]): Promise<TestUser> => {
+      const user: TestUser = { id: await f.user("member", name), role: "member" };
+      if (staff) await w.staff(user.id, staff[1], { programme_id: staff[0], valid_from: day(-30), ...staff[2] });
+      return user;
+    };
+
+    assert.equal(await subtitle(await member("plain")), "RTT · Member", "a member with no grant");
+    assert.equal(await subtitle(await member("atrainer", [w.programme, "trainer"])), "Member", "an ASCEND-side trainer");
+    assert.equal(await subtitle(await member("aassist", [w.programme, "assistant_trainer"])), "Member", "an ASCEND-side assistant");
+    assert.equal(await subtitle(await member("rtrainer", [RTT, "trainer"])), "RTT · Member", "an RTT trainer");
+    assert.equal(await subtitle(await member("rvol", [RTT, "support", { engagement: "volunteer" }])), "RTT · Member", "an RTT volunteer");
+
+    const both = await member("both", [RTT, "trainer"]);
+    await participant(f, tg, both, "Both");
+    assert.equal(await subtitle(both), "RTT · Member", "a participant who also holds an RTT role");
+    const ended = await member("ended", [RTT, "trainer", { valid_to: day(-1) }]);
+    await f.row("ascend_participants", { user_id: ended.id, full_name: `Ended ${tg}`, institution_kind: "na" });
+    assert.equal(await subtitle(ended), "Member", "an ASCEND participant whose RTT role has ended");
+
+    const teacher = await w.teacherOf("Dorje");
+    await w.staff(teacher.user, "trainer", { programme_id: w.programme, valid_from: day(-30) });
+    assert.equal(await subtitle({ id: teacher.user, role: "teacher" }), "RTT · Teacher", "a teacher stays as she was");
   });
 });
