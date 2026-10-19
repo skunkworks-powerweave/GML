@@ -1074,6 +1074,8 @@
   },
   "validation": {
     "activeObserver": "must be an active observer account",
+    "accountRole": "must be an account whose role is {roles}",
+    "accountDeleted": "that account was deleted",
     "phaseEndsBeforeStart": "A phase cannot end before it starts",
     "resourceSource": "Upload a PDF or give a web link.",
     "httpLink": "Must be an http:// or https:// link",

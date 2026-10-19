@@ -1074,6 +1074,8 @@
   },
   "validation": {
     "activeObserver": "कोई सक्रिय अवलोकनकर्ता खाता होना चाहिए",
+    "accountRole": "ऐसा खाता होना चाहिए जिसकी भूमिका {roles} हो",
+    "accountDeleted": "यह खाता हटाया जा चुका है",
     "phaseEndsBeforeStart": "कोई चरण अपने आरंभ से पहले समाप्त नहीं हो सकता",
     "resourceSource": "PDF अपलोड करें या वेब लिंक दें।",
     "httpLink": "http:// या https:// वाला लिंक होना चाहिए",
