@@ -8,7 +8,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import "./_ui.js";
-import { render, withAppRouter, openingTags, attr, decodeEntities } from "./_ui.js";
+import { render, withAppRouter, openingTags, attr, decodeEntities, request } from "./_ui.js";
 import { signIn, outcome, form, closeAppDb } from "./_server-actions.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture } from "./_admin-fixture.js";
@@ -52,6 +52,13 @@ test("an admin records outcomes beside the indicators; each is audited with them
       assert.deepEqual(new Set(openingTags(html, "li").map((tg) => attr(tg, "data-enrolment-id")).filter(Boolean)), new Set([dolma, tsering]));
       const plain = text(html);
       assert.match(plain, /1 session missed or not marked/, "Tsering was absent");
+      // Each row counts the cohort's held sessions with their plural: one session held reads "of 1 session".
+      assert.ok(plain.includes("1 of 1 session ·") && plain.includes("0 of 1 session ·") && !plain.includes("of 1 sessions"));
+      request.locale = "hi";
+      assert.ok(text(await view()).includes("1 सत्र में से 1 उपस्थित"));
+      request.locale = "bo";
+      assert.ok(text(await view()).includes("དུས་ཚོད་ 1 ནང་ནས་ 1"));
+      request.locale = "en";
       assert.match(plain, /1 required task not done/);
       assert.match(plain, /No consent form/);
 
@@ -70,6 +77,7 @@ test("an admin records outcomes beside the indicators; each is audited with them
       assert.deepEqual(await act({ enrolmentId: dolma, outcome: "completed" }), { kind: "redirect", location: `${PAGE}?error=not_open` }, "a closed enrolment takes nothing");
       assert.deepEqual(await act({ enrolmentId: dolma, outcome: "completed" }, { id: await f.user("member", "m"), role: "member" }), { kind: "redirect", location: "/forbidden" });
     } finally {
+      request.locale = "en";
       signIn(null);
       await f.cleanup();
     }
