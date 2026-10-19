@@ -238,9 +238,10 @@ function ownRecordInactive(row: { role: string; teacherActive: boolean | null; m
  * failed read is null: auth() fails closed.
  *
  * cache(): a page render calls auth() from the layout, the page and its guards;
- * within one request this is read once.
+ * within one request this is read once. Exported for proxy.ts, whose token
+ * still says teacher or mentor for a kept login (it cannot see the record).
  */
-const actorStatus = cache(async (id: string): Promise<{ role: RoleName; recordInactive: boolean } | null> => {
+export const actorStatus = cache(async (id: string): Promise<{ role: RoleName; recordInactive: boolean } | null> => {
   try {
     const [row] = await db
       .select({

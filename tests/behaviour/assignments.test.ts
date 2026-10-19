@@ -458,6 +458,38 @@ test("a teacher whose teachers row is inactive has no tasks and starts no attemp
   });
 });
 
+test("a deactivated ASCEND participant profile has no tasks and starts no attempt, though her enrolment is open (BQ-20)", { skip }, async () => {
+  const lib = await import("../../apps/web/src/lib/assignments.ts");
+  const mine = await import("../../apps/web/src/lib/programmes/assignments.ts");
+  await withClient(async (c) => {
+    const t = tag("asg-profile");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const user = await f.user("member", "pema");
+      const me = { id: user, role: "member" as const };
+      await w.person("Pema", w.c1, "active", user);
+      const [first, second] = [await w.task({ title: `First ${t}` }), await w.task({ title: `Second ${t}` })];
+      const db = appDb();
+
+      const started = await lib.startAttempt(db, me, first);
+      assert.ok(started.ok, "an active profile starts an attempt");
+      const id = (started as { submissionId: string }).submissionId;
+      assert.equal((await mine.myTasks(db, user)).flatMap((e) => e.tasks).length, 2, "and sees her tasks");
+
+      await c.query(`UPDATE ascend_participants SET active = false WHERE user_id = $1`, [user]);
+      assert.deepEqual(await mine.myTasks(db, user), [], "deactivated: no tasks");
+      assert.deepEqual(await lib.startAttempt(db, me, second), { ok: false, error: "not_found" }, "no attempt started");
+      assert.equal(await lib.ownAttempt(db, user, id), null, "and her earlier draft is not hers to open");
+
+      await c.query(`UPDATE ascend_participants SET active = true WHERE user_id = $1`, [user]);
+      assert.ok((await lib.startAttempt(db, me, second)).ok, "reactivated, she starts again");
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
 test("a closed enrolment's draft can no longer change, in the library or in the database", { skip }, async () => {
   const lib = await import("../../apps/web/src/lib/assignments.ts");
   await withClient(async (c) => {

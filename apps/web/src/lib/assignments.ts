@@ -10,7 +10,8 @@
 // _post/021 holds the same rules for every writer.
 //
 // Whose attempt: the login of the enrolment's participant -- her
-// ascend_participants row, or the (active) teachers row of an RTT or ASCEND teacher.
+// ascend_participants row, or the teachers row of an RTT or ASCEND teacher --
+// either one active (BQ-20: a deactivated record has no tasks).
 // db is a parameter so the behaviour suite runs this directly.
 
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -28,7 +29,7 @@ import type { Actor, Db } from "./visibility";
 /** The enrolment rows whose participant is `userId`'s login. */
 export function ownEnrolmentWhere(userId: string) {
   return or(
-    inArray(programmeEnrolments.ascendParticipantId, sql`(SELECT ${ascendParticipants.id} FROM ${ascendParticipants} WHERE ${ascendParticipants.userId} = ${userId})`),
+    inArray(programmeEnrolments.ascendParticipantId, sql`(SELECT ${ascendParticipants.id} FROM ${ascendParticipants} WHERE ${ascendParticipants.userId} = ${userId} AND ${ascendParticipants.active})`),
     inArray(programmeEnrolments.teacherId, sql`(SELECT ${teachers.id} FROM ${teachers} WHERE ${teachers.userId} = ${userId} AND ${teachers.active})`),
   )!;
 }
