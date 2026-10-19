@@ -24,7 +24,9 @@ import { touches } from "../rules";
 // (programme_enrolments_participant_check), that person has at most one open
 // (active or paused) enrolment per programme (programme_enrolments_open_*_uq),
 // and an open enrolment has no end date while a closed one has one
-// (programme_enrolments_open_check). One rule is this entity's alone: the
+// (programme_enrolments_open_check). Once an enrolment has attempts, attendance
+// marks or phase rows, its person is fixed (_post/022, SEC-6; db-errors.ts says
+// it). One rule is this entity's alone: the
 // person is of the kind the programme takes, a teacher in RTT and an ASCEND
 // participant in a tracking programme (plan D.5).
 //
