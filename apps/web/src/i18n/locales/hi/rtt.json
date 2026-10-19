@@ -140,7 +140,8 @@
     "synchronous": "समकालिक",
     "asynchronous": "असमकालिक",
     "webinar": "वेबिनार",
-    "quiz": "क्विज़"
+    "quiz": "क्विज़",
+    "in_person": "आमने-सामने"
   },
   "videoStatus": {
     "received": "प्राप्त",
@@ -476,6 +477,7 @@
     "markedBy": "{name} द्वारा चिह्नित, {when}",
     "someone": "अज्ञात खाता",
     "notMarked": "अभी चिह्नित नहीं",
+    "minutes": "उपस्थित मिनट",
     "offRoster": "अब इस सूची में नहीं",
     "save": "उपस्थिति सहेजें",
     "allPresent": "सभी को उपस्थित चिह्नित करें",

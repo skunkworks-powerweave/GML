@@ -10,6 +10,10 @@
 // unchanged mark's "marked by ... when" alone. _post/019 refuses a mark for
 // someone outside the cohort and any new mark on a cancelled session.
 //
+// A webinar's mark also carries the minutes she attended (FLOW-7): whole
+// minutes, 0 to the session's length (600 when it has none), or none. They are
+// kept only on a present or late mark, as progress.ts adds them up.
+//
 // Takes the database as a parameter so the behaviour suite can run it.
 
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
@@ -30,7 +34,7 @@ import {
 } from "@gml/db/schema";
 import type { Db } from "../visibility";
 import type { AttendanceStatus } from "../rtt/progress";
-import { ATTENDANCE_STATUSES, type MarkResult } from "../rtt/attendance";
+import { ATTENDANCE_STATUSES, ATTENDED, type MarkResult } from "../rtt/attendance";
 import { consents } from "../programmes/progress";
 import { loginLabel, mayShow, projectParticipant, type Viewer, type VisibleParticipant } from "../programmes/visibility";
 
@@ -78,6 +82,8 @@ export type CohortRosterEntry = {
   markedBy: string | null;
   /** False for someone marked here whose enrolment is no longer open. */
   onRoster: boolean;
+  /** Minutes attended, once recorded. */
+  minutes: number | null;
 };
 
 const OPEN = ["active", "paused"];
@@ -107,6 +113,7 @@ export async function cohortRoster(
       status: rttAttendance.status,
       markedAt: rttAttendance.markedAt,
       markedBy: loginLabel(viewer),
+      minutes: rttAttendance.minutesAttended,
       onRoster: sql<boolean>`${programmeEnrolments.status} IN ('active', 'paused')`,
     })
     .from(programmeEnrolments)
@@ -147,20 +154,46 @@ export async function cohortRoster(
     markedAt: r.markedAt,
     markedBy: r.markedBy,
     onRoster: Boolean(r.onRoster),
+    minutes: r.minutes,
   }));
 }
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
   Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;
 
-/** Save marks for a cohort session as `actorId`; the same contract as lib/rtt/attendance.ts markAttendance. */
+/** rtt_attendance_minutes_check (0047): no mark carries more, whatever the session's length. */
+const MINUTES_LIMIT = 1440;
+const UNTIMED_SESSION_MINUTES = 600;
+
+/** The most minutes a mark at this session may carry. */
+export const maxMinutes = (session: Pick<CohortSession, "durationMin">) => Math.min(session.durationMin ?? UNTIMED_SESSION_MINUTES, MINUTES_LIMIT);
+
+/** The sessions whose sheet takes minutes. */
+export const takesMinutes = (session: Pick<CohortSession, "type">) => session.type === "webinar";
+
+/**
+ * Save marks for a cohort session as `actorId`; the same contract as lib/rtt/attendance.ts markAttendance.
+ * `minutes` (by enrolment; null = none) is the webinar sheet's column: that sheet posts one for every
+ * row, so a row without one has none. It is ignored for any other type of session.
+ */
 export async function markCohortAttendance(
   db: Db,
-  input: { sessionId: string; marks: ReadonlyMap<string, AttendanceStatus>; fillPresent?: boolean; actorId: string; exceptUserId?: string },
+  input: {
+    sessionId: string;
+    marks: ReadonlyMap<string, AttendanceStatus>;
+    minutes?: ReadonlyMap<string, number | null>;
+    fillPresent?: boolean;
+    actorId: string;
+    exceptUserId?: string;
+  },
 ): Promise<MarkResult> {
   const session = await cohortSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
   if (session.status === "cancelled") return { ok: false, error: "cancelled" };
+  const withMinutes = takesMinutes(session);
+  for (const m of withMinutes ? (input.minutes?.values() ?? []) : []) {
+    if (m !== null && (!Number.isInteger(m) || m < 0 || m > maxMinutes(session))) return { ok: false, error: "invalid" };
+  }
   // Ids and flags only: nothing of the roster is shown from here.
   const roster = await cohortRoster(db, session, "support", input.exceptUserId);
   const known = new Set(roster.map((r) => r.enrolmentId));
@@ -173,13 +206,29 @@ export async function markCohortAttendance(
   const markedAt = new Date();
   const written = await db
     .insert(rttAttendance)
-    .values([...wanted].map(([enrolmentId, status]) => ({ rttSessionId: session.id, enrolmentId, status, markedByUserId: input.actorId, markedAt })))
+    .values(
+      [...wanted].map(([enrolmentId, status]) => ({
+        rttSessionId: session.id,
+        enrolmentId,
+        status,
+        minutesAttended: withMinutes && ATTENDED.includes(status) ? (input.minutes?.get(enrolmentId) ?? null) : null,
+        markedByUserId: input.actorId,
+        markedAt,
+      })),
+    )
     .onConflictDoUpdate({
       target: [rttAttendance.rttSessionId, rttAttendance.enrolmentId],
       targetWhere: sql`${rttAttendance.enrolmentId} IS NOT NULL`,
-      set: { status: sql`excluded.status`, markedByUserId: sql`excluded.marked_by_user_id`, markedAt: sql`excluded.marked_at` },
+      set: {
+        status: sql`excluded.status`,
+        ...(withMinutes ? { minutesAttended: sql`excluded.minutes_attended` } : {}),
+        markedByUserId: sql`excluded.marked_by_user_id`,
+        markedAt: sql`excluded.marked_at`,
+      },
       // An unchanged mark keeps who took it and when.
-      setWhere: sql`${rttAttendance.status} IS DISTINCT FROM excluded.status`,
+      setWhere: withMinutes
+        ? sql`${rttAttendance.status} IS DISTINCT FROM excluded.status OR ${rttAttendance.minutesAttended} IS DISTINCT FROM excluded.minutes_attended`
+        : sql`${rttAttendance.status} IS DISTINCT FROM excluded.status`,
     })
     .returning({ status: rttAttendance.status });
   const counts = emptyCounts();
