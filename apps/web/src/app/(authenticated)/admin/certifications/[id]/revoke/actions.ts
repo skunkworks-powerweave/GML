@@ -48,7 +48,14 @@ export async function revokeCertificationAction(formData: FormData): Promise<voi
   let outcome = "done=revoked";
   try {
     await db.transaction(async (tx) => {
-      // Lock order, as the database's rules assume: the certification, then the roles on it.
+      // Lock order, as the database's rules assume (_post/022): the roles on the certification, then
+      // the certification. A role's own edit has its row locked before it can reach the certification.
+      await tx
+        .select({ id: programmeStaff.id })
+        .from(programmeStaff)
+        .where(and(eq(programmeStaff.certificationId, id), isNull(programmeStaff.revokedAt)))
+        .orderBy(programmeStaff.id)
+        .for("update");
       const [cert] = await tx.select().from(certifications).where(eq(certifications.id, id)).for("update");
       if (!cert) throw new Refused("notFound");
       if (cert.revokedAt) throw new Refused("alreadyRevoked");

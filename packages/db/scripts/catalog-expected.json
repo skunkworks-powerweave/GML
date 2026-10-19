@@ -22,7 +22,8 @@
     "018_teacher_postings.sql",
     "019_training_delivery.sql",
     "020_documents_bucket.sql",
-    "021_assignment_rules.sql"
+    "021_assignment_rules.sql",
+    "022_integrity_follow_ups.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",

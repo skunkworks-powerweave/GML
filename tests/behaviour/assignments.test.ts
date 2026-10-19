@@ -96,6 +96,35 @@ test("the rules hold for every writer: who may attempt, frozen once submitted, t
   });
 });
 
+test("DB-7: a file cannot be moved off a submitted attempt onto a draft", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-move");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const task = await w.task();
+      const dolma = await w.person("Dolma", w.c1);
+      const attempt = (n: number) => f.row("assignment_submissions", { assignment_id: task, programme_id: w.programme, enrolment_id: dolma, attempt: n });
+      const a1 = await attempt(1);
+      const file = await f.row("files", { bucket: "documents", object_key: `assignment/${t}/1.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
+      const link = await f.row("assignment_submission_files", { submission_id: a1, file_id: file });
+      await c.query(`UPDATE assignment_submissions SET body = 'My plan', status = 'submitted', submitted_at = now() WHERE id = $1`, [a1]);
+      await c.query(`UPDATE assignment_submissions SET status = 'changes_requested', decided_at = now(), feedback = 'More detail' WHERE id = $1`, [a1]);
+      const a2 = await attempt(2);
+
+      await assert.rejects(
+        c.query(`UPDATE assignment_submission_files SET submission_id = $2 WHERE id = $1`, [link, a2]),
+        (e: PgError) => e.code === "23514" && e.constraint === "assignment_file_while_draft",
+        "the submitted attempt keeps its evidence",
+      );
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM assignment_submission_files WHERE submission_id = $1`, [a1])).rows[0].n, 1);
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM assignment_submission_files WHERE submission_id = $1`, [a2])).rows[0].n, 0);
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
 test("her attempt through the library and the queue: submitted with its audit row in one transaction, sent back, tried again", { skip }, async () => {
   const lib = await import("../../apps/web/src/lib/assignments.ts");
   const approvals = await import("../../apps/web/src/lib/approvals/index.ts");

@@ -234,6 +234,148 @@ test("attendance keys: RTT marks by teacher (upsert unchanged), others by an enr
   });
 });
 
+// DB-1: the key rule judged a mark only when the mark was written, so moving the
+// session or the enrolment under it left marks that progress.ts drops.
+const keeps = (words: RegExp) => (e: PgError & { message?: string }) =>
+  e.code === "23514" && e.constraint === "rtt_attendance_consistent" && words.test(e.message ?? "");
+const SESSION_KEEPS = /marks on the session that no longer fit/;
+const ENROLMENT_KEEPS = /marks of the enrolment on sessions/;
+
+test("DB-1: a session or an enrolment holding attendance marks cannot move out from under them", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("att-move");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const { teacher } = await w.teacherOf("Tsering");
+      const enrolled = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, teacher_id: teacher });
+      const s = await w.session(-1);
+      const mark = await f.row("rtt_attendance", { rtt_session_id: s, enrolment_id: enrolled, status: "present" });
+      const cohortOf = async (table: string, id: string) => (await c.query(`SELECT cohort_id FROM ${table} WHERE id = $1`, [id])).rows[0].cohort_id as string;
+
+      await assert.rejects(c.query("UPDATE rtt_sessions SET cohort_id = $2 WHERE id = $1", [s, w.otherCohort]), keeps(SESSION_KEEPS), "the session's cohort");
+      await assert.rejects(c.query("UPDATE programme_enrolments SET cohort_id = $2 WHERE id = $1", [enrolled, w.otherCohort]), keeps(ENROLMENT_KEEPS), "the enrolment's cohort");
+      assert.equal(await cohortOf("rtt_sessions", s), w.cohort, "the refused move changed nothing");
+      assert.equal(await cohortOf("programme_enrolments", enrolled), w.cohort);
+
+      // Other changes to either row are not the rule's business.
+      await c.query("UPDATE rtt_sessions SET title = 'renamed', scheduled_at = $2, status = 'held', cohort_id = cohort_id WHERE id = $1", [s, at(-2)]);
+      await c.query("UPDATE programme_enrolments SET status = 'paused', cohort_id = cohort_id, programme_id = programme_id WHERE id = $1", [enrolled]);
+      await c.query("UPDATE programme_enrolments SET status = 'active' WHERE id = $1", [enrolled]);
+
+      // Without marks both move freely, and with the marks gone so does the session.
+      const quiet = await w.session(-3);
+      await c.query("UPDATE rtt_sessions SET cohort_id = $2 WHERE id = $1", [quiet, w.otherCohort]);
+      const idle = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, teacher_id: (await w.teacherOf("Idle")).teacher });
+      await c.query("UPDATE programme_enrolments SET cohort_id = $2 WHERE id = $1", [idle, w.otherCohort]);
+      await c.query("DELETE FROM rtt_attendance WHERE id = $1", [mark]);
+      await c.query("UPDATE rtt_sessions SET cohort_id = $2 WHERE id = $1", [s, w.otherCohort]);
+      assert.equal(await cohortOf("rtt_sessions", s), w.otherCohort);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("DB-1: a session cannot change programme while its marks are keyed for the old one", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("att-programme");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const { teacher } = await w.teacherOf("Dolma");
+      const phase = await f.row("phases", { label: `R${t.slice(-22)}`, sequence: 10_000 + Math.floor(Math.random() * 1_000_000) });
+      const term = await f.row("terms", { phase_id: phase, name: `T ${t}`, sequence: 1 });
+      const subject = await f.row("rtt_subjects", { term_id: term, name: `S ${t}` });
+
+      // An RTT session with a teacher's mark cannot become a tracking session ...
+      const rtt = await f.row("rtt_sessions", { rtt_subject_id: subject, sequence: 1, title: `RTT ${t}` });
+      f.defer("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [rtt]);
+      await c.query("INSERT INTO rtt_attendance (rtt_session_id, teacher_id, status) VALUES ($1, $2, 'present')", [rtt, teacher]);
+      await assert.rejects(
+        c.query("UPDATE rtt_sessions SET programme_id = $2, cohort_id = $3, rtt_subject_id = NULL WHERE id = $1", [rtt, w.programme, w.cohort]),
+        keeps(SESSION_KEEPS),
+        "teacher-keyed marks on a non-RTT session",
+      );
+
+      // ... and a tracking session with an enrolment's mark cannot become an RTT one.
+      const enrolled = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, teacher_id: teacher });
+      const s = await w.session(-1);
+      await f.row("rtt_attendance", { rtt_session_id: s, enrolment_id: enrolled, status: "present" });
+      await assert.rejects(
+        c.query("UPDATE rtt_sessions SET programme_id = $2, cohort_id = NULL, rtt_subject_id = $3 WHERE id = $1", [s, RTT, subject]),
+        keeps(SESSION_KEEPS),
+        "enrolment-keyed marks on an RTT session",
+      );
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("DB-1: a move and a mark that race wait for each other, in either order (session and enrolment)", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("att-race");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    const b = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    await b.connect();
+    try {
+      const w = await world(f, t);
+      const { teacher } = await w.teacherOf("Stanzin");
+      const enrolled = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, teacher_id: teacher });
+      const s = await w.session(-1);
+      f.defer("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
+      const mark = "INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status) VALUES ($1, $2, 'present')";
+      /** `waiter` has started waiting on `holder`'s open transaction. */
+      const waitsOn = async (holder: Client) => {
+        const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+        const until = Date.now() + 5_000;
+        while (Date.now() < until) {
+          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0) return true;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        return false;
+      };
+      const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as PgError);
+
+      for (const [what, move, id, words] of [
+        ["session", "UPDATE rtt_sessions SET cohort_id = $1 WHERE id = $2", s, SESSION_KEEPS],
+        ["enrolment", "UPDATE programme_enrolments SET cohort_id = $1 WHERE id = $2", enrolled, ENROLMENT_KEEPS],
+      ] as const) {
+        // The mark is being written: the move waits for it, then finds it and is refused.
+        await c.query("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
+        await a.query("BEGIN");
+        await a.query(mark, [s, enrolled]);
+        const moving = settle(b.query(move, [w.otherCohort, id]));
+        const movedWaited = await waitsOn(a);
+        await a.query("COMMIT");
+        const refusedMove = await moving;
+        assert.ok(movedWaited, `the ${what} move did not wait for the mark being written`);
+        assert.ok(refusedMove && keeps(words)(refusedMove), `the ${what} move was not refused after the mark committed: ${String(refusedMove)}`);
+
+        // The move is being made: the mark waits for it, then sees the new cohort and is refused.
+        await c.query("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
+        await a.query("BEGIN");
+        await a.query(move, [w.otherCohort, id]);
+        const marking = settle(b.query(mark, [s, enrolled]));
+        const markWaited = await waitsOn(a);
+        await a.query("COMMIT");
+        const refusedMark = await marking;
+        assert.ok(markWaited, `a mark did not wait for the ${what} move`);
+        assert.ok(refusedMark && keeps(/enrolment in the session/)(refusedMark), `the mark was not refused after the ${what} move committed: ${String(refusedMark)}`);
+        await c.query(move, [w.cohort, id]);
+      }
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
+      await b.end();
+      await f.cleanup();
+    }
+  });
+});
+
 test("a training observation is by the staffed observer, of a trainer or assistant, and frozen once submitted", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("obs");
