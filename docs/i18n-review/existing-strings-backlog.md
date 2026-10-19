@@ -79,3 +79,27 @@ These are the strings in the bundles before the redesign (BASE `fcf6535`). They 
 | **Total** | **3,924** |
 
 Suggested order: the chrome and login first (what every user reads), then `teaching` and `rtt` (teachers), then the admin namespaces.
+
+## Strings added since BASE (spec 172 and the integration)
+
+Spec 172 (programmes, training, ASCEND) and the redesign integration add or change these Hindi leaves (the Bhoti counts match, by the parity tests). The nav labels and the Home to-dos and Programmes panel are also rows of the register above; everything else is reviewed from this list. All are `claude-draft` until a reviewer signs them off, and the multilingual release gate applies to them as to the rest.
+
+| Namespace | Added | Changed |
+|---|---|---|
+| chrome (`<locale>.json`: nav, crumb, brand ...) | 33 | 0 |
+| `admin` | 258 | 0 |
+| `adminData` | 370 | 0 |
+| `approvals` | 2 | 0 |
+| `help` | 76 | 10 |
+| `home` | 27 | 0 |
+| `mentorship` | 11 | 2 |
+| `programmes` | 161 | 0 |
+| `repo` | 27 | 1 |
+| `rtt` | 14 | 0 |
+| `teaching` | 4 | 0 |
+| `training` | 33 | 0 |
+| `video` | 1 | 0 |
+| **Total** | **1,017** | **13** |
+
+Suggested order: the participant's and trainer's pages (`programmes`, `training`, `home`) first, the consent wording before anything else in `programmes`, then `admin` and `adminData`.
+

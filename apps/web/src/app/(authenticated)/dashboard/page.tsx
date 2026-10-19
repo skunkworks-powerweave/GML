@@ -790,7 +790,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const fieldMapSchools = showFieldMap ? await getFieldMapSchools() : [];
   // The programme filter is ?programme=<id> (or "all"); anything else is the default.
   const asked = (await searchParams)?.programme;
-  const panel = showFieldMap ? await programmePanel(db, typeof asked === "string" ? asked : undefined) : null;
+  // Best effort, like the programme to-dos: a failed read drops the panel, never the admin's Home.
+  const panel = showFieldMap ? await programmePanel(db, typeof asked === "string" ? asked : undefined).catch(() => null) : null;
   // Render only from here: the quick actions' and the Continue card's labels,
   // existing keys wherever the words are the same.
   const tNav = await getTranslations("nav");
