@@ -329,6 +329,14 @@ test("a reviewed task: start, save, add a file, send; a pending approval appears
       const approvalId = (await w.f.c.query(`SELECT id FROM approvals WHERE item_id = $1`, [first.id])).rows[0].id as string;
       const decided = await approvals.decideApproval(appDb(), { approvalId, decision: "changes_requested", comment: "Add a timeline", actor: { id: w.admin.id, role: "programme_admin" } });
       assert.ok(decided.ok, JSON.stringify(decided));
+      // Her notification of it opens the attempt, not the inbox she is already in (FLOW-12).
+      const notices = (await w.f.c.query(`SELECT id FROM notifications WHERE user_id = $1 AND entity_type = 'assignment_submission' AND entity_id = $2`, [w.dolma.id, first.id])).rows;
+      assert.equal(notices.length, 1);
+      signInAs(w.dolma);
+      const { GET: openNotification } = await import("../../apps/web/src/app/api/notifications/[id]/open/route.ts");
+      const opened = await openNotification(new Request(`http://app.test/api/notifications/${notices[0].id}/open`), { params: Promise.resolve({ id: notices[0].id as string }) });
+      assert.equal(opened.status, 303);
+      assert.equal(new URL(opened.headers.get("location")!).pathname, attemptUrl(first.id));
       const sentBack = html(await page(w.dolma, attemptOf(first.id)));
       assert.match(text(sentBack), /Attempt 1 Changes requested/);
       assert.match(text(sentBack), /Feedback Add a timeline/);
