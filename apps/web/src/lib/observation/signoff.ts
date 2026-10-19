@@ -59,6 +59,8 @@ export async function decideSignOff(
   const comment = input.comment?.trim() || null;
   if (input.decision !== "approved" && !comment) return { ok: false, error: "comment_required" };
 
+  // No self-review (plan E.8): the cycle's own teacher never decides it, whoever sent the request.
+  if (await isOwnCycle(db, input.cycleId, input.actor.id)) return { ok: false, error: "own_request" };
   try {
     const pending = await pendingSignOffId(db, input.cycleId);
     const result = pending
@@ -76,6 +78,17 @@ export async function decideSignOff(
   }
 }
 
+/** Whether `actorId` is the login of the cycle's own teacher (a teacher who is also a mentor or an admin). */
+export async function isOwnCycle(db: Db, cycleId: string, actorId: string): Promise<boolean> {
+  const [owner] = await db
+    .select({ userId: teachers.userId })
+    .from(observationCycles)
+    .innerJoin(teachers, eq(teachers.id, observationCycles.teacherId))
+    .where(eq(observationCycles.id, cycleId))
+    .limit(1);
+  return owner?.userId === actorId;
+}
+
 /**
  * A cycle at post_submitted with no request: record the request already
  * decided and apply the decision, in one transaction. Nobody submitted it
@@ -90,13 +103,6 @@ async function decideWithoutRequest(
 ): Promise<ApprovalResult> {
   const handler = observationSignoffHandler;
   if (!hasAnyRole(input.actor.role, handler.deciderRoles)) return { ok: false, error: "not_allowed" };
-  const [owner] = await db
-    .select({ userId: teachers.userId })
-    .from(observationCycles)
-    .innerJoin(teachers, eq(teachers.id, observationCycles.teacherId))
-    .where(eq(observationCycles.id, input.cycleId))
-    .limit(1);
-  if (owner?.userId === input.actor.id) return { ok: false, error: "own_request" };
   if (!(await handler.canDecide!(db, input.actor, input.cycleId))) return { ok: false, error: "not_allowed" };
 
   const approvalId = await db.transaction(async (tx) => {

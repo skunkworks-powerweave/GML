@@ -229,7 +229,8 @@ export default async function CycleDetailPage({
     hasAnyRole(viewerRole, ["mentor", "programme_admin", "super_admin"]);
   // No self-review (decideApproval's own_request): the request she sent herself
   // is for another approver, so the controls below are not offered to her.
-  const ownSignOff = canSignOff && signOff?.status === "pending" && signOff.submittedByUserId === actor.id;
+  // Her own request, or her own cycle (a teacher who is also an admin or mentor): another reviewer decides.
+  const ownSignOff = canSignOff && ((signOff?.status === "pending" && signOff.submittedByUserId === actor.id) || teacher?.userId === actor.id);
   // saveScoresAction: observer, mentor, programme_admin, super_admin, from the
   // observer form until sign-off.
   const canReviseScores =

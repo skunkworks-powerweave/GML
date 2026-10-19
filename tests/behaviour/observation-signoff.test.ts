@@ -542,3 +542,34 @@ test("the sign-off state and the approver's comment are in the reader's language
     await w.cleanup();
   }
 });
+
+test("the cycle's own teacher, also an administrator, does not decide a request someone else sent", { skip }, async () => {
+  const w = await observationWorld("signselfother");
+  try {
+    const { signOffCycleAction } = await actions();
+    const { decideApproval, listApprovals } = await approvalsLib();
+    const { decideSignOff } = await import("../../apps/web/src/lib/observation/signoff.ts");
+    const db = await appDb();
+    await w.c.query(`UPDATE users SET role = 'programme_admin' WHERE id = $1`, [w.teacher.id]);
+    const self: TestUser = { id: w.teacher.id, role: "programme_admin" };
+    await w.grant(self.id);
+    const cyc = await w.cycle({ status: "post_submitted" });
+    // Her mentor sent it, so the submitter check alone would let her through.
+    const sent = await w.c.query(
+      `INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('observation_signoff', $1, $2) RETURNING id`,
+      [cyc.id, w.mentor.id],
+    );
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: self })).ok, false);
+    assert.deepEqual(await decideSignOff(db, { cycleId: cyc.id, actor: self, decision: "approved" }), { ok: false, error: "own_request" });
+    signIn(self);
+    assert.deepEqual(await outcome(() => signOffCycleAction(form({ cycleId: cyc.id }))), { kind: "redirect", location: `/observation/${cyc.id}?error=own_request` });
+    assert.ok(!(await listApprovals(db, self, { status: "pending" })).some((e) => e.id === sent.rows[0].id), "not in her queue");
+    assert.equal(await status(w, cyc.id), "post_submitted", "nothing moved");
+    // Another administrator, with the section open, decides it.
+    await w.grant(w.admin.id);
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.admin })).ok, true);
+  } finally {
+    await cleanupApprovals(w);
+    await w.cleanup();
+  }
+});

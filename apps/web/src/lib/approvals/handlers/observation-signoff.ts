@@ -75,6 +75,10 @@ export const observationSignoffHandler: ApprovalHandler = {
     if (!(await activeGrant(db as Db, actor.id, "observation"))) return false;
     const cycle = await cycleRow(db, itemId);
     if (!cycle) return false;
+    // No self-review (plan E.8): the cycle's own teacher (a login that is also an admin or a mentor)
+    // never decides it, whoever sent the request; it leaves her queue and badge too.
+    const [own] = await db.select({ userId: teachers.userId }).from(teachers).where(eq(teachers.id, cycle.teacherId)).limit(1);
+    if (own?.userId === actor.id) return false;
     if (isAdmin(actor)) return true;
     if (actor.role !== "mentor") return false;
     const mentorId = await mentorIdFor(db as Db, actor);
