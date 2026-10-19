@@ -412,16 +412,6 @@ export function activeTabIdFor(
   return best?.id;
 }
 
-/**
- * The role whose menu, counts and dashboard a login gets. A teacher or mentor
- * whose own record is inactive but who keeps a live grant (BQ-20,
- * SessionUser.recordInactive) is offered those of `member`, so no teacher or
- * mentor surface is on offer; Training and My programmes come from her grants.
- */
-export function chromeRole(user: { role: RoleName; recordInactive?: boolean }): RoleName {
-  return user.recordInactive ? "member" : user.role;
-}
-
 const TRAINING_ITEM: NavItem = { id: "training", labelKey: "training", icon: "users", href: "/training" };
 const TRAINING_TAB: MobileTab = { id: "training", labelKey: "training", icon: "users", href: "/training" };
 const PROGRAMMES_ITEM: NavItem = { id: "programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };

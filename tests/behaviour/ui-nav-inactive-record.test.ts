@@ -1,15 +1,16 @@
 // What a teacher whose teachers row is inactive but who keeps a live grant is
 // OFFERED, and what her RTT lookups see (spec 172, BQ-20).
 //
-// auth() keeps her session and flags it (SessionUser.recordInactive; the
-// lock-out rule itself is in role-deactivation-live-grants.test.ts). The menu
-// and dashboard must then be those of a login with no teacher record --
-// config/nav.ts chromeRole() -- with Training from her programme role, and the
-// RTT lookups that read her teachers row must treat the inactive row as absent.
+// auth() keeps her session as a "member" and flags it (SessionUser.recordInactive;
+// the lock-out rule and that role are in role-deactivation-live-grants.test.ts).
+// The menu and dashboard are then those of a member -- no teacher surface --
+// with Training from her programme role, the dashboard audit row says why its
+// role is member, and the RTT lookups that read her teachers row must treat the
+// inactive row as absent.
 //
 // Executed: the real (authenticated) layout, /menu, the dashboard, rttScope
 // and attendanceOf, against the test database, signed in through the stub that
-// answers with whatever session the test sets.
+// answers with the session auth() gives her.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -56,7 +57,7 @@ test("her menu is the base role's plus Training, on the desktop sidebar and on /
       const w = await trainer(c, f, t, false);
       request.cookies = { "gml-device": "desktop" };
 
-      signIn({ id: w.user, role: "teacher", recordInactive: true });
+      signIn({ id: w.user, role: "member", recordInactive: true });
       const shell = hrefs(await render(withAppRouter(await Layout({ children: h("p", null, "page") }))));
       for (const keep of ["/dashboard", "/inbox", "/training"]) assert.ok(shell.has(keep), `${keep} stays`);
       for (const gone of ["/teaching/classes", "/teaching/marks", "/rtt", "/observation", "/mentorship", "/uploads", "/repo", "/forms"]) {
@@ -84,10 +85,22 @@ test("her dashboard shows none of a teacher's cards, and an active teacher's sti
     try {
       const w = await trainer(c, f, t, false);
       request.cookies = { "gml-device": "desktop" };
-      signIn({ id: w.user, role: "teacher", recordInactive: true });
+      signIn({ id: w.user, role: "member", recordInactive: true });
       assert.doesNotMatch(text(await render(withAppRouter(await Dashboard()))), /My uploads|Open quizzes/);
       signIn({ id: w.user, role: "teacher" });
       assert.match(text(await render(withAppRouter(await Dashboard()))), /My uploads/);
+
+      // The audit row is written after the render (void): wait for both.
+      let rows: Array<{ metadata: unknown }> = [];
+      for (let i = 0; i < 40 && rows.length < 2; i++) {
+        rows = (await c.query(`SELECT metadata FROM audit_log WHERE user_id = $1 AND action = 'dashboard.viewed' ORDER BY created_at, id`, [w.user])).rows;
+        if (rows.length < 2) await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.deepEqual(
+        rows.map((r) => r.metadata),
+        [{ role: "member", recordInactive: true }, { role: "teacher" }],
+        "the first view says why its role is member; an active teacher's row is unchanged",
+      );
     } finally {
       signIn(null);
       await f.cleanup();

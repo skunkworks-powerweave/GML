@@ -85,9 +85,9 @@ export type SessionUser = {
   /**
    * The teachers (or mentors) row of this login is inactive, but she still
    * holds a live programme role or an open ASCEND enrolment (BQ-20): the login
-   * stays, the teacher (mentor) surfaces do not. Her lookups already treat the
-   * inactive row as absent; config/nav.ts chromeRole() gives her the menu and
-   * dashboard of a login with no such record.
+   * stays, the teacher (mentor) surfaces do not. `role` is then "member", so
+   * every page, API and menu that reads it treats her as a login with no
+   * teacher (mentor) record; this flag only says why.
    */
   recordInactive?: boolean;
 };
@@ -230,8 +230,11 @@ function ownRecordInactive(row: { role: string; teacherActive: boolean | null; m
  * missing, inactive or soft-deleted -- the access-token hook's refusals at mint
  * time -- or when the login's own record is deactivated (ownRecordInactive) and
  * no live grant remains. With a live programme role or an open ASCEND
- * enrolment (hasLiveGrant) the login is kept and `recordInactive` says so:
- * BQ-20, so deactivating a trainer's teachers row does not cut her duties. A
+ * enrolment (hasLiveGrant) the login is kept as a "member" and `recordInactive`
+ * says so: BQ-20, so deactivating a trainer's teachers row does not cut her
+ * duties. Not her stored role: a mentor kept as "mentor" would hold the
+ * programme-wide STAFF_ROLES view (every teacher's phone number) from a record
+ * that is meant to be closed, and member is own-only or denied everywhere. A
  * failed read is null: auth() fails closed.
  *
  * cache(): a page render calls auth() from the layout, the page and its guards;
@@ -254,7 +257,7 @@ const actorStatus = cache(async (id: string): Promise<{ role: RoleName; recordIn
       .limit(1);
     if (!row || !row.active || row.deletedAt || !isRoleName(row.role)) return null;
     if (!ownRecordInactive(row)) return { role: row.role, recordInactive: false };
-    return (await hasLiveGrant(db, id)) ? { role: row.role, recordInactive: true } : null;
+    return (await hasLiveGrant(db, id)) ? { role: "member", recordInactive: true } : null;
   } catch {
     return null;
   }

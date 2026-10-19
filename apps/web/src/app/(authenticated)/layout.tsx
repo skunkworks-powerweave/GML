@@ -22,7 +22,8 @@ import {
   loadUnreadNotifications,
   loadQueueDepth,
 } from "@/lib/chrome-counts";
-import { activeNavIdFor, activeTabIdFor, chromeRole } from "@/config/nav";
+import type { RoleName } from "@gml/shared/auth/roles";
+import { activeNavIdFor, activeTabIdFor } from "@/config/nav";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
 
 // Spec 088 — every authenticated route renders the AntiDownloadGuard alongside
@@ -66,7 +67,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     id: session.user.id,
     name: session.user.name ?? null,
     email: session.user.email ?? null,
-    role: chromeRole(session.user),
+    role: session.user.role as RoleName,
     image: session.user.image ?? null,
   };
 

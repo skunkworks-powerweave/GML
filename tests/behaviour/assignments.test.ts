@@ -420,6 +420,44 @@ test("her attempt through the library and the queue: submitted with its audit ro
   });
 });
 
+test("a teacher whose teachers row is inactive has no tasks and starts no attempt, though her enrolment is open (BQ-20)", { skip }, async () => {
+  const lib = await import("../../apps/web/src/lib/assignments.ts");
+  const mine = await import("../../apps/web/src/lib/programmes/assignments.ts");
+  await withClient(async (c) => {
+    const t = tag("asg-inactive");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const district = await f.row("districts", { name: `D ${t}`, code: t.slice(-12) });
+      const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
+      const school = await f.row("schools", { zone_id: zone, name: `S ${t}`, code: `s${t.slice(-11)}` });
+      const user = await f.user("teacher", "dolkar");
+      const teacher = await f.row("teachers", { school_id: school, full_name: `Dolkar ${t}`, user_id: user });
+      const enrolment = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.c1, teacher_id: teacher });
+      f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [enrolment]);
+      const [first, second] = [await w.task({ title: `First ${t}` }), await w.task({ title: `Second ${t}` })];
+      const me = { id: user, role: "teacher" as const };
+      const db = appDb();
+
+      const started = await lib.startAttempt(db, me, first);
+      assert.ok(started.ok, "an active teacher starts an attempt");
+      const id = (started as { submissionId: string }).submissionId;
+      assert.equal((await mine.myTasks(db, user)).flatMap((e) => e.tasks).length, 2, "and sees her tasks");
+
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [teacher]);
+      assert.deepEqual(await mine.myTasks(db, user), [], "inactive: no tasks");
+      assert.deepEqual(await lib.startAttempt(db, me, second), { ok: false, error: "not_found" }, "no attempt started");
+      assert.equal(await lib.ownAttempt(db, user, id), null, "and her earlier draft is not hers to open");
+      assert.deepEqual(await lib.saveDraft(db, me, id, { body: "x", linkUrl: null }), { ok: false, error: "not_found" });
+
+      await c.query(`UPDATE teachers SET active = true WHERE id = $1`, [teacher]);
+      assert.ok((await lib.startAttempt(db, me, second)).ok, "reactivated, she starts again");
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
 test("a closed enrolment's draft can no longer change, in the library or in the database", { skip }, async () => {
   const lib = await import("../../apps/web/src/lib/assignments.ts");
   await withClient(async (c) => {

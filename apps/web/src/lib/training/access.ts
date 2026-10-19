@@ -104,7 +104,7 @@ export async function trainingContext(db: Db, userId: string): Promise<TrainingC
 /**
  * Does `userId` hold a grant that stands apart from her teachers or mentors
  * record (BQ-20): a live programme role, or an open enrolment as an ASCEND
- * participant? While one does, deactivating that record closes only the
+ * participant (her profile active)? While one does, deactivating that record closes only the
  * teacher or mentor surfaces; auth.ts locks the whole login when none does.
  */
 export async function hasLiveGrant(db: Db, userId: string): Promise<boolean> {
@@ -118,7 +118,7 @@ export async function hasLiveGrant(db: Db, userId: string): Promise<boolean> {
     .select({ id: programmeEnrolments.id })
     .from(programmeEnrolments)
     .innerJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
-    .where(and(eq(ascendParticipants.userId, userId), inArray(programmeEnrolments.status, ["active", "paused"])))
+    .where(and(eq(ascendParticipants.userId, userId), eq(ascendParticipants.active, true), inArray(programmeEnrolments.status, ["active", "paused"])))
     .limit(1);
   return !!enrolment;
 }

@@ -42,7 +42,6 @@ import { cache } from "react";
 import { db } from "@gml/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
-import { chromeRole } from "@/config/nav";
 import { actorTrainingContext } from "@/lib/guards";
 import {
   mentorPairings,
@@ -682,7 +681,7 @@ const getFieldMapSchools = cache(async () => {
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = chromeRole(session.user);
+  const role = session.user.role;
   const tDash = await getTranslations("dashboard");
   const t = await getTranslations("home.dashboard");
   const tRole = await getTranslations("role");
@@ -750,7 +749,8 @@ export default async function DashboardPage() {
     action: "dashboard.viewed",
     entityType: "dashboard",
     entityId: role,
-    metadata: { role },
+    // role is "member" for a login whose teacher (mentor) record is inactive (BQ-20): say why.
+    metadata: session.user.recordInactive ? { role, recordInactive: true } : { role },
   });
 
   // In IST, not UTC: see ./greeting.ts.

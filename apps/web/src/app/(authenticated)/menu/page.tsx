@@ -9,9 +9,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
-import { chromeRole, navFor } from "@/config/nav";
+import { navFor } from "@/config/nav";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
 import { Icon } from "@/components/nav/Icon";
+import type { RoleName } from "@gml/shared/auth/roles";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("menu") };
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MenuPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = chromeRole(session.user);
+  const role = session.user.role as RoleName;
   const tNav = await getTranslations("nav");
   const tSection = await getTranslations("navSection");
   const training = await actorTrainingContext(session.user.id).then((ctx) => ctx.staffIds.length > 0, () => false);

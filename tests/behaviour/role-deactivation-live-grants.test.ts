@@ -7,15 +7,17 @@
 //
 // Now: while she holds a live grant -- a programme role not revoked and within
 // its dates (an indigenous trainer's certification live too), or an open
-// enrolment through an ASCEND participant profile -- the login stays and only
-// the teacher (mentor) surfaces close: her lookups treat the inactive row as
-// absent, and her menu and dashboard are the base role's. With no live grant
-// left, the whole login is locked exactly as before.
+// enrolment through an ASCEND participant profile whose profile is active --
+// the login stays and only the teacher (mentor) surfaces close: auth() answers
+// role "member" (her stored role, "mentor", would give her the programme-wide
+// STAFF_ROLES view), and her lookups treat the inactive row as absent. With no
+// live grant left, the whole login is locked exactly as before.
 //
-// Executed: the real apps/web/src/auth.ts, the real /teaching and /training
-// pages and the lookups behind them, against ./_fake_gotrue.ts (whose
-// access-token hook reads public.users as _post/004's does) and the test
-// database. The menu and dashboard are in ui-nav-inactive-record.test.ts.
+// Executed: the real apps/web/src/auth.ts, the real /teaching, /rtt, /repo and
+// /training pages, /api/quickfind and the lookups behind them, against
+// ./_fake_gotrue.ts (whose access-token hook reads public.users as _post/004's
+// does) and the test database. The menu and dashboard are in
+// ui-nav-inactive-record.test.ts.
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +32,10 @@ const authModule = () => import("../../apps/web/src/auth.ts");
 const visibility = () => import("../../apps/web/src/lib/visibility.ts");
 const teachingPage = () => import("../../apps/web/src/app/(authenticated)/teaching/page.tsx");
 const trainingPage = () => import("../../apps/web/src/app/(authenticated)/training/page.tsx");
-const teachingUi = () => import("../../apps/web/src/app/(authenticated)/teaching/_components/ui.tsx");
+const rttPage = () => import("../../apps/web/src/app/(authenticated)/rtt/page.tsx");
+const repoTeacherPage = () => import("../../apps/web/src/app/(authenticated)/repo/teacher/[id]/page.tsx");
+const repoTeachersPage = () => import("../../apps/web/src/app/(authenticated)/repo/teachers/page.tsx");
+const quickfind = () => import("../../apps/web/src/app/api/quickfind/route.ts");
 
 let pg: Client;
 let fake: FakeGoTrue;
@@ -54,6 +59,11 @@ let programme: string;
 let cohort: string;
 let session: string;
 let school: string;
+// Another teacher's record, and a programme-wide RTT subject: what a deactivated login must not reach.
+let colleague: string;
+let subjectName: string;
+const colleagueName = () => `Colleague ${t}`;
+const COLLEAGUE_PHONE = "+919811100777";
 
 before(async () => {
   if (skip) return;
@@ -77,6 +87,11 @@ before(async () => {
   school = await row("schools", { zone_id: zone, name: `S ${t}`, code: `s${t.slice(-11)}` });
   programme = await row("programmes", { code: `T${t.slice(-22)}`, name: `P ${t}`, workflow: "tracking" });
   cohort = await row("cohorts", { programme_id: programme, code: "C1", label: `C1 ${t}` });
+  colleague = await row("teachers", { school_id: school, full_name: colleagueName(), phone: COLLEAGUE_PHONE });
+  const phase = await row("phases", { label: `P ${t}`.slice(0, 24), sequence: 3_000_000 + Math.floor(Math.random() * 1_000_000_000) });
+  const term = await row("terms", { phase_id: phase, name: `Term ${t}`, sequence: 1 });
+  subjectName = `Subject ${t}`;
+  await row("rtt_subjects", { term_id: term, name: subjectName });
   session = await row("rtt_sessions", {
     programme_id: programme,
     cohort_id: cohort,
@@ -119,12 +134,46 @@ async function indigenousTrainer(p: Person): Promise<string> {
   return role;
 }
 
+/** A training observer's duty on the session (a mentor's programme role). */
+async function observerDuty(p: Person): Promise<void> {
+  const role = await row("programme_staff", { user_id: p.id, programme_id: programme, staff_role: "training_observer" });
+  await row("session_staff", { rtt_session_id: session, programme_staff_id: role, user_id: p.id, responsibility: "training_observer" });
+}
+
 const signInAgain = async (p: Person) => {
   resetRequest({ "x-real-ip": IP });
   return (await (await authModule()).signInWithPassword(p.email, p.password)).error;
 };
 
-test("an indigenous trainer whose teachers row is deactivated keeps /training and loses /teaching on her next request", { skip }, async () => {
+const rendered = (run: () => Promise<unknown>) => outcome(async () => renderSync(await run()));
+const html = (o: Awaited<ReturnType<typeof outcome>>): string => {
+  assert.equal(o.kind, "returned", JSON.stringify(o));
+  return String((o as { value: unknown }).value);
+};
+const forbidden = { kind: "redirect", location: "/forbidden" };
+
+/** Her colleague's /repo page, the teachers directory and the RTT hub, as the real pages answer her now. */
+async function colleaguePage() {
+  const page = await repoTeacherPage();
+  return rendered(() => page.default({ params: Promise.resolve({ id: colleague }) }));
+}
+async function directory() {
+  const page = await repoTeachersPage();
+  return rendered(() => page.default({ searchParams: Promise.resolve({ q: "Colleague" }) }));
+}
+async function rttHub() {
+  const page = await rttPage();
+  return rendered(() => page.default({ searchParams: Promise.resolve({}) }));
+}
+/** The teachers /api/quickfind returns for the colleague's name. */
+async function quickFindTeachers(): Promise<string[]> {
+  const res = await (await quickfind()).GET(new Request(`http://localhost/api/quickfind?q=${encodeURIComponent(colleagueName())}`));
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { results: Array<{ kind: string; label: string }> };
+  return body.results.filter((r) => r.kind === "teacher").map((r) => r.label);
+}
+
+test("an indigenous trainer whose teachers row is deactivated keeps /training and loses /teaching, /rtt and a colleague's record on her next request", { skip }, async () => {
   const { auth } = await authModule();
   const { teacherIdFor, actorFrom } = await visibility();
   const p = await person("teacher", { teacher: true });
@@ -132,20 +181,20 @@ test("an indigenous trainer whose teachers row is deactivated keeps /training an
 
   assert.equal((await auth())?.user.recordInactive, undefined, "an active record is no flag");
   const teaching = await teachingPage();
-  const { NoTeacherRecord } = await teachingUi();
   const hub = await outcome(async () => teaching.default());
-  assert.equal(hub.kind, "returned");
-  assert.notEqual((hub as { value: { type: unknown } }).value.type, NoTeacherRecord, "an active teacher gets her hub");
+  assert.equal(hub.kind, "returned", "an active teacher gets her hub");
+  assert.match(html(await rttHub()), new RegExp(subjectName), "and her RTT subjects");
+  assert.deepEqual(await colleaguePage(), { kind: "notFound" }, "a teacher never opens a colleague's record");
 
   await pg.query("UPDATE teachers SET active = false WHERE id = $1", [p.teacher]);
 
   const now = await auth();
-  assert.equal(now?.user.role, "teacher", "same login, same unexpired token");
+  assert.equal(now?.user.role, "member", "the token still says teacher; every page and API reads auth()");
   assert.equal(now?.user.recordInactive, true);
   assert.equal(await teacherIdFor((await import("../../packages/db/src/client.ts")).db as never, actorFrom(now)!), null, "no teacher record for her lookups");
-  const hubNow = await outcome(async () => teaching.default());
-  assert.equal(hubNow.kind, "returned");
-  assert.equal((hubNow as { value: { type: unknown } }).value.type, NoTeacherRecord, "/teaching treats her as having no teacher record");
+  assert.deepEqual(await outcome(async () => teaching.default()), forbidden, "no /teaching");
+  assert.doesNotMatch(html(await rttHub()), new RegExp(subjectName), "no RTT content");
+  assert.deepEqual(await colleaguePage(), forbidden, "no /repo");
 
   const training = await trainingPage();
   const workspace = await outcome(async () => renderSync(await training.default()));
@@ -188,6 +237,19 @@ test("an open ASCEND enrolment is a grant; once it is closed the login is locked
   assert.equal(await signInAgain(p), "inactive");
 });
 
+test("an open enrolment of a deactivated ASCEND participant profile is no grant", { skip }, async () => {
+  const { auth } = await authModule();
+  const p = await person("teacher", { teacher: true });
+  const participant = await row("ascend_participants", { full_name: `Participant ${t}`, institution_kind: "na", user_id: p.id });
+  await row("programme_enrolments", { programme_id: programme, cohort_id: cohort, ascend_participant_id: participant });
+  await pg.query("UPDATE teachers SET active = false WHERE id = $1", [p.teacher]);
+  assert.equal((await auth())?.user.recordInactive, true, "an active profile with an open enrolment holds the login");
+
+  await pg.query("UPDATE ascend_participants SET active = false WHERE id = $1", [participant]);
+  assert.equal(await auth(), null, "a deactivated profile does not");
+  assert.equal(await signInAgain(p), "inactive");
+});
+
 test("a deactivated mentor with a live duty loses the mentor surfaces only; with none she is locked out (today's rule)", { skip }, async () => {
   const { auth } = await authModule();
   const { mentorIdFor, actorFrom } = await visibility();
@@ -202,10 +264,33 @@ test("a deactivated mentor with a live duty loses the mentor surfaces only; with
   await row("programme_staff", { user_id: busy.id, programme_id: programme, staff_role: "training_observer" });
   await pg.query("UPDATE mentors SET active = false WHERE user_id = $1", [busy.id]);
   const now = await auth();
-  assert.equal(now?.user.role, "mentor");
+  assert.equal(now?.user.role, "member");
   assert.equal(now?.user.recordInactive, true);
   assert.equal(await mentorIdFor(db as never, actorFrom(now)!), null, "no mentor record for her lookups");
   assert.equal(await signInAgain(busy), null);
+});
+
+test("a deactivated mentor who keeps a duty gets no staff view: no colleague's phone, no directory, no quick-find, and /training still works", { skip }, async () => {
+  const { auth } = await authModule();
+  const p = await person("mentor", { mentor: true });
+  await observerDuty(p);
+
+  // Active, a mentor is STAFF_ROLES: the programme-wide view.
+  assert.match(html(await colleaguePage()), /9811100777/, "her colleague's phone is on the page");
+  assert.match(html(await directory()), new RegExp(colleagueName()));
+  assert.deepEqual(await quickFindTeachers(), [colleagueName()]);
+
+  await pg.query("UPDATE mentors SET active = false WHERE user_id = $1", [p.id]);
+
+  const now = await auth();
+  assert.equal(now?.user.role, "member", "not the stored role: mentor would keep the staff view");
+  assert.equal(now?.user.recordInactive, true);
+  assert.deepEqual(await colleaguePage(), forbidden, "no teacher's phone");
+  assert.deepEqual(await directory(), forbidden, "no directory");
+  assert.deepEqual(await quickFindTeachers(), [], "no teacher in quick-find");
+
+  const workspace = await rendered(async () => (await trainingPage()).default());
+  assert.match(html(workspace), new RegExp(`Session ${t}`), "/training still lists her duty");
 });
 
 test("a plain deactivated teacher, with no duty or enrolment, is locked out as before", { skip }, async () => {
