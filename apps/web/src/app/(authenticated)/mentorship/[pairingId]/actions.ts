@@ -72,6 +72,9 @@ function meetingWhen(d: Date, intl: string): string {
  */
 async function recountMeetings(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], pairingId: string) {
   const counted = sql`${mentorMeetings.pairingId} = ${pairingId} AND ${countedMeeting}`;
+  // Lock the pairing first: a meeting logged at the same moment (which bumps this row) then
+  // commits before the count below is taken, instead of being missed by its snapshot.
+  await tx.select({ id: mentorPairings.id }).from(mentorPairings).where(eq(mentorPairings.id, pairingId)).for("update");
   await tx
     .update(mentorPairings)
     .set({
@@ -238,9 +241,9 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
 // left.
 //
 // AN UPCOMING MEETING IS CANCELLED, and the other party is told
-// (meeting.cancelled). A meeting whose time has passed is REMOVED from the
-// record -- a mistaken entry -- and nobody is told it was "cancelled": it
-// either happened or never did.
+// (meeting.cancelled). A meeting whose time has passed -- a mistaken entry --
+// is cancelled too and kept on the record (spec 172 soft cancel), but nobody is
+// told it was "cancelled": it either happened or never did.
 //
 // ONLY ONCE CONFIRMED. It cannot be undone, and the page offered it as a
 // single button on a touch-first product. Without `confirm=1` nothing changes

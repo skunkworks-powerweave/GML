@@ -778,10 +778,10 @@ export default async function PairingDetailPage({
                           // A meeting logged by mistake, or called off, could
                           // never be removed. Kept when a recording is attached.
                           // An upcoming one is CANCELLED (the other party is
-                          // told); one whose time has passed is REMOVED from the
-                          // record, and nobody is told it was cancelled. The
-                          // button only asks: the delete is permanent, and it
-                          // happens from the confirmation (?confirmCancel=).
+                          // told); one whose time has passed is cancelled
+                          // quietly and kept on the record. The button only
+                          // asks: it cannot be reinstated, and it happens from
+                          // the confirmation (?confirmCancel=).
                           (() => {
                             if (sp.confirmCancel !== m.id) {
                               return (
