@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const DONE = new Set(["verified", "rejected", "withdrawn", "erased"]);
-const ERRORS = new Set(["invalid", "confirm", "not_found", "forbidden", "state", "note_required"]);
+const ERRORS = new Set(["invalid", "confirm", "not_found", "forbidden", "state", "note_required", "own_request"]);
 /** shortcut: the reviewed list shows the latest 200; add paging when a cohort grows past that. */
 const REVIEWED_LIMIT = 200;
 

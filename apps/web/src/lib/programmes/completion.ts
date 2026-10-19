@@ -9,7 +9,7 @@
 // db is a parameter so the behaviour suite runs this directly.
 
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { assignmentSubmissions, assignments, programmeEnrolments, RTT_PROGRAMME_ID } from "@gml/db/schema";
+import { ascendParticipants, assignmentSubmissions, assignments, programmeEnrolments, RTT_PROGRAMME_ID, teachers } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { recordAuditTx } from "../audit";
 import type { Actor, Db } from "../visibility";
@@ -69,9 +69,13 @@ export function completionIndicators(p: EnrolmentProgress, tasks: RequiredTasks 
   return out;
 }
 
-export type CompletionResult = { ok: true } | { ok: false; error: "forbidden" | "not_found" | "not_open" | "reason_required" };
+export type CompletionResult = { ok: true } | { ok: false; error: "forbidden" | "not_found" | "not_open" | "reason_required" | "own_request" };
 
-/** Record the outcome of an open enrolment. A "not completed" outcome says why. */
+/**
+ * Record the outcome of an open enrolment. A "not completed" outcome says why.
+ * No self-review (plan E.8): not on an enrolment whose participant or teacher
+ * login is the actor (own_request).
+ */
 export async function recordCompletion(
   db: Db,
   actor: Actor,
@@ -82,11 +86,14 @@ export async function recordCompletion(
   if (input.outcome === "not_completed" && !reason) return { ok: false, error: "reason_required" };
   return db.transaction(async (tx) => {
     const [e] = await tx
-      .select({ status: programmeEnrolments.status })
+      .select({ status: programmeEnrolments.status, teacherUserId: teachers.userId, participantUserId: ascendParticipants.userId })
       .from(programmeEnrolments)
+      .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
+      .leftJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
       .where(eq(programmeEnrolments.id, input.enrolmentId))
-      .for("update");
+      .for("update", { of: programmeEnrolments });
     if (!e) return { ok: false as const, error: "not_found" as const };
+    if (e.teacherUserId === actor.id || e.participantUserId === actor.id) return { ok: false as const, error: "own_request" as const };
     if (e.status !== "active" && e.status !== "paused") return { ok: false as const, error: "not_open" as const };
     const now = new Date();
     await tx

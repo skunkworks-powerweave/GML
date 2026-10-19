@@ -10,7 +10,8 @@ import type { AdminEntity } from "../types";
 // Programme admins take this attendance on /attendance (lib/rtt/attendance.ts),
 // and may correct and import it here too: the design has them write
 // attendance in the data tables (docs/superpowers/specs/2026-09-28-teaching-
-// records-design.md). The status choices are the enum's own, "late" included
+// records-design.md). /attendance never lists or marks the admin's own row
+// (no self-marking); this table is the escape hatch that can. The status choices are the enum's own, "late" included
 // (migration 0043), so a stored value is never missing from the form.
 export const rttAttendanceEntity: AdminEntity = {
   slug: "rtt-attendance",

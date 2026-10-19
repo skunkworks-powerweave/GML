@@ -92,7 +92,7 @@ const OPEN = ["active", "paused"];
 /**
  * The cohort's open enrolments, and anyone already marked at the session, as
  * `viewer` may see them (lib/programmes/visibility.ts).
- * `exceptUserId`: the marking trainer's own enrolment is left out (no self-marking).
+ * `exceptUserId`: the marker's own enrolment is left out, an admin's too (no self-marking).
  */
 export async function cohortRoster(
   db: Db,
