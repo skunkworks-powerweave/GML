@@ -82,6 +82,9 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   programme_enrolments_participant_check: "dbError.enrolmentParticipant",
   programme_enrolments_cohort_participant_uq: "dbError.enrolmentParticipantCohort",
   programme_enrolments_open_participant_uq: "dbError.enrolmentParticipantOpen",
+  // _post/022: a task and an enrolment are fixed once records were made under them.
+  assignment_keeps_submissions: "dbError.assignmentKeepsRules",
+  programme_enrolment_person_fixed: "dbError.enrolmentHasRecords",
 };
 
 /**
@@ -122,13 +125,10 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
       [/marks of the enrolment on sessions/, "dbError.attendanceEnrolmentHasMarks"],
     ],
   },
-  // _post/022: the attempts' rule, raised when an enrolment's cohort, or a task's, moves from under them; its other reasons keep the general sentence.
+  // _post/022: the attempts' rule, raised when an enrolment's cohort moves from under them; its other reasons keep the general sentence.
   assignment_submission_rules: {
     fallback: "dbError.check",
-    reasons: [
-      [/tasks of another cohort/, "dbError.enrolmentHasAttempts"],
-      [/participants of other cohorts/, "dbError.assignmentHasOtherCohorts"],
-    ],
+    reasons: [[/tasks of another cohort/, "dbError.enrolmentHasAttempts"]],
   },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",

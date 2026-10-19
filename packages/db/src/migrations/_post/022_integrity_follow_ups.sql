@@ -17,11 +17,20 @@
 --          task with no cohort is open to all -- under assignment_submission_
 --          rules, the attempts' rule. An attempt share-locks its enrolment
 --          where it reads the cohort, for the same wait-then-see.
---          The task's side: changing a task's cohort to a cohort is refused
---          while an attempt at it was made by an enrolment of another cohort
---          (opening it to all, cohort none, is always allowed). An attempt
---          share-locks its task as well, and the guard share-locks the
---          enrolments that have attempted it, so each waits for the other.
+--          An attempt share-locks its task as well, so a change to the task
+--          (DB-9) that races an attempt waits for it and then sees it.
+--   DB-9   a task keeps the meaning its attempts were made under. Changing
+--          its review rule, cohort or programme once any attempt exists
+--          strands or miscounts them (a no-review attempt turns undecidable
+--          and stops counting; a move leaves attempts outside the cohort their
+--          enrolment is in). Refused whatever the new value is; title,
+--          instructions, due date and active stay editable, so the way out is
+--          to close the task (active off) and set a new one.
+--   SEC-6  the person on an enrolment (teacher_id, ascend_participant_id) is
+--          fixed once it has records. Changing it from the grid or a CSV
+--          handed the enrolment's attempts, evidence files, feedback and
+--          marks to someone else. The enrolment is not touched: enrol the
+--          other person separately.
 --   DB-5   lock order. This REPLACES 019's, whose header put the certification
 --          first. A role's own edit (the grid) has locked the role's row before
 --          any trigger can reach the certification, so revoking a certification
@@ -146,31 +155,57 @@ CREATE TRIGGER programme_enrolment_keeps_submissions
   FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id)
   EXECUTE FUNCTION public.programme_enrolment_keeps_submissions();
 
--- The task's side of the same rule: a task keeps the attempts made at it, so its
--- cohort may not change to one that some attempt's enrolment is not in. The
--- enrolments are share-locked before they are judged (the guard above reads
--- committed tasks only), so a move that races this change is waited for.
+-- DB-9: a task keeps the meaning its attempts were made under. BEFORE, so it
+-- speaks first of a programme change (the attempts' foreign key would answer
+-- in its own words), and the row is locked by then: an attempt share-locks its
+-- task, so a change that races an attempt waits for it and then sees it.
 CREATE OR REPLACE FUNCTION public.assignment_keeps_submissions() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  PERFORM 1 FROM public.programme_enrolments
-   WHERE id IN (SELECT enrolment_id FROM public.assignment_submissions WHERE assignment_id = NEW.id) FOR SHARE;
-  IF EXISTS (
-       SELECT 1 FROM public.assignment_submissions b JOIN public.programme_enrolments e ON e.id = b.enrolment_id
-        WHERE b.assignment_id = NEW.id AND e.cohort_id <> NEW.cohort_id) THEN
-    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules',
-      MESSAGE = 'this change would leave attempts at the task by participants of other cohorts';
+  IF EXISTS (SELECT 1 FROM public.assignment_submissions WHERE assignment_id = NEW.id) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_keeps_submissions',
+      MESSAGE = 'a task with attempts keeps its review rule, cohort and programme; close it and set a new one';
   END IF;
-  RETURN NULL;
+  RETURN NEW;
 END
 $$;
 
 DROP TRIGGER IF EXISTS assignment_keeps_submissions ON public.assignments;
 CREATE TRIGGER assignment_keeps_submissions
-  AFTER UPDATE OF cohort_id ON public.assignments
-  FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id AND NEW.cohort_id IS NOT NULL)
+  BEFORE UPDATE OF cohort_id, programme_id, requires_review ON public.assignments
+  FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id OR OLD.programme_id IS DISTINCT FROM NEW.programme_id
+                     OR OLD.requires_review IS DISTINCT FROM NEW.requires_review)
   EXECUTE FUNCTION public.assignment_keeps_submissions();
+
+-- ── SEC-6 ────────────────────────────────────────────────────────────────────
+
+-- The person on an enrolment is fixed once it has records: attempts, their
+-- evidence files (served through ownAttempt), feedback, attendance and phases
+-- all follow the enrolment, so changing who it is for hands them over. BEFORE
+-- the row changes, for every writer. An attempt or a mark share-locks the
+-- enrolment, so a change that races one waits for it; a phase record only
+-- key-shares it and can slip past (known limit: an admin editing the person
+-- in the same instant a phase is recorded).
+CREATE OR REPLACE FUNCTION public.programme_enrolment_person_fixed() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.rtt_attendance WHERE enrolment_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM public.assignment_submissions WHERE enrolment_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM public.enrolment_phases WHERE enrolment_id = OLD.id) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'programme_enrolment_person_fixed',
+      MESSAGE = 'this enrolment already has records; enrol the other person separately';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS programme_enrolment_person_fixed ON public.programme_enrolments;
+CREATE TRIGGER programme_enrolment_person_fixed
+  BEFORE UPDATE OF teacher_id, ascend_participant_id ON public.programme_enrolments
+  FOR EACH ROW WHEN (OLD.teacher_id IS DISTINCT FROM NEW.teacher_id OR OLD.ascend_participant_id IS DISTINCT FROM NEW.ascend_participant_id)
+  EXECUTE FUNCTION public.programme_enrolment_person_fixed();
 
 -- 021's rule, its enrolment read now share-locked (see above).
 CREATE OR REPLACE FUNCTION public.assignment_submission_rules() RETURNS trigger
@@ -315,6 +350,7 @@ REVOKE EXECUTE ON FUNCTION public.rtt_session_keeps_attendance() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_attendance() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_submissions() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_keeps_submissions() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.programme_enrolment_person_fixed() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_submission_rules() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.session_staff_consistent() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_file_while_draft() FROM PUBLIC;
@@ -325,7 +361,7 @@ DECLARE
   stranded bigint;
 BEGIN
   IF (SELECT count(*) FROM pg_trigger
-       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance', 'programme_enrolment_keeps_submissions', 'assignment_keeps_submissions')) <> 4 THEN
+       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance', 'programme_enrolment_keeps_submissions', 'assignment_keeps_submissions', 'programme_enrolment_person_fixed')) <> 5 THEN
     RAISE EXCEPTION 'review follow-ups: a move-guarding trigger is missing';
   END IF;
   -- Marks stranded before this rule existed stay as they are; say how many.
