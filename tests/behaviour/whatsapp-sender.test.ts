@@ -96,6 +96,26 @@ test("F138: a caption names a target; only someone who may write to it gets the 
   );
 });
 
+// Spec 172 (AR-05, review RTT-1): a cancelled meeting is kept on the record and takes no recording.
+test("an MM- caption of a cancelled meeting attaches nothing: the clip is kept, unattached, and the miss is audited", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      const p = await people(w);
+      try {
+        assert.equal((await send(w, w.teacher.phone, `MM-${p.meetingId}`)).sub.context_id, p.meetingId, "attaches while the meeting stands");
+        await w.c.query(`UPDATE mentor_meetings SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [p.meetingId]);
+        const { id, sub } = await send(w, w.teacher.phone, `MM-${p.meetingId}`);
+        assert.equal(sub.context_type, "generic");
+        assert.equal(sub.context_id, null);
+        const [row] = await waitFor(() => w.audits("whatsapp.context.unmatched", id), (r) => r.length >= 1);
+        assert.ok(row, "the unmatched caption is audited");
+      } finally {
+        await p.cleanup();
+      }
+    }),
+  );
+});
+
 // F141: mentors and observers have no teacher record, so the only number that
 // can attribute their WhatsApp videos is the one on their ACCOUNT. users.phone
 // had no writer; /admin/users now records it (setPhoneAction, admin package,
