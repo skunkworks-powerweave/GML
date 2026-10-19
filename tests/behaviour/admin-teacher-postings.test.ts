@@ -536,3 +536,76 @@ test("the teacher's profile shows her postings, district, school type, grades at
     }
   });
 });
+
+// ── FLOW-9: the way to the transfer screen from /admin ───────────────────────
+//
+// The current posting moves only on /admin/teachers/[id]/postings, and the
+// only link to it was the 'Manage postings' button on the /repo profile.
+
+test("FLOW-9: the teachers data table links each row to its postings screen, in each language", { skip }, async () => {
+  const link = ADMIN_ENTITIES.teachers!.rowLinks?.find((l) => l.key === "postings");
+  assert.ok(link, "the teachers entity declares a postings row link");
+  assert.equal(link.href({ id: "abc" }), "/admin/teachers/abc/postings");
+
+  await withClient(async (c) => {
+    const t = tag("tp-rowlink");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const { default: Grid } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
+      request.cookies = { "gml-device": "desktop" };
+      for (const locale of ["en", "hi", "bo"] as const) {
+        as(w.admin, "programme_admin");
+        request.locale = locale;
+        const html = await render(withAppRouter(await Grid({ params: Promise.resolve({ entity: "teachers" }), searchParams: Promise.resolve({ edit: w.teacher }) })));
+        const tag_ = html.match(/<a\b[^>]*data-action="postings"[^>]*>[^<]*<\/a>/)?.[0];
+        assert.ok(tag_, `${locale}: the row offers the postings link`);
+        assert.ok(tag_.includes(`href="/admin/teachers/${w.teacher}/postings"`), `${locale}: it opens that teacher's postings: ${tag_}`);
+        assert.ok(decodeEntities(tag_).includes(msg(locale, "adminData.entities.teachers.actions.postings")), `${locale}: in her language`);
+      }
+    } finally {
+      request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+// ── FLOW-10: the end year of an earlier posting ──────────────────────────────
+//
+// The select offered next year, which addPastPosting then refuses with 'years'.
+
+test("FLOW-10: an earlier posting's years stop at this year, where the server stops; a transfer may still name next year", { skip }, async () => {
+  const { currentIstYear } = await import("../../apps/web/src/lib/teachers/postings.ts");
+  const now = currentIstYear();
+  assert.equal(postingYearOptions(new Date(), { ended: true })[0], now);
+  assert.equal(postingYearOptions()[0], now + 1);
+
+  await withClient(async (c) => {
+    const t = tag("tp-years");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.admin, "programme_admin");
+      request.cookies = { "gml-device": "desktop" };
+      const { default: Page } = await postingsPage();
+      const html = await render(withAppRouter(await Page({ params: Promise.resolve({ id: w.teacher }), searchParams: Promise.resolve({}) })));
+      const selects = (name: string) => [...html.matchAll(new RegExp(`<select[^>]*name="${name}"[^>]*>(.*?)</select>`, "g"))].map((m) => m[1]!);
+      const offers = (select: string | undefined, year: number) => (select ?? "").includes(`value="${year}"`);
+
+      const [endYear] = selects("endYear");
+      assert.ok(offers(endYear, now), "this year is offered as an end year");
+      assert.ok(!offers(endYear, now + 1), "next year is not");
+      const [transferStart, earlierStart] = selects("startYear");
+      assert.ok(offers(transferStart, now + 1), "a transfer's start year may still be next year");
+      assert.ok(!offers(earlierStart, now + 1), "an earlier posting cannot start next year");
+      assert.ok(offers(selects("leftYear")[0], now + 1), "nor is the transfer's other select cut");
+
+      const { addEarlierAction } = await postingsAction();
+      const to = `/admin/teachers/${w.teacher}/postings`;
+      assert.equal(await redirectOf(addEarlierAction(form({ teacherId: w.teacher, schoolId: w.leh, endYear: String(now + 1) }))), `${to}?error=years`, "what the form no longer offers is refused");
+      assert.equal(await redirectOf(addEarlierAction(form({ teacherId: w.teacher, schoolId: w.leh, endYear: String(now) }))), `${to}?done=added`, "the newest year it offers is accepted");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});

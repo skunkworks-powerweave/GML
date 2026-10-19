@@ -78,5 +78,7 @@ export const teachersEntity: AdminEntity = {
   // tells two same-named teachers at one school apart when both rows have it.
   duplicateKey: ["schoolId", "fullName", "phone"],
   validate: rttPhase("currentPhaseId"),
+  // The way to the transfer screen: the current posting moves only there.
+  rowLinks: [{ key: "postings", href: (r) => `/admin/teachers/${String(r.id)}/postings` }],
   describeRow: (r) => `teacher:${r.fullName ?? r.id}`,
 };

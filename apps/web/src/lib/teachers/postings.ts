@@ -18,9 +18,13 @@ export function currentIstYear(now = new Date()): number {
   return Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", year: "numeric" }).format(now));
 }
 
-/** The years a posting form offers, newest first: next year down to EARLIEST_POSTING_YEAR. */
-export function postingYearOptions(now = new Date()): number[] {
-  const top = currentIstYear(now) + 1;
+/**
+ * The years a posting form offers, newest first, down to EARLIEST_POSTING_YEAR:
+ * from next year (a transfer may be set for it) or, for a posting that has
+ * already ended, from this year (addPastPosting refuses a later one).
+ */
+export function postingYearOptions(now = new Date(), { ended = false } = {}): number[] {
+  const top = currentIstYear(now) + (ended ? 0 : 1);
   return Array.from({ length: top - EARLIEST_POSTING_YEAR + 1 }, (_, i) => top - i);
 }
 

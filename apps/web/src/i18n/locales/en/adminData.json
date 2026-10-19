@@ -82,6 +82,9 @@
       },
       "help": {
         "joinedPhase": "Free text, e.g. \"Phase 1\" -- where the teacher started."
+      },
+      "actions": {
+        "postings": "Postings"
       }
     },
     "mentors": {
