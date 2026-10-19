@@ -46,7 +46,7 @@ const CHOSEN: Record<string, { bg: string; ink: string }> = {
   excused: { bg: "var(--paper-2)", ink: "var(--ink-2)" },
 };
 
-const ERRORS = new Set(["not_on_roster", "invalid", "cancelled"]);
+const ERRORS = new Set(["not_on_roster", "invalid", "cancelled", "minutes_not_attended"]);
 
 export default async function AttendanceSessionPage({
   params,

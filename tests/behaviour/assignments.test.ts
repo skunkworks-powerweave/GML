@@ -232,6 +232,149 @@ test("DB-1: a move of an enrolment and an attempt at a task that race wait for e
   });
 });
 
+test("DB-1: a task cannot change to a cohort that some attempt at it was not made from; opening it to all cohorts is always allowed", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-move-task");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const task = await w.task();
+      const anyone = await w.task({ cohort_id: null, title: `Open ${t}` });
+      const dolma = await w.person("Dolma", w.c1);
+      const tashi = await w.person("Tashi", w.c2);
+      const attempt = (taskId: string, enrolment: string) =>
+        f.row("assignment_submissions", { assignment_id: taskId, programme_id: w.programme, enrolment_id: enrolment, attempt: 1 });
+      const regroup = (taskId: string, cohort: string | null) => c.query(`UPDATE assignments SET cohort_id = $2 WHERE id = $1`, [taskId, cohort]);
+      const cohortOf = async (taskId: string) => (await c.query(`SELECT cohort_id FROM assignments WHERE id = $1`, [taskId])).rows[0].cohort_id as string | null;
+
+      // Nobody has attempted it: the cohort changes freely.
+      await regroup(task, w.c2);
+      await regroup(task, w.c1);
+      await attempt(task, dolma);
+      await attempt(anyone, dolma);
+      const tashisAttempt = await attempt(anyone, tashi);
+
+      // An attempt by an enrolment of the old cohort holds the task there; the same for a task open to all that two cohorts attempted.
+      for (const [taskId, to, why] of [[task, w.c2, "a task with an attempt from its cohort"], [anyone, w.c1, "a task with attempts from two cohorts"]] as const) {
+        const error = await regroup(taskId, to).then(() => null, (e: unknown) => e as PgError & { message?: string });
+        assert.ok(error && error.code === "23514" && error.constraint === "assignment_submission_rules" && /participants of other cohorts/.test(error.message ?? ""), `${why}: ${String(error)}`);
+        assert.ok(!/tasks of another cohort/.test(error!.message ?? ""), "not the enrolment's reason");
+      }
+      assert.equal(await cohortOf(task), w.c1, "the refused change changed nothing");
+      assert.equal(await cohortOf(anyone), null);
+      // The same cohort again, other columns, and no cohort at all are not the rule's business.
+      await regroup(task, w.c1);
+      await c.query(`UPDATE assignments SET instructions = 'read first' WHERE id = $1`, [task]);
+      await regroup(task, null);
+      await regroup(task, w.c1);
+      // Every attempt at an open task from one cohort: that cohort may take it.
+      await c.query(`DELETE FROM assignment_submissions WHERE id = $1`, [tashisAttempt]);
+      await regroup(anyone, w.c1);
+      assert.equal(await cohortOf(anyone), w.c1);
+
+      // The administrator reads the refusal in her own language, with no constraint name in it.
+      const error = await regroup(anyone, w.c2).then(() => null, (e: unknown) => e as PgError);
+      assert.ok(error && error.constraint === "assignment_submission_rules");
+      for (const locale of ["en", "hi", "bo"] as const) {
+        const adminData = loadMessages(locale).adminData;
+        const translate = Object.assign((key: string) => key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], adminData) as string, { has: () => true });
+        const dbError = (adminData as unknown as { dbError: Record<string, string> }).dbError;
+        const said = describeWriteError(translate as never, ADMIN_ENTITIES.assignments!, error!).text;
+        assert.equal(said, dbError.assignmentHasOtherCohorts, locale);
+        assert.ok(said.length > 0 && said !== dbError.enrolmentHasAttempts && said !== dbError.check && !said.includes("assignment_submission_rules"), locale);
+      }
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
+test("DB-1: a change of a task's cohort, an attempt at the task and a move of her enrolment that race wait for each other, in either order", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-race-task");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    const b = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    await b.connect();
+    try {
+      const w = await world(f, t);
+      const task = await w.task({ cohort_id: null });
+      const dolma = await w.person("Dolma", w.c1);
+      f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+      const start = "INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, attempt) VALUES ($1, $2, $3, 1)";
+      const regroup = "UPDATE assignments SET cohort_id = $1 WHERE id = $2";
+      const move = "UPDATE programme_enrolments SET cohort_id = $1 WHERE id = $2";
+      /** Something has started waiting on `holder`'s open transaction. */
+      const waitsOn = async (holder: Client) => {
+        const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+        const until = Date.now() + 5_000;
+        while (Date.now() < until) {
+          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0) return true;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        return false;
+      };
+      const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as PgError & { message?: string });
+      const reset = async () => {
+        await c.query(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+        await c.query(`UPDATE assignments SET cohort_id = NULL WHERE id = $1`, [task]);
+        await c.query(`UPDATE programme_enrolments SET cohort_id = $2 WHERE id = $1`, [dolma, w.c1]);
+      };
+
+      // The attempt is being made at a task open to all: the change to the other cohort waits for it, then finds it and is refused.
+      await a.query("BEGIN");
+      await a.query(start, [task, w.programme, dolma]);
+      const regrouping = settle(b.query(regroup, [w.c2, task]));
+      const regroupWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedChange = await regrouping;
+      assert.ok(regroupWaited, "the change did not wait for the attempt being made");
+      assert.ok(refusedChange && /participants of other cohorts/.test(refusedChange.message ?? ""), `the change was not refused after the attempt committed: ${String(refusedChange)}`);
+
+      // The change is being made: the attempt waits for it, then sees the new cohort and is refused.
+      await reset();
+      await a.query("BEGIN");
+      await a.query(regroup, [w.c2, task]);
+      const starting = settle(b.query(start, [task, w.programme, dolma]));
+      const startWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedAttempt = await starting;
+      assert.ok(startWaited, "the attempt did not wait for the change");
+      assert.ok(refusedAttempt && /not open to this participant/.test(refusedAttempt.message ?? ""), `the attempt was not refused after the change committed: ${String(refusedAttempt)}`);
+
+      // Her enrolment is being moved (the task is open to all, so the move is allowed): the change to her old cohort waits, then sees where she is and is refused.
+      await reset();
+      await c.query(start, [task, w.programme, dolma]);
+      await a.query("BEGIN");
+      await a.query(move, [w.c2, dolma]);
+      const regroupingBack = settle(b.query(regroup, [w.c1, task]));
+      const backWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedBack = await regroupingBack;
+      assert.ok(backWaited, "the change did not wait for the move");
+      assert.ok(refusedBack && /participants of other cohorts/.test(refusedBack.message ?? ""), `the change was not refused after the move committed: ${String(refusedBack)}`);
+
+      // The change is being made to her cohort: the move waits for it, then finds the task and is refused.
+      await reset();
+      await c.query(start, [task, w.programme, dolma]);
+      await a.query("BEGIN");
+      await a.query(regroup, [w.c1, task]);
+      const moving = settle(b.query(move, [w.c2, dolma]));
+      const moveWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedMove = await moving;
+      assert.ok(moveWaited, "the move did not wait for the change");
+      assert.ok(refusedMove && /tasks of another cohort/.test(refusedMove.message ?? ""), `the move was not refused after the change committed: ${String(refusedMove)}`);
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
+      await b.end();
+      await cleanup(f);
+    }
+  });
+});
+
 test("her attempt through the library and the queue: submitted with its audit row in one transaction, sent back, tried again", { skip }, async () => {
   const lib = await import("../../apps/web/src/lib/assignments.ts");
   const approvals = await import("../../apps/web/src/lib/approvals/index.ts");

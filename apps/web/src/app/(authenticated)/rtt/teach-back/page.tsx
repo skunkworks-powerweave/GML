@@ -247,12 +247,14 @@ export default async function TeachBackQueuePage({
   const justReviewed = isUuid(sp.reviewed);
   // The Approve / Request changes form is shown for a playable clip nobody has
   // decided yet, to a reviewer who may decide it.
-  const formShown =
+  const awaitingReview =
     !!selected &&
     !decided &&
     selected.reviewedAt === null &&
-    isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null }) &&
-    mayReview;
+    isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null });
+  const formShown = awaitingReview && mayReview;
+  // Her own clip carries the own_request sentence as a note already: the banner for the same code would repeat it.
+  const ownClipNoted = awaitingReview && !mayReview && selected?.submittedBy === actor.id;
   const from = rows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = rows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + rows.length;
   const hasNext = page * PAGE_SIZE < total;
@@ -830,7 +832,7 @@ export default async function TeachBackQueuePage({
                 </p>
               )
             ) : null}
-            {reviewError && !formShown ? (
+            {reviewError && !formShown && !(ownClipNoted && reviewError === "own_request") ? (
               <p role="alert" style={{ margin: 0, color: "var(--rust)", fontSize: 12 }}>
                 {t(`teachBack.error.${reviewError}`)}
               </p>

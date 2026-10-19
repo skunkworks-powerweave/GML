@@ -32,7 +32,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { getTableName } from "drizzle-orm";
-import { needsDatabase, withClient, tag } from "./_harness.js";
+import { Client } from "pg";
+import { needsDatabase, withClient, tag, DATABASE_URL } from "./_harness.js";
 import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { withRowFault } from "./_fake_gotrue.ts";
@@ -235,6 +236,44 @@ test("a programme that has enrolments keeps its workflow, in words in each langu
       assert.equal(await workflowOf(), "rtt");
     } finally {
       request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+test("a workflow change waits for an enrolment being added to the programme, then finds it and is refused", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-wf-race");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    try {
+      const w = await world(f, t);
+      const leader = await f.row("ascend_participants", { full_name: `Angmo ${t}`, institution_kind: "na" });
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      as(w.padmin, "programme_admin");
+      const workflowOf = async () => (await c.query(`SELECT workflow FROM programmes WHERE id = $1`, [w.prog2])).rows[0].workflow;
+
+      // The enrolment is not committed, so a count cannot see it; its only key into the programme is its cohort.
+      await a.query("BEGIN");
+      await a.query(`INSERT INTO programme_enrolments (programme_id, cohort_id, ascend_participant_id) VALUES ($1, $2, $3)`, [w.prog2, w.cohort2, leader]);
+      const changing = update("programmes", w.prog2, { code: w.prog2Code, name: `Other ${t}`, workflow: "rtt", active: "true" });
+      const pid = (await a.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+      let waited = false;
+      const until = Date.now() + 5_000;
+      while (!waited && Date.now() < until) {
+        waited = (await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0;
+        if (!waited) await new Promise((done) => setTimeout(done, 50));
+      }
+      await a.query("COMMIT");
+      const refused = await changing;
+      assert.ok(waited, "the change did not wait for the enrolment being added");
+      assert.equal(refused.ok, false, JSON.stringify(refused));
+      assert.match(refused.error ?? "", /has 1 enrolment, so its workflow cannot be changed/, JSON.stringify(refused));
+      assert.equal(await workflowOf(), "tracking", "nothing changed");
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
       await f.cleanup();
     }
   });

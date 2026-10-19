@@ -42,6 +42,7 @@
 | 0048 + `_post/020` ASCEND | Adds the ASCEND programme and its three phases, the Ladakh State; every district placed in Ladakh; the `documents` bucket | PASS (3 phase rows added, no existing row changed) |
 | 0049 + `_post/021` assignments | None; the approvals item-type check is widened | PASS |
 | 0050 mentoring records | Past meetings marked `held`; numeric durations copied to `duration_minutes`; links to recordings that no longer exist cleared (count printed in the migrate log); recording link becomes a foreign key | PASS |
+| `_post/022` integrity follow-ups | No row changes. Replaces rules of `_post/019` and `021` (lock order, file moves, attempt locks, forward-dated postings) and adds triggers that refuse moving a session, an enrolment or an assignment to another cohort while marks or attempts would be stranded. Marks already stranded before it stay as they are; the migrate log prints how many (`[_post/022] N attendance marks already fit no session; left as they are`), attempts are not counted | PASS |
 
 **Rollback floors** (images only; the database is never rolled back):
 - once a non-RTT session exists: no image older than 0047;
@@ -60,6 +61,7 @@
 - **`/rtt` and reading-material PDFs** are for the five pre-spec-172 roles only (8f944f9); a `member` gets 403 until BQ-40 is answered.
 - **Indigenous trainers** need a live certification (BD-4). The database refuses a role or a duty without one, for every writer including CSV.
 - **Consent forms** are stored in the private `documents` bucket. Only the participant and programme admins can open one, and each view is audited first. Erasing a form is a super admin's job and has a runbook in `docs/operations.md`: the DR mirror keeps a copy that a person must delete.
+- **Moving a session, an enrolment or an assignment to another cohort is refused while marks or attempts would be stranded** (`_post/022`, DB-1; the grid and CSV alike). A session's programme or cohort, an enrolment's programme or cohort, and an assignment's cohort cannot change while that would leave attendance marks on a session of another cohort, or attempts at a task of another cohort than the participant's. Remove the marks or the draft attempts first; a submitted attempt is never deleted, so open its task to all cohorts (no cohort) instead. A task with no cohort can always be chosen.
 - **Meeting cancellation keeps the meeting** as cancelled instead of deleting it. Cancelled meetings leave every count.
 - **Completion** is recorded by an admin. The indicators shown beside it are warnings, not rules (BQ-25).
 - **Help text** no longer says every school is government-run, or that the app certifies teachers.
@@ -71,15 +73,15 @@
 - The redesign absorbs the nav entries for `member`, Training and My programmes on the local branch `integration/redesign-programmes`; it is not pushed or reviewed (P0-09).
 - Run releases in the window and watch for blocked writes: each `_post` lane now stops waiting for a lock after 5 s (DB-2, fixed), so a blocked statement fails the migration rather than queueing every later write behind it.
 - Still to build: F2-05 (blocked on BQ-02/03), F2-07 (BQ-39), AS-13 (BQ-17), and the dashboard's programme filter (after the redesign lands, P0-09). The requirement-by-requirement state is in `readiness-report.md`; open medium and low review findings are listed below.
-- Open review findings: FLOW-8 (a submitted training observation is readable only by its author and admins; BQ-19) and the low ones in the review output. The medium ones are fixed, below.
+- Open review findings: FLOW-8 (a submitted training observation is readable only by its author and admins; BQ-19) and the DB-5 residual (a rare deadlock that Postgres aborts and a retry clears; see Known limitations). The medium ones are fixed, below.
 
 ## Review findings fixed on this branch
 
-Commits are on `feat/programme-foundation`; "`task/followups-consent-db`" is the follow-up branch cut from 238d036 that completes a fix, not yet merged.
+Commits are on `feat/programme-foundation`; "`task/followups-consent-db`" is the follow-up branch cut from 238d036 that completes a fix and is now merged into `feat/programme-foundation` (767d93b); "`task/final-followups`" is cut from that merge and not yet merged.
 
 | Finding | What was wrong | Fixed in |
 |---|---|---|
-| DB-1 | The attendance-cohort rule was checked on attendance writes only, so moving a session or an enrolment stranded marks (and, for attempts, an enrolment could leave the cohort of its tasks) | c3df0e5; race test 43dc6cd; attempts and their lock: `task/followups-consent-db` |
+| DB-1 | The attendance-cohort rule was checked on attendance writes only, so moving a session or an enrolment stranded marks (and, for attempts, an enrolment could leave the cohort of its tasks) | c3df0e5; race test 43dc6cd; attempts and their lock: `task/followups-consent-db`; an assignment's cohort change, with its lock: `task/final-followups` |
 | DB-2 | `_post` files ran with no `lock_timeout` | ab66b45 |
 | DB-4 | The demo purge did not know the new RESTRICT references | b554588; a late mark or attempt waits for the purge's lock on the enrolments: `task/followups-consent-db` |
 | DB-7 | A file could be moved between attempts that were not both drafts | c3df0e5 |
@@ -88,7 +90,7 @@ Commits are on `feat/programme-foundation`; "`task/followups-consent-db`" is the
 | SEC-4 | A participant could replace her own verified consent through the API | 61a60c7; completed in `task/followups-consent-db` (a programme is required, a general form counts, /programmes offers the upload only where she is enrolled) |
 | FLOW-5 | A teacher enrolled in ASCEND through the grid had no participant view | a4ac472 |
 | FLOW-6 | No admin upload of a paper consent for a participant without a login | 518ebf1 |
-| FLOW-7 | Webinar minutes had no writer | b32179c; minutes typed for a row without Present or Late are refused, not dropped: `task/followups-consent-db` |
+| FLOW-7 | Webinar minutes had no writer | b32179c; minutes typed for a row without Present or Late are refused, not dropped: `task/followups-consent-db`; the refusal has its own sentence, not "that form could not be read": `task/final-followups` |
 | FLOW-11 | An in-person session showed its raw type | b32179c |
 | FLOW-12 | An assignment decision notification did not open the attempt | 97ecc9e |
 | RTT-1, RTT-6 | The pairing page counted cancelled and missed meetings; the outcome action never recounted | 2cdaea2, 2ef242f |

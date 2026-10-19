@@ -1232,6 +1232,7 @@
     "attendanceSessionHasMarks": "this change would leave attendance marks on the session that no longer fit it; remove those marks first",
     "attendanceEnrolmentHasMarks": "this change would leave attendance marks of this enrolment on sessions of another cohort; remove those marks first",
     "enrolmentHasAttempts": "this enrolment has attempts at tasks of its cohort, so it cannot move to another cohort",
+    "assignmentHasOtherCohorts": "this task has attempts from participants who are not in the cohort chosen, so its cohort cannot change to that one; open it to all cohorts, or keep its cohort as it is",
     "participantShape": "where the leader works must match its kind: a school, a named institution, or neither",
     "participantPlace": "the zone needs its district, and the district its State",
     "participantYears": "the years are outside 1950-2100, the retirement year is before the year joined, or the years in leadership are outside 0-60",

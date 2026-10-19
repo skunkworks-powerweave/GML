@@ -176,7 +176,7 @@ export const takesMinutes = (session: Pick<CohortSession, "type">) => session.ty
  * Save marks for a cohort session as `actorId`; the same contract as lib/rtt/attendance.ts markAttendance.
  * `minutes` (by enrolment; null = none) is the webinar sheet's column: that sheet posts one for every
  * row, so a row without one has none. A value for a row that ends up without a present or late mark
- * is refused ("invalid"), not dropped. It is ignored for any other type of session.
+ * is refused ("minutes_not_attended"), not dropped. It is ignored for any other type of session.
  */
 export async function markCohortAttendance(
   db: Db,
@@ -205,7 +205,7 @@ export async function markCohortAttendance(
   if (input.fillPresent) for (const r of roster) if (r.onRoster && !wanted.has(r.enrolmentId)) wanted.set(r.enrolmentId, "present");
   for (const [id, m] of withMinutes ? (input.minutes ?? []) : []) {
     const status = wanted.get(id);
-    if (m !== null && !(status && ATTENDED.includes(status))) return { ok: false, error: "invalid" };
+    if (m !== null && !(status && ATTENDED.includes(status))) return { ok: false, error: "minutes_not_attended" };
   }
   if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts() };
 

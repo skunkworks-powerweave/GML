@@ -1,6 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import { z } from "zod";
-import { programmeEnrolments, programmes, PROGRAMME_WORKFLOWS, RTT_PROGRAMME_ID } from "@gml/db/schema";
+import { cohorts, programmeEnrolments, programmes, PROGRAMME_WORKFLOWS, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 
 // Programmes (migration 0045): RTT and, later, ASCEND. Every cohort, enrolment
@@ -27,6 +27,9 @@ async function programmeFixed(
       : null;
   }
   if (op !== "update" || !next || next.workflow === before.workflow) return null;
+  // An enrolment's only key into this programme is its cohort (programme_enrolments_cohort_fk): hold the cohorts,
+  // so an enrolment being added waits for this change, or is committed and counted below.
+  await db.select({ id: cohorts.id }).from(cohorts).where(eq(cohorts.programmeId, String(before.id))).for("update");
   const [found] = await db
     .select({ n: count() })
     .from(programmeEnrolments)

@@ -135,10 +135,10 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       f.defer(`DELETE FROM rtt_attendance WHERE rtt_session_id = ANY($1)`, [[webinar, untimed, inPerson]]);
       const admin: TestUser = { id: await f.user("programme_admin", "pa"), role: "programme_admin" };
 
-      const open = async (session: string) => {
+      const open = async (session: string, error?: string) => {
         signIn(admin);
         const { default: Page } = await sessionPage();
-        const r = await outcome(async () => render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: session }), searchParams: Promise.resolve({}) }))));
+        const r = await outcome(async () => render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: session }), searchParams: Promise.resolve(error ? { error } : {}) }))));
         assert.equal(r.kind, "returned", JSON.stringify(r));
         return String((r as { value: unknown }).value);
       };
@@ -152,6 +152,7 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       };
       const saved = (n: number, session = webinar) => ({ kind: "redirect", location: `/attendance/${session}?saved=${n}` });
       const invalid = (session = webinar) => ({ kind: "redirect", location: `/attendance/${session}?error=invalid` });
+      const notAttended = (session = webinar) => ({ kind: "redirect", location: `/attendance/${session}?error=minutes_not_attended` });
       const rows = async (session = webinar) =>
         new Map((await c.query(`SELECT enrolment_id, status, minutes_attended, marked_at FROM rtt_attendance WHERE rtt_session_id = $1`, [session])).rows.map((r) => [r.enrolment_id, r]));
       const input = (html: string, enrolment: string) => openingTags(html, "input").find((tg) => attr(tg, "name") === `minutes:${enrolment}`);
@@ -205,6 +206,15 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       assert.ok(m.get(a)!.marked_at > stamped);
 
       // Minutes typed for a row that ends up without a present or late mark are refused, not silently dropped: nothing is saved.
+      // The refusal has its own sentence, not "that form could not be read", in every language.
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const { error } = (loadMessages(locale).rtt as unknown as { marking: { error: Record<string, string> } }).marking;
+        assert.ok(error.minutes_not_attended && error.minutes_not_attended !== error.invalid, `${locale}: a sentence of its own`);
+        const html = text(await open(webinar, "minutes_not_attended"));
+        assert.ok(html.includes(error.minutes_not_attended!) && !html.includes(error.invalid!), `${locale}: the page says it`);
+      }
+      request.locale = "en";
       const snapshot = async () => JSON.stringify([...(await rows())].map(([id, r]) => [id, r.status, r.minutes_attended]).sort());
       const kept = await snapshot();
       for (const [label, marks, minutes] of [
@@ -212,7 +222,7 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
         ["an absent row", { [a]: "present", [cc]: "absent" }, { [a]: "80", [cc]: "30" }],
         ["an excused row", { [a]: "present", [cc]: "excused" }, { [a]: "80", [cc]: "30" }],
       ] as const) {
-        assert.deepEqual(await save(webinar, marks, minutes), invalid(), label);
+        assert.deepEqual(await save(webinar, marks, minutes), notAttended(), label);
         assert.equal(await snapshot(), kept, `${label}: nothing was written`);
       }
       // Empty minutes on those rows are the sheet's ordinary post, and are accepted.
@@ -231,7 +241,7 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       assert.deepEqual(await save(untimed, { [a]: "present" }, { [a]: "601" }), invalid(untimed));
 
       // An absent mark carries none: the minutes that were saved go with it (the box is emptied), and typing some there is refused.
-      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "60" }), invalid());
+      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "60" }), notAttended());
       assert.equal((await rows()).get(a)!.minutes_attended, 0, "refused: still as saved");
       assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "" }), saved(1));
       assert.equal((await rows()).get(a)!.minutes_attended, null);

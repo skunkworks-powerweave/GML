@@ -17,6 +17,11 @@
 --          task with no cohort is open to all -- under assignment_submission_
 --          rules, the attempts' rule. An attempt share-locks its enrolment
 --          where it reads the cohort, for the same wait-then-see.
+--          The task's side: changing a task's cohort to a cohort is refused
+--          while an attempt at it was made by an enrolment of another cohort
+--          (opening it to all, cohort none, is always allowed). An attempt
+--          share-locks its task as well, and the guard share-locks the
+--          enrolments that have attempted it, so each waits for the other.
 --   DB-5   lock order. This REPLACES 019's, whose header put the certification
 --          first. A role's own edit (the grid) has locked the role's row before
 --          any trigger can reach the certification, so revoking a certification
@@ -141,6 +146,32 @@ CREATE TRIGGER programme_enrolment_keeps_submissions
   FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id)
   EXECUTE FUNCTION public.programme_enrolment_keeps_submissions();
 
+-- The task's side of the same rule: a task keeps the attempts made at it, so its
+-- cohort may not change to one that some attempt's enrolment is not in. The
+-- enrolments are share-locked before they are judged (the guard above reads
+-- committed tasks only), so a move that races this change is waited for.
+CREATE OR REPLACE FUNCTION public.assignment_keeps_submissions() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM 1 FROM public.programme_enrolments
+   WHERE id IN (SELECT enrolment_id FROM public.assignment_submissions WHERE assignment_id = NEW.id) FOR SHARE;
+  IF EXISTS (
+       SELECT 1 FROM public.assignment_submissions b JOIN public.programme_enrolments e ON e.id = b.enrolment_id
+        WHERE b.assignment_id = NEW.id AND e.cohort_id <> NEW.cohort_id) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules',
+      MESSAGE = 'this change would leave attempts at the task by participants of other cohorts';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+DROP TRIGGER IF EXISTS assignment_keeps_submissions ON public.assignments;
+CREATE TRIGGER assignment_keeps_submissions
+  AFTER UPDATE OF cohort_id ON public.assignments
+  FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id AND NEW.cohort_id IS NOT NULL)
+  EXECUTE FUNCTION public.assignment_keeps_submissions();
+
 -- 021's rule, its enrolment read now share-locked (see above).
 CREATE OR REPLACE FUNCTION public.assignment_submission_rules() RETURNS trigger
 LANGUAGE plpgsql
@@ -158,7 +189,7 @@ BEGIN
   END IF;
 
   IF TG_OP = 'INSERT' THEN
-    SELECT cohort_id, active INTO a FROM public.assignments WHERE id = NEW.assignment_id;
+    SELECT cohort_id, active INTO a FROM public.assignments WHERE id = NEW.assignment_id FOR SHARE;
     SELECT cohort_id, status INTO e FROM public.programme_enrolments WHERE id = NEW.enrolment_id FOR SHARE;
     IF NOT FOUND OR a.active IS NULL THEN RETURN NEW; END IF; -- the foreign keys report it
     IF NOT a.active OR e.status NOT IN ('active', 'paused') OR (a.cohort_id IS NOT NULL AND a.cohort_id <> e.cohort_id) THEN
@@ -283,6 +314,7 @@ REVOKE EXECUTE ON FUNCTION public.rtt_attendance_consistent() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.rtt_session_keeps_attendance() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_attendance() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_submissions() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.assignment_keeps_submissions() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_submission_rules() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.session_staff_consistent() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_file_while_draft() FROM PUBLIC;
@@ -293,7 +325,7 @@ DECLARE
   stranded bigint;
 BEGIN
   IF (SELECT count(*) FROM pg_trigger
-       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance', 'programme_enrolment_keeps_submissions')) <> 3 THEN
+       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance', 'programme_enrolment_keeps_submissions', 'assignment_keeps_submissions')) <> 4 THEN
     RAISE EXCEPTION 'review follow-ups: a move-guarding trigger is missing';
   END IF;
   -- Marks stranded before this rule existed stay as they are; say how many.
