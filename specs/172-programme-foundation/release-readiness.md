@@ -69,6 +69,31 @@
 - Hindi and Bhoti strings added in spec 172 are drafts and need native review, the consent wording first.
 - Browser and phone walkthrough done on the local integration branch (17 Oct, local stack only; `test-evidence.md`). Not done on staging or a real device.
 - The redesign absorbs the nav entries for `member`, Training and My programmes on the local branch `integration/redesign-programmes`; it is not pushed or reviewed (P0-09).
-- `_post` files run with no `lock_timeout` (review finding DB-2, medium): run releases in the window and watch for blocked writes.
+- Run releases in the window and watch for blocked writes: each `_post` lane now stops waiting for a lock after 5 s (DB-2, fixed), so a blocked statement fails the migration rather than queueing every later write behind it.
 - Still to build: F2-05 (blocked on BQ-02/03), F2-07 (BQ-39), AS-13 (BQ-17), and the dashboard's programme filter (after the redesign lands, P0-09). The requirement-by-requirement state is in `readiness-report.md`; open medium and low review findings are listed below.
-- Open medium review findings (not fixed in this round): SEC-3 (an admin linked as a participant could approve her own attempt; the decider is not compared with the submitter), SEC-4 (a participant can replace her own verified consent through the API), RTT-5/DB-8 (a grid or CSV school change fails after a forward-dated transfer), DB-1 (the attendance-cohort rule is checked on attendance writes only), DB-4 (the demo purge does not know the new RESTRICT references), FLOW-5 (a teacher enrolled in ASCEND through the grid has no participant view), FLOW-6 (no admin upload of a paper consent for a participant without a login), FLOW-7 (webinar minutes have no writer), FLOW-8 (a submitted training observation is readable only by its author and admins; BQ-19), and the low ones in the review output.
+- Open review findings: FLOW-8 (a submitted training observation is readable only by its author and admins; BQ-19) and the low ones in the review output. The medium ones are fixed, below.
+
+## Review findings fixed on this branch
+
+Commits are on `feat/programme-foundation`; "`task/followups-consent-db`" is the follow-up branch cut from 238d036 that completes a fix, not yet merged.
+
+| Finding | What was wrong | Fixed in |
+|---|---|---|
+| DB-1 | The attendance-cohort rule was checked on attendance writes only, so moving a session or an enrolment stranded marks (and, for attempts, an enrolment could leave the cohort of its tasks) | c3df0e5; race test 43dc6cd; attempts and their lock: `task/followups-consent-db` |
+| DB-2 | `_post` files ran with no `lock_timeout` | ab66b45 |
+| DB-4 | The demo purge did not know the new RESTRICT references | b554588; a late mark or attempt waits for the purge's lock on the enrolments: `task/followups-consent-db` |
+| DB-7 | A file could be moved between attempts that were not both drafts | c3df0e5 |
+| RTT-5 / DB-8 | A grid or CSV school change failed after a forward-dated transfer | c3df0e5 |
+| SEC-3 | An admin linked as a participant could approve her own attempt; `userRoles` was enforced only in the picker | 187078f, c36f514 |
+| SEC-4 | A participant could replace her own verified consent through the API | 61a60c7; completed in `task/followups-consent-db` (a programme is required, a general form counts, /programmes offers the upload only where she is enrolled) |
+| FLOW-5 | A teacher enrolled in ASCEND through the grid had no participant view | a4ac472 |
+| FLOW-6 | No admin upload of a paper consent for a participant without a login | 518ebf1 |
+| FLOW-7 | Webinar minutes had no writer | b32179c; minutes typed for a row without Present or Late are refused, not dropped: `task/followups-consent-db` |
+| FLOW-11 | An in-person session showed its raw type | b32179c |
+| FLOW-12 | An assignment decision notification did not open the attempt | 97ecc9e |
+| RTT-1, RTT-6 | The pairing page counted cancelled and missed meetings; the outcome action never recounted | 2cdaea2, 2ef242f |
+| TP-07 | The repo schools subtitle called every school government | d8a7a7d |
+
+## Known limitations
+
+- **DB-5 residual (lock order, `_post/022`).** `_post/022` replaces `_post/019`'s lock order with role, then certification, then session, and `session_staff_consistent` takes no lock on an update that changes none of the session, the role, the duty or its removal. One pair remains: an admin editing a certification's `valid_until` (certification first, then the roles on it) at the same instant as someone staffing a session on a role resting on it (role first, then certification) can deadlock. Postgres aborts one of them with `40P01`; nothing is corrupted, and retrying the aborted action works.
