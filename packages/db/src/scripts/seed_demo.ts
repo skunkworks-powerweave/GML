@@ -39,7 +39,7 @@ const CAST: Cast[] = [
   { key: "superadmin", name: "Demo Super Admin", role: "super_admin", persona: "Super admin", journeys: ["admin index and data tables", "approve an assignment", "record completion", "programme reports", "create a login"] },
   { key: "progadmin", name: "Demo Programme Admin", role: "programme_admin", persona: "Programme admin", journeys: ["enrol a participant", "staff a session", "verify consent", "request changes", "transfer a teacher", "cohort report"] },
   { key: "tsering", name: "Tsering Dolma", role: "teacher", persona: "RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt", journeys: ["dashboard", "RTT phase and subjects", "My teaching", "observation cycle"] },
-  { key: "anjali", name: "Dr. Anjali Bhatt", role: "mentor", persona: "Mentor of four teachers", journeys: ["mentorship pairings", "log a meeting outcome"] },
+  { key: "anjali", name: "Dr. Anjali Bhatt", role: "mentor", persona: "Mentor of five teachers", journeys: ["mentorship pairings", "log a meeting outcome"] },
   { key: "observer", name: "Lobzang Tundup", role: "observer", persona: "Classroom observer for OBS-2026-001 to 004", journeys: ["observation cycles"] },
   { key: "stanzin", name: "Stanzin Dorjey", role: "member", persona: "ASCEND trainer for ASCEND 0.1", journeys: ["/training", "take attendance with minutes", "never on his own roster"] },
   { key: "deachen", name: "Deachen Angmo", role: "member", persona: "ASCEND assistant trainer", journeys: ["/training (read-only roster)"] },
@@ -257,6 +257,14 @@ export async function main(): Promise<void> {
       `INSERT INTO mentor_meetings (pairing_id, scheduled_at, duration_minutes, mode, status)
        SELECT p.id, $2, 45, 'video', 'scheduled' FROM mentor_pairings p JOIN mentors m ON m.id = p.mentor_id WHERE m.name = 'Dr. Anjali Bhatt' AND p.teacher_id = $1`,
       [teacher.tsering, at(6, "16:00")],
+    );
+    // The pairing's counters, as the mentorship actions keep them (booked or held, not cancelled or missed).
+    await db.query(
+      `UPDATE mentor_pairings p SET
+         meetings_count = (SELECT count(*)::int FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed')),
+         last_meeting_at = (SELECT max(m.scheduled_at) FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed'))
+       WHERE p.teacher_id = $1`,
+      [teacher.tsering],
     );
     await db.query("COMMIT");
 
