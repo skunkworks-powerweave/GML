@@ -160,7 +160,8 @@ export default async function ProgrammesPage() {
               {t("consent.view")}
             </a>
           ) : null}
-          {consent.state === "none" || consent.state === "rejected" ? (
+          {/* storeConsent files only for a programme she is enrolled in (SEC-4): without an ASCEND enrolment the post would be a 404. */}
+          {(consent.state === "none" || consent.state === "rejected") && enrolments.some((e) => e.programmeId === ASCEND_PROGRAMME_ID) ? (
             <div style={{ display: "grid", gap: 6 }}>
               <h3 style={{ fontWeight: 500, fontSize: 13 }}>{t("consent.uploadTitle")}</h3>
               <p style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("consent.uploadHelp")}</p>

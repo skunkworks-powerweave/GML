@@ -479,6 +479,7 @@
     "someone": "an unknown account",
     "notMarked": "Not marked yet",
     "minutes": "Minutes attended",
+    "minutesHint": "(counts only with Present or Late)",
     "offRoster": "No longer on this roster",
     "save": "Save attendance",
     "allPresent": "Mark all present",

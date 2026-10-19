@@ -439,6 +439,8 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   await q.execute(sql`SELECT 1 FROM observation_cycles WHERE id IN (${cycles}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM mentor_pairings WHERE id IN (${pairings}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM teachers WHERE id IN (${teachers}) FOR UPDATE`);
+  // Their enrolments go with them: a mark or an attempt on one takes no lock on the teacher, so lock them too, or the DELETE below meets it as a foreign-key error.
+  await q.execute(sql`SELECT 1 FROM programme_enrolments WHERE teacher_id IN (${teachers}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM schools WHERE id IN (${schools}) FOR UPDATE`);
   const used = [
     ...(await rowsOf(q, sql`SELECT c.code, ${CYCLE_WORK} FROM observation_cycles c WHERE c.id IN (${cycles})`))

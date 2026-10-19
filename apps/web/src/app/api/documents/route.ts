@@ -1,6 +1,6 @@
 // POST /api/documents -- hand in a document (spec 172, AS-03, AS-11). Multipart
 // with one `file` (PDF, JPEG or PNG, at most 9 MiB) and its `purpose`:
-//   consent     `participantId`, optional `programmeId` -> 201 { consentId, fileId }
+//   consent     `participantId`, `programmeId` (an admin may omit it: a general form) -> 201 { consentId, fileId }
 //   assignment  `submissionId` (her own draft attempt)  -> 201 { fileId }
 // lib/documents.ts decides who may and stores it; this route only reads the
 // request safely.
@@ -23,6 +23,7 @@ const STATUS: Record<string, number> = {
   truncated: 422,
   not_found: 404,
   conflict: 409,
+  programme_required: 400,
   not_draft: 409,
   too_many: 409,
   storage: 502,

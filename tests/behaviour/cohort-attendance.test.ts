@@ -178,8 +178,18 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       }
       request.locale = "en";
 
-      // Saved with the mark: whole minutes, empty is none, and only a present or late mark keeps them.
-      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "75", [b]: "", [cc]: "30" }), saved(3));
+      // The minutes box says they count only with Present or Late, in every language; an in-person day has no box and no hint.
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const hint = (loadMessages(locale).rtt as unknown as { marking: { minutes: string; minutesHint: string } }).marking;
+        assert.ok(text(await open(webinar)).includes(`${hint.minutes} ${hint.minutesHint}`), `${locale}: the hint sits beside the label`);
+        assert.ok(!text(await open(inPerson)).includes(hint.minutesHint), `${locale}: none on an in-person day`);
+      }
+      request.locale = "en";
+      assert.ok(text(sheet).includes("Minutes attended (counts only with Present or Late)"));
+
+      // Saved with the mark: whole minutes, empty is none, and only a present or late mark takes them.
+      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "75", [b]: "", [cc]: "" }), saved(3));
       let m = await rows();
       assert.deepEqual([a, b, cc].map((e) => [m.get(e)?.status, m.get(e)?.minutes_attended]), [["present", 75], ["late", null], ["absent", null]]);
       assert.equal(attr(input(await open(webinar), a)!, "value"), "75", "shown again as saved");
@@ -194,6 +204,20 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       assert.deepEqual([a, b].map((e) => m.get(e)?.minutes_attended), [80, 45]);
       assert.ok(m.get(a)!.marked_at > stamped);
 
+      // Minutes typed for a row that ends up without a present or late mark are refused, not silently dropped: nothing is saved.
+      const snapshot = async () => JSON.stringify([...(await rows())].map(([id, r]) => [id, r.status, r.minutes_attended]).sort());
+      const kept = await snapshot();
+      for (const [label, marks, minutes] of [
+        ["a row with no status", { [a]: "present" }, { [a]: "80", [d]: "30" }],
+        ["an absent row", { [a]: "present", [cc]: "absent" }, { [a]: "80", [cc]: "30" }],
+        ["an excused row", { [a]: "present", [cc]: "excused" }, { [a]: "80", [cc]: "30" }],
+      ] as const) {
+        assert.deepEqual(await save(webinar, marks, minutes), invalid(), label);
+        assert.equal(await snapshot(), kept, `${label}: nothing was written`);
+      }
+      // Empty minutes on those rows are the sheet's ordinary post, and are accepted.
+      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "80", [b]: "45", [cc]: "", [d]: "" }), saved(0));
+
       // Past the session's length, not a whole number, or not a number: refused, and nothing changes.
       for (const bad of ["91", "1.5", "-5", "abc", "99999", "9999"]) {
         assert.deepEqual(await save(webinar, { [a]: "present" }, { [a]: bad }), invalid(), bad);
@@ -206,8 +230,10 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       assert.deepEqual(await save(untimed, { [a]: "present" }, { [a]: "600" }), saved(1, untimed));
       assert.deepEqual(await save(untimed, { [a]: "present" }, { [a]: "601" }), invalid(untimed));
 
-      // An absent mark carries none, even over minutes that were saved.
-      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "60" }), saved(1));
+      // An absent mark carries none: the minutes that were saved go with it (the box is emptied), and typing some there is refused.
+      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "60" }), invalid());
+      assert.equal((await rows()).get(a)!.minutes_attended, 0, "refused: still as saved");
+      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "" }), saved(1));
       assert.equal((await rows()).get(a)!.minutes_attended, null);
       // Mark all present takes the minutes typed for someone it marks (the sheet posts every row's).
       assert.deepEqual(await save(webinar, { [a]: "absent", [b]: "late", [cc]: "absent" }, { [a]: "", [b]: "45", [cc]: "", [d]: "70" }, "all_present"), saved(1), "only the unmarked one is written");

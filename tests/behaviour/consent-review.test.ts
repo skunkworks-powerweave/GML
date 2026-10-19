@@ -46,8 +46,9 @@ test("verify, reject with a reason, withdraw, and a super admin's erasure", { sk
       f.defer(`DELETE FROM files WHERE id IN (SELECT file_id FROM consent_documents WHERE participant_id = $1)`, [participant]);
       f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = $1`, [participant]);
       f.defer(`DELETE FROM consent_documents WHERE participant_id = $1`, [participant]);
-      const handIn = async (programmeId: string | null) => {
-        signIn({ id: dolmaUser, role: "member" });
+      // Hers names a programme (SEC-4); a general form (none) is filed by an admin.
+      const handIn = async (programmeId: string | null, who: { id: string; role: string } = { id: dolmaUser, role: "member" }) => {
+        signIn(who);
         const fd = new FormData();
         fd.set("purpose", "consent");
         fd.set("participantId", participant);
@@ -66,7 +67,7 @@ test("verify, reject with a reason, withdraw, and a super admin's erasure", { sk
       const PAGE = "/admin/programmes/consent";
 
       const ascend = await handIn(ASCEND);
-      const general = await handIn(null);
+      const general = await handIn(null, { id: pa, role: "programme_admin" });
       signIn({ id: pa, role: "programme_admin" });
       const html = String(((await outcome(async () => render(withAppRouter(await page.default({ searchParams: Promise.resolve({}) }))))) as { value: unknown }).value);
       assert.deepEqual(new Set(openingTags(html, "li").map((tg) => attr(tg, "data-consent-id")).filter(Boolean)), new Set([ascend.consentId, general.consentId]), "both wait for review");
