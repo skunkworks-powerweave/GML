@@ -252,6 +252,25 @@ test("the consent upload form appears while there is no current consent or it wa
   });
 });
 
+test("the consent upload form is offered only for a programme she is enrolled in: without an ASCEND enrolment there is none, and with one it appears", { skip }, async () => {
+  await withWorld(async (w) => {
+    const login = { id: await w.f.user("member", "unenrolled"), role: "member" };
+    const participant = await w.f.row("ascend_participants", { user_id: login.id, full_name: `Unenrolled ${w.t}`, institution_kind: "na" });
+    const forms = (out: string) => openingTags(out, "form").filter((t) => t.includes("data-consent-upload")).length;
+
+    let out = await pageIn("en", login, home);
+    assert.match(out, /data-consent="none"/, "the page opens: she is a participant");
+    assert.match(text(out), /No consent form has been received from you yet/);
+    assert.equal(forms(out), 0, "no enrolment: a post would be refused, so no form");
+    assert.ok(!text(out).includes("Send your consent form"), "nor its heading");
+
+    const cohort = await w.f.row("cohorts", { programme_id: ASCEND, code: `u${w.t}`.slice(0, 24), label: `Cohort u ${w.t}` });
+    await w.f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: participant });
+    out = await pageIn("en", login, home);
+    assert.equal(forms(out), 1, "enrolled: the form");
+  });
+});
+
 test("/programmes/profile is her own profile, read-only, and nobody else's", { skip }, async () => {
   await withWorld(async (w) => {
     const out = await pageIn("en", w.p1, profile);

@@ -116,9 +116,10 @@ test("a participant hands in her consent; it is stored as sniffed, recorded with
 });
 
 test("the bytes decide: a renamed HTML file, a cut-short PDF, an empty or oversized body, and bad forms are refused", { skip }, async () => {
-  await withWorld(async ({ storage, participant, dolma }) => {
+  await withWorld(async ({ f, storage, t, participant, dolma }) => {
+    await enrol(f, t, participant);
     signIn({ id: dolma, role: "member" });
-    const fields = { purpose: "consent", participantId: participant };
+    const fields = { purpose: "consent", participantId: participant, programmeId: ASCEND };
     const status = async (file: Buffer | null, f: Record<string, string> = fields, headers: Record<string, string> = {}) =>
       (await upload(f, file, headers)).status;
     assert.equal(await status(Buffer.from("<html><script>alert(1)</script></html>")), 422, "HTML renamed .pdf");
@@ -126,7 +127,7 @@ test("the bytes decide: a renamed HTML file, a cut-short PDF, an empty or oversi
     assert.equal(await status(null), 400, "no file");
     assert.equal(await status(Buffer.alloc(9 * 1024 * 1024 + 1, 0x25)), 413, "past 9 MiB");
     assert.equal(await status(PDF, { purpose: "assignment", participantId: participant }), 400, "an unknown purpose");
-    assert.equal(await status(PDF, { purpose: "consent", participantId: "not-a-uuid" }), 400);
+    assert.equal(await status(PDF, { purpose: "consent", participantId: "not-a-uuid", programmeId: ASCEND }), 400);
     assert.equal(await status(PDF, fields, { origin: "https://evil.example" }), 403, "a cross-site post");
     assert.equal(storage.keys("documents").length, 0, "nothing stored");
     assert.equal(await status(PNG), 201, "a photo of the form is fine");
@@ -176,7 +177,8 @@ test("her own hand-in never replaces a form that is received or verified, nor fi
     };
     const consentAudits = async () => (await f.c.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'consent.uploaded' AND metadata->>'participantId' = $1`, [participant])).rows[0].n as number;
 
-    // A programme she is not enrolled in: refused as a record that is not hers; nothing stored, nothing recorded.
+    // No programme named: her hand-in is for one (the page always sends it). A programme she is not enrolled in is refused as a record that is not hers; nothing stored, nothing recorded.
+    assert.equal((await mine(null)).status, 400, "no programme");
     assert.equal((await mine(RTT)).status, 404);
     assert.equal((await mine(randomUUID())).status, 404);
     assert.deepEqual(await rows(), []);
@@ -247,5 +249,34 @@ test("an attempt's evidence: added only to her own draft, read by her and admins
 
     await f.c.query(`UPDATE assignment_submissions SET status = 'submitted', submitted_at = now() WHERE id = $1`, [submissionId]);
     assert.equal((await add({ id: dolma, role: "member" })).status, 409, "no files after submitting");
+  });
+});
+
+test("a general consent counts in every programme: her own hand-in is refused while one is received or verified, and allowed once it is withdrawn", { skip }, async () => {
+  await withWorld(async ({ f, storage, t, participant, dolma, admin }) => {
+    await enrol(f, t, participant);
+    // An admin files a form for no programme in particular; progress.ts reads it as her consent for ASCEND too.
+    signIn({ id: admin, role: "programme_admin" });
+    const general = (await (await upload({ purpose: "consent", participantId: participant }, PDF)).json()) as { consentId: string };
+    const mine = () => {
+      signIn({ id: dolma, role: "member" });
+      return upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PNG);
+    };
+    const rows = async () => (await f.c.query(`SELECT status, programme_id FROM consent_documents WHERE participant_id = $1 ORDER BY created_at`, [participant])).rows;
+    const review = async (change: "verified" | "withdrawn") => {
+      const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+      assert.deepEqual(await changeConsent({ id: admin, role: "programme_admin" }, general.consentId, change, null), { ok: true });
+    };
+    const objects = storage.keys("documents").length;
+
+    assert.equal((await mine()).status, 409, "a general form waiting for review");
+    await review("verified");
+    assert.equal((await mine()).status, 409, "a verified general form");
+    assert.deepEqual(await rows(), [{ status: "verified", programme_id: null }], "nothing added, nothing superseded");
+    assert.equal(storage.keys("documents").length, objects, "the refused file was not kept");
+
+    await review("withdrawn");
+    assert.equal((await mine()).status, 201, "a withdrawn general form leaves her free to send the programme's own");
+    assert.deepEqual((await rows()).map((r) => [r.status, r.programme_id]), [["withdrawn", null], ["received", ASCEND]]);
   });
 });
