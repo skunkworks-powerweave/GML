@@ -6,7 +6,8 @@
 //             (lib/rtt/teach-back.ts submitTeachBackUpload), and only while
 //             nobody has reviewed it
 //   decide    a mentor only for her own mentees (an active pairing); an
-//             observer, a programme admin or a super admin for anyone -- and
+//             observer, a programme admin or a super admin for anyone, but
+//             never the clip's own submitter (no self-review) -- and
 //             only once the clip plays, as the review queue has always held
 //             (lib/video/pending-review.ts): nobody reviews what nobody could
 //             watch
@@ -63,6 +64,9 @@ export const teachBackHandler: ApprovalHandler = {
   async canDecide(db, actor, itemId) {
     const video = await teachBack(db, itemId);
     if (!video || video.status !== "ready") return false;
+    // No self-review (decideApproval's own_request): the queue and the review
+    // pane do not offer her a decision on her own clip.
+    if (video.submittedBy === actor.id) return false;
     if (actor.role !== "mentor") return true;
     if (!video.teacherId) return false;
     const mentorId = await mentorIdFor(db as never, actor);

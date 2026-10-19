@@ -1,6 +1,7 @@
+import { count, eq } from "drizzle-orm";
 import { z } from "zod";
-import { programmes, PROGRAMME_WORKFLOWS, RTT_PROGRAMME_ID } from "@gml/db/schema";
-import type { AdminEntity, AdminMessage } from "../types";
+import { programmeEnrolments, programmes, PROGRAMME_WORKFLOWS, RTT_PROGRAMME_ID } from "@gml/db/schema";
+import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 
 // Programmes (migration 0045): RTT and, later, ASCEND. Every cohort, enrolment
 // and phase hangs off one. `workflow` says how the programme runs: "rtt" is the
@@ -10,16 +11,27 @@ import type { AdminEntity, AdminMessage } from "../types";
 // defaults to it, so every existing phase, term and teacher record depends on it:
 // it cannot be deleted, and its code and workflow cannot be changed. Its name
 // and Active flag can.
-function rttFixed(
+//
+// A programme that has enrolments keeps its workflow too: they were enrolled
+// and are tracked and reported under the one it has.
+async function programmeFixed(
   op: "update" | "delete",
   before: Record<string, unknown>,
   next: Record<string, unknown> | undefined,
-): AdminMessage | null {
-  if (before.id !== RTT_PROGRAMME_ID) return null;
-  if (op === "delete") return { key: "guard.programmeRttUndeletable" };
-  return next && (next.code !== before.code || next.workflow !== before.workflow)
-    ? { key: "guard.programmeRttFixed" }
-    : null;
+  db: AdminDb,
+): Promise<AdminMessage | null> {
+  if (before.id === RTT_PROGRAMME_ID) {
+    if (op === "delete") return { key: "guard.programmeRttUndeletable" };
+    return next && (next.code !== before.code || next.workflow !== before.workflow)
+      ? { key: "guard.programmeRttFixed" }
+      : null;
+  }
+  if (op !== "update" || !next || next.workflow === before.workflow) return null;
+  const [found] = await db
+    .select({ n: count() })
+    .from(programmeEnrolments)
+    .where(eq(programmeEnrolments.programmeId, String(before.id)));
+  return found && found.n > 0 ? { key: "guard.programmeWorkflowInUse", values: { count: found.n } } : null;
 }
 
 export const programmesEntity: AdminEntity = {
@@ -36,6 +48,6 @@ export const programmesEntity: AdminEntity = {
   }),
   formFields: ["code", "name", "workflow", "active"],
   writeStamp: ({ op }) => (op === "update" ? { updatedAt: new Date() } : {}),
-  guardMutation: rttFixed,
+  guardMutation: programmeFixed,
   describeRow: (r) => `programme:${r.code ?? r.id}`,
 };

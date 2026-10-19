@@ -113,13 +113,7 @@ export default async function ApprovalsPage({
           <Link href={openHref}>{t("queue.open")}</Link>
           {recordHref ? <Link href={recordHref}>{t("queue.openRecord")}</Link> : null}
         </div>
-        {e.status !== "pending" ? null : e.submittedByUserId === actor.id ? (
-          <p role="note" data-testid="own-request" style={{ fontSize: 13, color: "var(--rust)" }}>
-            {t("actions.own_request")}
-          </p>
-        ) : (
-          <DecisionForm approvalId={e.id} decisions={decisionsFor(e.itemType)} />
-        )}
+        {e.status === "pending" ? <DecisionForm approvalId={e.id} decisions={decisionsFor(e.itemType)} /> : null}
       </li>
     );
   };

@@ -51,7 +51,7 @@ const READ_ROLES = new Set(["super_admin", "programme_admin", "mentor", "observe
 const PAGE_SIZE = 80;
 
 /** Refusals the review route sends a browser back with (?error=), each with a line under rtt.teachBack.error. */
-const REVIEW_ERRORS = new Set(["feedback_required", "already_reviewed", "not_allowed", "invalid_decision"]);
+const REVIEW_ERRORS = new Set(["feedback_required", "already_reviewed", "not_allowed", "own_request", "invalid_decision"]);
 
 // Keyed on REVIEW STATE, not on video_submissions.status. The keys used to be
 // looked up with the raw status, but review_pending / reviewed are statuses
@@ -120,6 +120,8 @@ type Row = {
   source: "direct" | "whatsapp" | "external_link" | "google_drive";
   captionRaw: string | null;
   hlsKey: string | null;
+  /** The account that sent it: nobody reviews her own clip. */
+  submittedBy: string | null;
   /** Null until a mentor/observer reviews it. Review is NOT a `status` value. */
   reviewedAt: Date | null;
   /** Who reviewed it: the account's name, else its email. */
@@ -206,6 +208,7 @@ export default async function TeachBackQueuePage({
         source: videoSubmissions.source,
         captionRaw: videoSubmissions.captionRaw,
         hlsKey: videoSubmissions.hlsMasterKey,
+        submittedBy: videoSubmissions.submittedByUserId,
         reviewedAt: videoSubmissions.reviewedAt,
         reviewedBy: sql<string | null>`(SELECT coalesce(r.name, r.email) FROM users r WHERE r.id = ${videoSubmissions.reviewedByUserId})`,
         teacherName: teachers.fullName,
@@ -821,8 +824,10 @@ export default async function TeachBackQueuePage({
                   </div>
                 </form>
               ) : (
-                // Listed, but not hers to decide: another mentor's mentee.
-                <p style={{ margin: 0, color: "var(--ink-3)", fontSize: 12 }}>{t("teachBack.notYourMentee")}</p>
+                // Listed, but not hers to decide: her own clip, else another mentor's mentee.
+                <p style={{ margin: 0, color: "var(--ink-3)", fontSize: 12 }}>
+                  {selected.submittedBy === actor.id ? t("teachBack.error.own_request") : t("teachBack.notYourMentee")}
+                </p>
               )
             ) : null}
             {reviewError && !formShown ? (
