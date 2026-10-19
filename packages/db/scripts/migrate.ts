@@ -15,6 +15,14 @@ import { dirname, resolve, join } from "node:path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+/**
+ * Every raw SQL file runs in its own transaction while the previous app is still
+ * serving. A lock it cannot get must fail the deploy, not queue behind a writer
+ * and make every later write to that table queue behind it: the same bound the
+ * numbered migrations set for themselves (governance test_182).
+ */
+const LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'";
+
 async function applyPostMigrations(pool: Pool): Promise<void> {
   const postDir = resolve(__dirname, "..", "src", "migrations", "_post");
   if (!existsSync(postDir)) {
@@ -48,6 +56,7 @@ async function applyPostMigrations(pool: Pool): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(LOCK_TIMEOUT_SQL);
       await client.query(sql);
       await client.query("INSERT INTO _post_migrations_applied(filename) VALUES ($1)", [file]);
       await client.query("COMMIT");
@@ -85,6 +94,7 @@ async function applyEveryDeploySql(pool: Pool): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(LOCK_TIMEOUT_SQL);
       await client.query(sql);
       await client.query("COMMIT");
       console.log(`[migrate] ran _post/always/${file}`);
