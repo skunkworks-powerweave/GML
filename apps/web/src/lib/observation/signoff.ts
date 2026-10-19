@@ -65,7 +65,7 @@ export async function decideSignOff(
       ? await decideApproval(db, { approvalId: pending, decision: input.decision, comment, actor: input.actor })
       : await decideWithoutRequest(db, { ...input, comment });
     if (result.ok) return { ok: true, approvalId: result.approvalId };
-    if (result.error === "not_allowed") return { ok: false, error: "not_allowed" };
+    if (result.error === "not_allowed" || result.error === "own_request") return { ok: false, error: "not_allowed" };
     if (result.error === "comment_required") return { ok: false, error: "comment_required" };
     return { ok: false, error: "invalid_transition" };
   } catch (err) {

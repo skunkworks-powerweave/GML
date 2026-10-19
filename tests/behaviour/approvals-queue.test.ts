@@ -262,3 +262,58 @@ test("a request page is 404 to anyone who may not decide it, and the pages speak
     }
   });
 });
+
+test("a request she sent herself is shown to her without decision buttons, in words, and the action refuses it", { skip }, async () => {
+  const { decideAction } = await actions();
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  const sentence = (locale: "en" | "hi" | "bo") => (loadMessages(locale) as any).approvals.actions.own_request as string;
+  await withClient(async (c) => {
+    const f = fixture(c, tag("ao"));
+    try {
+      const w = await world(f, tag("aow"));
+      const sadmin = await f.user("super_admin", "sa");
+      // The programme admin is also the session's submitter (a teacher made an admin since).
+      await c.query(`UPDATE approvals SET submitted_by_user_id = $1 WHERE id = $2`, [w.padmin, w.sessionApproval]);
+      const { default: ApprovalsPage } = await queuePage();
+      const { default: RequestPage } = await requestPage();
+      as(w.padmin, "programme_admin");
+
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const queue = await render(await ApprovalsPage({ searchParams: Promise.resolve({}) }));
+        const card = queue.slice(queue.indexOf(`href="/approvals/${w.sessionApproval}"`));
+        const own = card.slice(0, card.indexOf("</li>"));
+        assert.ok(own.includes(sentence(locale)), `${locale}: the queue says why she cannot decide it`);
+        assert.doesNotMatch(own, /name="decision"/, `${locale}: and offers no decision`);
+        assert.match(queue, /name="decision"/, `${locale}: the other request is still hers to decide`);
+
+        const page = await render(await RequestPage({ params: Promise.resolve({ id: w.sessionApproval }) }));
+        assert.ok(page.includes(sentence(locale)), `${locale}: the request page says it too`);
+        assert.doesNotMatch(page, /name="decision"/, `${locale}: with no decision form`);
+      }
+
+      // A posted decision is refused by the action, in her language, and nothing moves.
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const refused = await decideAction(undefined, form({ approvalId: w.sessionApproval, decision: "approved", comment: "" }));
+        assert.equal(refused.error, sentence(locale), locale);
+        assert.equal(refused.decided, undefined);
+      }
+      request.locale = "en";
+      assert.deepEqual(
+        (await c.query(`SELECT status FROM approvals WHERE id = $1`, [w.sessionApproval])).rows,
+        [{ status: "pending" }],
+      );
+      assert.equal((await c.query(`SELECT approval_status FROM sessions WHERE id = $1`, [w.sessionId])).rows[0].approval_status, "pending");
+
+      // Another approver decides it as before.
+      as(sadmin, "super_admin");
+      const ok = await decideAction(undefined, form({ approvalId: w.sessionApproval, decision: "approved", comment: "" }));
+      assert.equal(ok.decided, "approved", JSON.stringify(ok));
+    } finally {
+      request.locale = "en";
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});

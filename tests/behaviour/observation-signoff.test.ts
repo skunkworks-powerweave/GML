@@ -380,6 +380,37 @@ test("another teacher's mentor, the teacher, the observer and a locked-out mento
   }
 });
 
+test("an administrator who sent a cycle for sign-off does not sign it off herself (no self-review)", { skip }, async () => {
+  const w = await observationWorld("signself");
+  try {
+    const { signOffCycleAction } = await actions();
+    const { decideApproval } = await approvalsLib();
+    const db = await appDb();
+    const cyc = await w.cycle({ status: "post_submitted" });
+    await w.grant(w.admin.id);
+    const sent = await w.c.query(
+      `INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('observation_signoff', $1, $2) RETURNING id`,
+      [cyc.id, w.admin.id],
+    );
+    assert.deepEqual(await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.admin }), {
+      ok: false,
+      error: "own_request",
+    });
+    signIn(w.admin);
+    await outcome(() => signOffCycleAction(form({ cycleId: cyc.id })));
+    assert.equal(await status(w, cyc.id), "post_submitted", "the cycle did not complete");
+    assert.deepEqual((await requests(w, cyc.id)).map((r) => r.status), ["pending"]);
+
+    // Her mentor, unlocked, signs it off as ever.
+    await w.grant(w.mentor.id);
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.mentor })).ok, true);
+    assert.equal(await status(w, cyc.id), "complete");
+  } finally {
+    await cleanupApprovals(w);
+    await w.cleanup();
+  }
+});
+
 test("a cycle waiting from before sign-off requests is decided in one step", { skip }, async () => {
   const w = await observationWorld("signlegacy");
   try {
