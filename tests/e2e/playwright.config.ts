@@ -1,0 +1,35 @@
+// Browser end-to-end tests against the LOCAL demo (docs/demo/RUNBOOK.md):
+// real Chromium, the real web app, real Supabase Auth and Storage in the
+// local gml-demo stack, and the demo cast in workspace/demo/accounts.json.
+//
+//   bash scripts/demo/up.sh --reset          # fresh data, app on :3000
+//   cd tests/e2e && pnpm install --ignore-workspace && pnpm test
+//
+// The journeys write to the demo data (attendance, consent, submissions), so
+// run them on a fresh `--reset` and reset again before presenting the demo.
+// One worker: the journeys share that one database and run in order.
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: /\d\d-.*\.spec\.ts$/,
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  reporter: [["list"], ["html", { open: "never", outputFolder: "../../workspace/e2e-report" }]],
+  outputDir: "../../workspace/e2e-results",
+  use: {
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    actionTimeout: 20_000,
+    navigationTimeout: 60_000,
+  },
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
+    // The phone runs the read-only specs; the journeys change data and run once, on the desktop.
+    { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" }, testMatch: /0[12]-.*\.spec\.ts$/ },
+  ],
+});
