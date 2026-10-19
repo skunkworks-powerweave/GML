@@ -24,7 +24,9 @@ import { touches } from "../rules";
 // (programme_enrolments_participant_check), that person has at most one open
 // (active or paused) enrolment per programme (programme_enrolments_open_*_uq),
 // and an open enrolment has no end date while a closed one has one
-// (programme_enrolments_open_check).
+// (programme_enrolments_open_check). One rule is this entity's alone: the
+// person is of the kind the programme takes, a teacher in RTT and an ASCEND
+// participant in a tracking programme (plan D.5).
 //
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
 // Test: tests/behaviour/admin-programme-enrolments.test.ts.
@@ -49,6 +51,23 @@ async function enrolmentRules(
     // A cohort that is not there is the foreign key's to report.
     if (cohort && cohort.programmeId !== programmeId) {
       problems.cohortId = { key: "validation.cohortOfOtherProgramme", values: { cohortProgramme: cohort.programme } };
+    }
+  }
+
+  // The roster row is of the programme's kind (plan D.5). The ASCEND pages read
+  // participant-keyed enrolments, so a teacher enrolled in ASCEND would never
+  // see it; a teacher who leads a school joins through her linked participant profile.
+  if (typeof programmeId === "string" && touches(["programmeId", "teacherId", "ascendParticipantId"], row, before)) {
+    const [programme] = await db
+      .select({ code: programmes.code, workflow: programmes.workflow })
+      .from(programmes)
+      .where(eq(programmes.id, programmeId))
+      .limit(1);
+    // A programme that is not there is the foreign key's to report.
+    if (programme?.workflow === "rtt" && typeof ascendParticipantId === "string") {
+      problems.ascendParticipantId = { key: "validation.enrolmentParticipantInRtt", values: { programme: programme.code } };
+    } else if (programme && programme.workflow !== "rtt" && typeof teacherId === "string") {
+      problems.teacherId = { key: "validation.enrolmentTeacherInTracking", values: { programme: programme.code } };
     }
   }
 
@@ -77,7 +96,7 @@ async function enrolmentRules(
         ),
       )
       .limit(1);
-    if (other) problems[field] = { key: "validation.oneOpenEnrolment", values: { cohort: other.cohort } };
+    if (other) problems[field] ??= { key: "validation.oneOpenEnrolment", values: { cohort: other.cohort } };
   }
 
   return Object.keys(problems).length ? problems : null;
