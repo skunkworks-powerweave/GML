@@ -49,9 +49,11 @@ export default async function CohortPage({
     .where(eq(cohorts.id, id))
     .limit(1);
   if (!cohort) notFound();
-  const progress = await cohortProgress(db, id);
+  // One clock, so the header's "held" and the allocation's agree on a session at the boundary.
+  const now = new Date();
+  const progress = await cohortProgress(db, id, now);
   const tasks = await requiredTasks(db, progress.enrolments.map((e) => e.enrolmentId));
-  const allocation = await cohortAllocation(db, id);
+  const allocation = await cohortAllocation(db, id, now);
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
@@ -152,7 +154,7 @@ export default async function CohortPage({
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
                       <span style={{ fontWeight: 500, fontSize: 13 }}>{s.title}</span>
                       {s.scheduledAt ? <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{when(s.scheduledAt)}</span> : null}
-                      <span className="chip">{t(`cohort.allocation.sessionStatus.${s.status}`)}</span>
+                      <span className="chip">{t(`cohort.allocation.sessionStatus.${s.state}`)}</span>
                     </div>
                     {s.duties.length ? (
                       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
