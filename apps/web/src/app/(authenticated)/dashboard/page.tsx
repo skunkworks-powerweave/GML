@@ -42,7 +42,6 @@ import { cache } from "react";
 import { db } from "@gml/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
-import { actorTrainingContext } from "@/lib/guards";
 import {
   mentorPairings,
   mentorMeetings,
@@ -68,8 +67,11 @@ import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { getActiveGrant } from "@/lib/gates";
 import { countOpenAssessments } from "@/lib/rtt/assessments";
 import { pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
+import { programmePanel } from "@/lib/programmes/panel";
 import { greetingKey, PROGRAMME_TIME_ZONE } from "./greeting";
 import { FieldMapSection } from "./FieldMap";
+import { ProgrammesPanel } from "./ProgrammesPanel";
+import { programmeTodos } from "./programme-todos";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
 import { Icon } from "@/components/nav/Icon";
@@ -424,8 +426,8 @@ const getMentorChrome = cache(async (userId: string) => {
     // one, and counting on it made submitting a form push the number UP. What
     // makes the next form owed is mentoring since the last one. current_quarter
     // is not read, so a pairing the admin grid created (NULL, i.e. Q1) counts
-    // like any other. A meeting booked for later has not been held. 'final'
-    // opens no quarter (completePairingAction closes the pairing).
+    // like any other. A meeting booked for later has not been held, nor has one
+    // marked missed or cancelled. 'final' opens no quarter (completePairingAction closes the pairing).
     //
     // Before that the count was a proxy that never read feedback_responses,
     // and sat at 4 beside "Nothing pending — your queue is clear".
@@ -440,7 +442,7 @@ const getMentorChrome = cache(async (userId: string) => {
             sql`EXISTS (
               SELECT 1 FROM ${mentorMeetings} m
               WHERE m.pairing_id = ${mentorPairings.id}
-                AND m.status <> 'cancelled'
+                AND m.status NOT IN ('cancelled', 'missed')
                 AND m.scheduled_at <= now()
                 AND m.scheduled_at > COALESCE((
                   SELECT max(r.submitted_at) FROM ${feedbackResponses} r
@@ -468,7 +470,8 @@ const getMentorChrome = cache(async (userId: string) => {
 });
 
 // ── today-checklist rows (mentor variant) ────────────────────────────────────
-type TodoRow = { text: string; href: string };
+// `id` is the React key where text and link can repeat (programme rows).
+type TodoRow = { text: string; href: string; id?: string };
 
 /**
  * What a locked section puts on the list in place of its to-dos: something may
@@ -679,7 +682,7 @@ const getFieldMapSchools = cache(async () => {
     .limit(120);
 });
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: Promise<{ programme?: string | string[] }> } = {}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const role = session.user.role;
@@ -688,6 +691,8 @@ export default async function DashboardPage() {
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const name = session.user.name ?? session.user.email ?? t("nameFallback");
+  // A session's time as the programme keeps it (same clock as the greeting).
+  const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
 
   // Build the role-specific stat row + the today-checklist rows.
   let stats: Stat[] = [];
@@ -730,9 +735,9 @@ export default async function DashboardPage() {
     todos = await getObserverTodos(t, session.user.id);
   } else if (role === "member") {
     // spec 172: a member has no records of her own here; her work is her
-    // training duties, if she holds any.
-    const { duties } = await actorTrainingContext(session.user.id).catch(() => ({ duties: [] }));
-    todos = duties.length ? [{ text: t("todos.trainingSessions", { count: duties.length }), href: "/training" }] : [];
+    // training duties and, for an ASCEND participant, her programme items.
+    // A failed read leaves her Home without them, not broken.
+    todos = await programmeTodos(t, session.user.id, when).catch(() => []);
   } else {
     // teacher
     const chrome = await getTeacherChrome(session.user.id);
@@ -742,7 +747,8 @@ export default async function DashboardPage() {
       gatedStat(t, t("stats.awaitingVideo"), chrome.awaitingVideo, t("stats.readyToUpload"), "observation"),
       { label: t("stats.openQuizzes"), value: chrome.openQuizzes, hint: t("stats.notYetTaken") },
     ];
-    todos = await getTeacherTodos(t, session.user.id);
+    // Plus the staff and participant items of a teacher who is also a trainer or an ASCEND participant (none for a plain teacher).
+    todos = [...(await getTeacherTodos(t, session.user.id)), ...(await programmeTodos(t, session.user.id, when).catch(() => []))];
   }
 
   // Best-effort dashboard view audit (does not block render on failure).
@@ -782,6 +788,9 @@ export default async function DashboardPage() {
   // FieldMap is only meaningful for programme + super admins.
   const showFieldMap = role === "super_admin" || role === "programme_admin";
   const fieldMapSchools = showFieldMap ? await getFieldMapSchools() : [];
+  // The programme filter is ?programme=<id> (or "all"); anything else is the default.
+  const asked = (await searchParams)?.programme;
+  const panel = showFieldMap ? await programmePanel(db, typeof asked === "string" ? asked : undefined) : null;
   // Render only from here: the quick actions' and the Continue card's labels,
   // existing keys wherever the words are the same.
   const tNav = await getTranslations("nav");
@@ -851,29 +860,31 @@ export default async function DashboardPage() {
           />
         ) : null}
 
-        {/* One card, the counts side by side inside it. */}
-        <section className="card card-hi" style={{ padding: "14px 20px" }}>
-          <div
-            style={{
-              display: "grid",
-              // The prototype's 140px + 24px: one column at 360, 2x2 at 390.
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
-              gap: "12px 24px",
-            }}
-          >
-            {stats.map((s) => (
-              <div key={s.label} style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, color: "var(--slate-2)" }}>{s.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, marginTop: 4, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
-                  {s.value}
+        {/* One card, the counts side by side inside it -- none for a role with no counts (a member). */}
+        {stats.length ? (
+          <section className="card card-hi" style={{ padding: "14px 20px" }}>
+            <div
+              style={{
+                display: "grid",
+                // The prototype's 140px + 24px: one column at 360, 2x2 at 390.
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+                gap: "12px 24px",
+              }}
+            >
+              {stats.map((s) => (
+                <div key={s.label} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--slate-2)" }}>{s.label}</div>
+                  <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, marginTop: 4, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
+                    {s.value}
+                  </div>
+                  {s.hint ? (
+                    <div style={{ fontSize: 12, color: "var(--slate-3)", marginTop: 2 }}>{s.hint}</div>
+                  ) : null}
                 </div>
-                {s.hint ? (
-                  <div style={{ fontSize: 12, color: "var(--slate-3)", marginTop: 2 }}>{s.hint}</div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
         <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -892,7 +903,7 @@ export default async function DashboardPage() {
                   {t("nothingPending")}
                 </div>
               ) : (
-                todos.map((todo) => <TodoRow key={todo.href + todo.text} text={todo.text} href={todo.href} />)
+                todos.map((todo) => <TodoRow key={todo.id ?? todo.href + todo.text} text={todo.text} href={todo.href} />)
               )}
             </div>
           </article>
@@ -905,6 +916,8 @@ export default async function DashboardPage() {
             {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} tDash={tDash} /> : null}
           </div>
         </section>
+
+        {panel ? <ProgrammesPanel t={t} panel={panel} /> : null}
 
         {showFieldMap ? <FieldMapSection schools={fieldMapSchools} /> : null}
 

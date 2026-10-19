@@ -64,7 +64,8 @@
     "collapseMenu": "དཀར་ཆག་བསྡུ།",
     "expandMenu": "དཀར་ཆག་རྒྱ་བསྐྱེད།",
     "training": "སྦྱོང་བརྡར།",
-    "myProgrammes": "ངའི་ལས་གཞི།"
+    "myProgrammes": "ངའི་ལས་གཞི།",
+    "adminProgrammes": "ལས་གཞི།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",

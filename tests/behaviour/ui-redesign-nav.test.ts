@@ -5,7 +5,9 @@
 // /menu: their whole NAV_BY_ROLE, unchanged. Programme admins, mentors and
 // observers keep the menu they had, item for item -- pinned below against the
 // configuration at the redesign's BASE commit (fcf6535), not against today's
-// file, so a change to it cannot pass by changing both.
+// file, so a change to it cannot pass by changing both. The one change since:
+// spec 172 gives a programme admin the Programmes item (/admin/programmes),
+// marked below.
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -28,6 +30,8 @@ const BASE_NAV = {
         ["observation","observation","/observation","observation"],
         ["mentorship","mentorship","/mentorship","mentorship"],
         ["rtt","rtt","/rtt",null],
+        // Not at BASE: spec 172 (plan E.4) -- cohorts, enrolments, consent, reports.
+        ["admin-programmes","adminProgrammes","/admin/programmes",null],
         ["videos","videos","/videos",null],
         ["approvals","approvals","/approvals",null],
         ["attendance","attendanceMarking","/attendance",null],
@@ -236,7 +240,7 @@ const DESIGN = {
     tabs: ["/dashboard", "/teaching", "/rtt", "/inbox", "/menu"],
   },
   super_admin: {
-    sidebar: ["/dashboard", "/approvals", "/repo/schools", "/admin/users", "/rtt", "/observation", "/admin", "/menu"],
+    sidebar: ["/dashboard", "/approvals", "/repo/schools", "/admin/users", "/rtt", "/admin/programmes", "/observation", "/admin", "/menu"],
     tabs: ["/dashboard", "/approvals", "/repo/schools", "/admin/users", "/menu"],
   },
 } as const;
@@ -364,6 +368,10 @@ test("teacher and super admin: the current destination follows the page, its wor
     ["super_admin", "/admin/data/rtt-attendance", "rtt", "more"],
     ["super_admin", "/attendance/abc", "rtt", "more"],
     ["super_admin", "/mentorship/abc", "programmes", "more"],
+    // Programmes (cohorts, consent, reports) is its own destination, not Management (/admin) nor Observation & mentoring.
+    ["super_admin", "/admin/programmes", "admin-programmes", "more"],
+    ["super_admin", "/admin/programmes/consent", "admin-programmes", "more"],
+    ["super_admin", "/admin/programmes/cohorts/abc", "admin-programmes", "more"],
     ["super_admin", "/admin/grading/rubrics/abc", "programmes", "more"],
     ["super_admin", "/admin/data/schools", "tbl-all", "more"],
     ["super_admin", "/admin/audit", "tbl-all", "more"],
@@ -372,6 +380,57 @@ test("teacher and super admin: the current destination follows the page, its wor
     assert.equal(activeNavIdFor(role, path), item, `${role} ${path}: sidebar`);
     assert.equal(activeTabIdFor(role, path), tab, `${role} ${path}: tab`);
   }
+});
+
+test("super admin and programme admin: Programmes (/admin/programmes) is a destination of its own, in their language, beside Observation & mentoring", async () => {
+  const { PRIMARY_NAV, PRIMARY_TABS, NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
+  const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
+  const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
+  const en = loadMessages("en").nav as Strings;
+  assert.equal(en.adminProgrammes, "Programmes");
+  assert.equal(en.programmes, "Observation & mentoring", "the redesign's item keeps its own label");
+  const ids = PRIMARY_NAV.super_admin!.map((i) => i.id);
+  assert.equal(new Set(ids).size, ids.length, "item ids are unique");
+  assert.equal(PRIMARY_NAV.super_admin!.find((i) => i.id === "admin-programmes")?.labelKey, "adminProgrammes");
+  assert.equal(PRIMARY_NAV.super_admin!.find((i) => i.id === "programmes")?.href, "/observation");
+  assert.ok(!PRIMARY_TABS.super_admin!.some((t) => t.href === "/admin/programmes"), "the phone's four destinations are full: Programmes is under More");
+  for (const role of ["super_admin", "programme_admin"] as const) {
+    assert.ok(NAV_BY_ROLE[role].flatMap((s) => s.items).some((i) => i.id === "admin-programmes" && i.href === "/admin/programmes"), `${role}: in the menu`);
+    for (const locale of SUPPORTED_LOCALES) {
+      const nav = loadMessages(locale).nav as Strings;
+      resetRequest();
+      request.locale = locale;
+      const shown = links(await render(h(Sidebar, { role })));
+      assert.equal(shown.find((l) => l.href === "/admin/programmes")?.label, nav.adminProgrammes, `${role}/${locale}: the sidebar`);
+      assert.equal(shown.find((l) => l.href === "/admin/programmes")?.anchor, "nav-admin-programmes");
+      if (locale !== "en") assert.notEqual(nav.adminProgrammes, en.adminProgrammes, `${locale}: translated`);
+      const menu = await menuAs(role, locale);
+      assert.ok(openingTags(menu, "a").some((t) => attr(t, "href") === "/admin/programmes"), `${role}/${locale}: /menu lists it`);
+      assert.ok(menu.includes(nav.adminProgrammes!), `${role}/${locale}: /menu names it`);
+      if (role === "super_admin") assert.ok(!links(await render(h(BottomTabs, { role }))).some((l) => l.href === "/admin/programmes"));
+    }
+  }
+});
+
+test("the sidebar's subtitle names RTT, except for a member with no live RTT role who is a participant or holds a role in another programme", async () => {
+  const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
+  const subtitle = async (props: Record<string, unknown>) => {
+    resetRequest();
+    const html = await render(h(Sidebar, props as never));
+    return html.replace(/<!-- -->/g, "").match(/letter-spacing:0\.12em[^>]*>([^<]*)</)?.[1];
+  };
+  assert.equal(await subtitle({ role: "member" }), "RTT · Member", "a member with no grant");
+  assert.equal(await subtitle({ role: "member", programmes: true }), "Member", "an ASCEND participant");
+  // `training`: a live role in some programme; `rtt`: one of them is RTT's (trainingContext).
+  assert.equal(await subtitle({ role: "member", training: true }), "Member", "an ASCEND trainer or assistant, no RTT role");
+  assert.equal(await subtitle({ role: "member", programmes: true, training: true }), "Member", "an ASCEND participant who is also ASCEND staff");
+  assert.equal(await subtitle({ role: "member", training: true, rtt: true }), "RTT · Member", "an RTT trainer or volunteer");
+  assert.equal(await subtitle({ role: "member", programmes: true, training: true, rtt: true }), "RTT · Member", "a participant who also holds an RTT role");
+  assert.equal(await subtitle({ role: "teacher", programmes: true }), "RTT · Teacher", "a teacher stays as she was");
+  assert.equal(await subtitle({ role: "teacher", training: true }), "RTT · Teacher", "a teacher who is ASCEND staff stays as she was");
+  const roles = loadMessages("en").role as Strings;
+  assert.equal(await subtitle({ role: "super_admin" }), `RTT · ${roles.super_admin}`);
+  assert.equal(await subtitle({ role: "programme_admin" }), `RTT · ${roles.programme_admin}`);
 });
 
 test("teacher and super admin: the Inbox shows the unread count and Approvals the waiting count; none at zero", async () => {

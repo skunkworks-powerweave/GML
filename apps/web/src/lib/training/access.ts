@@ -14,7 +14,7 @@
 // lib/guards.tsx.
 
 import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { certifications, programmeStaff, rttSessions, sessionStaff } from "@gml/db/schema";
+import { certifications, programmeStaff, RTT_PROGRAMME_ID, rttSessions, sessionStaff } from "@gml/db/schema";
 import type { Db } from "../visibility";
 
 export type ProgrammeStaffRole = "trainer" | "assistant_trainer" | "indigenous_trainer" | "training_observer" | "support";
@@ -58,6 +58,8 @@ export type LiveDuty = {
 export type TrainingContext = {
   /** The programme roles live today (ids, for the staff workspace and its nav entry). */
   staffIds: string[];
+  /** One of those roles is in RTT (the menu's subtitle names RTT only for such a login). */
+  rtt: boolean;
   /** Duties not removed, under a role live today. */
   duties: LiveDuty[];
 };
@@ -81,7 +83,7 @@ const roleLiveToday = and(
 export async function trainingContext(db: Db, userId: string): Promise<TrainingContext> {
   const [staff, duties] = await Promise.all([
     db
-      .select({ id: programmeStaff.id })
+      .select({ id: programmeStaff.id, programmeId: programmeStaff.programmeId })
       .from(programmeStaff)
       .where(and(eq(programmeStaff.userId, userId), roleLiveToday)),
     db
@@ -98,7 +100,7 @@ export async function trainingContext(db: Db, userId: string): Promise<TrainingC
       .innerJoin(rttSessions, eq(rttSessions.id, sessionStaff.rttSessionId))
       .where(and(eq(sessionStaff.userId, userId), isNull(sessionStaff.removedAt), roleLiveToday)),
   ]);
-  return { staffIds: staff.map((s) => s.id), duties: duties.map((d) => ({ ...d, duty: d.duty as SessionDuty })) };
+  return { staffIds: staff.map((s) => s.id), rtt: staff.some((s) => s.programmeId === RTT_PROGRAMME_ID), duties: duties.map((d) => ({ ...d, duty: d.duty as SessionDuty })) };
 }
 
 /** The duty on `sessionId` that grants `capability`, or null. */

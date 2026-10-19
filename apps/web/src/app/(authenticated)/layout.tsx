@@ -121,15 +121,16 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   // them in this layout AND from any descendant server component yields one
   // DB / Redis round-trip per request. All loaders fail-closed (empty/0) so
   // the chrome stays readable when the data source is down.
-  const [navCounts, unreadCount, queueDepth, training, programmes] = await Promise.all([
+  const [navCounts, unreadCount, queueDepth, trainingCtx, programmes] = await Promise.all([
     loadNavCounts(user.id, user.role),
     loadUnreadNotifications(user.id),
     loadQueueDepth(user.role),
     // A live programme role adds Training to the menu (spec 172, RT-19); a failed read hides it.
-    actorTrainingContext(user.id).then((ctx) => ctx.staffIds.length > 0, () => false),
+    actorTrainingContext(user.id).catch(() => null),
     // A participant record adds My programmes (AS-08).
     actorIsParticipant(user.id).catch(() => false),
   ]);
+  const training = (trainingCtx?.staffIds.length ?? 0) > 0;
 
   // WHICH NAV ITEM IS CURRENT.
   //
@@ -166,7 +167,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     </MobileShell>
   ) : (
     <DesktopShell
-      user={{ ...user, training, programmes }}
+      user={{ ...user, training, rtt: trainingCtx?.rtt ?? false, programmes }}
       navCounts={navCounts}
       unreadCount={unreadCount}
       queueDepth={queueDepth}

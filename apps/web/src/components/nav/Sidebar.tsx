@@ -33,6 +33,8 @@ type SidebarProps = {
   role: RoleName;
   /** A live programme role: the menu adds Training (config/nav.ts navFor). */
   training?: boolean;
+  /** One of those roles is in RTT: the subtitle names RTT for a member only then. */
+  rtt?: boolean;
   /** A participant record: the menu adds My programmes. */
   programmes?: boolean;
   /** Slug of the currently active route's nav id (best-effort highlight). */
@@ -61,7 +63,7 @@ const ON_NAVY = {
   "--rust": "#ffb4ab",
 } as CSSProperties;
 
-export async function Sidebar({ role, training = false, programmes = false, activeId, counts, unreadCount = 0, locked = false }: SidebarProps) {
+export async function Sidebar({ role, training = false, rtt = false, programmes = false, activeId, counts, unreadCount = 0, locked = false }: SidebarProps) {
   // Static config + live counts merge. When `counts` is absent (layout opted
   // out, or the chrome is rendered outside the authenticated route group),
   // applyNavCounts is a no-op and the prototype's seed numbers remain.
@@ -198,8 +200,12 @@ export async function Sidebar({ role, training = false, programmes = false, acti
             style={{ display: "block", marginTop: 2, fontSize: 10.5, letterSpacing: "0.12em", textTransform: "uppercase", color: "#afc0db", whiteSpace: "nowrap" }}
           >
             {/* The role by name, in the user's language -- this printed the
-                raw slug ("teacher", "super admin") in every locale. */}
-            {tBrand("subtitle")} · {tRole(role)}
+                raw slug ("teacher", "super admin") in every locale. A member
+                whose programme is not RTT (a participant record, or a role
+                only in another programme) is not an RTT person: her role
+                stands alone. */}
+            {role === "member" && !rtt && (programmes || training) ? null : <>{tBrand("subtitle")} · </>}
+            {tRole(role)}
           </span>
         </span>
       </div>

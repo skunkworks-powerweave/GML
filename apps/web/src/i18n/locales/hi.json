@@ -64,7 +64,8 @@
     "collapseMenu": "मेनू छोटा करें",
     "expandMenu": "मेनू बड़ा करें",
     "training": "प्रशिक्षण",
-    "myProgrammes": "मेरे कार्यक्रम"
+    "myProgrammes": "मेरे कार्यक्रम",
+    "adminProgrammes": "कार्यक्रम"
   },
   "navSection": {
     "programme": "कार्यक्रम",

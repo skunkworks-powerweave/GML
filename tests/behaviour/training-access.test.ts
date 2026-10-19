@@ -59,6 +59,7 @@ test("a duty grants only its capabilities on its own session, and stops on the n
       const db = appDb();
       const ctx = await trainingContext(db, trainerUser);
       assert.deepEqual(ctx.staffIds, [trainer]);
+      assert.equal(ctx.rtt, false, "a role in another programme is not an RTT role");
       assert.ok(dutyFor(ctx, "attendance.mark", s1), "the trainer marks her own session");
       assert.equal(dutyFor(ctx, "attendance.mark", s2), null, "not a session she is not staffed on");
       assert.equal(dutyFor(ctx, "observation.write", s1), null, "a trainer does not write observations");
@@ -69,7 +70,7 @@ test("a duty grants only its capabilities on its own session, and stops on the n
       await c.query("UPDATE session_staff SET removed_at = now(), removed_by_user_id = NULL, removal_reason = 't' WHERE id = $1", [duty]);
       assert.equal(dutyFor(await trainingContext(db, trainerUser), "attendance.mark", s1), null, "a removed duty grants nothing");
       await c.query("UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [observer]);
-      assert.deepEqual(await trainingContext(db, observerUser), { staffIds: [], duties: [] }, "a revoked role grants nothing");
+      assert.deepEqual(await trainingContext(db, observerUser), { staffIds: [], rtt: false, duties: [] }, "a revoked role grants nothing");
 
       // An indigenous trainer's access rests on her certification, live today.
       const teacherUser = await f.user("teacher", "dolkar");
@@ -79,7 +80,30 @@ test("a duty grants only its capabilities on its own session, and stops on the n
       await f.row("session_staff", { rtt_session_id: s2, programme_staff_id: indigenous, user_id: teacherUser, responsibility: "trainer" });
       assert.ok(dutyFor(await trainingContext(db, teacherUser), "attendance.mark", s2));
       await c.query("UPDATE certifications SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [cert]);
-      assert.deepEqual(await trainingContext(db, teacherUser), { staffIds: [], duties: [] }, "a revoked certification ends her training access");
+      assert.deepEqual(await trainingContext(db, teacherUser), { staffIds: [], rtt: false, duties: [] }, "a revoked certification ends her training access");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("trainingContext says whether a live role is RTT's: a trainer or volunteer, not an ended role or another programme's", { skip }, async () => {
+  const { trainingContext } = await lib();
+  const RTT = "00000000-0000-0000-0000-000000000101";
+  await withClient(async (c) => {
+    const t = tag("accessrtt");
+    const f = fixture(c, t);
+    try {
+      const other = await f.row("programmes", { code: `T${t.slice(-22)}`, name: `P ${t}`, workflow: "tracking" });
+      const role = async (name: string, programme: string, extra: Record<string, unknown> = {}) => {
+        const user = await f.user("member", name);
+        await f.row("programme_staff", { user_id: user, programme_id: programme, staff_role: "trainer", ...extra });
+        return (await trainingContext(appDb(), user)).rtt;
+      };
+      assert.equal(await role("rttstaff", RTT), true, "an RTT trainer");
+      assert.equal(await role("rttvol", RTT, { staff_role: "support", engagement: "volunteer" }), true, "an RTT volunteer");
+      assert.equal(await role("other", other), false, "another programme's trainer");
+      assert.equal(await role("ended", RTT, { valid_from: day(-30), valid_to: day(-1) }), false, "an RTT role that has ended");
     } finally {
       await f.cleanup();
     }

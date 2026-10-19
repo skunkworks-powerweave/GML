@@ -22,7 +22,7 @@ import type { Locale } from "@/i18n/config";
 import { MAIN_CONTENT_ID, SkipLink } from "./SkipLink";
 
 type DesktopShellProps = {
-  user: { id: string; name?: string | null; email?: string | null; role: RoleName; image?: string | null; training?: boolean; programmes?: boolean };
+  user: { id: string; name?: string | null; email?: string | null; role: RoleName; image?: string | null; training?: boolean; rtt?: boolean; programmes?: boolean };
   breadcrumbs?: string[];
   activeNavId?: string;
   navCounts?: NavCounts;
@@ -55,7 +55,7 @@ export function DesktopShell({
       {/* First in tab order, ahead of the sidebar. position:fixed (globals.css)
           keeps it out of the grid's column placement. */}
       <SkipLink />
-      <Sidebar role={user.role} training={user.training} programmes={user.programmes} activeId={activeNavId} counts={navCounts} unreadCount={unreadCount} locked={navLocked} />
+      <Sidebar role={user.role} training={user.training} rtt={user.rtt} programmes={user.programmes} activeId={activeNavId} counts={navCounts} unreadCount={unreadCount} locked={navLocked} />
       <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <Topbar
           user={user}
