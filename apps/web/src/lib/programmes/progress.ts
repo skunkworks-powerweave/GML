@@ -80,14 +80,14 @@ const HELD = (now: Date) => sql`(s.status = 'held' OR (s.status = 'scheduled' AN
 type Row = Record<string, unknown>;
 const rows = async (db: Db, q: SQL): Promise<Row[]> => (await db.execute(q)).rows as Row[];
 
-/** Session counts per cohort. */
-export async function sessionCounts(db: Db, cohortIds: string[], now: Date): Promise<Map<string, SessionCounts>> {
+/** Session counts per cohort. `since`: `held` counts only the held sessions dated from then on (the dashboard's "last 30 days"). */
+export async function sessionCounts(db: Db, cohortIds: string[], now: Date, since?: Date): Promise<Map<string, SessionCounts>> {
   const out = new Map<string, SessionCounts>();
   if (!cohortIds.length) return out;
   for (const r of await rows(
     db,
     sql`SELECT s.cohort_id,
-          count(*) FILTER (WHERE ${HELD(now)})::int AS held,
+          count(*) FILTER (WHERE ${HELD(now)}${since ? sql` AND s.scheduled_at >= ${since}::timestamptz` : sql``})::int AS held,
           count(*) FILTER (WHERE s.status = 'scheduled' AND (s.scheduled_at IS NULL OR s.scheduled_at >= ${now}::timestamptz))::int AS scheduled,
           count(*) FILTER (WHERE s.status = 'cancelled')::int AS cancelled
         FROM rtt_sessions s WHERE s.cohort_id IN ${cohortIds} GROUP BY s.cohort_id`,

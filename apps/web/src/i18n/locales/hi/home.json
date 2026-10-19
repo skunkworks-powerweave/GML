@@ -105,7 +105,30 @@
       "submitPostForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकन-पश्चात फॉर्म जमा करें",
       "openQuizzes": "{count, plural, one {# खुली क्विज़} other {# खुली क्विज़}}",
       "fillObserverForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकनकर्ता फॉर्म भरें",
-      "trainingSessions": "{count, plural, one {# प्रशिक्षण सत्र जिसमें आप नियुक्त हैं} other {# प्रशिक्षण सत्र जिनमें आप नियुक्त हैं}}"
+      "trainingSessions": "{count, plural, one {# प्रशिक्षण सत्र जिसमें आप नियुक्त हैं} other {# प्रशिक्षण सत्र जिनमें आप नियुक्त हैं}}",
+      "consentNone": "अपना सहमति पत्र भेजें",
+      "consentRejected": "आपका भेजा हुआ सहमति पत्र स्वीकार नहीं किया गया: उसे फिर से भेजें",
+      "taskStart": "अपना कार्य शुरू करें: {title}",
+      "taskDraft": "अपना कार्य पूरा करके भेजें: {title}",
+      "taskChanges": "आपके कार्य में बदलाव माँगे गए हैं: {title}",
+      "markAttendance": "{title} ({date}) की उपस्थिति दर्ज करें: {count, plural, one {# व्यक्ति} other {# व्यक्ति}} चिह्नित नहीं",
+      "nextSession": "अगला सत्र: {title}, {date}"
+    },
+    "programmes": {
+      "title": "कार्यक्रम",
+      "filter": "कार्यक्रम",
+      "all": "सभी कार्यक्रम",
+      "show": "दिखाएँ",
+      "activeEnrolments": "सक्रिय नामांकन",
+      "cohortsRunning": "चल रहे समूह",
+      "sessionsHeld": "हुए सत्र (पिछले 30 दिन)",
+      "attendance": "उपस्थिति",
+      "attendanceValue": "{possible} में से {attended}",
+      "attendanceHint": "संभव में से उपस्थित",
+      "consentWaiting": "सत्यापन की प्रतीक्षा में सहमति पत्र",
+      "attemptsWaiting": "समीक्षा की प्रतीक्षा में असाइनमेंट प्रयास",
+      "completions": "दर्ज की गई पूर्णताएँ",
+      "notPerCohort": "RTT सत्र समूह के अनुसार नहीं होते"
     },
     "fieldMap": {
       "title": "क्षेत्रीय कार्य",

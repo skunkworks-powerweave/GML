@@ -105,7 +105,30 @@
       "submitPostForm": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་བལྟ་ཞིབ་རྗེས་ཀྱི་ཤོག་བྱང་ཕུལ་རོགས།",
       "openQuizzes": "ཁ་ཕྱེ་ཡོད་པའི་ཚོད་ལྟ་ {count, plural, other {#}}",
       "fillObserverForm": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} གི་ཆེད་དུ་བལྟ་ཞིབ་མཁན་གྱི་ཤོག་བྱང་འབྲི་རོགས།",
-      "trainingSessions": "{count, plural, other {ཁྱེད་རང་བསྐོ་བཞག་བྱས་པའི་སྦྱོང་བརྡར་དུས་ཚོད་ #}}"
+      "trainingSessions": "{count, plural, other {ཁྱེད་རང་བསྐོ་བཞག་བྱས་པའི་སྦྱོང་བརྡར་དུས་ཚོད་ #}}",
+      "consentNone": "ཁྱེད་ཀྱི་ཆོག་མཆན་ཡིག་ཆ་གཏོང་།",
+      "consentRejected": "ཁྱེད་ཀྱིས་བཏང་བའི་ཆོག་མཆན་ཡིག་ཆ་ཁས་མ་བླངས། ཡང་བསྐྱར་གཏོང་རོགས།",
+      "taskStart": "ཁྱེད་ཀྱི་ལས་འགན་འགོ་འཛུགས། {title}",
+      "taskDraft": "ཁྱེད་ཀྱི་ལས་འགན་མཇུག་བསྒྲིལ་ནས་གཏོང་། {title}",
+      "taskChanges": "ཁྱེད་ཀྱི་ལས་འགན་ལ་བཟོ་བཅོས་དགོས། {title}",
+      "markAttendance": "{title} ({date}) ཡོད་མེད་ཐོ་འགོད། རྟགས་མ་བཀོད། {count, plural, other {#}}",
+      "nextSession": "ཤུལ་མའི་དུས་ཚོད། {title}, {date}"
+    },
+    "programmes": {
+      "title": "ལས་གཞི།",
+      "filter": "ལས་གཞི།",
+      "all": "ལས་གཞི་ཚང་མ།",
+      "show": "སྟོན།",
+      "activeEnrolments": "ལས་ཀ་བྱེད་བཞིན་པའི་མིང་ཐོ།",
+      "cohortsRunning": "འགྲོ་བཞིན་པའི་ཚོགས་པ།",
+      "sessionsHeld": "ཚོགས་ཟིན་པའི་དུས་ཚོད། (ཉིན་ ༣༠ སྔོན་ནས།)",
+      "attendance": "ཚོགས་འཛུལ།",
+      "attendanceValue": "{possible} ནང་ནས་ {attended}",
+      "attendanceHint": "ཐུབ་པའི་ནང་ནས་ཡོད།",
+      "consentWaiting": "ཁུངས་སྐྱེལ་སྒུག་བཞིན་པའི་ཆོག་མཆན་ཡིག་ཆ།",
+      "attemptsWaiting": "ཞིབ་བཤེར་སྒུག་བཞིན་པའི་ལས་བགོས་ཀྱི་ཚོད་ལྟ།",
+      "completions": "ལེགས་གྲུབ་ཐོ་འགོད་བྱས་པ།",
+      "notPerCohort": "RTT ཡི་དུས་ཚོད་ཚོགས་པ་ལྟར་མི་འཚོགས།"
     },
     "fieldMap": {
       "title": "ས་གནས་ཀྱི་ལས་ཀ",

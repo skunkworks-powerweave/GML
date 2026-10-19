@@ -105,7 +105,30 @@
       "submitPostForm": "Submit post-form for {count, plural, one {# cycle} other {# cycles}}",
       "openQuizzes": "{count, plural, one {# open quiz} other {# open quizzes}}",
       "fillObserverForm": "Fill observer form for {count, plural, one {# cycle} other {# cycles}}",
-      "trainingSessions": "{count, plural, one {# training session you are staffed on} other {# training sessions you are staffed on}}"
+      "trainingSessions": "{count, plural, one {# training session you are staffed on} other {# training sessions you are staffed on}}",
+      "consentNone": "Send your consent form",
+      "consentRejected": "The consent form you sent was not accepted: send it again",
+      "taskStart": "Start your task: {title}",
+      "taskDraft": "Finish and send your task: {title}",
+      "taskChanges": "Changes were requested on your task: {title}",
+      "markAttendance": "Mark attendance for {title} ({date}): {count, plural, one {# person} other {# people}} not marked",
+      "nextSession": "Next session: {title}, {date}"
+    },
+    "programmes": {
+      "title": "Programmes",
+      "filter": "Programme",
+      "all": "All programmes",
+      "show": "Show",
+      "activeEnrolments": "Active enrolments",
+      "cohortsRunning": "Cohorts running",
+      "sessionsHeld": "Sessions held (last 30 days)",
+      "attendance": "Attendance",
+      "attendanceValue": "{attended} of {possible}",
+      "attendanceHint": "attended of possible",
+      "consentWaiting": "Consent forms waiting for verification",
+      "attemptsWaiting": "Assignment attempts waiting for review",
+      "completions": "Completions recorded",
+      "notPerCohort": "RTT sessions are not held per cohort"
     },
     "fieldMap": {
       "title": "Field operations",

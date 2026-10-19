@@ -198,8 +198,11 @@ export async function Sidebar({ role, training = false, programmes = false, acti
             style={{ display: "block", marginTop: 2, fontSize: 10.5, letterSpacing: "0.12em", textTransform: "uppercase", color: "#afc0db", whiteSpace: "nowrap" }}
           >
             {/* The role by name, in the user's language -- this printed the
-                raw slug ("teacher", "super admin") in every locale. */}
-            {tBrand("subtitle")} · {tRole(role)}
+                raw slug ("teacher", "super admin") in every locale. A member
+                whose programme is ASCEND (a participant record, no programme
+                role) is not an RTT person: her role stands alone. */}
+            {role === "member" && programmes && !training ? null : <>{tBrand("subtitle")} · </>}
+            {tRole(role)}
           </span>
         </span>
       </div>

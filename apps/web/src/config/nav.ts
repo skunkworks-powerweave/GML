@@ -63,6 +63,8 @@ export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
         { id: "observation", labelKey: "observation", icon: "eye", href: "/observation", gate: "observation" },
         { id: "mentorship", labelKey: "mentorship", icon: "users", href: "/mentorship", gate: "mentorship" },
         { id: "rtt", labelKey: "rtt", icon: "mountain", href: "/rtt" },
+        // The administrator's programmes: cohorts, enrolments, consent, reports (spec 172, plan E.4). Not the redesign's "programmes" item, which is observation and mentoring.
+        { id: "admin-programmes", labelKey: "adminProgrammes", icon: "book", href: "/admin/programmes" },
         { id: "videos", labelKey: "videos", icon: "video", href: "/videos" },
         { id: "approvals", labelKey: "approvals", icon: "check", href: "/approvals" },
         { id: "attendance", labelKey: "attendanceMarking", icon: "table", href: "/attendance" },
@@ -120,6 +122,8 @@ export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
         { id: "observation", labelKey: "observation", icon: "eye", href: "/observation", gate: "observation" },
         { id: "mentorship", labelKey: "mentorship", icon: "users", href: "/mentorship", gate: "mentorship" },
         { id: "rtt", labelKey: "rtt", icon: "mountain", href: "/rtt" },
+        // The administrator's programmes: cohorts, enrolments, consent, reports (spec 172, plan E.4). Not the redesign's "programmes" item, which is observation and mentoring.
+        { id: "admin-programmes", labelKey: "adminProgrammes", icon: "book", href: "/admin/programmes" },
         { id: "videos", labelKey: "videos", icon: "video", href: "/videos" },
         { id: "approvals", labelKey: "approvals", icon: "check", href: "/approvals" },
         { id: "attendance", labelKey: "attendanceMarking", icon: "table", href: "/attendance" },
@@ -407,6 +411,8 @@ export const PRIMARY_NAV: Partial<Record<RoleName, NavItem[]>> = {
     { id: "repo", labelKey: "schoolsClasses", icon: "school", href: "/repo/schools", match: ["/repo"] },
     { id: "users", labelKey: "peopleAccounts", icon: "userPlus", href: "/admin/users" },
     { id: "rtt", labelKey: "rttTraining", icon: "rtt", href: "/rtt" },
+    // The administrator's Programmes (plan E.4): cohorts, enrolments, consent, reports. Beside Observation & mentoring, which it is not.
+    { id: "admin-programmes", labelKey: "adminProgrammes", icon: "book", href: "/admin/programmes" },
     // Labelled "Observation & mentoring" (nav.programmes): RTT and ASCEND are the programmes (spec 172, BQ-48 default).
     { id: "programmes", labelKey: "programmes", icon: "layers", href: "/observation", gate: "observation", match: ["/mentorship"] },
     { id: "tbl-all", labelKey: "management", icon: "grid", href: "/admin" },
@@ -471,7 +477,8 @@ export const WORKSPACE_TABS: Partial<Record<RoleName, Record<string, WorkspaceTa
  * The phone tab bar for the two redesigned roles: four destinations and More.
  * Ids are PRIMARY_NAV ids, so a tab and its sidebar item are current together
  * and carry the same tour anchor -- except Home, which keeps the tab id every
- * role's Home tab has ("home"; its sidebar item is "dashboard").
+ * role's Home tab has ("home"; its sidebar item is "dashboard"). Four
+ * destinations is the bar's room: a super admin's Programmes is in More.
  */
 export const PRIMARY_TABS: Partial<Record<RoleName, MobileTab[]>> = {
   teacher: [

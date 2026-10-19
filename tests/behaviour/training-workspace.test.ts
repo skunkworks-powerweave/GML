@@ -85,6 +85,12 @@ test("the menu gains Training only with a live programme role, and is otherwise 
     assert.deepEqual(tabs.slice(-3, -1), ["my-programmes", "training"], `${role}: My programmes and Training before the last tab`);
     assert.ok(navFor(role, { programmes: true }).flatMap((s) => s.items).some((i) => i.href === "/programmes"), `${role}: a participant gets My programmes in /menu`);
   }
+  // An administrator's Programmes (/admin/programmes) belongs to the role; a participant's My programmes (/programmes) to a grant. Two items.
+  for (const role of ["super_admin", "programme_admin"] as const) {
+    assert.ok(NAV_BY_ROLE[role].flatMap((s) => s.items).some((i) => i.id === "admin-programmes" && i.href === "/admin/programmes"), `${role}: Programmes with no grant`);
+    const granted = sidebarFor(role, { programmes: true }).flatMap((s) => s.items);
+    assert.deepEqual(granted.filter((i) => i.id === "admin-programmes" || i.id === "my-programmes").map((i) => [i.id, i.href]).sort(), [["admin-programmes", "/admin/programmes"], ["my-programmes", "/programmes"]], `${role}: both, distinct`);
+  }
   assert.deepEqual(
     NAV_BY_ROLE.member.flatMap((s) => s.items).map((i) => i.href),
     ["/dashboard", "/inbox", "/settings"],
