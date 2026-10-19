@@ -1,20 +1,20 @@
 // /admin/programmes/participants/[id] — one ASCEND participant (spec 172, AS-06):
 // her profile, the login she signs in with (or the form that links one),
-// her enrolments and the state of her consent form. Programme admins and super
-// admins only. PERSONAL DATA: opening it is an audited read
+// her enrolments and the state of her consent form in each programme, with the
+// form that uploads a paper consent for her (FLOW-6: no login, no way to send
+// one herself). Programme admins and super admins only. PERSONAL DATA: opening it is an audited read
 // (`ascend_participants.view`, as the data table's is). The consent file is not
 // served here; the consent page opens it, through /api/documents/[id].
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import {
   ascendParticipants,
   cohorts,
-  consentDocuments,
   designations,
   districts,
   programmeEnrolments,
@@ -25,12 +25,14 @@ import {
   zones,
 } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { ConsentUpload } from "@/app/(authenticated)/programmes/consent-upload";
 import { REF_OPTION_LIMIT } from "@/admin/references";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { recordAudit } from "@/lib/audit";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { consents } from "@/lib/programmes/progress";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { linkLoginAction } from "./actions";
 
@@ -100,6 +102,9 @@ export default async function AscendParticipantPage({
       state: states.name,
       loginName: users.name,
       loginEmail: users.email,
+      loginRole: users.role,
+      loginActive: users.active,
+      loginDeletedAt: users.deletedAt,
     })
     .from(ascendParticipants)
     .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
@@ -120,10 +125,11 @@ export default async function AscendParticipantPage({
     metadata: { route: "/admin/programmes/participants/[id]" },
   });
 
-  const [enrolments, [consent], logins] = await Promise.all([
+  const [enrolments, logins] = await Promise.all([
     db
       .select({
         id: programmeEnrolments.id,
+        programmeId: programmes.id,
         programme: programmes.name,
         cohortId: cohorts.id,
         cohort: cohorts.label,
@@ -136,13 +142,6 @@ export default async function AscendParticipantPage({
       .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
       .where(eq(programmeEnrolments.ascendParticipantId, id))
       .orderBy(desc(programmeEnrolments.enrolledOn), asc(programmes.name)),
-    // The current one: a valid form (received, verified) before any other, else the latest; a replaced form is not current.
-    db
-      .select({ status: consentDocuments.status })
-      .from(consentDocuments)
-      .where(and(eq(consentDocuments.participantId, id), ne(consentDocuments.status, "superseded")))
-      .orderBy(sql`(${consentDocuments.status} IN ('received', 'verified')) DESC`, desc(consentDocuments.createdAt))
-      .limit(1),
     p.userId
       ? []
       : db
@@ -165,7 +164,14 @@ export default async function AscendParticipantPage({
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const tCol = (key: string) => tl(`entities.ascend-participants.columns.${key}`);
   const tField = (key: string) => tl(`entities.ascend-participants.fields.${key}`);
-  const consentState = consent?.status ?? "none";
+  // Her consent in each programme she is enrolled in, by the rule every other screen reads (progress.ts consents():
+  // the programme's own form, else the general one; a withdrawn, erased or replaced form is none).
+  const enrolled = [...new Map(enrolments.map((e) => [e.programmeId, e.programme])).entries()].map(([programmeId, name]) => ({ id: programmeId, name }));
+  const consentOf = await consents(db, [id], enrolled.map((e) => e.id));
+  const consentIn = (programmeId: string) => consentOf.get(`${id}:${programmeId}`)?.state ?? "none";
+  // An upload is offered where there is no valid form: none, or a rejected one.
+  const uploadable = enrolled.filter((e) => ["none", "rejected"].includes(consentIn(e.id)));
+  const consentChip = (state: string) => <span className="chip">{state === "none" ? t("ascendParticipant.consent.none") : t(`consent.status.${state}`)}</span>;
 
   return (
     <div>
@@ -205,10 +211,18 @@ export default async function AscendParticipantPage({
         <section className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.login.title")}</h2>
           {p.userId ? (
-            <dl style={{ margin: 0 }}>
-              <Row label={t("ascendParticipant.login.name")}>{p.loginName || null}</Row>
-              <Row label={t("ascendParticipant.login.email")}>{p.loginEmail}</Row>
-            </dl>
+            <>
+              <dl style={{ margin: 0 }}>
+                <Row label={t("ascendParticipant.login.name")}>{p.loginName || null}</Row>
+                <Row label={t("ascendParticipant.login.email")}>{p.loginEmail}</Row>
+              </dl>
+              {/* The link was valid when made; the account may have been closed or re-roled since. */}
+              <p style={{ margin: 0, display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="login-problems">
+                {p.loginDeletedAt ? <span className="chip">{t("ascendParticipant.login.problem.deleted")}</span> : null}
+                {p.loginActive === false ? <span className="chip">{t("ascendParticipant.login.problem.inactive")}</span> : null}
+                {p.loginRole && !ASCEND_LOGIN_ROLES.includes(p.loginRole) ? <span className="chip">{t("ascendParticipant.login.problem.wrongRole")}</span> : null}
+              </p>
+            </>
           ) : (
             <>
               <p style={{ margin: 0, fontSize: 13 }}>{t("ascendParticipant.login.none")}</p>
@@ -266,12 +280,29 @@ export default async function AscendParticipantPage({
           )}
         </section>
 
-        <section className="card" data-section="consent" data-consent={consentState} style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section className="card" data-section="consent" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.consent.title")}</h2>
-          <p style={{ margin: 0, fontSize: 13 }}>
-            <span className="chip">{consent ? t(`consent.status.${consent.status}`) : t("ascendParticipant.consent.none")}</span>
-          </p>
+          {enrolled.length ? (
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
+              {enrolled.map((e) => (
+                <li key={e.id} data-programme-id={e.id} data-consent={consentIn(e.id)} style={{ fontSize: 13, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+                  <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{e.name}</span>
+                  {consentChip(consentIn(e.id))}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p data-consent="none" style={{ margin: 0, fontSize: 13 }}>{consentChip("none")}</p>
+          )}
           <Link href="/admin/programmes/consent" style={{ fontSize: 13 }}>{t("ascendParticipant.consent.review")}</Link>
+          {uploadable.length ? (
+            <div data-section="consent-upload" style={{ display: "grid", gap: 6, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <h3 style={{ fontWeight: 500, fontSize: 13 }}>{t("ascendParticipant.consent.uploadTitle")}</h3>
+              <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.consent.uploadHelp")}</p>
+              {/* Keyed by the choices: after an upload the programme it was for drops out of them. */}
+              <ConsentUpload key={uploadable.map((e) => e.id).join()} participantId={id} programmes={uploadable} />
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

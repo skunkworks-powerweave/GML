@@ -149,7 +149,9 @@ export async function reviewTeachBack(
           ? "already_reviewed"
           : decided.error === "decision_not_allowed"
             ? "invalid_decision"
-            : decided.error;
+            : decided.error === "own_request"
+              ? "not_allowed"
+              : decided.error;
     return { ok: false, error };
   }
   return { ok: true, approvalId, decision, created };

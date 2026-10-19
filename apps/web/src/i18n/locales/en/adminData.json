@@ -82,6 +82,9 @@
       },
       "help": {
         "joinedPhase": "Free text, e.g. \"Phase 1\" -- where the teacher started."
+      },
+      "actions": {
+        "postings": "Postings"
       }
     },
     "mentors": {
@@ -1074,6 +1077,8 @@
   },
   "validation": {
     "activeObserver": "must be an active observer account",
+    "accountRole": "must be an account whose role is {roles}",
+    "accountDeleted": "that account was deleted",
     "phaseEndsBeforeStart": "A phase cannot end before it starts",
     "resourceSource": "Upload a PDF or give a web link.",
     "httpLink": "Must be an http:// or https:// link",
@@ -1105,6 +1110,8 @@
     "cohortOfOtherProgramme": "That cohort belongs to {cohortProgramme}, not to the programme chosen here. Choose one of this programme's cohorts, or change the programme.",
     "oneOpenEnrolment": "This person already has an open enrolment in this programme (cohort {cohort}). Withdraw or complete it first, then add this one.",
     "enrolmentOnePerson": "Choose either a teacher or an ASCEND participant: an enrolment is for exactly one person.",
+    "enrolmentParticipantInRtt": "{programme} enrols teachers, not ASCEND participants. Choose the teacher instead.",
+    "enrolmentTeacherInTracking": "{programme} enrols ASCEND participants, not teachers. A teacher who leads a school joins through an ASCEND participant profile linked to her login.",
     "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
     "phaseRecordProgramme": "must be the enrolment's programme, {programme}. Leave it blank to use that.",
     "phaseOfOtherProgramme": "must be a phase of the enrolment's programme, {programme}",
@@ -1222,6 +1229,8 @@
     "attendanceSessionCancelled": "the session is cancelled, so it takes no new mark",
     "attendanceRttTeacher": "an RTT session is marked for teachers",
     "attendanceEnrolmentCohort": "a mark on this session is for an enrolment in the session's cohort",
+    "attendanceSessionHasMarks": "this change would leave attendance marks on the session that no longer fit it; remove those marks first",
+    "attendanceEnrolmentHasMarks": "this change would leave attendance marks of this enrolment on sessions of another cohort; remove those marks first",
     "participantShape": "where the leader works must match its kind: a school, a named institution, or neither",
     "participantPlace": "the zone needs its district, and the district its State",
     "participantYears": "the years are outside 1950-2100, the retirement year is before the year joined, or the years in leadership are outside 0-60",

@@ -639,7 +639,7 @@
       "closed": "Closed"
     },
     "counts": "{enrolled} enrolled, {open} open",
-    "totals": "{enrolments} counted, {withdrawn} withdrawn · {held} sessions held · {attended} of {possible} possible attendances",
+    "totals": "{enrolments} counted, {withdrawn} withdrawn · {held, plural, one {# session held} other {# sessions held}} · {attended} of {possible, plural, one {# possible attendance} other {# possible attendances}}",
     "empty": "Nobody is enrolled in this cohort yet.",
     "status": {
       "active": "Active",
@@ -758,7 +758,12 @@
       "choose": "Choose a login",
       "tooMany": "Too many free logins to list: paste the id of the login to link.",
       "noneFree": "No active member or teacher login is free to link.",
-      "submit": "Link login"
+      "submit": "Link login",
+      "problem": {
+        "deleted": "Deleted account",
+        "inactive": "Inactive account",
+        "wrongRole": "Not a member or teacher account"
+      }
     },
     "enrolments": {
       "title": "Enrolments",
@@ -769,7 +774,9 @@
     "consent": {
       "title": "Consent",
       "none": "No consent form",
-      "review": "Open the consent forms"
+      "review": "Open the consent forms",
+      "uploadTitle": "Upload a paper consent form",
+      "uploadHelp": "For a participant with no login, or one whose form was rejected or withdrawn. Choose the programme, then a PDF or a photo of the signed form (JPEG or PNG), up to 9 MB. It waits for review like a form the participant sends herself."
     },
     "done": {
       "linked": "Login linked."

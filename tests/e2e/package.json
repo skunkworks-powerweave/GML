@@ -1,0 +1,7 @@
+{
+  "name": "gml-e2e",
+  "private": true,
+  "description": "Browser end-to-end tests for the local demo (docs/demo/RUNBOOK.md). Standalone: not part of the pnpm workspace.",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.62.1" }
+}

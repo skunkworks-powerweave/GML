@@ -75,6 +75,36 @@ test("an explicit transfer written first is not duplicated by the trigger", { sk
   });
 });
 
+test("RTT-5: a school edit after a transfer dated for next year opens its posting when that one ends", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("post-ahead");
+    const f = fixture(c, t);
+    try {
+      const { zone, nyoma, leh } = await place(f, t);
+      const spiti = await f.row("schools", { zone_id: zone, name: `Sc ${t}`, code: `c${t.slice(-10)}` });
+      const teacher = await f.row("teachers", { school_id: nyoma, full_name: `T ${t}` });
+
+      // What transferTeacher writes for a transfer recorded now and effective next year ...
+      await c.query("BEGIN");
+      await c.query("UPDATE teacher_postings SET end_year = $2 WHERE teacher_id = $1 AND end_year IS NULL", [teacher, thisYear]);
+      await c.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, source) VALUES ($1, $2, $3, 'transfer')", [teacher, leh, thisYear + 1]);
+      await c.query("UPDATE teachers SET school_id = $2 WHERE id = $1", [teacher, leh]);
+      await c.query("COMMIT");
+
+      // ... then an ordinary school edit (the grid, a CSV row) in the current year.
+      await c.query("UPDATE teachers SET school_id = $2 WHERE id = $1", [teacher, spiti]);
+      assert.deepEqual(await postings(c, teacher), [
+        { school_id: nyoma, start_year: thisYear, end_year: thisYear, source: "auto" },
+        { school_id: leh, start_year: thisYear + 1, end_year: thisYear + 1, source: "transfer" },
+        { school_id: spiti, start_year: thisYear + 1, end_year: null, source: "auto" },
+      ]);
+    } finally {
+      await c.query("ROLLBACK").catch(() => undefined);
+      await f.cleanup();
+    }
+  });
+});
+
 test("the years-only overlap rule, case by case", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("post-overlap");

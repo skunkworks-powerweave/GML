@@ -153,7 +153,7 @@
   "schools": {
     "metaTitle": "Schools",
     "title": "Schools",
-    "intro": "{count} government schools across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
+    "intro": "{count, plural, one {# school} other {# schools}} across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
     "searchLabel": "Search schools by name",
     "empty": "No schools match this filter.",
     "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions",

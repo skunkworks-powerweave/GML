@@ -36,6 +36,8 @@ after(async () => {
 const read = (rel: string) => readFileSync(new URL(`../../packages/db/src/migrations/${rel}`, import.meta.url), "utf8");
 const MIGRATIONS = ["0047_training_delivery.sql", "0048_ascend_tracking.sql"].map(read).join("\n");
 const POST_019 = read("_post/019_training_delivery.sql");
+// The attendance rule is also raised by the move guards of _post/022 (DB-1).
+const POST_022 = read("_post/022_integrity_follow_ups.sql");
 
 /** Names of the constraints and indexes the two migrations create. */
 const created = [
@@ -58,13 +60,13 @@ test("every message the maps name exists in English, Hindi and Bhoti", () => {
   for (const key of keys) for (const locale of ["en", "hi", "bo"] as const) assert.ok(msg(locale, key).length > 0, `${locale}: ${key}`);
 });
 
-test("the triggers' reasons are the words _post/019 really raises, and its five rules are all here", () => {
+test("the triggers' reasons are the words _post/019 and _post/022 really raise, and the five rules of 019 are all here", () => {
   for (const name of ["session_staff_consistent", "programme_staff_certified", "certification_teacher_matches", "rtt_attendance_consistent", "training_observation_consistent"]) {
     assert.ok(TRIGGER_RULES[name], `${name} has no sentence`);
     assert.ok(POST_019.includes(`CONSTRAINT = '${name}'`), `${name} is not raised by _post/019`);
   }
   for (const [name, rule] of Object.entries(TRIGGER_RULES)) {
-    for (const [part] of rule.reasons) assert.ok(POST_019.includes(part.source), `${name}: no trigger says "${part.source}"`);
+    for (const [part] of rule.reasons) assert.ok((POST_019 + POST_022).includes(part.source), `${name}: no trigger says "${part.source}"`);
   }
 });
 

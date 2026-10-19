@@ -76,6 +76,9 @@ export type CohortProgress = {
 const NO_CONSENT: Consent = { state: "none", fileId: null, reviewNote: null };
 const NO_SESSIONS: SessionCounts = { held: 0, scheduled: 0, cancelled: 0 };
 const HELD = (now: Date) => sql`(s.status = 'held' OR (s.status = 'scheduled' AND s.scheduled_at < ${now}::timestamptz))`;
+/** HELD for a session already read: the same rule, for the screens that list sessions one by one. */
+export const isHeld = (status: string, scheduledAt: Date | null, now: Date) =>
+  status === "held" || (status === "scheduled" && scheduledAt !== null && scheduledAt < now);
 
 type Row = Record<string, unknown>;
 const rows = async (db: Db, q: SQL): Promise<Row[]> => (await db.execute(q)).rows as Row[];

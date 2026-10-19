@@ -9,6 +9,8 @@
 //   - a removed duty is listed as removed, with when and why, and is not counted
 //     in the person's total; a session nobody is staffed on is listed too;
 //   - a person is named by users.name, else the email;
+//   - a session is "held" by the rule the cohort page's header counts by (held,
+//     or scheduled with a date in the past), on the page and in the CSV (TA-09);
 //   - the CSV is for programme admins and super admins only (401 / 403 for
 //     everyone else, a trainer included), the page likewise, and a download is
 //     audited -- a refused one is not;
@@ -21,7 +23,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import "./_ui.js";
-import { render, withAppRouter, openingTags, attr, decodeEntities, request } from "./_ui.js";
+import { render, withAppRouter, openingTags, attr, decodeEntities, elements, request } from "./_ui.js";
 import { signIn, outcome, closeAppDb } from "./_server-actions.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
@@ -91,6 +93,9 @@ async function rawReport(c: Client, cohort: string) {
   const rows = (
     await c.query(
       `SELECT s.sequence, s.title, s.status, s.scheduled_at, coalesce(nullif(btrim(u.name), ''), u.email) AS person, ss.id, ss.user_id,
+              CASE WHEN s.status = 'cancelled' THEN 'cancelled'
+                   WHEN s.status = 'held' OR (s.status = 'scheduled' AND s.scheduled_at < now()) THEN 'held'
+                   ELSE 'scheduled' END AS state,
               ss.responsibility, ps.staff_role, ps.engagement, ss.assigned_at, ss.removed_at, ss.removal_reason
          FROM session_staff ss
          JOIN rtt_sessions s ON s.id = ss.rtt_session_id
@@ -146,14 +151,14 @@ test("the allocation report equals a raw SQL query on the page and in the CSV; a
       const bytes = Buffer.from(await res.arrayBuffer());
       assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], "a byte order mark (text() would strip it)");
       const [header, ...lines] = bytes.subarray(3).toString("utf8").trim().split(/\r?\n/);
-      assert.equal(header, "session_sequence,session,session_status,session_scheduled_at,person,responsibility,programme_role,engagement,assigned_at,removed_at,removal_reason,person_live_duties");
+      assert.equal(header, "session_sequence,session,session_state,session_scheduled_at,person,responsibility,programme_role,engagement,assigned_at,removed_at,removal_reason,person_live_duties");
       const iso = (v: Date | null) => (v ? v.toISOString() : "");
       const cells = lines.map((l) => l.split(","));
       const csvDuties = cells.filter((cs) => cs[4]);
       assert.deepEqual(
         csvDuties.map((cs) => cs.join("|")).sort(),
         rows
-          .map((r) => [r.sequence, r.title, r.status, iso(r.scheduled_at), r.person, r.responsibility, r.staff_role, r.engagement, iso(r.assigned_at), iso(r.removed_at), r.removal_reason ?? "", live.get(r.user_id)].join("|"))
+          .map((r) => [r.sequence, r.title, r.state, iso(r.scheduled_at), r.person, r.responsibility, r.staff_role, r.engagement, iso(r.assigned_at), iso(r.removed_at), r.removal_reason ?? "", live.get(r.user_id)].join("|"))
           .sort(),
         "the CSV's duties are the raw query's",
       );
@@ -164,6 +169,58 @@ test("the allocation report equals a raw SQL query on the page and in the CSV; a
       const logged = (await c.query(`SELECT metadata, user_id FROM audit_log WHERE action = 'programme.allocation_exported' AND entity_id = $1`, [w.cohort])).rows;
       assert.deepEqual(logged.map((r) => [r.user_id, r.metadata.rowCount]), [[w.admin, lines.length]]);
     } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a session is held here by the rule the header counts by, on the page and in the CSV; the header's counts take their plural", { skip }, async () => {
+  const { GET } = await routeModule();
+  await withClient(async (c) => {
+    const t = tag("alloc-held");
+    const f = fixture(c, t);
+    try {
+      const w = await allocated(f, c, t);
+      const [past, soon, later, cancelled] = w.sessions as [string, string, string, string];
+      signIn({ id: w.admin, role: "programme_admin" });
+      const byTitle = new Map((await c.query(`SELECT id, title FROM rtt_sessions WHERE id = ANY($1)`, [w.sessions])).rows.map((x) => [x.title as string, x.id as string]));
+      const states = async () => {
+        const html = await view(w.cohort);
+        const shown = new Map(
+          elements(html, "li")
+            .filter((li) => attr(li.open, "data-session-id"))
+            .map((li) => [attr(li.open, "data-session-id")!, /Held|Scheduled|Cancelled/.exec(li.text)![0].toLowerCase()]),
+        );
+        const csv = Buffer.from(await (await GET(new Request("http://app.test/x"), { params: Promise.resolve({ id: w.cohort }) })).arrayBuffer()).subarray(3).toString("utf8").trim().split(/\r?\n/).slice(1);
+        const exported = new Map(csv.map((l) => l.split(",")).map((cs) => [byTitle.get(cs[1]!)!, cs[2]!]));
+        const header = text(html).match(/\d+ sessions? held/)?.[0];
+        return { html, shown, exported, header };
+      };
+
+      // Past and still 'scheduled' is held, as the header counts it; a future one is scheduled; a cancelled one stays so.
+      let r = await states();
+      assert.deepEqual(r.shown, new Map([[past, "held"], [soon, "scheduled"], [later, "scheduled"], [cancelled, "cancelled"]]));
+      assert.deepEqual(r.exported, r.shown, "the CSV says what the page says");
+      assert.equal(r.header, "1 session held", "one held: no plural 's'");
+      assert.equal((await c.query(`SELECT status FROM rtt_sessions WHERE id = $1`, [past])).rows[0].status, "scheduled", "the stored status was never flipped");
+
+      // A stored 'held' on a future date is held too.
+      await c.query(`UPDATE rtt_sessions SET status = 'held' WHERE id = $1`, [later]);
+      r = await states();
+      assert.equal(r.shown.get(later), "held");
+      assert.deepEqual(r.exported, r.shown);
+      assert.equal(r.header, "2 sessions held");
+
+      // The counts read in Hindi and Bhoti with their own plural forms.
+      request.locale = "hi";
+      assert.ok(text(await view(w.cohort)).includes("2 सत्र हुए"));
+      await c.query(`UPDATE rtt_sessions SET status = 'scheduled' WHERE id = $1`, [later]);
+      assert.ok(text(await view(w.cohort)).includes("1 सत्र हुआ"));
+      request.locale = "bo";
+      assert.ok(text(await view(w.cohort)).includes("དུས་ཚོད་ 1"));
+    } finally {
+      request.locale = "en";
       signIn(null);
       await f.cleanup();
     }

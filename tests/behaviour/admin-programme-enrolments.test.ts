@@ -13,6 +13,10 @@
 //   - an enrolment names a cohort of its OWN programme, and a teacher has one
 //     open (active or paused) enrolment per programme -- both refused with a
 //     sentence naming the field, not a raw foreign-key or unique-index error;
+//   - an enrolment names the roster row of its programme's kind (plan D.5, spec
+//     172 FLOW-5): RTT takes a teacher, a tracking programme (ASCEND) an ASCEND
+//     participant. A teacher enrolled in ASCEND would never see it, so the other
+//     kind is refused on its own field, in the grid and in a CSV;
 //   - the status is moved with who and when stamped by the server, only when it
 //     changes, and the audit row of the change says from/to;
 //   - a phase row names a phase of its enrolment's programme; a blank programme
@@ -222,9 +226,13 @@ test("an enrolment names a cohort of its own programme and one open enrolment pe
       assert.equal(second.ok, false, JSON.stringify(second));
       assert.match(second.fieldErrors?.teacherId ?? "", /already has an open enrolment in this programme \(cohort RTT-ALL\)/, JSON.stringify(second));
       assert.doesNotMatch(JSON.stringify(second), /duplicate key|unique constraint|programme_enrolments_/i);
-      // Another programme is another matter.
+      // A tracking programme (ASCEND) enrols participants, not teachers: said on the teacher field.
       const elsewhere = await create("programme-enrolments", { ...base, programmeId: w.prog2, cohortId: w.cohort2 });
-      assert.equal(elsewhere.ok, true, JSON.stringify(elsewhere));
+      assert.equal(elsewhere.ok, false, JSON.stringify(elsewhere));
+      assert.match(elsewhere.fieldErrors?.teacherId ?? "", new RegExp(`${w.prog2Code} enrols ASCEND participants, not teachers`), JSON.stringify(elsewhere));
+      assert.match(elsewhere.fieldErrors?.teacherId ?? "", /ASCEND participant profile linked to her login/);
+      assert.doesNotMatch(JSON.stringify(elsewhere), /violates|constraint|programme_enrolments_/i);
+      assert.equal(await enrolmentIn(w.f, w.t1, w.cohort2), undefined);
 
       // Created: stamped with who and when, and audited in the same transaction (no waiting for a row).
       const created = (await c.query(`SELECT status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
@@ -286,6 +294,27 @@ test("an ASCEND participant is enrolled from the grid; both people or neither is
       const both = await create("programme-enrolments", { ...base, teacherId: w.t1, ascendParticipantId: leader });
       assert.match(both.fieldErrors?.teacherId ?? "", /exactly one person/, JSON.stringify(both));
 
+      // An ASCEND participant is not enrolled in RTT, which takes teachers: said on her field.
+      const inRtt = await create("programme-enrolments", { programmeId: RTT, cohortId: RTT_ALL, ascendParticipantId: leader, status: "active", source: "manual" });
+      assert.equal(inRtt.ok, false, JSON.stringify(inRtt));
+      assert.match(inRtt.fieldErrors?.ascendParticipantId ?? "", /RTT enrols teachers, not ASCEND participants/, JSON.stringify(inRtt));
+      assert.equal(inRtt.fieldErrors?.teacherId, undefined);
+      // Both sentences are in Hindi and Bhoti too.
+      const { request } = await import("./_ui.js");
+      const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+      try {
+        for (const locale of ["hi", "bo"] as const) {
+          request.locale = locale;
+          const words = (loadMessages(locale) as any).adminData.validation;
+          const teacher = await create("programme-enrolments", { ...base, teacherId: w.t1 });
+          assert.equal(teacher.fieldErrors?.teacherId, words.enrolmentTeacherInTracking.replace("{programme}", w.prog2Code), locale);
+          const participant = await create("programme-enrolments", { programmeId: RTT, cohortId: RTT_ALL, ascendParticipantId: leader, status: "active", source: "manual" });
+          assert.equal(participant.fieldErrors?.ascendParticipantId, words.enrolmentParticipantInRtt.replace("{programme}", "RTT"), locale);
+        }
+      } finally {
+        request.locale = "en";
+      }
+
       const made = await create("programme-enrolments", { ...base, ascendParticipantId: leader });
       assert.equal(made.ok, true, JSON.stringify(made));
       const { rows } = await c.query(`SELECT teacher_id, cohort_id FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
@@ -295,6 +324,16 @@ test("an ASCEND participant is enrolled from the grid; both people or neither is
       assert.equal(second.ok, false, JSON.stringify(second));
       assert.match(second.fieldErrors?.ascendParticipantId ?? "", new RegExp(`already has an open enrolment in this programme \\(cohort ${w.cohort2Code}\\)`), JSON.stringify(second));
       assert.doesNotMatch(JSON.stringify(second), /duplicate key|unique constraint|programme_enrolments_/i);
+
+      // A teacher enrolled in ASCEND before the rule (a row put there by SQL) can still be closed
+      // from the grid: only a change of programme or person is judged again.
+      const legacy = await f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: cohort3, teacher_id: w.t2 });
+      const legacyForm = { programmeId: w.prog2, cohortId: cohort3, teacherId: w.t2, source: "manual" };
+      const closed = await update("programme-enrolments", legacy, { ...legacyForm, status: "withdrawn", endedOn: "2026-10-05" });
+      assert.equal(closed.ok, true, JSON.stringify(closed));
+      const repointed = await update("programme-enrolments", legacy, { ...legacyForm, teacherId: w.t1, status: "withdrawn", endedOn: "2026-10-05" });
+      assert.equal(repointed.ok, false, JSON.stringify(repointed));
+      assert.match(repointed.fieldErrors?.teacherId ?? "", /enrols ASCEND participants, not teachers/, JSON.stringify(repointed));
     } finally {
       await f.cleanup();
     }
@@ -327,32 +366,42 @@ test("an enrolment's status change is undone when its audit row cannot be writte
   });
 });
 
-test("a CSV names the teacher, programme and cohort, and refuses a cohort of another programme in words", { skip }, async () => {
+test("a CSV names the person, programme and cohort, and refuses a cohort of another programme and the wrong kind of person in words", { skip }, async () => {
   const { importCsv } = await csv();
   await withClient(async (c) => {
     const t = tag("pe-csv");
     const f = fixture(c, t);
     try {
       const w = await world(f, t);
+      const leaderName = `Angmo ${t}`;
+      const leader = await f.row("ascend_participants", { full_name: leaderName, institution_kind: "na" });
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
       as(w.padmin, "programme_admin");
       const file = [
-        "programme,cohort,teacher",
-        // programme by code, cohort by "programme · cohort", teacher by name: all spellings the form's lists show
-        `${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},${w.t2Name}`,
+        "programme,cohort,teacher,ascendParticipant",
+        // programme by code, cohort by "programme · cohort", participant by name: all spellings the form's lists show
+        `${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},,${leaderName}`,
         // a cohort of another programme
-        `RTT,${w.prog2Code} · ${w.cohort2Code},${w.t1Name}`,
+        `RTT,${w.prog2Code} · ${w.cohort2Code},${w.t1Name},`,
         // a teacher nobody has
-        `RTT,RTT · RTT-ALL,Nobody ${t}`,
-        `rtt,rtt · rtt-all,  ${w.t1Name.toUpperCase()}  `,
+        `RTT,RTT · RTT-ALL,Nobody ${t},`,
+        `rtt,rtt · rtt-all,  ${w.t1Name.toUpperCase()}  ,`,
+        // a teacher in ASCEND, an ASCEND participant in RTT: the other kind of person
+        `${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},${w.t2Name},`,
+        `RTT,RTT · RTT-ALL,,${leaderName}`,
       ].join("\n");
       const r = await importCsv("programme-enrolments", file);
       assert.equal(r.inserted, 2, JSON.stringify(r));
       const byLine = Object.fromEntries(r.errors.map((e) => [e.row, e.message]));
+      assert.deepEqual(Object.keys(byLine).sort(), ["3", "4", "6", "7"], JSON.stringify(r.errors));
       assert.match(byLine[3] ?? "", /That cohort belongs to/, JSON.stringify(r.errors));
       assert.match(byLine[4] ?? "", /no record is named "Nobody/, JSON.stringify(r.errors));
+      assert.match(byLine[6] ?? "", /^teacherId: .*enrols ASCEND participants, not teachers/, JSON.stringify(r.errors));
+      assert.match(byLine[7] ?? "", /^ascendParticipantId: RTT enrols teachers, not ASCEND participants/, JSON.stringify(r.errors));
       assert.doesNotMatch(JSON.stringify(r.errors), /violates|constraint/i);
+      assert.equal(await enrolmentIn(f, w.t2, w.cohort2), undefined, "the teacher was not enrolled in ASCEND");
 
-      const e2 = await enrolmentIn(f, w.t2, w.cohort2);
+      const e2 = (await c.query(`SELECT id FROM programme_enrolments WHERE ascend_participant_id = $1 AND cohort_id = $2`, [leader, w.cohort2])).rows[0]?.id;
       const e1 = await enrolmentIn(f, w.t1, RTT_ALL);
       assert.ok(e1 && e2, "both named rows landed");
       const row = (await c.query(`SELECT programme_id, status, source, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [e2])).rows[0];

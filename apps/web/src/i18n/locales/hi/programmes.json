@@ -163,6 +163,7 @@
     "consent": {
       "choose": "फ़ाइल चुनें",
       "takePhoto": "फ़ोटो लें",
+      "programme": "कार्यक्रम",
       "selected": "चुनी गई: {name}",
       "submit": "भेजें",
       "sending": "भेजा जा रहा है…",

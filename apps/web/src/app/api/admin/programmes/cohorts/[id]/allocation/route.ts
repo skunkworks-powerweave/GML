@@ -2,7 +2,8 @@
 // assistant allocation as a CSV (spec 172, TA-09): a row per duty on each
 // session, removed ones included with when and why, and the person's total of
 // live duties; a session nobody is staffed on is a row with no person. The same
-// figures as the cohort page (lib/programmes/allocation.ts). Programme admins
+// figures as the cohort page (lib/programmes/allocation.ts); session_state is
+// scheduled, held (or its date has passed) or cancelled. Programme admins
 // and super admins; audited; a byte order mark so Excel reads Hindi and Bhoti
 // names as UTF-8.
 
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 const FIELDS = [
   "session_sequence",
   "session",
-  "session_status",
+  "session_state",
   "session_scheduled_at",
   "person",
   "responsibility",
@@ -50,7 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const base = {
       session_sequence: String(s.sequence),
       session: s.title,
-      session_status: s.status,
+      session_state: s.state,
       session_scheduled_at: iso(s.scheduledAt),
     };
     if (!s.duties.length) {

@@ -167,3 +167,33 @@ test("a decision on a request that does not exist is not found, not a crash", { 
     { ok: false, error: "not_found" },
   );
 });
+
+test("nobody decides a request she sent herself, whatever the kind of item (plan E.8, no self-review)", { skip }, async () => {
+  const lib = await import("../../apps/web/src/lib/approvals/index.ts");
+  const { APPROVAL_HANDLERS } = await import("../../apps/web/src/lib/approvals/registry.ts");
+  const { APPROVAL_ITEM_TYPES } = await import("@gml/db/schema");
+  const { db } = await import("@gml/db");
+  await withClient(async (c) => {
+    const f = fixture(c, tag("selfrev"));
+    try {
+      const decider = await f.user("programme_admin", "pa");
+      for (const type of APPROVAL_ITEM_TYPES) {
+        const handler = APPROVAL_HANDLERS[type];
+        // Every kind is decided by an administrator; sent by one, none lets her clear it herself.
+        assert.ok(handler.deciderRoles.includes("programme_admin"), type);
+        const itemId = randomUUID();
+        const approvalId = await f.row("approvals", { item_type: type, item_id: itemId, submitted_by_user_id: decider });
+        const result = await lib.decideApproval(db as never, {
+          approvalId,
+          decision: "approved",
+          actor: as(decider, "programme_admin"),
+        });
+        assert.deepEqual(result, { ok: false, error: "own_request" }, type);
+        const [row] = (await c.query(`SELECT status, decided_by_user_id FROM approvals WHERE id = $1`, [approvalId])).rows;
+        assert.deepEqual(row, { status: "pending", decided_by_user_id: null }, `${type}: nothing was recorded`);
+      }
+    } finally {
+      await f.cleanup();
+    }
+  });
+});

@@ -37,6 +37,7 @@ import { actorFrom, assertCanAccessPairing, pairingClosed } from "@/lib/authz";
 import { assertSectionGate } from "@/lib/gates";
 import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
+import { countedMeeting } from "@/lib/mentor-meetings";
 
 /**
  * The two people on a pairing, as users, for notify(). Either may be null: a
@@ -62,6 +63,25 @@ function meetingWhen(d: Date, intl: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/**
+ * The pairing's cached counters, recomputed from the meetings that count
+ * (lib/mentor-meetings). Recomputed rather than stepped, so cancelling and the
+ * outcome toggle can be repeated in any order and stay right.
+ */
+async function recountMeetings(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], pairingId: string) {
+  const counted = sql`${mentorMeetings.pairingId} = ${pairingId} AND ${countedMeeting}`;
+  // Lock the pairing first: a meeting logged at the same moment (which bumps this row) then
+  // commits before the count below is taken, instead of being missed by its snapshot.
+  await tx.select({ id: mentorPairings.id }).from(mentorPairings).where(eq(mentorPairings.id, pairingId)).for("update");
+  await tx
+    .update(mentorPairings)
+    .set({
+      meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${counted})`,
+      lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${counted})`,
+    })
+    .where(eq(mentorPairings.id, pairingId));
 }
 
 // ---------------------------------------------------------------------------
@@ -221,9 +241,9 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
 // left.
 //
 // AN UPCOMING MEETING IS CANCELLED, and the other party is told
-// (meeting.cancelled). A meeting whose time has passed is REMOVED from the
-// record -- a mistaken entry -- and nobody is told it was "cancelled": it
-// either happened or never did.
+// (meeting.cancelled). A meeting whose time has passed -- a mistaken entry --
+// is cancelled too and kept on the record (spec 172 soft cancel), but nobody is
+// told it was "cancelled": it either happened or never did.
 //
 // ONLY ONCE CONFIRMED. It cannot be undone, and the page offered it as a
 // single button on a touch-first product. Without `confirm=1` nothing changes
@@ -285,15 +305,8 @@ export async function cancelMeetingAction(formData: FormData): Promise<void> {
       .update(mentorMeetings)
       .set({ status: "cancelled", cancelledAt: new Date(), cancelledByUserId: actor.id, cancelReason: reason || null })
       .where(and(eq(mentorMeetings.id, meetingId), ne(mentorMeetings.status, "cancelled")));
-    // Recomputed from the meetings that still count, not decremented blind:
-    // the cached counters are what the list page and the dashboard read.
-    await tx
-      .update(mentorPairings)
-      .set({
-        meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId} AND ${mentorMeetings.status} <> 'cancelled')`,
-        lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId} AND ${mentorMeetings.status} <> 'cancelled')`,
-      })
-      .where(eq(mentorPairings.id, pairingId));
+    // The cached counters are what the list page reads.
+    await recountMeetings(tx, pairingId);
   });
 
   void recordAudit({
@@ -588,18 +601,24 @@ export async function setMeetingOutcomeAction(formData: FormData): Promise<void>
   const pairing = await assertCanAccessPairing(actor, pairingId);
   if (pairingClosed(pairing)) redirect(`/mentorship/${pairingId}?error=pairing_closed`);
   const present = String(formData.get("menteePresent") ?? "");
-  const [changed] = await db
-    .update(mentorMeetings)
-    .set({ status: outcome, menteePresent: present === "yes" ? true : present === "no" ? false : sql`${mentorMeetings.menteePresent}` })
-    .where(
-      and(
-        eq(mentorMeetings.id, meetingId),
-        eq(mentorMeetings.pairingId, pairingId),
-        ne(mentorMeetings.status, "cancelled"),
-        lte(mentorMeetings.scheduledAt, new Date()),
-      ),
-    )
-    .returning({ id: mentorMeetings.id });
+  // A missed meeting leaves the pairing's counters (and a held one rejoins
+  // them), so they are recomputed with the status, in one transaction.
+  const changed = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(mentorMeetings)
+      .set({ status: outcome, menteePresent: present === "yes" ? true : present === "no" ? false : sql`${mentorMeetings.menteePresent}` })
+      .where(
+        and(
+          eq(mentorMeetings.id, meetingId),
+          eq(mentorMeetings.pairingId, pairingId),
+          ne(mentorMeetings.status, "cancelled"),
+          lte(mentorMeetings.scheduledAt, new Date()),
+        ),
+      )
+      .returning({ id: mentorMeetings.id });
+    if (row) await recountMeetings(tx, pairingId);
+    return row;
+  });
   if (!changed) redirect(`/mentorship/${pairingId}?error=meeting_not_found`);
   void recordAudit({
     action: "mentor.meeting.outcome_recorded",

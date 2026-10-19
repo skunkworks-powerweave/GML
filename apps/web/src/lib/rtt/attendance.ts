@@ -323,7 +323,7 @@ export async function sessionRoster(
 
 export type MarkResult =
   | { ok: true; changed: number; counts: Record<AttendanceStatus, number> }
-  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" };
+  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" | "invalid" };
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
   Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;

@@ -1,0 +1,109 @@
+# Goldenmile LMS demo: runbook
+
+How to start, use and stop the local RTT + ASCEND demonstration. The demo script
+(what to show, step by step) is [DEMO-SCRIPT.md](DEMO-SCRIPT.md).
+
+## What runs, and what is real
+
+| Part | In the demo | Real or simulated |
+|---|---|---|
+| Web app | `integration/redesign-programmes` (redesign + spec 172), production build on http://localhost:3000 | Real |
+| Database | Postgres 17 inside a **local** Supabase stack, project `gml-demo` | Real Postgres, disposable, synthetic data only |
+| Sign-in | Supabase Auth (GoTrue v2.196) in that stack, with the app's access-token hook, 900 s tokens, public sign-up off | Real service, **local**; not the hosted Supabase project |
+| File storage | Supabase Storage (v1.72) in that stack: consent forms, assignment evidence, the six private buckets the migrations create | Real service, **local**, files on the Docker volume |
+| E-mail | Not sent (`AUTH_EMAIL_ENABLED=false`); the stack's Mailpit catches anything on http://127.0.0.1:56424 | Simulated |
+| Video transcoding | The worker (ffmpeg) is **not** started: an uploaded video is stored but does not become playable | Not part of the demo |
+| WhatsApp | Not connected | Not part of the demo |
+| Hosted staging / production | **Not used.** Nothing here touches a hosted Supabase project or lms.goldenmilelearning.org | — |
+
+Everything the demo writes stays on this machine. The stack sits on ports
+56420–56424, beside any other local Supabase stack (it does not touch `gml-local`).
+
+## Requirements
+
+- Docker Desktop running.
+- Node 22 and pnpm (as for development), with `pnpm install` done.
+- The Supabase CLI 2.x. `scripts/demo/up.sh` runs `npx --no-install supabase`; set
+  `SUPABASE_CLI` to another command if the CLI is installed elsewhere. The stack is
+  pinned to images v2.196.0 (Auth), v1.72.1 (Storage), 17.6.1.167 (Postgres); a
+  machine without them pulls them on first start.
+
+## Start
+
+```bash
+bash scripts/demo/up.sh --reset
+```
+
+`--reset` starts from an empty database (use it before every presentation; it
+takes about a minute plus the build). The script:
+
+1. starts the `gml-demo` stack;
+2. runs the app's migrations and its own seed (Ladakh geography, ten schools and
+   teachers, RTT phases and content, observation and mentoring forms, grade scales);
+3. creates the demo cast and data (`pnpm --filter @gml/db seed:demo`), refusing
+   anything that is not localhost;
+4. builds the web app and serves it on http://localhost:3000.
+
+Options: `--dev` serves `next dev` instead of a production build; `--no-app`
+stops after the data (the E2E suite starts its own server).
+
+Passwords for every demo account, and the three section passwords (Observation,
+Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
+(git-ignored). They are generated on each `--reset`; nothing else records them.
+
+## Stop
+
+```bash
+bash scripts/demo/down.sh          # keeps the data for the next up.sh
+bash scripts/demo/down.sh --wipe   # throws the demo data away
+```
+
+## Demo accounts
+
+All addresses are `<key>@demo.gml.test`. Passwords: `workspace/demo/accounts.json`.
+
+| Key | Name | System role | Persona | Main journeys |
+|---|---|---|---|---|
+| `superadmin` | Demo Super Admin | super_admin | Super admin | admin index and data tables, approve an assignment, record completion, programme reports, create a login |
+| `progadmin` | Demo Programme Admin | programme_admin | Programme admin | enrol a participant, staff a session, verify consent, request changes, transfer a teacher, cohort report |
+| `tsering` | Tsering Dolma | teacher | RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt | dashboard, RTT phase and subjects, My teaching, observation cycle |
+| `anjali` | Dr. Anjali Bhatt | mentor | Mentor of four teachers | mentorship pairings, meeting outcome |
+| `observer` | Lobzang Tundup | observer | Classroom observer for OBS-2026-001 to 004 | observation cycles |
+| `stanzin` | Stanzin Dorjey | member | ASCEND trainer for ASCEND 0.1 | /training, take attendance, never on his own roster |
+| `deachen` | Deachen Angmo | member | ASCEND assistant trainer | /training (read-only) |
+| `rinchen` | Rinchen Angmo | teacher | RTT teacher (GHS Leh) and certified indigenous trainer | teacher pages plus Training, RTT webinar attendance |
+| `karma` | Karma Yangzom | member | Volunteer training observer (RTT) | observe Rinchen's webinar, training feedback |
+| `tashi` | Tashi Palmo | member | ASCEND participant: ZEO, Nyoma zone | My programmes, consent, assignment, resubmission |
+| `padma` | Padma Lhamo | teacher | Multi-role: RTT teacher (GMS Nyoma) and ASCEND participant (headmistress) | teacher pages plus My programmes |
+| `iqbal` | Prof. Iqbal Hussain | mentor | Multi-role: mentor and RTT trainer | mentorship plus Training |
+
+Also in the data, without a login: **Phuntsog Wangyal** (Principal, GHS Kargil),
+an ASCEND participant with no e-mail whose paper consent the admin uploads.
+
+## Demo data at a glance
+
+- **ASCEND 0.1** (running): Webinar 1 three days ago (held, attendance not yet
+  taken), Webinar 2 in five days, an in-person day in Leh in twelve days; trainer
+  Stanzin, assistant Deachen; three participants; assignments "School improvement
+  plan" (reviewed, required) and "Reflection on Webinar 1" (not reviewed).
+- **RTT**: four teachers enrolled by hand (the backfill of every teacher waits on
+  BQ-02/03); "Reading comprehension" webinar two days ago (held; Rinchen trains,
+  Karma observes as a volunteer); "CPA in mathematics" webinar in four days
+  (Prof. Iqbal trains); "Activity-based EVS" webinar in eight days (unstaffed).
+- Rinchen's indigenous-trainer certification (GML-IT-2026-001).
+- The base seed's mentor pairings and observation cycles OBS-2026-001 to 008;
+  the observer is assigned to 001 to 004; a meeting next week for Tsering's pairing.
+- Designations ZEO, ZRP, Principal, Headmaster, DIET staff, Other, added as demo
+  data (BQ-23's proposed list is not approved; no migration seeds it).
+
+## Troubleshooting
+
+- **"Email logins are disabled"**: `[auth.email] enable_signup` must stay `true`
+  in `scripts/demo/supabase/config.toml` (it is the e-mail provider switch);
+  public sign-up is `[auth] enable_signup = false`.
+- **Nobody can sign in, no error**: the migrations have not run, so the
+  access-token hook function does not exist yet. Re-run `up.sh`.
+- **Port 3000 busy**: stop the other server, or run the app yourself with
+  `PORT=3001` and `APP_URL=http://localhost:3001`.
+- **A section is locked** (Observation, Mentorship): its password is in
+  `workspace/demo/accounts.json` under `sectionPasswords`.

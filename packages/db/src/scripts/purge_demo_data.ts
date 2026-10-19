@@ -55,10 +55,12 @@
 //      things, so any of them is someone's work.
 //
 //      The same goes for teachers and schools. A demo teacher with a classroom
-//      session or an RTT attendance mark, or a demo school with a class, a
-//      learner or a session, has been used for the real programme -- a seed
-//      name like "Tsering Dolma" or "GHS Leh" is easily a real one -- and is
-//      kept, with everything on it. These used to be deleted with their
+//      session or an RTT attendance mark (hers, or on one of her programme
+//      enrolments), an assignment submission or a certification, or a demo
+//      school with a class, a learner, a session, an ASCEND leader's profile or
+//      a posting of a teacher who stays, has been used for the real programme
+//      -- a seed name like "Tsering Dolma" or "GHS Leh" is easily a real one --
+//      and is kept, with everything on it. These used to be deleted with their
 //      teacher or school, so the day-one purge could take a school's
 //      children's records.
 //
@@ -221,8 +223,11 @@ const pairingWhy = (r: Row) =>
   `commitments=${n(r.commitments)} drafts=${n(r.drafts)}`;
 
 /**
- * A teacher (alias `t`) with a login, an upload, a classroom session or an RTT
- * attendance mark. The seed gives its teachers none of these.
+ * A teacher (alias `t`) with a login, an upload, a classroom session, an
+ * attendance mark (hers, or one of her programme enrolments'), an assignment
+ * submission on an enrolment or a certification. The seed gives its teachers
+ * none of these, and the last three are ON DELETE RESTRICT: her enrolments go
+ * with her, but not what hangs on them.
  */
 const TEACHER_WORK = sql`
   t.user_id,
@@ -230,23 +235,37 @@ const TEACHER_WORK = sql`
      JOIN users u ON u.id = v.submitted_by_user_id
      WHERE u.id = t.user_id)::int AS uploads,
   (SELECT count(*) FROM sessions x WHERE x.teacher_id = t.id)::int AS sessions,
-  (SELECT count(*) FROM rtt_attendance a WHERE a.teacher_id = t.id)::int AS marks`;
-const ownWork = (r: Row) => r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) > 0;
+  (SELECT count(*) FROM rtt_attendance a WHERE a.teacher_id = t.id
+     OR a.enrolment_id IN (SELECT e.id FROM programme_enrolments e WHERE e.teacher_id = t.id))::int AS marks,
+  (SELECT count(*) FROM assignment_submissions b
+     JOIN programme_enrolments e ON e.id = b.enrolment_id WHERE e.teacher_id = t.id)::int AS submissions,
+  (SELECT count(*) FROM certifications z WHERE z.teacher_id = t.id)::int AS certifications`;
+const ownWork = (r: Row) =>
+  r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) + n(r.submissions) + n(r.certifications) > 0;
+const teacherWhy = (r: Row) =>
+  `login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} sessions=${n(r.sessions)} marks=${n(r.marks)} ` +
+  `submissions=${n(r.submissions)} certifications=${n(r.certifications)}`;
 
 /**
- * What keeps a school (alias `s`): a teacher at it who is not in `leaving`, or
- * a class, learner or classroom session at it. The seed writes schools and
- * their teachers and nothing else at them, so any of the rest is someone's --
- * a learner is a child's record.
+ * What keeps a school (alias `s`): a teacher at it who is not in `leaving`, a
+ * posting of such a teacher (a transfer leaves a closed one at the old school),
+ * an ASCEND leader's profile, or a class, learner or classroom session at it.
+ * The seed writes schools and their teachers and nothing else at them, so any
+ * of the rest is someone's -- a learner is a child's record. A leaving
+ * teacher's postings go with her (ON DELETE CASCADE).
  */
 const schoolHolds = (leaving: Row[]) => sql`
   (SELECT count(*) FROM teachers t WHERE t.school_id = s.id AND t.id NOT IN (${ids(leaving)}))::int AS teachers,
+  (SELECT count(*) FROM teacher_postings g WHERE g.school_id = s.id AND g.teacher_id NOT IN (${ids(leaving)}))::int AS postings,
+  (SELECT count(*) FROM ascend_participants a WHERE a.school_id = s.id)::int AS participants,
   (SELECT count(*) FROM classes k WHERE k.school_id = s.id)::int AS classes,
   (SELECT count(*) FROM learners l WHERE l.school_id = s.id)::int AS learners,
   (SELECT count(*) FROM sessions x WHERE x.school_id = s.id)::int AS sessions`;
-const schoolHeld = (r: Row) => n(r.teachers) + n(r.classes) + n(r.learners) + n(r.sessions) > 0;
+const schoolHeld = (r: Row) =>
+  n(r.teachers) + n(r.postings) + n(r.participants) + n(r.classes) + n(r.learners) + n(r.sessions) > 0;
 const schoolWhy = (r: Row) =>
-  `teachers=${n(r.teachers)} classes=${n(r.classes)} learners=${n(r.learners)} sessions=${n(r.sessions)}`;
+  `teachers=${n(r.teachers)} postings=${n(r.postings)} participants=${n(r.participants)} ` +
+  `classes=${n(r.classes)} learners=${n(r.learners)} sessions=${n(r.sessions)}`;
 
 async function plan(q: Exec): Promise<Plan> {
   // A teacher who has uploaded anything, who has been given a login, or whose
@@ -378,8 +397,7 @@ function report(p: Plan): void {
   }
   for (const r of p.keptTeachers) {
     const why = ownWork(r)
-      ? `login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} sessions=${n(r.sessions)} marks=${n(r.marks)}, ` +
-        "so their cycles and pairings stay too"
+      ? `${teacherWhy(r)}, so their cycles and pairings stay too`
       : "a cycle or pairing that stays is theirs";
     console.log(`    teacher  ${r.full_name}  ${r.phone}  ${why}`);
   }
@@ -431,8 +449,7 @@ async function remove(q: Exec, p: Plan): Promise<void> {
       .map((r) => `pairing ${r.id} (${pairingWhy(r)})`),
     ...(await rowsOf(q, sql`SELECT t.full_name, ${TEACHER_WORK} FROM teachers t WHERE t.id IN (${teachers})`))
       .filter(ownWork)
-      .map((r) => `teacher ${r.full_name} (login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} ` +
-        `sessions=${n(r.sessions)} marks=${n(r.marks)})`),
+      .map((r) => `teacher ${r.full_name} (${teacherWhy(r)})`),
     ...(await rowsOf(q, sql`SELECT s.code, ${schoolHolds(p.teachers)} FROM schools s WHERE s.id IN (${schools})`))
       .filter(schoolHeld)
       .map((r) => `school ${r.code} (${schoolWhy(r)})`),

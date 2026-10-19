@@ -418,6 +418,19 @@ test("another teacher's mentor cannot decide her teach-back; neither can she, no
   });
 });
 
+test("an administrator does not review her own teach-back (no self-review)", { skip }, async () => {
+  await withWorld(async (w) => {
+    const id = await w.clip(w.admin);
+    const r = await post(w.admin, id, { decision: "approved" });
+    assert.deepEqual([r.status, r.body], [403, { error: "forbidden" }]);
+    assert.equal((await video(w, id)).reviewed_at, null);
+    assert.ok((await requests(w, id)).every((q) => q.status === "pending"), "no decision was recorded");
+    // Another administrator reviews it as ever.
+    const other = await w.user("OtherAdmin", "programme_admin");
+    assert.deepEqual((await post(other, id, { decision: "approved" })).body, { ok: true });
+  });
+});
+
 test("a clip that does not play yet cannot be decided", { skip }, async () => {
   await withWorld(async (w) => {
     const id = await w.clip(w.teacher, { status: "queued" });

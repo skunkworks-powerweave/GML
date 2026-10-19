@@ -71,6 +71,7 @@
     "not_pending": "This request has already been decided.",
     "comment_required": "Write a comment: say what needs to change, or why it is not approved.",
     "decision_not_allowed": "This kind of request cannot take that decision.",
+    "own_request": "You sent this request yourself, so you cannot decide it. Another approver has to.",
     "not_found": "This request no longer exists.",
     "already_pending": "This is already waiting for a decision.",
     "failed": "The decision could not be saved. Try again.",

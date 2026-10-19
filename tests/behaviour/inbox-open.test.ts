@@ -75,6 +75,18 @@ test("opening an item marks it read and lands on its pairing", { skip }, async (
   });
 });
 
+test("a decision on an assignment attempt lands on the attempt (FLOW-12)", { skip }, async () => {
+  await withWorld(async (w) => {
+    const attempt = "7f1c7a0e-0a53-4a31-9c1c-5b0e0c6d2a11";
+    const id = await note(w, w.teacherA.id, { entityType: "assignment_submission", entityId: attempt });
+    signIn(w.teacherA);
+    const res = await open(id);
+    assert.equal(res.status, 303);
+    assert.equal(new URL(res.headers.get("location")!).pathname, `/programmes/assignments/${attempt}`);
+    assert.ok(await readAt(w, id), "read_at is set");
+  });
+});
+
 test("an item with nowhere to go is marked read and returns to the inbox", { skip }, async () => {
   await withWorld(async (w) => {
     const id = await note(w, w.teacherA.id);

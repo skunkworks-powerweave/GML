@@ -112,6 +112,7 @@ export default async function TeacherPostingsPage({
   const elsewhere = options.filter((o) => o.id !== teacher.schoolId);
   const current = schoolRows.find((s) => s.id === teacher.schoolId);
   const years = postingYearOptions();
+  const endedYears = postingYearOptions(new Date(), { ended: true });
 
   // ?done= and ?error= are looked up in fixed lists: nothing from the URL is shown.
   const done = typeof sp.done === "string" && DONE.includes(sp.done) ? sp.done : null;
@@ -129,12 +130,12 @@ export default async function TeacherPostingsPage({
       ))}
     </>
   );
-  const yearOptions = (blankLabel: string, blankDisabled: boolean) => (
+  const yearOptions = (blankLabel: string, blankDisabled: boolean, list = years) => (
     <>
       <option value="" disabled={blankDisabled}>
         {blankLabel}
       </option>
-      {years.map((y) => (
+      {list.map((y) => (
         <option key={y} value={y}>
           {y}
         </option>
@@ -242,10 +243,10 @@ export default async function TeacherPostingsPage({
             {schoolOptions(options)}
           </Select>
           <Select name="startYear" label={t("earlier.startYear")} required={false}>
-            {yearOptions(t("earlier.notKnown"), false)}
+            {yearOptions(t("earlier.notKnown"), false, endedYears)}
           </Select>
           <Select name="endYear" label={t("earlier.endYear")}>
-            {yearOptions(t("chooseYear"), true)}
+            {yearOptions(t("chooseYear"), true, endedYears)}
           </Select>
         </div>
       </Card>
