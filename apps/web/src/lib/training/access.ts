@@ -13,8 +13,8 @@
 // (as lib/visibility.ts). The per-request guard is requireCapability in
 // lib/guards.tsx.
 
-import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { certifications, programmeStaff, rttSessions, sessionStaff } from "@gml/db/schema";
+import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { ascendParticipants, certifications, programmeEnrolments, programmeStaff, rttSessions, sessionStaff } from "@gml/db/schema";
 import type { Db } from "../visibility";
 
 export type ProgrammeStaffRole = "trainer" | "assistant_trainer" | "indigenous_trainer" | "training_observer" | "support";
@@ -99,6 +99,28 @@ export async function trainingContext(db: Db, userId: string): Promise<TrainingC
       .where(and(eq(sessionStaff.userId, userId), isNull(sessionStaff.removedAt), roleLiveToday)),
   ]);
   return { staffIds: staff.map((s) => s.id), duties: duties.map((d) => ({ ...d, duty: d.duty as SessionDuty })) };
+}
+
+/**
+ * Does `userId` hold a grant that stands apart from her teachers or mentors
+ * record (BQ-20): a live programme role, or an open enrolment as an ASCEND
+ * participant? While one does, deactivating that record closes only the
+ * teacher or mentor surfaces; auth.ts locks the whole login when none does.
+ */
+export async function hasLiveGrant(db: Db, userId: string): Promise<boolean> {
+  const [staff] = await db
+    .select({ id: programmeStaff.id })
+    .from(programmeStaff)
+    .where(and(eq(programmeStaff.userId, userId), roleLiveToday))
+    .limit(1);
+  if (staff) return true;
+  const [enrolment] = await db
+    .select({ id: programmeEnrolments.id })
+    .from(programmeEnrolments)
+    .innerJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
+    .where(and(eq(ascendParticipants.userId, userId), inArray(programmeEnrolments.status, ["active", "paused"])))
+    .limit(1);
+  return !!enrolment;
 }
 
 /** The duty on `sessionId` that grants `capability`, or null. */

@@ -126,10 +126,10 @@ export async function rttScope(
     .innerJoin(schools, eq(schools.id, teachers.schoolId))
     .innerJoin(zones, eq(zones.id, schools.zoneId))
     .innerJoin(districts, eq(districts.id, zones.districtId))
-    .where(eq(teachers.userId, actor.id))
+    .where(and(eq(teachers.userId, actor.id), eq(teachers.active, true)))
     .limit(1);
   if (!home) {
-    // No teacher record, so no place: what is taught everywhere.
+    // No (active) teacher record, so no place: what is taught everywhere.
     return { isAdmin, isStaff, place: null, currentPhaseId: null, subjectWhere: and(active, programmeWide) };
   }
   const { currentPhaseId, ...place } = home;

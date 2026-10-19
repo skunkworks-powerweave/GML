@@ -42,6 +42,7 @@ import { cache } from "react";
 import { db } from "@gml/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
+import { chromeRole } from "@/config/nav";
 import { actorTrainingContext } from "@/lib/guards";
 import {
   mentorPairings,
@@ -681,7 +682,7 @@ const getFieldMapSchools = cache(async () => {
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = session.user.role;
+  const role = chromeRole(session.user);
   const tDash = await getTranslations("dashboard");
   const t = await getTranslations("home.dashboard");
   const tRole = await getTranslations("role");

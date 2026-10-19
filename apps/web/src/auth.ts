@@ -28,8 +28,8 @@
 // project's JWKS (this project signs ES256; the key set is fetched once and
 // cached), so reading a session costs no network call and no database query --
 // the same performance the old JWT had. The exceptions are an administrative
-// role claim, which is confirmed against public.users, and a teacher, whose
-// teacher record must not be deactivated (see auth()).
+// role claim, which is confirmed against public.users, and a teacher or mentor,
+// whose own record must not be deactivated (see auth()).
 //
 // The claims themselves are minted by `public.custom_access_token_hook`
 // (packages/db/src/migrations/_post/004). GoTrue calls it on sign-in AND on
@@ -68,6 +68,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request-ip";
 import { mustChangePassword } from "@/lib/password-policy";
+import { hasLiveGrant } from "@/lib/training/access";
 
 export type SessionUser = {
   id: string;
@@ -81,6 +82,14 @@ export type SessionUser = {
    * notice does not depend on the ?password=required the redirect carries.
    */
   mustChangePassword?: boolean;
+  /**
+   * The teachers (or mentors) row of this login is inactive, but she still
+   * holds a live programme role or an open ASCEND enrolment (BQ-20): the login
+   * stays, the teacher (mentor) surfaces do not. Her lookups already treat the
+   * inactive row as absent; config/nav.ts chromeRole() gives her the menu and
+   * dashboard of a login with no such record.
+   */
+  recordInactive?: boolean;
 };
 
 export type Session = { user: SessionUser };
@@ -129,9 +138,11 @@ export async function auth(): Promise<Session | null> {
   // inactive or deleted profile, and for a login whose own record is
   // deactivated (a teacher's teachers row, a mentor's mentors row); auth()
   // then answers null everywhere, so pages send them to /login and APIs
-  // answer 401. The price is one primary-key read per request, cached.
-  const effectiveRole = await actorStatus(id);
-  if (!effectiveRole) return null;
+  // answer 401 -- unless she still holds a live grant (BQ-20), when only that
+  // record's surfaces close (see actorStatus). The price is one primary-key
+  // read per request, cached.
+  const status = await actorStatus(id);
+  if (!status) return null;
 
   return {
     user: {
@@ -139,8 +150,9 @@ export async function auth(): Promise<Session | null> {
       email: orNull(claims.email),
       name: orNull(claims.user_name),
       image: orNull(claims.user_image),
-      role: effectiveRole,
+      role: status.role,
       mustChangePassword: mustChangePassword(claims.app_metadata),
+      ...(status.recordInactive ? { recordInactive: true } : {}),
     },
   };
 }
@@ -205,17 +217,27 @@ export async function recoverySessionState(): Promise<"recovery" | "expired" | "
 }
 
 /**
+ * Is the login's own record deactivated: an inactive teachers row for a
+ * teacher, an inactive mentors row for a mentor (each at most one row:
+ * teachers_user_id_uq, mentors_user_id_uq)? A login with no such record is not.
+ */
+function ownRecordInactive(row: { role: string; teacherActive: boolean | null; mentorActive: boolean | null }): boolean {
+  return (row.role === "teacher" && row.teacherActive === false) || (row.role === "mentor" && row.mentorActive === false);
+}
+
+/**
  * The role public.users holds for `id` now, or null when the profile is
  * missing, inactive or soft-deleted -- the access-token hook's refusals at mint
- * time -- or when the login's own record is deactivated: an inactive teachers
- * row for a teacher, an inactive mentors row for a mentor (each at most one row:
- * teachers_user_id_uq, mentors_user_id_uq). A login with no such record is
- * unaffected. A failed read is null: auth() fails closed.
+ * time -- or when the login's own record is deactivated (ownRecordInactive) and
+ * no live grant remains. With a live programme role or an open ASCEND
+ * enrolment (hasLiveGrant) the login is kept and `recordInactive` says so:
+ * BQ-20, so deactivating a trainer's teachers row does not cut her duties. A
+ * failed read is null: auth() fails closed.
  *
  * cache(): a page render calls auth() from the layout, the page and its guards;
  * within one request this is read once.
  */
-const actorStatus = cache(async (id: string): Promise<RoleName | null> => {
+const actorStatus = cache(async (id: string): Promise<{ role: RoleName; recordInactive: boolean } | null> => {
   try {
     const [row] = await db
       .select({
@@ -231,9 +253,8 @@ const actorStatus = cache(async (id: string): Promise<RoleName | null> => {
       .where(eq(users.id, id))
       .limit(1);
     if (!row || !row.active || row.deletedAt || !isRoleName(row.role)) return null;
-    if (row.role === "teacher" && row.teacherActive === false) return null;
-    if (row.role === "mentor" && row.mentorActive === false) return null;
-    return row.role;
+    if (!ownRecordInactive(row)) return { role: row.role, recordInactive: false };
+    return (await hasLiveGrant(db, id)) ? { role: row.role, recordInactive: true } : null;
   } catch {
     return null;
   }
@@ -241,7 +262,8 @@ const actorStatus = cache(async (id: string): Promise<RoleName | null> => {
 
 /**
  * After a correct password: is this account locked out by its own record (an
- * inactive teachers row for a teacher, an inactive mentors row for a mentor)?
+ * inactive teachers row for a teacher, an inactive mentors row for a mentor)
+ * with no live grant left (BQ-20; the same rule as actorStatus)?
  * "locked", "open", or "unknown" when it could not be read (the sign-in is then
  * refused as unavailable rather than let through).
  */
@@ -254,9 +276,7 @@ async function signInRecord(id: string): Promise<"locked" | "open" | "unknown"> 
       .leftJoin(mentors, eq(mentors.userId, users.id))
       .where(eq(users.id, id))
       .limit(1);
-    const locked =
-      (row?.role === "teacher" && row.teacherActive === false) || (row?.role === "mentor" && row.mentorActive === false);
-    return locked ? "locked" : "open";
+    return row && ownRecordInactive(row) && !(await hasLiveGrant(db, id)) ? "locked" : "open";
   } catch {
     return "unknown";
   }

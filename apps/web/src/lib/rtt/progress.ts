@@ -73,7 +73,7 @@ export type AttendanceStatus = (typeof attendanceStatusEnum.enumValues)[number];
 
 /**
  * `userId`'s attendance on the given sessions, through her teachers row. A
- * login with no teachers row has none: attendance is taken of teachers.
+ * login with no (active) teachers row has none: attendance is taken of teachers.
  */
 export async function attendanceOf(
   db: Db,
@@ -86,7 +86,7 @@ export async function attendanceOf(
     .select({ sessionId: rttAttendance.rttSessionId, status: rttAttendance.status })
     .from(rttAttendance)
     .innerJoin(teachers, eq(teachers.id, rttAttendance.teacherId))
-    .where(and(eq(teachers.userId, userId), inArray(rttAttendance.rttSessionId, sessionIds)));
+    .where(and(eq(teachers.userId, userId), eq(teachers.active, true), inArray(rttAttendance.rttSessionId, sessionIds)));
   for (const r of rows) out.set(r.sessionId, r.status);
   return out;
 }
@@ -155,12 +155,12 @@ export async function progressBySubject(db: Db, userId: string, subjectWhere?: S
       sessionsPresent: int(sql`SELECT count(*) FROM ${rttAttendance}
         JOIN ${rttSessions} ON ${rttSessions.id} = ${rttAttendance.rttSessionId}
         JOIN ${teachers} ON ${teachers.id} = ${rttAttendance.teacherId}
-        WHERE ${rttSessions.rttSubjectId} = ${s} AND ${teachers.userId} = ${userId}
+        WHERE ${rttSessions.rttSubjectId} = ${s} AND ${teachers.userId} = ${userId} AND ${teachers.active}
           AND ${rttAttendance.status} IN ('present', 'late')`),
       sessionsMarked: int(sql`SELECT count(*) FROM ${rttAttendance}
         JOIN ${rttSessions} ON ${rttSessions.id} = ${rttAttendance.rttSessionId}
         JOIN ${teachers} ON ${teachers.id} = ${rttAttendance.teacherId}
-        WHERE ${rttSessions.rttSubjectId} = ${s} AND ${teachers.userId} = ${userId}`),
+        WHERE ${rttSessions.rttSubjectId} = ${s} AND ${teachers.userId} = ${userId} AND ${teachers.active}`),
       // "failed" is finished but not completed: like a quiz not passed, she
       // has it still to do.
       modulesCompleted: int(sql`SELECT count(*) FROM ${scormAttempts}
