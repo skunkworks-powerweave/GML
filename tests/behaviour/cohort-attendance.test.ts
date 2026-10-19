@@ -5,15 +5,16 @@
 // enrolled in ASCEND), plus anyone already marked; never another cohort's.
 // Marks are keyed by enrolment, stamped with who took them. An admin or the
 // trainer staffed on the session marks; nobody else; nothing on a cancelled
-// session.
+// session. A webinar's sheet also takes the minutes each one attended (FLOW-7).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { signIn, outcome, form, closeAppDb, type TestUser } from "./_server-actions.js";
-import { render, withAppRouter, openingTags, attr, decodeEntities } from "./_ui.js";
+import { render, withAppRouter, openingTags, attr, decodeEntities, request, webRequire } from "./_ui.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture } from "./_admin-fixture.js";
 import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
+import { loadMessages } from "../../apps/web/src/i18n/config.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -109,6 +110,121 @@ test("a cohort session's roster, marks keyed by enrolment, and who may take them
       assert.deepEqual(await save(admin, { [headEnrol]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=cancelled` });
     } finally {
       signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a webinar's sheet records the minutes each one attended, saved with the mark; an in-person day shows its label and takes none", { skip }, async () => {
+  const { participantProgress } = await import("../../apps/web/src/lib/programmes/progress.ts");
+  const webDb = (webRequire("@gml/db") as typeof import("@gml/db")).db;
+  await withClient(async (c) => {
+    const t = tag("cohort-min");
+    const f = fixture(c, t);
+    try {
+      const programme = await f.row("programmes", { code: `T${t.slice(-22)}`, name: `ASC ${t}`, workflow: "tracking" });
+      const cohort = await f.row("cohorts", { programme_id: programme, code: "C1", label: `Cohort ${t}` });
+      const leader = (name: string) => f.row("ascend_participants", { full_name: `${name} ${t}`, institution_kind: "na" });
+      const [pA, pB, pC, pD] = [await leader("Anu"), await leader("Bhuti"), await leader("Chodon"), await leader("Dawa")];
+      const enrol = (p: string) => f.row("programme_enrolments", { programme_id: programme, cohort_id: cohort, ascend_participant_id: p });
+      const [a, b, cc, d] = [await enrol(pA), await enrol(pB), await enrol(pC), await enrol(pD)];
+      const past = new Date(Date.now() - 86_400_000);
+      const webinar = await f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `Webinar ${t}`, type: "webinar", duration_min: 90, scheduled_at: past });
+      const untimed = await f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 2, title: `Untimed ${t}`, type: "webinar", scheduled_at: past });
+      const inPerson = await f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 3, title: `Day ${t}`, type: "in_person", duration_min: 300, scheduled_at: past });
+      f.defer(`DELETE FROM rtt_attendance WHERE rtt_session_id = ANY($1)`, [[webinar, untimed, inPerson]]);
+      const admin: TestUser = { id: await f.user("programme_admin", "pa"), role: "programme_admin" };
+
+      const open = async (session: string) => {
+        signIn(admin);
+        const { default: Page } = await sessionPage();
+        const r = await outcome(async () => render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: session }), searchParams: Promise.resolve({}) }))));
+        assert.equal(r.kind, "returned", JSON.stringify(r));
+        return String((r as { value: unknown }).value);
+      };
+      const save = async (session: string, marks: Record<string, string>, minutes: Record<string, string> = {}, intent = "save") => {
+        signIn(admin);
+        const { saveAttendanceAction } = await actions();
+        const fields: Record<string, string> = { rttSessionId: session, intent };
+        for (const [k, v] of Object.entries(marks)) fields[`status:${k}`] = v;
+        for (const [k, v] of Object.entries(minutes)) fields[`minutes:${k}`] = v;
+        return outcome(() => saveAttendanceAction(form(fields)));
+      };
+      const saved = (n: number, session = webinar) => ({ kind: "redirect", location: `/attendance/${session}?saved=${n}` });
+      const invalid = (session = webinar) => ({ kind: "redirect", location: `/attendance/${session}?error=invalid` });
+      const rows = async (session = webinar) =>
+        new Map((await c.query(`SELECT enrolment_id, status, minutes_attended, marked_at FROM rtt_attendance WHERE rtt_session_id = $1`, [session])).rows.map((r) => [r.enrolment_id, r]));
+      const input = (html: string, enrolment: string) => openingTags(html, "input").find((tg) => attr(tg, "name") === `minutes:${enrolment}`);
+
+      // The webinar's sheet has a minutes box for each row, capped at the session's length; the other types have none.
+      const sheet = await open(webinar);
+      for (const e of [a, b, cc]) {
+        const box = input(sheet, e)!;
+        assert.ok(box, "a box for each row");
+        assert.equal(attr(box, "max"), "90");
+        assert.equal(attr(box, "min"), "0");
+        assert.equal(attr(box, "type"), "number");
+      }
+      assert.equal(attr(input(await open(untimed), a)!, "max"), "600", "a session with no length: 600");
+      const day = await open(inPerson);
+      assert.equal(openingTags(day, "input").filter((tg) => attr(tg, "name")?.startsWith("minutes:")).length, 0, "an in-person day takes none");
+      // ...and says what kind of day it is, in words, in every language.
+      assert.ok(!day.includes("in_person"), "not the raw code");
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const words = (loadMessages(locale).rtt as unknown as { sessionType: Record<string, string> }).sessionType.in_person;
+        assert.ok(words && text(await open(inPerson)).includes(`· ${words}`), `${locale}: ${words}`);
+        if (locale !== "en") assert.notEqual(words, (loadMessages("en").rtt as unknown as { sessionType: Record<string, string> }).sessionType.in_person);
+      }
+      request.locale = "en";
+
+      // Saved with the mark: whole minutes, empty is none, and only a present or late mark keeps them.
+      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "75", [b]: "", [cc]: "30" }), saved(3));
+      let m = await rows();
+      assert.deepEqual([a, b, cc].map((e) => [m.get(e)?.status, m.get(e)?.minutes_attended]), [["present", 75], ["late", null], ["absent", null]]);
+      assert.equal(attr(input(await open(webinar), a)!, "value"), "75", "shown again as saved");
+      const stamped = m.get(a)!.marked_at as Date;
+
+      // Unchanged is not rewritten; a change to the minutes alone is, and is stamped.
+      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "75", [b]: "", [cc]: "" }), saved(0));
+      assert.equal((await rows()).get(a)!.marked_at.getTime(), stamped.getTime());
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(await save(webinar, { [a]: "present", [b]: "late", [cc]: "absent" }, { [a]: "80", [b]: "45", [cc]: "" }), saved(2));
+      m = await rows();
+      assert.deepEqual([a, b].map((e) => m.get(e)?.minutes_attended), [80, 45]);
+      assert.ok(m.get(a)!.marked_at > stamped);
+
+      // Past the session's length, not a whole number, or not a number: refused, and nothing changes.
+      for (const bad of ["91", "1.5", "-5", "abc", "99999", "9999"]) {
+        assert.deepEqual(await save(webinar, { [a]: "present" }, { [a]: bad }), invalid(), bad);
+      }
+      assert.deepEqual(await save(webinar, { [a]: "present" }, { not_an_enrolment: "5" }), invalid());
+      assert.equal((await rows()).get(a)!.minutes_attended, 80);
+      assert.deepEqual(await save(webinar, { [a]: "present" }, { [a]: "90" }), saved(1), "the session's length itself is fine");
+      assert.deepEqual(await save(webinar, { [a]: "present" }, { [a]: "0" }), saved(1), "and so is nothing at all");
+      assert.equal((await rows()).get(a)!.minutes_attended, 0);
+      assert.deepEqual(await save(untimed, { [a]: "present" }, { [a]: "600" }), saved(1, untimed));
+      assert.deepEqual(await save(untimed, { [a]: "present" }, { [a]: "601" }), invalid(untimed));
+
+      // An absent mark carries none, even over minutes that were saved.
+      assert.deepEqual(await save(webinar, { [a]: "absent" }, { [a]: "60" }), saved(1));
+      assert.equal((await rows()).get(a)!.minutes_attended, null);
+      // Mark all present takes the minutes typed for someone it marks (the sheet posts every row's).
+      assert.deepEqual(await save(webinar, { [a]: "absent", [b]: "late", [cc]: "absent" }, { [a]: "", [b]: "45", [cc]: "", [d]: "70" }, "all_present"), saved(1), "only the unmarked one is written");
+      m = await rows();
+      assert.deepEqual([b, d].map((e) => [m.get(e)?.status, m.get(e)?.minutes_attended]), [["late", 45], ["present", 70]]);
+      assert.deepEqual(await save(webinar, { [a]: "present" }, { [a]: "50" }), saved(1));
+
+      // An in-person day takes no minutes, whatever a crafted post says.
+      assert.deepEqual(await save(inPerson, { [a]: "present" }, { [a]: "120" }), saved(1, inPerson));
+      assert.equal((await rows(inPerson)).get(a)!.minutes_attended, null);
+
+      // What was recorded reaches her progress, which is what /programmes and the cohort CSV read.
+      const progress = await participantProgress(webDb, pA);
+      assert.equal(progress[0]!.minutesAttended, 50 + 600, "present and late marks only, summed over the held sessions");
+    } finally {
+      signIn(null);
+      request.locale = "en";
       await f.cleanup();
     }
   });

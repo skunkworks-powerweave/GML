@@ -1,8 +1,10 @@
 "use client";
 
-// Hand in a consent form from /programmes (spec 172, AS-08; AS-03). A multipart
-// POST to /api/documents, which decides who may and what it accepts; this form
-// only gathers a file and says, in the user's language, why a refusal happened.
+// Hand in a consent form from /programmes (spec 172, AS-08; AS-03), or, for an
+// admin, from a participant's page (AS-06) -- which names the programmes to
+// choose from. A multipart POST to /api/documents, which decides who may and
+// what it accepts; this form only gathers a file and says, in the user's
+// language, why a refusal happened.
 //
 // For a phone: one picker that takes a PDF, JPEG or PNG, and one that opens the
 // camera. `capture` on the first would hide the file chooser (a PDF could not
@@ -18,9 +20,20 @@ import { useTranslations } from "next-intl";
 /** The refusals /api/documents answers with their own words. */
 const KNOWN_ERRORS = ["too_large", "unsupported", "truncated", "no_file", "conflict", "storage", "rate_limited"] as const;
 
-export function ConsentUpload({ participantId, programmeId }: { participantId: string; programmeId: string }) {
+export function ConsentUpload({
+  participantId,
+  programmeId,
+  programmes,
+}: {
+  participantId: string;
+  /** The one programme the form is for... */
+  programmeId?: string;
+  /** ...or the ones to choose from. */
+  programmes?: Array<{ id: string; name: string }>;
+}) {
   const t = useTranslations("programmes.client.consent");
   const router = useRouter();
+  const [programme, setProgramme] = useState(programmeId ?? programmes?.[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
   const pickers = useRef<Array<HTMLInputElement | null>>([]);
@@ -41,7 +54,7 @@ export function ConsentUpload({ participantId, programmeId }: { participantId: s
     const body = new FormData();
     body.set("purpose", "consent");
     body.set("participantId", participantId);
-    body.set("programmeId", programmeId);
+    body.set("programmeId", programme);
     body.set("file", file, file.name);
     try {
       const res = await fetch("/api/documents", { method: "POST", body });
@@ -60,6 +73,18 @@ export function ConsentUpload({ participantId, programmeId }: { participantId: s
 
   return (
     <form onSubmit={send} data-consent-upload style={{ display: "grid", gap: 10 }}>
+      {programmes ? (
+        <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+          {t("programme")}
+          <select value={programme} onChange={(event) => setProgramme(event.target.value)} disabled={status.kind === "busy"} className="w-full max-w-full text-sm">
+            {programmes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
         {t("choose")}
         <input

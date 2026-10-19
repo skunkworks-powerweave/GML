@@ -367,3 +367,47 @@ test("the upload form: a phone can take a photo or pick a file, posts what /api/
     AppRouterContext._currentValue = before;
   }
 });
+
+test("an admin's upload form names the programmes to choose from and posts the one chosen; hers is for one programme and shows no picker", { skip }, async () => {
+  const { AppRouterContext } = webRequire("next/dist/shared/lib/app-router-context.shared-runtime") as { AppRouterContext: { _currentValue: unknown } };
+  const { ConsentUpload } = await upload();
+  const PARTICIPANT = "11111111-1111-4111-8111-111111111111";
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const realFetch = globalThis.fetch;
+  const before = AppRouterContext._currentValue;
+  AppRouterContext._currentValue = { refresh: () => undefined };
+  try {
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const words = (loadMessages(locale).programmes as unknown as { client: { consent: Record<string, string> } }).client.consent;
+      const sent: FormData[] = [];
+      globalThis.fetch = (async (_url: unknown, init: RequestInit) => (sent.push(init.body as FormData), Response.json({ consentId: "c", fileId: "f" }, { status: 201 }))) as typeof fetch;
+      const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "paper.jpg", { type: "image/jpeg" });
+      const submit = async (form: ReturnType<typeof mount>) => {
+        (hostElements(form.tree).filter((e) => e.type === "input")[0].props.onChange as (e: unknown) => void)({ target: { files: [photo] } });
+        form.rerender();
+        const f = hostElements(form.tree).find((e) => e.type === "form")!;
+        await (f.props.onSubmit as (e: { preventDefault(): void }) => Promise<void>)({ preventDefault() {} });
+      };
+
+      const choosing = mount(ConsentUpload, { participantId: PARTICIPANT, programmes: [{ id: ASCEND, name: "ASCEND" }, { id: OTHER, name: "Other programme" }] }, { intl: locale });
+      const select = hostElements(choosing.tree).find((e) => e.type === "select")!;
+      assert.ok(select, `${locale}: a picker`);
+      assert.deepEqual(hostElements(choosing.tree).filter((e) => e.type === "option").map((o) => [o.props.value, textOf(o)]), [[ASCEND, "ASCEND"], [OTHER, "Other programme"]]);
+      assert.ok(textOf(choosing.tree).includes(words.programme), `${locale}: its label`);
+      await submit(choosing);
+      assert.equal(sent.at(-1)!.get("programmeId"), ASCEND, "the first is chosen until another is");
+      (select.props.onChange as (e: unknown) => void)({ target: { value: OTHER } });
+      choosing.rerender();
+      await submit(choosing);
+      assert.deepEqual([sent.at(-1)!.get("participantId"), sent.at(-1)!.get("programmeId")], [PARTICIPANT, OTHER], `${locale}: the one chosen`);
+
+      const fixed = mount(ConsentUpload, { participantId: PARTICIPANT, programmeId: ASCEND }, { intl: locale });
+      assert.equal(hostElements(fixed.tree).filter((e) => e.type === "select").length, 0, `${locale}: no picker for her own`);
+      await submit(fixed);
+      assert.equal(sent.at(-1)!.get("programmeId"), ASCEND);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+    AppRouterContext._currentValue = before;
+  }
+});

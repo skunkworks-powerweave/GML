@@ -140,7 +140,8 @@
     "synchronous": "synchronous",
     "asynchronous": "asynchronous",
     "webinar": "webinar",
-    "quiz": "quiz"
+    "quiz": "quiz",
+    "in_person": "in person"
   },
   "videoStatus": {
     "received": "received",
@@ -476,6 +477,7 @@
     "markedBy": "Marked by {name}, {when}",
     "someone": "an unknown account",
     "notMarked": "Not marked yet",
+    "minutes": "Minutes attended",
     "offRoster": "No longer on this roster",
     "save": "Save attendance",
     "allPresent": "Mark all present",

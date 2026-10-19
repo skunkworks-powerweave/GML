@@ -23,6 +23,8 @@ const ENTITY_HREF: Record<string, (id: string) => string> = {
   assessment: (id) => `/teaching/marks/${id}`,
   teach_back: (id) => `/videos/${id}`,
   observation_signoff: (id) => `/observation/${id}`,
+  // An ASCEND assignment attempt (lib/approvals): the decision goes to the participant, whose attempt it is.
+  assignment_submission: (id) => `/programmes/assignments/${id}`,
 };
 
 export function hrefForEntity(entityType: string | null, entityId: string | null): string | null {

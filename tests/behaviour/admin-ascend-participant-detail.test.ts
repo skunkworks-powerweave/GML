@@ -6,8 +6,13 @@
 //   - programme admins and super admins open the page; every other role is
 //     sent to /forbidden, a signed-out visitor to /login, and a malformed or
 //     unknown id is a 404; opening it is an audited read of personal data;
-//   - it shows her profile, her login (or the form that links one), each
-//     enrolment with its cohort and dates, and the state of her current consent;
+//   - it shows her profile, her login (or the form that links one, or the
+//     chip that says the linked one is deleted, inactive or an admin's), each
+//     enrolment with its cohort and dates, and the state of her consent in each
+//     programme she is enrolled in -- the rule progress.ts consents() reads;
+//   - where she has no valid consent form (none, rejected, withdrawn, erased)
+//     an admin may upload a paper one, whether or not she has a login: recorded
+//     and audited as the participant's own hand-in is (FLOW-6);
 //   - linking is a compare-and-set written with its audit row in ONE
 //     transaction: a participant who already has a login, a login another
 //     participant holds, and an admin's, an observer's, a mentor's, an inactive
@@ -22,21 +27,24 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import "./_ui.js";
-import { render, withAppRouter, request, openingTags, attr, decodeEntities } from "./_ui.js";
+import { render, withAppRouter, request, openingTags, attr, decodeEntities, elements, stubSupabaseServer, webRequire } from "./_ui.js";
 import { signIn, outcome, form, closeAppDb } from "./_server-actions.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { withRowFault } from "./_fake_gotrue.ts";
+import { startFakeStorage } from "./_storage.js";
 import { day, trainingWorld } from "./_training-admin-world.js";
 import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
 import { REF_OPTION_LIMIT } from "../../apps/web/src/admin/references.ts";
 import { INTL_LOCALE, loadMessages } from "../../apps/web/src/i18n/config.ts";
 
+stubSupabaseServer();
 const skip = needsDatabase();
 after(async () => {
   if (!skip) await closeAppDb();
 });
 
+const ASCEND = "00000000-0000-0000-0000-000000000102";
 const DOC = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
 const pagePath = "../../apps/web/src/app/(authenticated)/admin/programmes/participants/[id]";
 const importPage = () => import(`${pagePath}/page.tsx`);
@@ -146,8 +154,10 @@ test("an admin sees the profile, login, enrolments and consent; every other role
       assert.ok(plain.includes(`Enrolled on ${date("2026-01-10")} · ended on ${date("2026-03-01")}`), "the closed enrolment's dates");
       assert.ok(plain.includes(`Enrolled on ${date("2026-04-05")}`) && plain.includes("Completed") && plain.includes("Active"), "the open one and both statuses");
       // Consent: the current form's state (the replaced one is not current), a link to the consent page, no file.
+      // (Her one valid form has no programme: it is the general consent, which counts in the programme she is in.)
       assert.match(page, /data-consent="verified"/);
-      assert.ok(plain.includes("Consent Verified") && !plain.includes("Replaced"));
+      assert.ok(plain.includes(`Consent Tracking ${t} Verified`) && !plain.includes("Replaced"));
+      assert.ok(!page.includes("data-consent-upload"), "a valid form is not replaced from here");
       assert.ok(hrefs.includes("/admin/programmes/consent"));
       assert.ok(!page.includes("/api/documents/"), "the form itself is not streamed here");
 
@@ -197,6 +207,7 @@ test("a participant with nothing yet: no login, no enrolment, no consent; the en
       assert.ok(plain.includes(msg("en", "admin.ascendParticipant.enrolments.none")));
       assert.match(page, /data-consent="none"/);
       assert.ok(plain.includes(msg("en", "admin.ascendParticipant.consent.none")));
+      assert.ok(!page.includes("data-consent-upload"), "not enrolled anywhere: no programme to file a form under");
       assert.ok(plain.includes("Works at none"), "no school or institution: only the kind");
       assert.match(page, /<select[^>]*name="userId"/, "the link form is offered");
 
@@ -383,10 +394,11 @@ test("every refusal is worded on the page, in English, Hindi and Bhoti", { skip 
       for (const locale of ["en", "hi", "bo"] as const) {
         request.locale = locale;
         const page = text(html(await open(admin, dolma)));
-        for (const key of ["eyebrow", "profile", "login.title", "login.none", "login.help", "login.pick", "login.submit", "enrolments.title", "consent.title", "consent.none", "consent.review"]) {
+        for (const key of ["eyebrow", "profile", "login.title", "login.none", "login.help", "login.pick", "login.submit", "enrolments.title", "consent.title", "consent.none", "consent.review", "consent.uploadTitle", "consent.uploadHelp"]) {
           assert.ok(page.includes(msg(locale, `admin.ascendParticipant.${key}`)), `${locale}: ${key}`);
         }
         assert.ok(page.includes(msg(locale, "admin.cohort.status.active")), `${locale}: the enrolment's status`);
+        assert.ok(page.includes(msg(locale, "programmes.client.consent.programme")), `${locale}: the upload form's programme picker`);
         assert.ok(page.includes(msg(locale, "adminData.entities.ascend-participants.columns.phone")), `${locale}: a profile label`);
         assert.ok(page.includes("डोल्मा"), "her Hindi name, in every language");
         for (const error of errors) {
@@ -398,6 +410,143 @@ test("every refusal is worded on the page, in English, Hindi and Bhoti", { skip 
         assert.ok(!unknown.includes("injected"), `${locale}: nothing from the URL is shown`);
       }
     } finally {
+      signIn(null);
+      await release(c, t);
+      await f.cleanup();
+    }
+  });
+});
+
+/** The programmes' consent chips on the page, by programme id. */
+const chips = (page: string) => new Map(openingTags(page, "li").filter((li) => attr(li, "data-programme-id")).map((li) => [attr(li, "data-programme-id")!, attr(li, "data-consent")!]));
+/** The programmes the upload form offers, or null when the page has no form. */
+function offered(page: string): string[] | null {
+  const at = page.indexOf("data-consent-upload");
+  return at < 0 ? null : openingTags(page.slice(at, page.indexOf("</form>", at)), "option").map((o) => attr(o, "value")!);
+}
+
+test("a paper consent for someone with no login: offered where she has no valid form, recorded and audited like her own hand-in; the chips read as every other screen reads her consent", { skip }, async () => {
+  const { POST } = await import("../../apps/web/src/app/api/documents/route.ts");
+  const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  const { consents } = await import("../../apps/web/src/lib/programmes/progress.ts");
+  const { createClient } = webRequire("@supabase/supabase-js") as typeof import("@supabase/supabase-js");
+  const webDb = (webRequire("@gml/db") as typeof import("@gml/db")).db;
+  const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1");
+  await withClient(async (c) => {
+    const t = tag("apd-consent");
+    const f = fixture(c, t);
+    const storage = await startFakeStorage();
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const w = await world(f, t);
+      const bare = await f.row("ascend_participants", { full_name: `Bare ${t}`, institution_kind: "na" });
+      // Registered first, so they run last: her files once her consent rows are gone.
+      f.defer(`DELETE FROM files WHERE object_key LIKE $1`, [`consent/${bare}/%`]);
+      f.defer(`DELETE FROM consent_documents WHERE participant_id = $1`, [bare]);
+      f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = $1`, [bare]);
+      const ascendCohort = await f.row("cohorts", { programme_id: ASCEND, code: `c${t.slice(-6)}`, label: `Asc ${t}` });
+      await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, ascend_participant_id: bare });
+      await f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: ascendCohort, ascend_participant_id: bare });
+      const P = w.programme;
+      const admin = { id: w.admin, role: "programme_admin" };
+      const boss = { id: w.sadmin, role: "super_admin" };
+
+      /** The page, checked against progress.ts consents() as well as against what the case expects. */
+      const expectPage = async (chip: Record<string, string>, form: string[] | null, why: string) => {
+        const page = html(await open(admin, bare));
+        assert.deepEqual(chips(page), new Map(Object.entries(chip)), `${why}: the chips`);
+        const read = await consents(webDb, [bare], [P, ASCEND]);
+        for (const id of [P, ASCEND]) assert.equal(chips(page).get(id), read.get(`${bare}:${id}`)?.state ?? "none", `${why}: the page and consents() agree on ${id}`);
+        assert.deepEqual(offered(page)?.sort() ?? null, form?.sort() ?? null, `${why}: the form`);
+        return page;
+      };
+      const send = async (programmeId: string) => {
+        signIn(admin);
+        const fd = new FormData();
+        fd.set("purpose", "consent");
+        fd.set("participantId", bare);
+        fd.set("programmeId", programmeId);
+        fd.set("file", new Blob([PDF], { type: "application/pdf" }), "paper.pdf");
+        const res = await POST(new Request("http://app.test/api/documents", { method: "POST", body: fd, headers: { host: "app.test" } }));
+        assert.equal(res.status, 201, await res.clone().text());
+        return ((await res.json()) as { consentId: string }).consentId;
+      };
+      const decide = async (who: Who, consentId: string, change: "verified" | "rejected" | "withdrawn" | "erased", note: string | null = null) =>
+        assert.deepEqual(await changeConsent(who as never, consentId, change, note), { ok: true });
+
+      // Nothing yet: both programmes offered, and the page says what it is for.
+      const empty = await expectPage({ [P]: "none", [ASCEND]: "none" }, [P, ASCEND], "no consent");
+      assert.ok(text(empty).includes(msg("en", "admin.ascendParticipant.consent.uploadTitle")));
+
+      // An admin's upload: a received form in her name, uploaded by the admin, audited as the participant's own would be.
+      const first = await send(P);
+      const row = (await c.query(`SELECT status, programme_id, uploaded_by_user_id FROM consent_documents WHERE id = $1`, [first])).rows[0];
+      assert.deepEqual([row.status, row.programme_id, row.uploaded_by_user_id], ["received", P, w.admin]);
+      const logged = (await c.query(`SELECT user_id, metadata FROM audit_log WHERE action = 'consent.uploaded' AND entity_id = $1`, [first])).rows;
+      assert.deepEqual(logged.map((r) => [r.user_id, r.metadata.participantId, r.metadata.programmeId]), [[w.admin, bare, P]]);
+      await expectPage({ [P]: "received", [ASCEND]: "none" }, [ASCEND], "received: only the other programme is offered");
+
+      // Rejected is not a valid form: offered again. Verified is: not offered. Withdrawn and erased are no consent.
+      await decide(admin, first, "rejected", "Unsigned");
+      await expectPage({ [P]: "rejected", [ASCEND]: "none" }, [P, ASCEND], "rejected");
+      const second = await send(ASCEND);
+      await decide(admin, second, "verified");
+      await expectPage({ [P]: "rejected", [ASCEND]: "verified" }, [P], "verified");
+      await decide(admin, second, "withdrawn");
+      await expectPage({ [P]: "rejected", [ASCEND]: "none" }, [P, ASCEND], "withdrawn counts as no consent");
+      await decide(boss, second, "erased");
+      await expectPage({ [P]: "rejected", [ASCEND]: "none" }, [P, ASCEND], "erased counts as no consent");
+
+      // A general consent (no programme) counts in every programme that has no valid form of its own; a rejected form does not outrank it.
+      const file = await f.row("files", { bucket: "documents", object_key: `consent/${bare}/general.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
+      await f.row("consent_documents", { participant_id: bare, file_id: file, status: "verified", reviewed_at: new Date() });
+      await expectPage({ [P]: "verified", [ASCEND]: "verified" }, null, "a general consent");
+    } finally {
+      signIn(null);
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await release(c, t);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a linked login that is deleted, inactive or not a member's or teacher's says so", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("apd-problem");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const admin = { id: w.admin, role: "programme_admin" };
+      const participant = async (name: string, role: string, extra = "") => {
+        const login = await w.login(role, name, extra);
+        return f.row("ascend_participants", { full_name: `${name} ${t}`, institution_kind: "na", user_id: login });
+      };
+      const problems = (page: string) => elements(page, "p").find((p) => p.open.includes('data-testid="login-problems"'))!.text.replace(/\s+/g, " ").trim();
+      const say = (locale: "en" | "hi" | "bo", ...keys: string[]) => keys.map((k) => msg(locale, `admin.ascendParticipant.login.problem.${k}`)).join("");
+
+      const fine = await participant("fine", "member");
+      const teacher = await participant("teacher", "teacher");
+      const deleted = await participant("deleted", "member", "deleted_at = now()");
+      const inactive = await participant("inactive", "teacher", "active = false");
+      const boss = await participant("boss", "programme_admin");
+      const mentor = await participant("mentor", "mentor");
+
+      assert.equal(problems(html(await open(admin, fine))), "", "a member's");
+      assert.equal(problems(html(await open(admin, teacher))), "", "a teacher's");
+      assert.equal(problems(html(await open(admin, deleted))), say("en", "deleted"));
+      assert.equal(problems(html(await open(admin, inactive))), say("en", "inactive"));
+      assert.equal(problems(html(await open(admin, boss))), say("en", "wrongRole"));
+      assert.equal(problems(html(await open(admin, mentor))), say("en", "wrongRole"));
+      for (const locale of ["hi", "bo"] as const) {
+        request.locale = locale;
+        assert.equal(problems(html(await open(admin, deleted))), say(locale, "deleted"), locale);
+        assert.equal(problems(html(await open(admin, inactive))), say(locale, "inactive"), locale);
+        assert.equal(problems(html(await open(admin, boss))), say(locale, "wrongRole"), locale);
+        for (const key of ["deleted", "inactive", "wrongRole"]) assert.notEqual(say(locale, key), say("en", key), `${locale}: ${key} is English`);
+      }
+    } finally {
+      request.locale = "en";
       signIn(null);
       await release(c, t);
       await f.cleanup();

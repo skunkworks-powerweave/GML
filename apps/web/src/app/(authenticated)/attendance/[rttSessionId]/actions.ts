@@ -4,7 +4,8 @@
 //
 // The page's form posts one radio group per teacher (status:<teacherId> =
 // present / late / absent / excused) and one of two buttons: Save, or Mark
-// all present, which also marks everyone left unmarked present. Who may, and
+// all present, which also marks everyone left unmarked present. A webinar's
+// sheet adds minutes:<enrolmentId>, whole minutes or empty for none. Who may, and
 // what is written, is decided here, not by the form: programme admins, or a
 // trainer staffed on this session (requireAttendanceMarker), teachers on the session's roster only, and
 // each changed mark stamped with who took it and when (lib/rtt/attendance.ts
@@ -22,6 +23,7 @@ import { cohortSession, markCohortAttendance } from "@/lib/training/attendance";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 
 const FIELD = "status:";
+const MINUTES_FIELD = "minutes:";
 
 export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const sessionId = formData.get("rttSessionId");
@@ -30,7 +32,15 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const back = `/attendance/${sessionId}`;
 
   const marks = new Map<string, AttendanceStatus>();
+  const minutes = new Map<string, number | null>();
   for (const [key, value] of formData.entries()) {
+    if (key.startsWith(MINUTES_FIELD)) {
+      // Whole minutes or nothing; how many is checked against the session (markCohortAttendance).
+      const text = typeof value === "string" ? value.trim() : null;
+      if (text === null || !isUuid(key.slice(MINUTES_FIELD.length)) || !/^\d{0,4}$/.test(text)) redirect(`${back}?error=invalid`);
+      minutes.set(key.slice(MINUTES_FIELD.length), text === "" ? null : Number(text));
+      continue;
+    }
     if (!key.startsWith(FIELD)) continue;
     // A teacher (an RTT session) or an enrolment (a cohort's session).
     const who = key.slice(FIELD.length);
@@ -41,7 +51,7 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const allPresent = formData.get("intent") === "all_present";
 
   // A trainer never marks herself: her own row is off her roster (lib/rtt/attendance.ts sessionRoster).
-  const input = { sessionId, marks, fillPresent: allPresent, actorId: session.user.id, exceptUserId: isAdmin ? undefined : session.user.id };
+  const input = { sessionId, marks, minutes, fillPresent: allPresent, actorId: session.user.id, exceptUserId: isAdmin ? undefined : session.user.id };
   const result = (await cohortSession(db, sessionId)) ? await markCohortAttendance(db, input) : await markAttendance(db, input);
   if (!result.ok) {
     if (result.error === "not_found") notFound();

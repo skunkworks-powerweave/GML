@@ -11,10 +11,15 @@
 // A cancelled session keeps its duties as history (_post/019), listed under it,
 // but they are not live: that session will never run (as lib/programmes/progress.ts
 // keeps cancelled sessions out of every figure).
+//
+// A session's state is the one the cohort page's header counts by (progress.ts
+// isHeld: held, or scheduled with a date in the past), not the stored status,
+// which nobody has to flip once a session has happened.
 
 import { asc, eq, sql } from "drizzle-orm";
 import { programmeStaff, rttSessions, sessionStaff, users } from "@gml/db/schema";
 import type { Db } from "../visibility";
+import { isHeld } from "./progress";
 
 export type Duty = {
   id: string;
@@ -33,7 +38,7 @@ export type AllocatedSession = {
   sequence: number;
   title: string;
   scheduledAt: Date | null;
-  status: string;
+  state: "scheduled" | "held" | "cancelled";
   duties: Duty[];
 };
 
@@ -41,7 +46,7 @@ export type PersonTotal = { userId: string; person: string; live: number };
 
 export type CohortAllocation = { sessions: AllocatedSession[]; people: PersonTotal[] };
 
-export async function cohortAllocation(db: Db, cohortId: string): Promise<CohortAllocation> {
+export async function cohortAllocation(db: Db, cohortId: string, now = new Date()): Promise<CohortAllocation> {
   const person = sql<string | null>`coalesce(nullif(btrim(${users.name}), ''), ${users.email})`;
   const rows = await db
     .select({
@@ -82,7 +87,7 @@ export async function cohortAllocation(db: Db, cohortId: string): Promise<Cohort
       sequence: r.sequence,
       title: r.title,
       scheduledAt: r.scheduledAt,
-      status: r.status,
+      state: r.status === "cancelled" ? "cancelled" : isHeld(r.status, r.scheduledAt, now) ? "held" : "scheduled",
       duties: [],
     };
     sessions.set(session.id, session);
@@ -101,7 +106,7 @@ export async function cohortAllocation(db: Db, cohortId: string): Promise<Cohort
     };
     session.duties.push(duty);
     const total = people.get(duty.userId) ?? { userId: duty.userId, person: duty.person, live: 0 };
-    if (!duty.removedAt && session.status !== "cancelled") total.live += 1;
+    if (!duty.removedAt && session.state !== "cancelled") total.live += 1;
     people.set(duty.userId, total);
   }
   return {

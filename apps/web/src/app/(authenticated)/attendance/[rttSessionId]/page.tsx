@@ -4,7 +4,8 @@
 // (the whole programme, a district or a zone -- lib/rtt/scope.ts), plus anyone
 // already marked here; lib/rtt/attendance.ts. Each teacher is marked present,
 // late, absent or excused, and each mark says who took it and when. "Mark all
-// present" saves the choices made and marks everyone left unmarked present.
+// present" saves the choices made and marks everyone left unmarked present. A
+// cohort's webinar adds the minutes each one attended (FLOW-7).
 //
 // Programme admins, and a trainer staffed on the session (spec 172, RT-17);
 // the action checks again
@@ -24,7 +25,7 @@ import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } fro
 import { placeLabel } from "@/lib/rtt/scope";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 import type { VisibleParticipant } from "@/lib/programmes/visibility";
-import { cohortRoster, cohortSession } from "@/lib/training/attendance";
+import { cohortRoster, cohortSession, maxMinutes, takesMinutes } from "@/lib/training/attendance";
 import { saveAttendanceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** rtt_sessions.type values with a label under rtt.sessionType. */
-const SESSION_TYPES = new Set(["synchronous", "asynchronous", "webinar", "quiz"]);
+const SESSION_TYPES = new Set(["synchronous", "asynchronous", "webinar", "quiz", "in_person"]);
 
 /** A chosen status's colour, as the other RTT pages show it. */
 const CHOSEN: Record<string, { bg: string; ink: string }> = {
@@ -69,9 +70,9 @@ export default async function AttendanceSessionPage({
   const cohort = rtt ? null : await cohortSession(db, id);
   const session = rtt ?? cohort;
   if (!session) notFound();
-  type Row = { key: string; who: VisibleParticipant; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean };
+  type Row = { key: string; who: VisibleParticipant; status: AttendanceStatus | null; markedAt: Date | null; markedBy: string | null; onRoster: boolean; minutes: number | null };
   const roster: Row[] = rtt
-    ? (await sessionRoster(db, rtt, viewer, except)).map((r) => ({ ...r, key: r.teacherId }))
+    ? (await sessionRoster(db, rtt, viewer, except)).map((r) => ({ ...r, key: r.teacherId, minutes: null }))
     : (await cohortRoster(db, cohort!, viewer, except)).map((r) => ({ ...r, key: r.enrolmentId }));
 
   const tally = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
@@ -202,6 +203,21 @@ export default async function AttendanceSessionPage({
                           );
                         })}
                       </div>
+                      {cohort && takesMinutes(cohort) ? (
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-2)" }}>
+                          {t("marking.minutes")}
+                          <input
+                            type="number"
+                            name={`minutes:${r.key}`}
+                            inputMode="numeric"
+                            min={0}
+                            max={maxMinutes(cohort)}
+                            step={1}
+                            defaultValue={r.minutes ?? ""}
+                            style={{ width: 84, minHeight: 32, padding: "5px 9px", border: "1px solid var(--line-2)", borderRadius: 8, background: "var(--card-hi)", fontSize: 12 }}
+                          />
+                        </label>
+                      ) : null}
                       <div style={{ fontSize: 11, color: "var(--ink-3)" }}>
                         {r.status && r.markedAt
                           ? t("marking.markedBy", { name: r.markedBy ?? t("marking.someone"), when: when(r.markedAt) })

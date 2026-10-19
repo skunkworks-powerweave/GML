@@ -7,10 +7,13 @@
 // renamed HTML file or a body cut short is refused, the size is capped. The
 // record: the file, the consent and its audit row commit together, a new form
 // supersedes the old one, a view is audited first and refused if it cannot be.
+// Her own hand-in is for a programme she is enrolled in and only while there is
+// no valid form (SEC-4); an admin may replace one and file for any programme.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
 import { stubSupabaseServer, request } from "./_ui.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
@@ -27,6 +30,7 @@ after(async () => {
 const webRequire = createRequire(new URL("../../apps/web/package.json", import.meta.url));
 const { createClient } = webRequire("@supabase/supabase-js") as typeof import("@supabase/supabase-js");
 const ASCEND = "00000000-0000-0000-0000-000000000102";
+const RTT = "00000000-0000-0000-0000-000000000101";
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1");
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32), Buffer.from("IEND\xaeB`\x82", "latin1")]);
 
@@ -43,6 +47,12 @@ async function upload(fields: Record<string, string>, file: Buffer | null, heade
 async function read(id: string) {
   const { GET } = await readRoute();
   return GET(new Request(`http://app.test/api/documents/${id}`), { params: Promise.resolve({ id }) });
+}
+
+/** She is enrolled in an ASCEND cohort: her own hand-in is only for a programme she is in. */
+async function enrol(f: Fixture, t: string, participant: string) {
+  const cohort = await f.row("cohorts", { programme_id: ASCEND, code: `c${t.slice(-6)}`, label: `Consent ${t}` });
+  return f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: participant });
 }
 
 type Ctx = { f: Fixture; storage: FakeStorage; t: string; participant: string; dolma: string; admin: string; other: string };
@@ -72,7 +82,8 @@ async function withWorld(body: (x: Ctx) => Promise<void>) {
 }
 
 test("a participant hands in her consent; it is stored as sniffed, recorded with its audit row, and read back by her and admins only", { skip }, async () => {
-  await withWorld(async ({ f, storage, participant, dolma, admin, other }) => {
+  await withWorld(async ({ f, storage, t, participant, dolma, admin, other }) => {
+    await enrol(f, t, participant);
     signIn({ id: dolma, role: "member" });
     const res = await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PDF);
     assert.equal(res.status, 201, await res.clone().text());
@@ -124,10 +135,12 @@ test("the bytes decide: a renamed HTML file, a cut-short PDF, an empty or oversi
   });
 });
 
-test("a new form supersedes the current one; erased is 410; a view that cannot be audited is refused", { skip }, async () => {
-  await withWorld(async ({ f, participant, dolma, admin }) => {
+test("an admin's new form supersedes the current one; erased is 410; a view that cannot be audited is refused", { skip }, async () => {
+  await withWorld(async ({ f, t, participant, dolma, admin }) => {
+    await enrol(f, t, participant);
     signIn({ id: dolma, role: "member" });
     const first = (await (await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PDF)).json()) as { consentId: string; fileId: string };
+    signIn({ id: admin, role: "programme_admin" });
     const second = (await (await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PNG)).json()) as { consentId: string; fileId: string };
     const rows = (await f.c.query(`SELECT id, status, supersedes_id FROM consent_documents WHERE participant_id = $1 ORDER BY created_at`, [participant])).rows;
     assert.deepEqual(rows.map((r) => [r.id, r.status, r.supersedes_id]), [
@@ -135,7 +148,6 @@ test("a new form supersedes the current one; erased is 410; a view that cannot b
       [second.consentId, "received", first.consentId],
     ]);
 
-    signIn({ id: admin, role: "programme_admin" });
     await withRowFault(f.c, "audit_log", "INSERT", `NEW.action = 'document.viewed'`, async () => {
       assert.equal((await read(second.fileId)).status, 503, "no audit, no document");
     });
@@ -147,6 +159,58 @@ test("a new form supersedes the current one; erased is 410; a view that cannot b
       await assert.rejects(upload({ purpose: "consent", participantId: participant }, PDF));
     });
     assert.equal((await f.c.query(`SELECT count(*)::int AS n FROM consent_documents WHERE participant_id = $1 AND programme_id IS NULL`, [participant])).rows[0].n, 0);
+  });
+});
+
+test("her own hand-in never replaces a form that is received or verified, nor files one for a programme she is not in; an admin may do both", { skip }, async () => {
+  await withWorld(async ({ f, storage, t, participant, dolma, admin }) => {
+    await enrol(f, t, participant);
+    const mine = (programmeId: string | null = ASCEND, file: Buffer = PDF) => {
+      signIn({ id: dolma, role: "member" });
+      return upload({ purpose: "consent", participantId: participant, ...(programmeId ? { programmeId } : {}) }, file);
+    };
+    const rows = async () => (await f.c.query(`SELECT id, status, programme_id FROM consent_documents WHERE participant_id = $1 ORDER BY created_at`, [participant])).rows;
+    const review = async (id: string, change: "verified" | "rejected" | "withdrawn", note: string | null = null) => {
+      const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+      assert.deepEqual(await changeConsent({ id: admin, role: "programme_admin" }, id, change, note), { ok: true });
+    };
+    const consentAudits = async () => (await f.c.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'consent.uploaded' AND metadata->>'participantId' = $1`, [participant])).rows[0].n as number;
+
+    // A programme she is not enrolled in: refused as a record that is not hers; nothing stored, nothing recorded.
+    assert.equal((await mine(RTT)).status, 404);
+    assert.equal((await mine(randomUUID())).status, 404);
+    assert.deepEqual(await rows(), []);
+    assert.equal(storage.keys("documents").length, 0);
+    assert.equal(await consentAudits(), 0);
+
+    // Her first form: allowed. While it waits for review, or once it is verified, she cannot hand in another.
+    const first = (await (await mine()).json()) as { consentId: string; fileId: string };
+    const objects = storage.keys("documents").length;
+    assert.equal((await mine(ASCEND, PNG)).status, 409, "received");
+    await review(first.consentId, "verified");
+    assert.equal((await mine(ASCEND, PNG)).status, 409, "verified");
+    assert.deepEqual((await rows()).map((r) => [r.id, r.status]), [[first.consentId, "verified"]], "the verified form is untouched and nothing was added");
+    assert.equal(storage.keys("documents").length, objects, "the refused file was not kept");
+    assert.equal(await consentAudits(), 1);
+
+    // Once it is withdrawn, or the next one rejected, she may send another.
+    await review(first.consentId, "withdrawn");
+    const second = await mine(ASCEND, PNG);
+    assert.equal(second.status, 201, "after a withdrawal");
+    await review(((await second.json()) as { consentId: string }).consentId, "rejected", "Unsigned");
+    const third = await mine();
+    assert.equal(third.status, 201, "after a rejection");
+    assert.deepEqual((await rows()).map((r) => r.status), ["withdrawn", "rejected", "received"]);
+
+    // An admin keeps both powers: she replaces a verified form, and files for a programme the participant is not in.
+    const current = ((await third.json()) as { consentId: string }).consentId;
+    await review(current, "verified");
+    signIn({ id: admin, role: "programme_admin" });
+    assert.equal((await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PNG)).status, 201, "an admin replaces a verified form");
+    assert.equal((await upload({ purpose: "consent", participantId: participant, programmeId: RTT }, PDF)).status, 201, "an admin files for any programme");
+    const after = await rows();
+    assert.equal(after.find((r) => r.id === current)!.status, "superseded");
+    assert.ok(after.some((r) => r.programme_id === RTT));
   });
 });
 

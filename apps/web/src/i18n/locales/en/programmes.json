@@ -163,6 +163,7 @@
     "consent": {
       "choose": "Choose a file",
       "takePhoto": "Take a photo",
+      "programme": "Programme",
       "selected": "Selected: {name}",
       "submit": "Send",
       "sending": "Sending…",

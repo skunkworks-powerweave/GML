@@ -40,6 +40,9 @@ test("verify, reject with a reason, withdraw, and a super admin's erasure", { sk
       const pa = await f.user("programme_admin", "pa");
       const sa = await f.user("super_admin", "sa");
       const participant = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na", user_id: dolmaUser });
+      // Her own hand-in is for a programme she is enrolled in (SEC-4).
+      const cohort = await f.row("cohorts", { programme_id: ASCEND, code: `c${t.slice(-6)}`, label: `Review ${t}` });
+      await f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: participant });
       f.defer(`DELETE FROM files WHERE id IN (SELECT file_id FROM consent_documents WHERE participant_id = $1)`, [participant]);
       f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = $1`, [participant]);
       f.defer(`DELETE FROM consent_documents WHERE participant_id = $1`, [participant]);
