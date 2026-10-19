@@ -5,8 +5,10 @@
 //   bash scripts/demo/up.sh --reset          # fresh data, app on :3000
 //   cd tests/e2e && pnpm install --ignore-workspace && pnpm test
 //
-// The journeys write to the demo data (attendance, consent, submissions), so
-// run them on a fresh `--reset` and reset again before presenting the demo.
+// 01 and 02 only read (roles and permissions, on a phone too); 03 to 05 are the
+// journeys of docs/demo/DEMO-SCRIPT.md (ASCEND, RTT, administration) and write
+// to the demo data (attendance, consent, submissions, a new login), so run the
+// suite on a fresh `--reset` and reset again before presenting the demo.
 // One worker: the journeys share that one database and run in order.
 import { defineConfig, devices } from "@playwright/test";
 
@@ -28,8 +30,9 @@ export default defineConfig({
     navigationTimeout: 60_000,
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
-    // The phone runs the read-only specs; the journeys change data and run once, on the desktop.
+    // The phone runs first and only the read-only specs: the journeys (03 to 05) change data, and 04 opens
+    // the password-gated sections for good (a grant lasts hours), which 02 expects to find locked.
     { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" }, testMatch: /0[12]-.*\.spec\.ts$/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
   ],
 });

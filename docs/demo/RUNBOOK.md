@@ -45,11 +45,27 @@ takes about a minute plus the build). The script:
 4. builds the web app and serves it on http://localhost:3000.
 
 Options: `--dev` serves `next dev` instead of a production build; `--no-app`
-stops after the data (the E2E suite starts its own server).
+stops after the data (build and start the app yourself, as in "Browser tests"
+below).
 
 Passwords for every demo account, and the three section passwords (Observation,
 Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
 (git-ignored). They are generated on each `--reset`; nothing else records them.
+
+## Browser tests
+
+`tests/e2e` drives a real browser through the roles and the journeys of
+[DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, 03 to 05 write to
+the data). It expects the app on http://localhost:3000 and the accounts file
+above, and it needs a fresh `--reset` every time (and another before a
+presentation):
+
+```bash
+bash scripts/demo/up.sh --reset --no-app
+set -a; . workspace/demo/.env; set +a
+pnpm --filter @gml/web build && (PORT=3000 pnpm --filter @gml/web start &)
+cd tests/e2e && pnpm install --ignore-workspace && pnpm test
+```
 
 ## Stop
 
