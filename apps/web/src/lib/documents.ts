@@ -17,7 +17,7 @@
 
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
@@ -68,7 +68,7 @@ async function consentSubject(actor: Actor, participantId: string) {
 
 export type StoreResult =
   | { ok: true; consentId: string; fileId: string }
-  | { ok: false; error: DocumentRefusal | "not_found" | "conflict" | "storage" };
+  | { ok: false; error: DocumentRefusal | "not_found" | "conflict" | "programme_required" | "storage" };
 
 /**
  * Hand in a consent form for `participantId` (and `programmeId`, or none). It
@@ -77,9 +77,10 @@ export type StoreResult =
  *
  * Only an admin replaces a form that is received or verified, or files one for
  * a programme the participant is not enrolled in (SEC-4): her own hand-in
- * is for a programme she is in and only when there is no valid form yet --
- * none, or the last one was rejected or withdrawn -- so she cannot undo a
- * verification. The refusal is 409; an unenrolled programme answers 404.
+ * names a programme she is in (else 400/404) and only when no valid form
+ * counts there -- the programme's own or a general one (programme NULL), as
+ * progress.ts consents() reads them -- so she cannot undo a verification.
+ * The refusal is 409.
  */
 export async function storeConsent(input: {
   actor: Actor;
@@ -90,7 +91,8 @@ export async function storeConsent(input: {
 }): Promise<StoreResult> {
   if (!(await consentSubject(input.actor, input.participantId))) return { ok: false, error: "not_found" };
   const admin = hasAnyRole(input.actor.role, ADMIN_ROLES);
-  if (!admin && input.programmeId) {
+  if (!admin) {
+    if (!input.programmeId) return { ok: false, error: "programme_required" };
     const [enrolled] = await db
       .select({ id: programmeEnrolments.id })
       .from(programmeEnrolments)
@@ -109,6 +111,7 @@ export async function storeConsent(input: {
     return { ok: false, error: "storage" };
   }
   try {
+    const same = input.programmeId ? eq(consentDocuments.programmeId, input.programmeId) : isNull(consentDocuments.programmeId);
     const stored = await db.transaction(async (tx) => {
       const [current] = await tx
         .select({ id: consentDocuments.id })
@@ -116,8 +119,8 @@ export async function storeConsent(input: {
         .where(
           and(
             eq(consentDocuments.participantId, input.participantId),
-            // the same programme's, or for a general consent the one with none
-            input.programmeId ? eq(consentDocuments.programmeId, input.programmeId) : isNull(consentDocuments.programmeId),
+            // the same programme's, or for a general consent the one with none; her own hand-in also yields to a general form
+            admin ? same : or(same, isNull(consentDocuments.programmeId)),
             inArray(consentDocuments.status, ["received", "verified"]),
           ),
         )

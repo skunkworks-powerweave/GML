@@ -206,6 +206,7 @@ export default async function AttendanceSessionPage({
                       {cohort && takesMinutes(cohort) ? (
                         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-2)" }}>
                           {t("marking.minutes")}
+                          <span style={{ color: "var(--ink-3)" }}>{t("marking.minutesHint")}</span>
                           <input
                             type="number"
                             name={`minutes:${r.key}`}

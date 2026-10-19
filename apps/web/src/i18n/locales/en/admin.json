@@ -648,7 +648,7 @@
       "completed": "Completed",
       "not_completed": "Not completed"
     },
-    "attended": "{attended} of {held} sessions",
+    "attended": "{attended} of {held, plural, one {# session} other {# sessions}}",
     "tasks": "{done} of {required} required tasks",
     "consent": {
       "none": "No consent form",

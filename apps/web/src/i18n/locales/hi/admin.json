@@ -648,7 +648,7 @@
       "completed": "पूर्ण",
       "not_completed": "अपूर्ण"
     },
-    "attended": "{held} में से {attended} सत्र",
+    "attended": "{held, plural, one {# सत्र} other {# सत्र}} में से {attended} उपस्थित",
     "tasks": "{required} में से {done} आवश्यक कार्य",
     "consent": {
       "none": "कोई सहमति पत्र नहीं",

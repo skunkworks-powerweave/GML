@@ -770,6 +770,66 @@ test(
   },
 );
 
+test(
+  "purge --apply stops, rather than take it, when an attendance mark is entered on a listed demo teacher's enrolment while it runs",
+  { skip: purgeSkip() },
+  async () => {
+    const id = tag("pm").slice(-8);
+    await withClient(async (c) => {
+      const r = rows(c);
+      // A second session plays the trainer's sheet being saved.
+      const trainer = await connect();
+      let mark: string | undefined;
+      try {
+        const d = await r.add("districts", { name: `Purge mark ${id}`, code: `PM${id}` });
+        const z = await r.add("zones", { district_id: d, name: "purge mark zone" });
+        const s = await r.add("schools", { zone_id: z, code: `PM-${id}`, name: "Purge mark school" });
+        const programme = await r.add("programmes", { code: `PM${id}`, name: `Purge ${id}`, workflow: "tracking" });
+        const cohort = await r.add("cohorts", { programme_id: programme, code: "C1", label: `C1 ${id}` });
+        const session = await r.add("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `S ${id}`, scheduled_at: new Date().toISOString() });
+        const teacher = await r.add("teachers", { school_id: s, full_name: `Purge late ${id}`, phone: SEED_PHONES[0], active: false });
+        const enrolment = await r.add("programme_enrolments", { programme_id: programme, cohort_id: cohort, teacher_id: teacher });
+
+        // Inserted but not committed when the purge plans, so the plan lists the
+        // teacher as idle; the mark's foreign key holds a KEY SHARE lock on the
+        // enrolment until it commits, which the purge must wait on and then see.
+        await trainer.query("BEGIN");
+        mark = (await trainer.query(
+          `INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status) VALUES ($1, $2, 'present') RETURNING id`, [session, enrolment],
+        )).rows[0].id as string;
+        const trainerPid = (await trainer.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+
+        const purge = runTsx([PURGE, "--apply"], plainUrl());
+        const blocked = await waitFor(
+          async () =>
+            (await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [trainerPid]))
+              .rows[0].n > 0,
+          30_000,
+        );
+        await trainer.query("COMMIT");
+        const run = await purge;
+        const out = show(run);
+        assert.ok(blocked, `the purge never reached the enrolment the mark is on:\n${out}`);
+
+        assert.ok(await exists(c, "rtt_attendance", mark), `a mark entered while the purge ran must be kept:\n${out}`);
+        assert.ok(await exists(c, "teachers", teacher) && (await exists(c, "programme_enrolments", enrolment)), `her teacher record and enrolment must be kept:\n${out}`);
+        assert.notEqual(run.code, 0, `the purge must fail rather than remove less than, or other than, it listed:\n${out}`);
+        assert.doesNotMatch(run.stdout + run.stderr, /23503|violates foreign key/i, `the operator must get the purge's own message, not a foreign-key error:\n${out}`);
+        assert.match(
+          run.stdout + run.stderr,
+          new RegExp(`teacher Purge late ${id}[^\\n]*marks=1[\\s\\S]*Nothing was removed`),
+          `the operator must be told what stopped the purge, and that nothing was removed:\n${out}`,
+        );
+      } finally {
+        await trainer.query("ROLLBACK").catch(() => undefined);
+        await trainer.end().catch(() => undefined);
+        if (mark) await c.query("DELETE FROM rtt_attendance WHERE id = $1", [mark]).catch(() => undefined);
+        await r.cleanup();
+      }
+    });
+  },
+);
+
 // The draft race above was the only late work the purge re-checked (W3-78).
 // A commitment is a jsonb element on the pairing row itself, so it has no
 // foreign key to stop the DELETE; a video points at its cycle or pairing

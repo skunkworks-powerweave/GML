@@ -648,7 +648,7 @@
       "completed": "ལེགས་གྲུབ།",
       "not_completed": "མ་གྲུབ།"
     },
-    "attended": "དུས་ཚོད་ {held} ནང་ནས་ {attended}",
+    "attended": "{held, plural, other {དུས་ཚོད་ #}} ནང་ནས་ {attended}",
     "tasks": "དགོས་ངེས་ལས་འགན་ {required} ནང་ནས་ {done}",
     "consent": {
       "none": "ཆོག་མཆན་ཡིག་ཆ་མེད།",

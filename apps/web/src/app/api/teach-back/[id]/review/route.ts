@@ -29,6 +29,7 @@
 //   POST (unknown id)         → 404 {error:"not_found"}
 //   POST (not playable)       → 409 {error:"not_playable"}
 //   POST (not her mentee)     → 403 {error:"forbidden"}   a mentor decides her own mentees' only
+//   POST (her own clip)       → 403 {error:"own_request"}  nobody decides her own teach-back
 //   POST (no/odd decision)    → 400 {error:"invalid_decision"}
 //   POST (changes, no text)   → 422 {error:"feedback_required"}
 //   POST (decided already)    → 409 {error:"already_reviewed"}
@@ -68,6 +69,7 @@ const REFUSAL: Record<ReviewError, { error: string; status: number }> = {
   not_found: { error: "not_found", status: 404 },
   not_playable: { error: "not_playable", status: 409 },
   not_allowed: { error: "forbidden", status: 403 },
+  own_request: { error: "own_request", status: 403 },
   feedback_required: { error: "feedback_required", status: 422 },
   already_reviewed: { error: "already_reviewed", status: 409 },
 };

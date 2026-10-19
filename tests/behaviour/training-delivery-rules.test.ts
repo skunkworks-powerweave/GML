@@ -412,6 +412,44 @@ test("a training observation is by the staffed observer, of a trainer or assista
   });
 });
 
+test("DB-5: saving a duty without changing what the rule judges takes no lock on its role, so it cannot invert with a revoke", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("bd5-save");
+    const f = fixture(c, t);
+    const holder = new Client({ connectionString: DATABASE_URL });
+    const saver = new Client({ connectionString: DATABASE_URL });
+    await holder.connect();
+    await saver.connect();
+    try {
+      const w = await world(f, t);
+      const { user } = await w.teacherOf("Karma");
+      const role = await w.staff(user, "trainer");
+      const s = await w.session(5);
+      const duty = await w.duty(s, role, user, "trainer");
+      const save = (sql: string) => saver.query(sql, [duty]).then(() => "saved", (e: PgError) => e);
+      const within = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise((done) => setTimeout(() => done("waiting"), ms))]);
+
+      // A revoke (or the role's own edit) holds the role. A save of the duty that changes only when it was assigned
+      // does not need the role, so it does not wait for it; before, it did, holding the duty's row while it waited.
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM programme_staff WHERE id = $1 FOR UPDATE", [role]);
+      assert.equal(await within(save("UPDATE session_staff SET assigned_at = assigned_at + interval '1 minute' WHERE id = $1"), 2_000), "saved");
+
+      // A change the rule judges still takes the role's lock, and is still judged.
+      const judged = save("UPDATE session_staff SET responsibility = 'assistant_trainer' WHERE id = $1");
+      assert.equal(await within(judged, 700), "waiting", "a change of duty waits for the role");
+      await holder.query("ROLLBACK");
+      assert.ok(violates("session_staff_consistent")((await judged) as PgError), "and is refused: an assistant duty does not fit a trainer's role");
+      assert.deepEqual(await w.liveDuties(role), [s]);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      await holder.end();
+      await saver.end();
+      await f.cleanup();
+    }
+  });
+});
+
 test("revoking a certification while someone staffs her: no duty survives, in either order", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("bd4-race");

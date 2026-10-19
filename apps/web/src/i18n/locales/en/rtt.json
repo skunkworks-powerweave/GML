@@ -274,6 +274,7 @@
       "feedback_required": "Write the feedback the teacher needs before requesting changes.",
       "already_reviewed": "This teach-back has already been reviewed.",
       "not_allowed": "Only this teacher's own mentor, an observer or a programme admin can review this teach-back.",
+      "own_request": "You sent this teach-back yourself, so you cannot review it. Another reviewer has to.",
       "invalid_decision": "Choose Approve or Request changes."
     }
   },
@@ -478,6 +479,7 @@
     "someone": "an unknown account",
     "notMarked": "Not marked yet",
     "minutes": "Minutes attended",
+    "minutesHint": "(counts only with Present or Late)",
     "offRoster": "No longer on this roster",
     "save": "Save attendance",
     "allPresent": "Mark all present",

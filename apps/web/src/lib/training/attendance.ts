@@ -12,7 +12,8 @@
 //
 // A webinar's mark also carries the minutes she attended (FLOW-7): whole
 // minutes, 0 to the session's length (600 when it has none), or none. They are
-// kept only on a present or late mark, as progress.ts adds them up.
+// kept only on a present or late mark, as progress.ts adds them up -- so minutes
+// typed for a row that ends up without one are refused, not dropped.
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
@@ -174,7 +175,8 @@ export const takesMinutes = (session: Pick<CohortSession, "type">) => session.ty
 /**
  * Save marks for a cohort session as `actorId`; the same contract as lib/rtt/attendance.ts markAttendance.
  * `minutes` (by enrolment; null = none) is the webinar sheet's column: that sheet posts one for every
- * row, so a row without one has none. It is ignored for any other type of session.
+ * row, so a row without one has none. A value for a row that ends up without a present or late mark
+ * is refused ("invalid"), not dropped. It is ignored for any other type of session.
  */
 export async function markCohortAttendance(
   db: Db,
@@ -201,6 +203,10 @@ export async function markCohortAttendance(
 
   const wanted = new Map(input.marks);
   if (input.fillPresent) for (const r of roster) if (r.onRoster && !wanted.has(r.enrolmentId)) wanted.set(r.enrolmentId, "present");
+  for (const [id, m] of withMinutes ? (input.minutes ?? []) : []) {
+    const status = wanted.get(id);
+    if (m !== null && !(status && ATTENDED.includes(status))) return { ok: false, error: "invalid" };
+  }
   if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts() };
 
   const markedAt = new Date();

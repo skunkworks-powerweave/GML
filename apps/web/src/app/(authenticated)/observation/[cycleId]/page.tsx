@@ -77,6 +77,7 @@ const CYCLE_ERRORS: Record<string, "warn" | "error"> = {
   comment_required: "warn",
   comment_too_long: "warn",
   not_allowed: "error",
+  own_request: "warn",
   invalid_transition: "error",
   empty_note: "warn",
   note_too_long: "warn",
@@ -226,6 +227,10 @@ export default async function CycleDetailPage({
   const canSignOff =
     cycle.status === "post_submitted" &&
     hasAnyRole(viewerRole, ["mentor", "programme_admin", "super_admin"]);
+  // No self-review (decideApproval's own_request): the request she sent herself
+  // is for another approver, so the controls below are not offered to her.
+  // Her own request, or her own cycle (a teacher who is also an admin or mentor): another reviewer decides.
+  const ownSignOff = canSignOff && ((signOff?.status === "pending" && signOff.submittedByUserId === actor.id) || teacher?.userId === actor.id);
   // saveScoresAction: observer, mentor, programme_admin, super_admin, from the
   // observer form until sign-off.
   const canReviseScores =
@@ -250,7 +255,7 @@ export default async function CycleDetailPage({
   const device = await getDeviceType();
   const mobileTitle = teacher?.fullName ?? cycle.code ?? t("cycle.mobileTitle");
   const stickyAction =
-    canSignOff ? (
+    canSignOff && !ownSignOff ? (
       <form action={signOffCycleAction}>
         <input type="hidden" name="cycleId" value={cycleId} />
         <SubmitButton className="btn btn-primary btn-sm">
@@ -340,7 +345,12 @@ export default async function CycleDetailPage({
               t={t}
             />
           ) : null}
-          {canSignOff ? (
+          {ownSignOff ? (
+            <p role="note" data-testid="signoff-own-request" style={{ fontSize: 13, color: "var(--rust)", margin: "10px 0 0" }}>
+              {t("cycle.errors.own_request")}
+            </p>
+          ) : null}
+          {canSignOff && !ownSignOff ? (
             <div className="grid grid-cols-1 gap-[14px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" style={{ marginTop: 10 }}>
               <form action={signOffCycleAction} style={{ display: "grid", gap: 8 }}>
                 <input type="hidden" name="cycleId" value={cycleId} />

@@ -24,6 +24,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import pg from "pg";
 import { createClient } from "@supabase/supabase-js";
+import { poolConfig } from "../client.js";
 
 const RTT = "00000000-0000-0000-0000-000000000101";
 const ASCEND = "00000000-0000-0000-0000-000000000102";
@@ -71,13 +72,15 @@ function at(days: number, hhmm: string): string {
 }
 
 export async function main(): Promise<void> {
-  const dbUrl = mustBeLocal("DATABASE_URL", process.env.DATABASE_URL);
+  const dbUrl = process.env.DATABASE_URL;
   const supabaseUrl = mustBeLocal("NEXT_PUBLIC_SUPABASE_URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
   const secret = process.env.SUPABASE_SECRET_KEY;
   const out = process.env.DEMO_ACCOUNTS_FILE;
   if (!secret || !out) throw new Error("SUPABASE_SECRET_KEY and DEMO_ACCOUNTS_FILE are required");
 
-  const db = new pg.Client({ connectionString: dbUrl });
+  mustBeLocal("DATABASE_URL", dbUrl);
+  // client.ts decides TLS for every connection (test_db_tls_one_config); the URL is checked local above.
+  const db = new pg.Client(poolConfig());
   await db.connect();
   try {
     const seeded = await db.query(`SELECT 1 FROM cohorts WHERE programme_id = $1 AND code = 'ASCEND-0.1'`, [ASCEND]);

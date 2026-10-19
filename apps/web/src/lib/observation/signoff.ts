@@ -19,7 +19,7 @@ import "server-only";
 // the handler in lib/approvals/handlers/observation-signoff.ts.
 
 import { and, eq, sql } from "drizzle-orm";
-import { approvals, type ApprovalDecision } from "@gml/db/schema";
+import { approvals, observationCycles, teachers, type ApprovalDecision } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
 import { decideApproval, submitForApproval, type ApprovalResult } from "../approvals";
 import { observationSignoffHandler } from "../approvals/handlers/observation-signoff";
@@ -36,7 +36,7 @@ export async function requestSignOff(db: Db, cycleId: string, actor: Actor): Pro
 
 export type SignOffOutcome =
   | { ok: true; approvalId: string }
-  | { ok: false; error: "invalid_transition" | "not_allowed" | "comment_required" };
+  | { ok: false; error: "invalid_transition" | "not_allowed" | "own_request" | "comment_required" };
 
 /** The cycle's open sign-off request, if it has one. */
 export async function pendingSignOffId(db: Db, cycleId: string): Promise<string | null> {
@@ -59,13 +59,15 @@ export async function decideSignOff(
   const comment = input.comment?.trim() || null;
   if (input.decision !== "approved" && !comment) return { ok: false, error: "comment_required" };
 
+  // No self-review (plan E.8): the cycle's own teacher never decides it, whoever sent the request.
+  if (await isOwnCycle(db, input.cycleId, input.actor.id)) return { ok: false, error: "own_request" };
   try {
     const pending = await pendingSignOffId(db, input.cycleId);
     const result = pending
       ? await decideApproval(db, { approvalId: pending, decision: input.decision, comment, actor: input.actor })
       : await decideWithoutRequest(db, { ...input, comment });
     if (result.ok) return { ok: true, approvalId: result.approvalId };
-    if (result.error === "not_allowed" || result.error === "own_request") return { ok: false, error: "not_allowed" };
+    if (result.error === "not_allowed" || result.error === "own_request") return { ok: false, error: result.error };
     if (result.error === "comment_required") return { ok: false, error: "comment_required" };
     return { ok: false, error: "invalid_transition" };
   } catch (err) {
@@ -76,11 +78,24 @@ export async function decideSignOff(
   }
 }
 
+/** Whether `actorId` is the login of the cycle's own teacher (a teacher who is also a mentor or an admin). */
+export async function isOwnCycle(db: Db, cycleId: string, actorId: string): Promise<boolean> {
+  const [owner] = await db
+    .select({ userId: teachers.userId })
+    .from(observationCycles)
+    .innerJoin(teachers, eq(teachers.id, observationCycles.teacherId))
+    .where(eq(observationCycles.id, cycleId))
+    .limit(1);
+  return owner?.userId === actorId;
+}
+
 /**
  * A cycle at post_submitted with no request: record the request already
  * decided and apply the decision, in one transaction. Nobody submitted it
  * through the queue, so it has no submitter, and nobody is asked to approve
- * what is being decided now.
+ * what is being decided now. With no submitter for decideApproval to compare,
+ * the cycle's own teacher (a login that is also a mentor or an admin) is the
+ * self-review to refuse here.
  */
 async function decideWithoutRequest(
   db: Db,

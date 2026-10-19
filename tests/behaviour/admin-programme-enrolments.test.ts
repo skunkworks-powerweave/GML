@@ -9,7 +9,7 @@
 //     enrolments and their phase rows are compliance records, audited INSIDE the
 //     write's transaction (a change cannot land without its audit row);
 //   - the RTT programme is built in: it cannot be deleted, nor its code or
-//     workflow changed;
+//     workflow changed; no programme that has enrolments has its workflow changed;
 //   - an enrolment names a cohort of its OWN programme, and a teacher has one
 //     open (active or paused) enrolment per programme -- both refused with a
 //     sentence naming the field, not a raw foreign-key or unique-index error;
@@ -89,7 +89,7 @@ test("the RTT programme cannot be deleted, nor its code or workflow changed", as
   assert.equal((await guard("update", rtt, { ...rtt, workflow: "tracking" }, db))?.key, "guard.programmeRttFixed");
   assert.equal(await guard("update", rtt, { ...rtt, name: "RTT, renamed" }, db), null, "its name can change");
   assert.equal(await guard("delete", other, undefined, db), null);
-  assert.equal(await guard("update", other, { ...other, code: "ASCEND2", workflow: "rtt" }, db), null);
+  assert.equal(await guard("update", other, { ...other, code: "ASCEND2" }, db), null);
 });
 
 // ── Against the database ─────────────────────────────────────────────────────
@@ -191,6 +191,50 @@ test("the RTT programme refuses a delete and a changed code; another programme a
       assert.equal(await remove("cohorts", k.id), null);
       assert.equal(await remove("programmes", p.id), null);
     } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("a programme that has enrolments keeps its workflow, in words in each language", { skip }, async () => {
+  const { request } = await import("./_ui.js");
+  await withClient(async (c) => {
+    const t = tag("pe-wf");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const leader = await f.row("ascend_participants", { full_name: `Angmo ${t}`, institution_kind: "na" });
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      as(w.padmin, "programme_admin");
+      const values = (workflow: string, name = `Other ${w.t}`) => ({ code: w.prog2Code, name, workflow, active: "true" });
+      const workflowOf = async () => (await c.query(`SELECT workflow FROM programmes WHERE id = $1`, [w.prog2])).rows[0].workflow;
+
+      // Nobody enrolled yet: it can still be changed.
+      assert.equal((await update("programmes", w.prog2, values("rtt"))).ok, true);
+      assert.equal((await update("programmes", w.prog2, values("tracking"))).ok, true);
+
+      await w.f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: w.cohort2, ascend_participant_id: leader });
+      const refused = await update("programmes", w.prog2, values("rtt"));
+      assert.equal(refused.ok, false, JSON.stringify(refused));
+      assert.match(refused.error ?? "", /has 1 enrolment, so its workflow cannot be changed/, JSON.stringify(refused));
+      assert.equal(await workflowOf(), "tracking", "nothing changed");
+      for (const [locale, script] of [["hi", /कार्यप्रवाह/], ["bo", /ལས་རྒྱུན/]] as const) {
+        request.locale = locale;
+        const words = await update("programmes", w.prog2, values("rtt"));
+        assert.match(words.error ?? "", script, `${locale}: ${JSON.stringify(words)}`);
+        assert.doesNotMatch(words.error ?? "", /enrolment/, `${locale}: no English`);
+      }
+      request.locale = "en";
+
+      // Its name and Active flag are not the workflow, and stay editable.
+      assert.equal((await update("programmes", w.prog2, values("tracking", `Renamed ${w.t}`))).ok, true);
+
+      // With the enrolment gone it can change again.
+      await c.query(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      assert.equal((await update("programmes", w.prog2, values("rtt"))).ok, true);
+      assert.equal(await workflowOf(), "rtt");
+    } finally {
+      request.locale = "en";
       await f.cleanup();
     }
   });

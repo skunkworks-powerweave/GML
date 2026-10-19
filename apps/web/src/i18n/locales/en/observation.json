@@ -124,7 +124,8 @@
       "invalidScoreCriterion": "The score for \"{criterion}\" was missing or out of range, or its note was longer than {max} characters, so nothing was recorded. Please correct it and submit again.",
       "comment_required": "Say what needs to change before sending the cycle back.",
       "comment_too_long": "A comment can be at most {max} characters, so nothing was decided. Please shorten it and try again.",
-      "not_allowed": "You can't decide this cycle's sign-off."
+      "not_allowed": "You can't decide this cycle's sign-off.",
+      "own_request": "You can't decide the sign-off of a cycle you sent or that is your own. Another approver has to decide it."
     },
     "signOff": "Sign off cycle",
     "formsLabel": "Forms · {count}",

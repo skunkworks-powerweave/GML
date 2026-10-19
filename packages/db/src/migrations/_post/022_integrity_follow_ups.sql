@@ -12,17 +12,26 @@
 --          A mark now share-locks its session and enrolment, so a move that
 --          races a mark waits for it and then sees it (the move's check reads
 --          committed marks only).
---   DB-5   lock order. 019's header put the certification before the role, but
---          a role's own edit (the grid) has locked the role's row before any
---          trigger can reach the certification, so revoking a certification
+--          Moving an enrolment's cohort is refused as well while it has an
+--          attempt (assignment_submissions) at a task of another cohort -- a
+--          task with no cohort is open to all -- under assignment_submission_
+--          rules, the attempts' rule. An attempt share-locks its enrolment
+--          where it reads the cohort, for the same wait-then-see.
+--   DB-5   lock order. This REPLACES 019's, whose header put the certification
+--          first. A role's own edit (the grid) has locked the role's row before
+--          any trigger can reach the certification, so revoking a certification
 --          (certification first) deadlocked with it. The order is now: the
 --          role (programme_staff), then its certification, then the session.
 --          The revoke action takes it, and session_staff_consistent follows
---          it. Left as before: an admin editing a certification's own dates
---          in the grid still locks the certification first (certification_
---          follow_up then updates the roles), and can deadlock with an edit
---          of a role on it at the same instant; Postgres aborts one of them
---          with 40P01 and nothing is corrupted.
+--          it -- and returns at once on an UPDATE that changes none of the
+--          session, the role, the duty or its removal, so a grid save of a
+--          duty that changes only a note no longer takes the role's lock after
+--          the duty's row (the inversion with a revoke that removes the duty).
+--          Known limit: an admin editing a certification's valid_until locks
+--          the certification first (certification_follow_up then updates the
+--          roles on it), while staffing a session on a role resting on it
+--          locks the role first; the two at the same instant can deadlock.
+--          Postgres aborts one with 40P01 and nothing is corrupted: retry.
 --   DB-7   a file moved between attempts: both the attempt it leaves and the
 --          one it joins must be drafts.
 --   DB-8   a school change after a transfer dated ahead (RTT-5): the 'auto'
@@ -110,6 +119,85 @@ CREATE TRIGGER programme_enrolment_keeps_attendance
   FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id OR OLD.programme_id IS DISTINCT FROM NEW.programme_id)
   EXECUTE FUNCTION public.programme_enrolment_keeps_attendance();
 
+-- An enrolment keeps the attempts it made at the tasks of its cohort: a task of
+-- another cohort is not open to it (021), so moving it would strand them.
+CREATE OR REPLACE FUNCTION public.programme_enrolment_keeps_submissions() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF EXISTS (
+       SELECT 1 FROM public.assignment_submissions b JOIN public.assignments a ON a.id = b.assignment_id
+        WHERE b.enrolment_id = NEW.id AND a.cohort_id IS NOT NULL AND a.cohort_id IS DISTINCT FROM NEW.cohort_id) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules',
+      MESSAGE = 'this change would leave attempts of the enrolment at tasks of another cohort';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+DROP TRIGGER IF EXISTS programme_enrolment_keeps_submissions ON public.programme_enrolments;
+CREATE TRIGGER programme_enrolment_keeps_submissions
+  AFTER UPDATE OF cohort_id ON public.programme_enrolments
+  FOR EACH ROW WHEN (OLD.cohort_id IS DISTINCT FROM NEW.cohort_id)
+  EXECUTE FUNCTION public.programme_enrolment_keeps_submissions();
+
+-- 021's rule, its enrolment read now share-locked (see above).
+CREATE OR REPLACE FUNCTION public.assignment_submission_rules() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  a record;
+  e record;
+  last record;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status <> 'draft' THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'a submitted attempt is kept';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    SELECT cohort_id, active INTO a FROM public.assignments WHERE id = NEW.assignment_id;
+    SELECT cohort_id, status INTO e FROM public.programme_enrolments WHERE id = NEW.enrolment_id FOR SHARE;
+    IF NOT FOUND OR a.active IS NULL THEN RETURN NEW; END IF; -- the foreign keys report it
+    IF NOT a.active OR e.status NOT IN ('active', 'paused') OR (a.cohort_id IS NOT NULL AND a.cohort_id <> e.cohort_id) THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules',
+        MESSAGE = 'this task is not open to this participant';
+    END IF;
+    IF NEW.status NOT IN ('draft', 'submitted') THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'an attempt starts as a draft or a submission';
+    END IF;
+    -- Serialise attempts of one participant at one task.
+    PERFORM pg_advisory_xact_lock(hashtext(NEW.assignment_id::text || NEW.enrolment_id::text));
+    SELECT attempt, status INTO last FROM public.assignment_submissions
+     WHERE assignment_id = NEW.assignment_id AND enrolment_id = NEW.enrolment_id ORDER BY attempt DESC LIMIT 1;
+    IF NEW.attempt <> coalesce(last.attempt, 0) + 1 OR (last.status IS NOT NULL AND last.status <> 'changes_requested') THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules',
+        MESSAGE = 'a new attempt follows one that was sent back';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF (NEW.assignment_id, NEW.programme_id, NEW.enrolment_id, NEW.attempt) IS DISTINCT FROM (OLD.assignment_id, OLD.programme_id, OLD.enrolment_id, OLD.attempt) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'an attempt keeps its task, participant and number';
+  END IF;
+  IF OLD.status = 'draft' THEN
+    IF NEW.status NOT IN ('draft', 'submitted') THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'a draft is submitted before it is decided';
+    END IF;
+    SELECT status INTO e FROM public.programme_enrolments WHERE id = NEW.enrolment_id;
+    IF e.status NOT IN ('active', 'paused') THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'the enrolment is closed: this draft can no longer change';
+    END IF;
+  ELSIF (NEW.body, NEW.link_url, NEW.submitted_at, NEW.submitted_by_user_id) IS DISTINCT FROM (OLD.body, OLD.link_url, OLD.submitted_at, OLD.submitted_by_user_id)
+     OR OLD.status <> 'submitted' OR NEW.status = 'draft' THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'assignment_submission_rules', MESSAGE = 'a submitted attempt cannot change';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
 -- ── DB-5 ─────────────────────────────────────────────────────────────────────
 
 -- 019's function with its first two locks swapped: the role, then the certification.
@@ -119,6 +207,12 @@ AS $$
 DECLARE
   why text;
 BEGIN
+  -- Nothing the rule judges changed: take no lock (a revoke holds the role and waits for this row).
+  IF TG_OP = 'UPDATE'
+     AND NEW.rtt_session_id = OLD.rtt_session_id AND NEW.programme_staff_id = OLD.programme_staff_id
+     AND NEW.responsibility = OLD.responsibility AND NEW.removed_at IS NOT DISTINCT FROM OLD.removed_at THEN
+    RETURN NEW;
+  END IF;
   IF NEW.removed_at IS NOT NULL THEN RETURN NEW; END IF; -- removing a duty is always allowed
   PERFORM 1 FROM public.programme_staff WHERE id = NEW.programme_staff_id FOR SHARE;
   PERFORM 1 FROM public.certifications c JOIN public.programme_staff p ON p.certification_id = c.id
@@ -188,6 +282,8 @@ REVOKE EXECUTE ON FUNCTION public.rtt_mark_fits(uuid, uuid, uuid, uuid) FROM PUB
 REVOKE EXECUTE ON FUNCTION public.rtt_attendance_consistent() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.rtt_session_keeps_attendance() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_attendance() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.programme_enrolment_keeps_submissions() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.assignment_submission_rules() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.session_staff_consistent() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.assignment_file_while_draft() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.teachers_keep_posting() FROM PUBLIC;
@@ -197,8 +293,8 @@ DECLARE
   stranded bigint;
 BEGIN
   IF (SELECT count(*) FROM pg_trigger
-       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance')) <> 2 THEN
-    RAISE EXCEPTION 'review follow-ups: an attendance-keeping trigger is missing';
+       WHERE NOT tgisinternal AND tgname IN ('rtt_session_keeps_attendance', 'programme_enrolment_keeps_attendance', 'programme_enrolment_keeps_submissions')) <> 3 THEN
+    RAISE EXCEPTION 'review follow-ups: a move-guarding trigger is missing';
   END IF;
   -- Marks stranded before this rule existed stay as they are; say how many.
   SELECT count(*) INTO stranded
