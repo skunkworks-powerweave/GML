@@ -163,6 +163,8 @@ test("an admin sees the profile, login, enrolments and consent; every other role
 
       // A super admin as well.
       assert.equal((await open({ id: w.sadmin, role: "super_admin" }, dolma)).kind, "returned");
+      // The page writes its audit row without waiting for it: let hers land, or it counts as a refused visit's below.
+      assert.equal((await auditRows(f, "ascend_participants.view", dolma, w.sadmin)).length, 1);
 
       // Opening it was recorded, once per render by the admin, with only the route.
       const reads = await auditRows(f, "ascend_participants.view", dolma, w.admin);
