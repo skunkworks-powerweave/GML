@@ -19,7 +19,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@gml/db";
-import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files } from "@gml/db/schema";
+import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
 import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
@@ -74,6 +74,12 @@ export type StoreResult =
  * Hand in a consent form for `participantId` (and `programmeId`, or none). It
  * becomes the current consent; the one it replaces is marked superseded and
  * kept. Admins verify it later (AS-05).
+ *
+ * Only an admin replaces a form that is received or verified, or files one for
+ * a programme the participant is not enrolled in (SEC-4): her own hand-in
+ * is for a programme she is in and only when there is no valid form yet --
+ * none, or the last one was rejected or withdrawn -- so she cannot undo a
+ * verification. The refusal is 409; an unenrolled programme answers 404.
  */
 export async function storeConsent(input: {
   actor: Actor;
@@ -83,6 +89,15 @@ export async function storeConsent(input: {
   filename: string | null;
 }): Promise<StoreResult> {
   if (!(await consentSubject(input.actor, input.participantId))) return { ok: false, error: "not_found" };
+  const admin = hasAnyRole(input.actor.role, ADMIN_ROLES);
+  if (!admin && input.programmeId) {
+    const [enrolled] = await db
+      .select({ id: programmeEnrolments.id })
+      .from(programmeEnrolments)
+      .where(and(eq(programmeEnrolments.ascendParticipantId, input.participantId), eq(programmeEnrolments.programmeId, input.programmeId)))
+      .limit(1);
+    if (!enrolled) return { ok: false, error: "not_found" };
+  }
   const sniffed = sniffDocument(input.bytes);
   if ("refused" in sniffed) return { ok: false, error: sniffed.refused };
 
@@ -94,7 +109,20 @@ export async function storeConsent(input: {
     return { ok: false, error: "storage" };
   }
   try {
-    return await db.transaction(async (tx) => {
+    const stored = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ id: consentDocuments.id })
+        .from(consentDocuments)
+        .where(
+          and(
+            eq(consentDocuments.participantId, input.participantId),
+            // the same programme's, or for a general consent the one with none
+            input.programmeId ? eq(consentDocuments.programmeId, input.programmeId) : isNull(consentDocuments.programmeId),
+            inArray(consentDocuments.status, ["received", "verified"]),
+          ),
+        )
+        .for("update");
+      if (current && !admin) return { ok: false as const, error: "conflict" as const };
       const [file] = await tx
         .insert(files)
         .values({
@@ -110,18 +138,6 @@ export async function storeConsent(input: {
           verifiedAt: new Date(),
         })
         .returning({ id: files.id });
-      const [current] = await tx
-        .select({ id: consentDocuments.id })
-        .from(consentDocuments)
-        .where(
-          and(
-            eq(consentDocuments.participantId, input.participantId),
-            // the same programme's, or for a general consent the one with none
-            input.programmeId ? eq(consentDocuments.programmeId, input.programmeId) : isNull(consentDocuments.programmeId),
-            inArray(consentDocuments.status, ["received", "verified"]),
-          ),
-        )
-        .for("update");
       if (current) {
         await tx.update(consentDocuments).set({ status: "superseded", updatedAt: new Date() }).where(eq(consentDocuments.id, current.id));
       }
@@ -151,6 +167,9 @@ export async function storeConsent(input: {
       });
       return { ok: true as const, consentId: consent!.id, fileId: file!.id };
     });
+    // Refused: nothing points at the object.
+    if (!stored.ok) await storage.remove(BUCKETS.documents, [key]).catch(() => undefined);
+    return stored;
   } catch (err) {
     // Nothing points at the object any more: take it back out.
     await storage.remove(BUCKETS.documents, [key]).catch(() => undefined);
