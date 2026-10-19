@@ -313,51 +313,64 @@ test("DB-1: a session cannot change programme while its marks are keyed for the 
   });
 });
 
-test("DB-1: a move that races a mark waits for it, then sees it (session and enrolment)", { skip }, async () => {
+test("DB-1: a move and a mark that race wait for each other, in either order (session and enrolment)", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("att-race");
     const f = fixture(c, t);
-    const marker = new Client({ connectionString: DATABASE_URL });
-    const mover = new Client({ connectionString: DATABASE_URL });
-    await marker.connect();
-    await mover.connect();
+    const a = new Client({ connectionString: DATABASE_URL });
+    const b = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    await b.connect();
     try {
       const w = await world(f, t);
       const { teacher } = await w.teacherOf("Stanzin");
       const enrolled = await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, teacher_id: teacher });
       const s = await w.session(-1);
       f.defer("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
-      const markerPid = (await marker.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
-      const blockedOnMarker = async () => {
+      const mark = "INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status) VALUES ($1, $2, 'present')";
+      /** `waiter` has started waiting on `holder`'s open transaction. */
+      const waitsOn = async (holder: Client) => {
+        const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
         const until = Date.now() + 5_000;
         while (Date.now() < until) {
-          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [markerPid])).rows[0].n > 0) return true;
+          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0) return true;
           await new Promise((done) => setTimeout(done, 50));
         }
         return false;
       };
+      const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as PgError);
 
-      for (const [what, move, words] of [
-        ["session", "UPDATE rtt_sessions SET cohort_id = $1 WHERE id = $2", SESSION_KEEPS],
-        ["enrolment", "UPDATE programme_enrolments SET cohort_id = $1 WHERE id = $2", ENROLMENT_KEEPS],
+      for (const [what, move, id, words] of [
+        ["session", "UPDATE rtt_sessions SET cohort_id = $1 WHERE id = $2", s, SESSION_KEEPS],
+        ["enrolment", "UPDATE programme_enrolments SET cohort_id = $1 WHERE id = $2", enrolled, ENROLMENT_KEEPS],
       ] as const) {
+        // The mark is being written: the move waits for it, then finds it and is refused.
         await c.query("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
-        await marker.query("BEGIN");
-        await marker.query("INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status) VALUES ($1, $2, 'present')", [s, enrolled]);
-        const moving = mover.query(move, [w.otherCohort, what === "session" ? s : enrolled]).then(
-          () => null,
-          (e: unknown) => e,
-        );
-        const waited = await blockedOnMarker();
-        await marker.query("COMMIT");
-        const err = await moving;
-        assert.ok(waited, `the ${what} move did not wait for the mark being written`);
-        assert.ok(err && keeps(words)(err as PgError), `the ${what} move was not refused after the mark committed: ${String(err)}`);
+        await a.query("BEGIN");
+        await a.query(mark, [s, enrolled]);
+        const moving = settle(b.query(move, [w.otherCohort, id]));
+        const movedWaited = await waitsOn(a);
+        await a.query("COMMIT");
+        const refusedMove = await moving;
+        assert.ok(movedWaited, `the ${what} move did not wait for the mark being written`);
+        assert.ok(refusedMove && keeps(words)(refusedMove), `the ${what} move was not refused after the mark committed: ${String(refusedMove)}`);
+
+        // The move is being made: the mark waits for it, then sees the new cohort and is refused.
+        await c.query("DELETE FROM rtt_attendance WHERE rtt_session_id = $1", [s]);
+        await a.query("BEGIN");
+        await a.query(move, [w.otherCohort, id]);
+        const marking = settle(b.query(mark, [s, enrolled]));
+        const markWaited = await waitsOn(a);
+        await a.query("COMMIT");
+        const refusedMark = await marking;
+        assert.ok(markWaited, `a mark did not wait for the ${what} move`);
+        assert.ok(refusedMark && keeps(/enrolment in the session/)(refusedMark), `the mark was not refused after the ${what} move committed: ${String(refusedMark)}`);
+        await c.query(move, [w.cohort, id]);
       }
     } finally {
-      await marker.query("ROLLBACK").catch(() => undefined);
-      await marker.end();
-      await mover.end();
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
+      await b.end();
       await f.cleanup();
     }
   });
