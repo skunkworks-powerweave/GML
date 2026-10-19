@@ -422,12 +422,47 @@ test("an administrator does not review her own teach-back (no self-review)", { s
   await withWorld(async (w) => {
     const id = await w.clip(w.admin);
     const r = await post(w.admin, id, { decision: "approved" });
-    assert.deepEqual([r.status, r.body], [403, { error: "forbidden" }]);
+    assert.deepEqual([r.status, r.body], [403, { error: "own_request" }]);
     assert.equal((await video(w, id)).reviewed_at, null);
-    assert.ok((await requests(w, id)).every((q) => q.status === "pending"), "no decision was recorded");
+    assert.equal((await requests(w, id)).length, 0, "no request was made on her behalf, none decided");
     // Another administrator reviews it as ever.
     const other = await w.user("OtherAdmin", "programme_admin");
     assert.deepEqual((await post(other, id, { decision: "approved" })).body, { ok: true });
+  });
+});
+
+test("the review pane offers no decision on the reviewer's own teach-back, and says why in her language", { skip }, async () => {
+  const { teachBackHandler } = await import("../../apps/web/src/lib/approvals/handlers/teach-back.ts");
+  const { mayReviewTeachBack } = await import("../../apps/web/src/lib/rtt/teach-back.ts");
+  const db = await appDb();
+  const sentence = (locale: string) =>
+    (JSON.parse(readFileSync(join(SRC_DIR, "i18n", "locales", locale, "rtt.json"), "utf8")) as { teachBack: { error: Record<string, string> } })
+      .teachBack.error.own_request!;
+  await withWorld(async (w) => {
+    // A mentor's and an observer's own clips as well as the administrator's.
+    for (const who of [w.admin, w.mentor, w.observer]) {
+      const id = await w.clip(who);
+      const actor = { id: who.id, role: who.role };
+      assert.equal(await mayReviewTeachBack(db, actor, id), false, `${who.role}: not her own clip`);
+      assert.equal(await teachBackHandler.canDecide!(db, actor, id), false, `${who.role}: the handler agrees`);
+      const other = who === w.admin ? { id: w.observer.id, role: "observer" } : { id: w.admin.id, role: "programme_admin" };
+      assert.equal(await mayReviewTeachBack(db, other, id), true, "another reviewer may");
+
+      for (const locale of ["en", "hi", "bo"]) {
+        request.locale = locale;
+        const pane = await queuePage(who, { id });
+        assert.ok(!reviewForm(pane, id), `${who.role}/${locale}: no Approve / Request changes form`);
+        assert.ok(text(pane).includes(sentence(locale)), `${who.role}/${locale}: the pane says another reviewer must decide`);
+      }
+      request.locale = "en";
+    }
+
+    // A browser post (a stale tab) comes back to the clip with the sentence's code.
+    const id = await w.clip(w.admin);
+    const back = await post(w.admin, id, { decision: "approved" }, "text/html");
+    assert.equal(back.status, 303);
+    assert.match(back.location ?? "", new RegExp(`id=${id}&error=own_request#review$`));
+    assert.ok(text(await queuePage(w.admin, { id, error: "own_request" })).includes(sentence("en")));
   });
 });
 

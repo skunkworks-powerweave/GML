@@ -76,6 +76,7 @@ export type ReviewError =
   | "not_found"
   | "not_playable"
   | "not_allowed"
+  | "own_request"
   | "feedback_required"
   | "already_reviewed";
 
@@ -113,6 +114,8 @@ export async function reviewTeachBack(
     .limit(1);
   if (!video) return { ok: false, error: "not_found" };
   if (video.status !== "ready") return { ok: false, error: "not_playable" };
+  // Before the generic refusal, so she is told why: her own clip is not hers to decide.
+  if (video.submittedBy === input.actor.id) return { ok: false, error: "own_request" };
   if (!(await mayReviewTeachBack(db, input.actor, input.videoId))) return { ok: false, error: "not_allowed" };
   if (!isTeachBackDecision(input.decision)) return { ok: false, error: "invalid_decision" };
   const decision = input.decision;
@@ -149,9 +152,7 @@ export async function reviewTeachBack(
           ? "already_reviewed"
           : decided.error === "decision_not_allowed"
             ? "invalid_decision"
-            : decided.error === "own_request"
-              ? "not_allowed"
-              : decided.error;
+            : decided.error;
     return { ok: false, error };
   }
   return { ok: true, approvalId, decision, created };

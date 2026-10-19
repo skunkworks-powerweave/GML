@@ -263,7 +263,7 @@ test("a request page is 404 to anyone who may not decide it, and the pages speak
   });
 });
 
-test("a request she sent herself is shown to her without decision buttons, in words, and the action refuses it", { skip }, async () => {
+test("a request she sent herself is not in her queue; its page says why, in words, and the action refuses it", { skip }, async () => {
   const { decideAction } = await actions();
   const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
   const sentence = (locale: "en" | "hi" | "bo") => (loadMessages(locale) as any).approvals.actions.own_request as string;
@@ -274,17 +274,23 @@ test("a request she sent herself is shown to her without decision buttons, in wo
       const sadmin = await f.user("super_admin", "sa");
       // The programme admin is also the session's submitter (a teacher made an admin since).
       await c.query(`UPDATE approvals SET submitted_by_user_id = $1 WHERE id = $2`, [w.padmin, w.sessionApproval]);
+      const lib = await import("../../apps/web/src/lib/approvals/index.ts");
+      const { db } = await import("@gml/db");
       const { default: ApprovalsPage } = await queuePage();
       const { default: RequestPage } = await requestPage();
       as(w.padmin, "programme_admin");
 
+      // Not waiting on her: left out of the pending list (the badge counts the same list)...
+      const pending = async (id: string, role: string) => new Set((await lib.listApprovals(db as never, { id, role }, { limit: 1000 })).map((e) => e.id));
+      assert.equal((await pending(w.padmin, "programme_admin")).has(w.sessionApproval), false);
+      assert.equal((await pending(w.padmin, "programme_admin")).has(w.requestApproval), true, "a request nobody sent is still hers");
+      assert.equal((await pending(sadmin, "super_admin")).has(w.sessionApproval), true, "and another approver has it");
+
       for (const locale of ["en", "hi", "bo"] as const) {
         request.locale = locale;
         const queue = await render(await ApprovalsPage({ searchParams: Promise.resolve({}) }));
-        const card = queue.slice(queue.indexOf(`href="/approvals/${w.sessionApproval}"`));
-        const own = card.slice(0, card.indexOf("</li>"));
-        assert.ok(own.includes(sentence(locale)), `${locale}: the queue says why she cannot decide it`);
-        assert.doesNotMatch(own, /name="decision"/, `${locale}: and offers no decision`);
+        assert.ok(!queue.includes(`href="/approvals/${w.sessionApproval}"`), `${locale}: not on her queue`);
+        assert.ok(!queue.includes(sentence(locale)), `${locale}: and no card says she cannot decide it`);
         assert.match(queue, /name="decision"/, `${locale}: the other request is still hers to decide`);
 
         const page = await render(await RequestPage({ params: Promise.resolve({ id: w.sessionApproval }) }));
@@ -310,6 +316,9 @@ test("a request she sent herself is shown to her without decision buttons, in wo
       as(sadmin, "super_admin");
       const ok = await decideAction(undefined, form({ approvalId: w.sessionApproval, decision: "approved", comment: "" }));
       assert.equal(ok.decided, "approved", JSON.stringify(ok));
+      // Once decided it is history, which lists every request: hers included.
+      const history = await lib.listApprovals(db as never, { id: w.padmin, role: "programme_admin" }, { status: "approved", limit: 1000 });
+      assert.ok(history.some((e) => e.id === w.sessionApproval), "the decided request is in her Approved tab");
     } finally {
       request.locale = "en";
       signIn(null);

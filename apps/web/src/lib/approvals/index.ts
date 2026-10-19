@@ -201,7 +201,9 @@ export type QueueEntry = {
 /**
  * The queue `actor` sees: requests of the types they may decide, filtered by
  * status (default pending), newest first. Items a handler's canDecide refuses
- * (another mentor's mentee) are left out.
+ * (another mentor's mentee) are left out, and so are the pending requests the
+ * viewer sent herself: she may not decide them (own_request), so they are not
+ * waiting on her, in the list or in the menu badge that counts it.
  */
 export async function listApprovals(
   db: Db,
@@ -210,6 +212,7 @@ export async function listApprovals(
 ): Promise<QueueEntry[]> {
   const types = decidableTypes(actor).filter((t) => !opts.itemType || t === opts.itemType);
   if (types.length === 0) return [];
+  const status = opts.status ?? "pending";
   const submitter = sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.submittedByUserId})`;
   const decider = sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.decidedByUserId})`;
   const rows = await db
@@ -227,7 +230,14 @@ export async function listApprovals(
       comment: approvals.comment,
     })
     .from(approvals)
-    .where(and(inArray(approvals.itemType, types), eq(approvals.status, opts.status ?? "pending")))
+    .where(
+      and(
+        inArray(approvals.itemType, types),
+        eq(approvals.status, status),
+        // Null-safe: a request nobody submitted (a form, a legacy row) is everyone's to decide.
+        status === "pending" ? sql`${approvals.submittedByUserId} is distinct from ${actor.id}` : undefined,
+      ),
+    )
     .orderBy(desc(approvals.submittedAt))
     .limit(opts.limit ?? 200);
 
@@ -252,7 +262,10 @@ export async function pendingApprovalCount(db: Db, actor: Actor): Promise<number
 
 /** Each item's most recent request -- its state and the approver's comment -- for the owner's pages. */
 export async function latestApprovals(db: Db, itemType: ApprovalItemType, itemIds: string[]) {
-  const out = new Map<string, { status: string; comment: string | null; decidedAt: Date | null; submittedAt: Date }>();
+  const out = new Map<
+    string,
+    { status: string; comment: string | null; decidedAt: Date | null; submittedAt: Date; submittedByUserId: string | null }
+  >();
   if (itemIds.length === 0) return out;
   const rows = await db
     .select({
@@ -261,6 +274,7 @@ export async function latestApprovals(db: Db, itemType: ApprovalItemType, itemId
       comment: approvals.comment,
       decidedAt: approvals.decidedAt,
       submittedAt: approvals.submittedAt,
+      submittedByUserId: approvals.submittedByUserId,
     })
     .from(approvals)
     .where(and(eq(approvals.itemType, itemType), inArray(approvals.itemId, itemIds)))

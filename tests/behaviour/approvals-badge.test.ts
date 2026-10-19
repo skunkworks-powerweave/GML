@@ -68,3 +68,60 @@ test("the approvals badge counts what waits on an approver, and a teacher gets n
     }
   });
 });
+
+test("the badge and the queue leave out a request the viewer sent herself; a request nobody sent stays", { skip }, async () => {
+  const { loadNavCounts } = await import("../../apps/web/src/lib/chrome-counts.ts");
+  const { listApprovals } = await import("../../apps/web/src/lib/approvals/index.ts");
+  const { createRequire } = await import("node:module");
+  const { db } = createRequire(new URL("../../apps/web/package.json", import.meta.url))("@gml/db") as { db: never };
+  await withClient(async (c) => {
+    const t = tag("abo");
+    const ids: string[] = [];
+    const user = async (role: string) => {
+      const id = randomUUID();
+      await c.query(`INSERT INTO users (id, email, name, role) VALUES ($1, $2, $3, $4)`, [id, `${role}.${t}@example.test`, role, role]);
+      ids.push(id);
+      return id;
+    };
+    const padmin = await user("programme_admin");
+    const sadmin = await user("super_admin");
+    // Two account requests: one sent by padmin herself, one nobody sent (the public form).
+    const approvalFor = async (name: string, submittedBy: string | null) => {
+      const { rows: [req] } = await c.query(
+        `INSERT INTO account_requests (full_name, email, requested_role) VALUES ($1, $2, 'observer') RETURNING id`,
+        [`${name} ${t}`, `${name}.${t}@example.test`],
+      );
+      const { rows: [appr] } = await c.query(
+        `INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('account_request', $1, $2) RETURNING id`,
+        [req.id, submittedBy],
+      );
+      return { request: req.id as string, approval: appr.id as string };
+    };
+    const own = await approvalFor("own", padmin);
+    const open = await approvalFor("open", null);
+    try {
+      const listed = async (id: string, role: string) =>
+        new Set((await listApprovals(db, { id, role: role as never }, { limit: 1000 })).map((e) => e.id));
+      const mine = await listed(padmin, "programme_admin");
+      assert.equal(mine.has(own.approval), false, "the queue does not list the request she sent");
+      assert.equal(mine.has(open.approval), true, "a request with no submitter is hers to decide");
+      const theirs = await listed(sadmin, "super_admin");
+      assert.equal(theirs.has(own.approval), true, "another approver still sees it");
+      assert.equal(theirs.has(open.approval), true);
+
+      // The badge is the queue's count: one less for her than for the other
+      // approver. Other files add and remove requests meanwhile, so read both
+      // again until nothing moved between the two reads.
+      let gap = NaN;
+      for (let i = 0; i < 10 && gap !== 1; i++) {
+        const [a, p] = [(await loadNavCounts(sadmin, "super_admin")).approvals!, (await loadNavCounts(padmin, "programme_admin")).approvals!];
+        gap = a - p;
+      }
+      assert.equal(gap, 1, "her badge does not count the request she sent");
+    } finally {
+      await c.query(`DELETE FROM approvals WHERE id = ANY($1::uuid[])`, [[own.approval, open.approval]]);
+      await c.query(`DELETE FROM account_requests WHERE id = ANY($1::uuid[])`, [[own.request, open.request]]);
+      await c.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids]);
+    }
+  });
+});
