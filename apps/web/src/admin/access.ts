@@ -16,9 +16,14 @@
 // mentor; `validate` runs that rule (and any like it) after zod.
 
 import "server-only";
+import { eq } from "drizzle-orm";
+import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
+import { users } from "@gml/db/schema";
 import { ADMIN_ROLES, type RoleName } from "@gml/shared/auth/roles";
 import { getActiveGrant } from "@/lib/gates";
+import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { touches } from "./rules";
 import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
 
 /**
@@ -60,6 +65,43 @@ export async function entityFilledColumns(
 }
 
 /**
+ * A field that declares `userRoles` links to a login of those roles, and a
+ * live one: the same accounts its picker offers (admin/references.ts). The
+ * picker only filters, so a posted id or a CSV id used to link ANY account,
+ * an administrator's included. Judged when the field is set or changed, so a
+ * link stored long ago (an account since given another role) does not block an
+ * unrelated edit.
+ */
+async function wrongAccounts(
+  entity: AdminEntity,
+  row: Record<string, unknown>,
+  before: Record<string, unknown> | undefined,
+  conn: AdminDb,
+): Promise<Record<string, AdminMessage>> {
+  const problems: Record<string, AdminMessage> = {};
+  for (const [field, meta] of Object.entries(entity.fields ?? {})) {
+    const id = row[field];
+    if (!meta.userRoles?.length || typeof id !== "string" || !id || !touches([field], row, before)) continue;
+    const [account] = await conn
+      .select({ role: users.role, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    // An account that is not there is the foreign key's to report.
+    if (!account) continue;
+    if (account.deletedAt) {
+      problems[field] = { key: "validation.accountDeleted" };
+    } else if (!meta.userRoles.includes(account.role as RoleName)) {
+      const t = await getTranslations("adminData");
+      const alternatives = new Intl.ListFormat(INTL_LOCALE[normalizeLocale(await getLocale())], { type: "disjunction" });
+      const roles = alternatives.format(meta.userRoles.map((r) => t(`references.roleNoun.${r}`)));
+      problems[field] = { key: "validation.accountRole", values: { roles } };
+    }
+  }
+  return problems;
+}
+
+/**
  * The entity's database-backed field errors for a zod-valid row, or null:
  * field -> message key (admin/labels.ts problemsText says them).
  * `before` is the stored row an update replaces (absent on create); `conn` is
@@ -74,6 +116,9 @@ export async function entityRowProblems(
   conn: AdminDb = db as unknown as AdminDb,
   memo?: RowLookups,
 ): Promise<Record<string, AdminMessage> | null> {
-  if (!entity.validate) return null;
-  return entity.validate(conn, row, before, memo);
+  const accounts = await wrongAccounts(entity, row, before, conn);
+  const rules = (await entity.validate?.(conn, row, before, memo)) ?? {};
+  // The entity's own message for a field wins (a cycle's observer must also be active).
+  const problems = { ...accounts, ...rules };
+  return Object.keys(problems).length ? problems : null;
 }

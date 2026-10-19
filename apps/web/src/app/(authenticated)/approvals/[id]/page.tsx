@@ -125,7 +125,11 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           <h2 id="approval-decision" style={{ fontSize: 16, fontWeight: 600 }}>
             {t("detail.decision")}
           </h2>
-          {approval.status === "pending" ? (
+          {approval.status === "pending" && approval.submittedByUserId === actor.id ? (
+            <p role="note" data-testid="own-request" style={{ fontSize: 13, color: "var(--rust)" }}>
+              {t("actions.own_request")}
+            </p>
+          ) : approval.status === "pending" ? (
             <DecisionForm key={approval.id} approvalId={approval.id} decisions={decisionsFor(approval.itemType)} />
           ) : (
             <>

@@ -7,7 +7,8 @@ import "server-only";
 //                       "pending"), the approvers get an inbox message
 //   decideApproval      an approver approves, requests changes or rejects:
 //                       the row records who, when and why, the handler applies
-//                       it to the item, the submitter gets an inbox message
+//                       it to the item, the submitter gets an inbox message.
+//                       Never the submitter herself (own_request)
 //   listApprovals /     the queue and its count, for what the viewer may decide
 //   pendingApprovalCount
 //   latestApprovals     each item's most recent request: its state and the
@@ -34,7 +35,7 @@ export type { ItemSummary } from "./types";
 
 export type ApprovalResult =
   | { ok: true; approvalId: string }
-  | { ok: false; error: "not_allowed" | "already_pending" | "not_pending" | "comment_required" | "not_found" | "decision_not_allowed" };
+  | { ok: false; error: "not_allowed" | "already_pending" | "not_pending" | "comment_required" | "not_found" | "decision_not_allowed" | "own_request" };
 
 /** The notification kind approvals write (lib/notification-kinds.ts). */
 const NOTIFY_KIND = "approval";
@@ -124,6 +125,9 @@ export async function decideApproval(
   if (row.status !== "pending") return { ok: false, error: "not_pending" };
   const handler = APPROVAL_HANDLERS[row.itemType];
   if (!hasAnyRole(input.actor.role, handler.deciderRoles)) return { ok: false, error: "not_allowed" };
+  // No self-review (plan E.8), for every item type: a login can both submit and
+  // decide (a teacher made an admin after she enrolled; a mentor's own clip).
+  if (row.submittedByUserId === input.actor.id) return { ok: false, error: "own_request" };
   if (handler.canDecide && !(await handler.canDecide(db, input.actor, row.itemId))) return { ok: false, error: "not_allowed" };
   if (!decisionsFor(row.itemType).includes(input.decision)) return { ok: false, error: "decision_not_allowed" };
 
@@ -187,6 +191,7 @@ export type QueueEntry = {
   note: string | null;
   submittedAt: Date;
   submittedBy: string | null;
+  submittedByUserId: string | null;
   decidedAt: Date | null;
   decidedBy: string | null;
   comment: string | null;
@@ -216,6 +221,7 @@ export async function listApprovals(
       note: approvals.note,
       submittedAt: approvals.submittedAt,
       submittedBy: submitter,
+      submittedByUserId: approvals.submittedByUserId,
       decidedAt: approvals.decidedAt,
       decidedBy: decider,
       comment: approvals.comment,
