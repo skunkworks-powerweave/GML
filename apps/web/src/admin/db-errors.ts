@@ -118,6 +118,8 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
       [/the session is cancelled/, "dbError.attendanceSessionCancelled"],
       [/is for a teacher/, "dbError.attendanceRttTeacher"],
       [/enrolment in the session/, "dbError.attendanceEnrolmentCohort"],
+      [/marks on the session that no longer fit/, "dbError.attendanceSessionHasMarks"],
+      [/marks of the enrolment on sessions/, "dbError.attendanceEnrolmentHasMarks"],
     ],
   },
   training_observation_consistent: {
