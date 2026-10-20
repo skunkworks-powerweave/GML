@@ -134,16 +134,23 @@ Each item: implemented by a Sonnet agent or the lead on a task branch, reviewed 
 | SEC-3 Self-review (approvals, teach-back, observation sign-off) | IMPLEMENTED | 187078f, 82e3ab6, 621a96b: nobody decides a request she sent or her own cycle; requests leave her queue and badge. Tests: `approvals-core`, `approvals-queue`, `approvals-badge`, `observation-signoff`, `teach-back-approval` |
 | SEC-3 `userRoles` enforced on the server | IMPLEMENTED | c36f514: grid and CSV refuse a login of another role. Test: `admin-user-roles` |
 | SEC-4 Consent replacement | IMPLEMENTED | 61a60c7, f9ca409: a participant cannot replace a received or verified form (her programme's or a general one) and files only under a programme she is enrolled in. Test: `documents-api` |
-| SEC-6 An enrolment's person is fixed once it has records | IMPLEMENTED | task/sec-final: `_post/022` trigger. Test: `admin-programme-enrolments` |
-| SEC-7 No self-review for consent, completion, attendance | IMPLEMENTED | task/sec-final. Tests: `consent-review`, `programme-completion`, `rtt-attendance-marking`, `cohort-attendance` |
+| SEC-6 An enrolment's person is fixed once it has records | IMPLEMENTED | d0efc4b, 2157707, 4b6ea6c (a closed enrolment too): `_post/022` trigger. Test: `admin-programme-enrolments` |
+| SEC-7 No self-review for consent, completion, attendance | IMPLEMENTED | 6922740. Tests: `consent-review`, `programme-completion`, `rtt-attendance-marking`, `cohort-attendance` |
 | FLOW-5 Enrolment takes its programme's kind of person | IMPLEMENTED | a4ac472, 82e3ab6 (workflow fixed once enrolled). Test: `admin-programme-enrolments` |
 | FLOW-6 Admin uploads a paper consent | IMPLEMENTED | 518ebf1. Test: `admin-ascend-participant-detail` |
 | FLOW-7 Webinar minutes | IMPLEMENTED | b32179c, f0215ae, ce7163f (own refusal sentence). Test: `cohort-attendance` |
 | FLOW-11, FLOW-12, AS-06 lows, TA-09 low, plurals | IMPLEMENTED | b32179c, 97ecc9e, 518ebf1, 62b15c5, 30913fe |
-| DB-1, DB-2, DB-4, DB-5, DB-7, DB-8/RTT-5, DB-9 | IMPLEMENTED | `_post/022`, migrate.ts lock_timeout, purge (c3df0e5..43dc6cd, b6f46d2, fd011f1, ce7163f, task/sec-final). DB-5 residual: one rare retryable deadlock pair (release-readiness.md) |
+| DB-1, DB-2, DB-4, DB-5, DB-7, DB-8/RTT-5, DB-9 | IMPLEMENTED | `_post/022`, migrate.ts lock_timeout, purge (c3df0e5..43dc6cd, b6f46d2, fd011f1, ce7163f, d0efc4b). DB-5 residual: one rare retryable deadlock pair (release-readiness.md) |
 | RTT-1, RTT-6 Meeting counts; FLOW-9, FLOW-10; TP-07 | IMPLEMENTED | 2cdaea2, 2ef242f, 996a8d9, d8a7a7d, 97546bc |
 | Sign-in to Settings for an administrator-set password | IMPLEMENTED | ea9ebed (found by e2e 05). Test: `auth-initial-password` |
 | Integrated frontend: Home items for members and multi-role teachers, admin Programmes nav and panel with programme filter (AR-02 dashboard filter), ASCEND subtitle | IMPLEMENTED (integration branch) | 3c64c76, 1638659. Test: `dashboard-programmes`, `ui-redesign-nav` |
 | BQ-20 proposed default | PREPARED, NOT MERGED | `task/bq-20-proposed` (16d0d4b): waits for the owner's decision |
 | Local demo on real Supabase Auth and Storage | IMPLEMENTED | 8d507e2: `scripts/demo/` (gml-demo stack, up/down), `seed_demo.ts`, `docs/demo/RUNBOOK.md`, `DEMO-SCRIPT.md` |
 | Browser E2E suite (Playwright) | IMPLEMENTED | d579297, 1fd4328 (integration): 01-roles, 02-permissions (desktop and phone), 03-ascend, 04-rtt, 05-admin. 81 pass, 0 fail, 1 skipped (the sign-in defect, since fixed) on two fresh resets |
+| Grid refusal names the field by its label; a refused save keeps its dropdown choices (found by e2e 05, demo step 1.4) | IMPLEMENTED | b3c9523. Tests: `admin-programme-enrolments`, `learner-class-consistency`, e2e 05 |
+| Login keeps the literal safe redirect (governance test_005 caught ea9ebed's ternary) | IMPLEMENTED | b3c9523. Test: `test_005_authjs_credentials` |
+| E2E review fixes: refused sign-ins wait for the refusal, first sign-in lands on Settings, exact Home figures, checks after reload, explicit project order | IMPLEMENTED (integration branch) | 6c81b6c |
+| E2E 06: the journeys' screens on a phone, read only | IMPLEMENTED (integration branch) | 7a74060 |
+| Demo docs current on both branches, naming the branch to run | IMPLEMENTED | 162a34f, 662ddd1, 1238ed4 |
+| Final verification on the final commits | SEE test-evidence.md | |
+| Final demo readiness report | SEE docs/demo/FINAL-DEMO-READINESS-REPORT.md | |
