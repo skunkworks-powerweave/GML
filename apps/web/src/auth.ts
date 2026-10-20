@@ -287,7 +287,7 @@ export type SignInError =
 export async function signInWithPassword(
   email: string,
   password: string,
-): Promise<{ error: SignInError | null; userId?: string }> {
+): Promise<{ error: SignInError | null; userId?: string; mustChangePassword?: boolean }> {
   const allowed = await signInAllowed(email);
   if (allowed === "unavailable") return { error: "unavailable" };
   if (allowed === "limited") return { error: "rate_limited" };
@@ -307,7 +307,7 @@ export async function signInWithPassword(
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
       return { error: record === "locked" ? "inactive" : "unavailable" };
     }
-    return { error: null, userId };
+    return { error: null, userId, mustChangePassword: mustChangePassword(data.user?.app_metadata) };
   } catch {
     return { error: "unavailable" };
   }

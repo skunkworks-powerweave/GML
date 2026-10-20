@@ -111,12 +111,15 @@ test("the badge and the queue leave out a request the viewer sent herself; a req
 
       // The badge is the queue's count: one less for her than for the other
       // approver. Other files add and remove requests meanwhile, so read both
-      // again until nothing moved between the two reads.
+      // again until two readings in a row agree, and only then judge the gap.
       let gap = NaN;
-      for (let i = 0; i < 10 && gap !== 1; i++) {
+      let settled = false;
+      for (let i = 0; i < 10 && !settled; i++) {
         const [a, p] = [(await loadNavCounts(sadmin, "super_admin")).approvals!, (await loadNavCounts(padmin, "programme_admin")).approvals!];
+        settled = a - p === gap;
         gap = a - p;
       }
+      assert.ok(settled, "the two counts never settled");
       assert.equal(gap, 1, "her badge does not count the request she sent");
     } finally {
       await c.query(`DELETE FROM approvals WHERE id = ANY($1::uuid[])`, [[own.approval, open.approval]]);

@@ -24,6 +24,8 @@
 //   - a CSV names the teacher, programme, cohort, enrolment and phase;
 //   - an enrolment with phase rows is not deleted (those rows would vanish
 //     unaudited).
+//   - the person on an enrolment is fixed once it has attempts, attendance marks
+//     or phase rows (the records would pass to someone else), said in words.
 //
 // Executed: the registry as it is; the real create/update/delete actions and
 // the CSV import as a signed-in administrator, against Postgres.
@@ -32,7 +34,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { getTableName } from "drizzle-orm";
-import { needsDatabase, withClient, tag } from "./_harness.js";
+import { Client } from "pg";
+import { needsDatabase, withClient, tag, DATABASE_URL } from "./_harness.js";
 import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { withRowFault } from "./_fake_gotrue.ts";
@@ -235,6 +238,44 @@ test("a programme that has enrolments keeps its workflow, in words in each langu
       assert.equal(await workflowOf(), "rtt");
     } finally {
       request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+test("a workflow change waits for an enrolment being added to the programme, then finds it and is refused", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("pe-wf-race");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    try {
+      const w = await world(f, t);
+      const leader = await f.row("ascend_participants", { full_name: `Angmo ${t}`, institution_kind: "na" });
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [leader]);
+      as(w.padmin, "programme_admin");
+      const workflowOf = async () => (await c.query(`SELECT workflow FROM programmes WHERE id = $1`, [w.prog2])).rows[0].workflow;
+
+      // The enrolment is not committed, so a count cannot see it; its only key into the programme is its cohort.
+      await a.query("BEGIN");
+      await a.query(`INSERT INTO programme_enrolments (programme_id, cohort_id, ascend_participant_id) VALUES ($1, $2, $3)`, [w.prog2, w.cohort2, leader]);
+      const changing = update("programmes", w.prog2, { code: w.prog2Code, name: `Other ${t}`, workflow: "rtt", active: "true" });
+      const pid = (await a.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+      let waited = false;
+      const until = Date.now() + 5_000;
+      while (!waited && Date.now() < until) {
+        waited = (await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0;
+        if (!waited) await new Promise((done) => setTimeout(done, 50));
+      }
+      await a.query("COMMIT");
+      const refused = await changing;
+      assert.ok(waited, "the change did not wait for the enrolment being added");
+      assert.equal(refused.ok, false, JSON.stringify(refused));
+      assert.match(refused.error ?? "", /has 1 enrolment, so its workflow cannot be changed/, JSON.stringify(refused));
+      assert.equal(await workflowOf(), "tracking", "nothing changed");
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
       await f.cleanup();
     }
   });
@@ -516,6 +557,96 @@ test("an enrolment's phase row takes the enrolment's programme, must be a phase 
       assert.equal(await remove("programme-enrolments", enrolment), null, "with its phase rows removed (and audited), it can go");
       // The refused attempt is logged as a failure; the delete itself is audited in its transaction.
       assert.deepEqual((await auditOf(f, "programme-enrolments", enrolment)).map((a) => a.action), ["admin.row.delete.failed", "admin.row.delete"]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+// SEC-6: attempts (and the evidence files served through ownAttempt), feedback, marks and
+// phases follow the enrolment, so changing who it is for handed them to someone else.
+test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or phases -- from the grid, a CSV and raw SQL; one without records can still be repointed", { skip }, async () => {
+  const { importCsv } = await csv();
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  const { request } = await import("./_ui.js");
+  await withClient(async (c) => {
+    const t = tag("pe-person");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      as(w.padmin, "programme_admin");
+      const person = (name: string) => f.row("ascend_participants", { full_name: `${name} ${t}`, institution_kind: "na" });
+      const [dolma, tashi, pema, anna] = [await person("Dolma"), await person("Tashi"), await person("Pema"), await person("Anna")];
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = ANY($1::uuid[])`, [[dolma, tashi, pema, anna]]);
+      const enrol = (participant: string) => f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: w.cohort2, ascend_participant_id: participant });
+      const withAttempt = await enrol(dolma);
+      const withMark = await enrol(tashi);
+      const bare = await enrol(pema);
+      const rttWithPhase = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+
+      const task = await f.row("assignments", { programme_id: w.prog2, cohort_id: null, title: `Plan ${t}` });
+      await f.row("assignment_submissions", { assignment_id: task, programme_id: w.prog2, enrolment_id: withAttempt, attempt: 1 });
+      const session = await f.row("rtt_sessions", { programme_id: w.prog2, cohort_id: w.cohort2, sequence: 1, title: `S1 ${t}`, scheduled_at: new Date() });
+      await f.row("rtt_attendance", { rtt_session_id: session, enrolment_id: withMark, status: "present" });
+      await f.row("enrolment_phases", { enrolment_id: rttWithPhase, programme_id: RTT, phase_id: w.rttPhase, status: "in_progress" });
+
+      const personOf = async (id: string) =>
+        (await c.query(`SELECT teacher_id, ascend_participant_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0] as { teacher_id: string | null; ascend_participant_id: string | null };
+      const base = { programmeId: w.prog2, cohortId: w.cohort2, status: "active", source: "manual" };
+      const rttBase = { programmeId: RTT, cohortId: RTT_ALL, status: "active", source: "manual" };
+      const words = (loadMessages("en") as any).adminData.dbError.enrolmentHasRecords as string;
+      assert.ok(words.length > 0 && !/programme_enrolment_person_fixed/.test(words));
+
+      // The grid: said in words, nothing changed, whichever record the enrolment holds.
+      for (const [why, id, values, before] of [
+        ["an attempt", withAttempt, { ...base, ascendParticipantId: anna }, { teacher_id: null, ascend_participant_id: dolma }],
+        ["an attendance mark", withMark, { ...base, ascendParticipantId: anna }, { teacher_id: null, ascend_participant_id: tashi }],
+        ["a phase record", rttWithPhase, { ...rttBase, teacherId: w.t2 }, { teacher_id: w.t1, ascend_participant_id: null }],
+      ] as const) {
+        const refused = await update("programme-enrolments", id, values);
+        assert.equal(refused.ok, false, `${why}: ${JSON.stringify(refused)}`);
+        assert.equal(refused.error, words, `${why}: in words, no constraint name`);
+        assert.deepEqual(await personOf(id), before, `${why}: the refused change changed nothing`);
+      }
+      // The same sentence in Hindi and Bhoti.
+      try {
+        for (const locale of ["hi", "bo"] as const) {
+          request.locale = locale;
+          const said = ((loadMessages(locale) as any).adminData.dbError.enrolmentHasRecords) as string;
+          const refused = await update("programme-enrolments", withAttempt, { ...base, ascendParticipantId: anna });
+          assert.equal(refused.error, said, locale);
+          assert.notEqual(said, words, locale);
+        }
+      } finally {
+        request.locale = "en";
+      }
+
+      // Any writer: raw SQL, to a participant or a teacher, or from one kind of person to the other.
+      const rule = (e: { code?: string; constraint?: string }) => e.code === "23514" && e.constraint === "programme_enrolment_person_fixed";
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET ascend_participant_id = $2 WHERE id = $1`, [withAttempt, anna]), rule, "attempt, raw SQL");
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET ascend_participant_id = $2 WHERE id = $1`, [withMark, anna]), rule, "mark, raw SQL");
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET teacher_id = $2 WHERE id = $1`, [rttWithPhase, w.t2]), rule, "phase, raw SQL");
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET teacher_id = $2, ascend_participant_id = NULL WHERE id = $1`, [rttWithPhase, w.t2]), rule, "phase, both columns");
+      // A CSV update by id goes through the same table.
+      const viaCsv = await importCsv("programme-enrolments", ["id,programme,cohort,ascendParticipant", `${withAttempt},${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},Anna ${t}`].join("\n"));
+      assert.equal(viaCsv.errors.length, 1, JSON.stringify(viaCsv));
+      assert.equal(viaCsv.errors[0]!.message, words, JSON.stringify(viaCsv));
+      assert.deepEqual(await personOf(withAttempt), { teacher_id: null, ascend_participant_id: dolma });
+
+      // What is not the person stays editable, and writing the same person again is no change.
+      assert.equal((await update("programme-enrolments", withAttempt, { ...base, ascendParticipantId: dolma, status: "paused", statusReason: "away" })).ok, true, "status, same person");
+      await c.query(`UPDATE programme_enrolments SET ascend_participant_id = ascend_participant_id, teacher_id = teacher_id, status = 'active' WHERE id = $1`, [withAttempt]);
+
+      // A closed enrolment is a record too: an RTT one with only its outcome, say.
+      const sonam = await person("Sonam");
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [sonam]);
+      const closed = await f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: w.cohort2, ascend_participant_id: sonam, status: "completed", ended_on: new Date() });
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET ascend_participant_id = $2 WHERE id = $1`, [closed, dolma]), rule, "closed, raw SQL");
+
+      // No records yet: the person can still be corrected.
+      const fixed = await update("programme-enrolments", bare, { ...base, ascendParticipantId: anna });
+      assert.equal(fixed.ok, true, JSON.stringify(fixed));
+      assert.deepEqual(await personOf(bare), { teacher_id: null, ascend_participant_id: anna });
     } finally {
       await f.cleanup();
     }

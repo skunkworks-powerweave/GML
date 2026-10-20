@@ -46,7 +46,7 @@ const CHOSEN: Record<string, { bg: string; ink: string }> = {
   excused: { bg: "var(--paper-2)", ink: "var(--ink-2)" },
 };
 
-const ERRORS = new Set(["not_on_roster", "invalid", "cancelled"]);
+const ERRORS = new Set(["not_on_roster", "invalid", "cancelled", "minutes_not_attended"]);
 
 export default async function AttendanceSessionPage({
   params,
@@ -58,8 +58,8 @@ export default async function AttendanceSessionPage({
   // A malformed id is a session that does not exist, not a Postgres 500.
   const id = uuidOrNotFound((await params).rttSessionId);
   const { isAdmin, viewer, session: actor } = await requireAttendanceMarker(id);
-  // A trainer is not on her own roster (no self-marking; ./actions.ts refuses it too).
-  const except = isAdmin ? undefined : actor.user.id;
+  // Nobody is on her own roster, an admin included (no self-marking; ./actions.ts refuses it too).
+  const except = actor.user.id;
   const sp = await searchParams;
   const t = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];

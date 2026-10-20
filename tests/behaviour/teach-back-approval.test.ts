@@ -462,7 +462,12 @@ test("the review pane offers no decision on the reviewer's own teach-back, and s
     const back = await post(w.admin, id, { decision: "approved" }, "text/html");
     assert.equal(back.status, 303);
     assert.match(back.location ?? "", new RegExp(`id=${id}&error=own_request#review$`));
-    assert.ok(text(await queuePage(w.admin, { id, error: "own_request" })).includes(sentence("en")));
+    for (const locale of ["en", "hi", "bo"]) {
+      request.locale = locale;
+      const refused = text(await queuePage(w.admin, { id, error: "own_request" }));
+      assert.equal(refused.split(sentence(locale)).length - 1, 1, `${locale}: the sentence once, not as a note and an alert`);
+    }
+    request.locale = "en";
   });
 });
 

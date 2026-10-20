@@ -309,7 +309,7 @@ export async function storeAssignmentFile(input: { actor: Actor; submissionId: s
 }
 
 export type ConsentChange = "verified" | "rejected" | "withdrawn" | "erased";
-export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "forbidden" | "state" | "note_required" };
+export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "forbidden" | "state" | "note_required" | "own_request" };
 
 /** From which statuses each change may be made. */
 const FROM: Record<ConsentChange, readonly string[]> = {
@@ -327,6 +327,10 @@ const FROM: Record<ConsentChange, readonly string[]> = {
  * audit row commit together; the object is removed after the commit (a failure
  * there is logged for the erasure runbook in docs/operations.md, and the
  * document already answers 410).
+ *
+ * No self-review (plan E.8): nobody verifies or rejects the form of the
+ * participant whose login is her own (own_request). Recording her own
+ * withdrawal or erasing her own form is no review, and stays open to her.
  */
 export async function changeConsent(actor: Actor, consentId: string, change: ConsentChange, note: string | null): Promise<ChangeResult> {
   if (!hasAnyRole(actor.role, ADMIN_ROLES) || (change === "erased" && actor.role !== "super_admin")) {
@@ -336,11 +340,20 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
   const now = new Date();
   const result = await db.transaction(async (tx) => {
     const [c] = await tx
-      .select({ status: consentDocuments.status, fileId: consentDocuments.fileId, participantId: consentDocuments.participantId })
+      .select({
+        status: consentDocuments.status,
+        fileId: consentDocuments.fileId,
+        participantId: consentDocuments.participantId,
+        participantUserId: ascendParticipants.userId,
+      })
       .from(consentDocuments)
+      .innerJoin(ascendParticipants, eq(ascendParticipants.id, consentDocuments.participantId))
       .where(eq(consentDocuments.id, consentId))
-      .for("update");
+      .for("update", { of: consentDocuments });
     if (!c) return { ok: false as const, error: "not_found" as const };
+    if ((change === "verified" || change === "rejected") && c.participantUserId === actor.id) {
+      return { ok: false as const, error: "own_request" as const };
+    }
     if (!FROM[change].includes(c.status)) return { ok: false as const, error: "state" as const };
     const reviewed = change === "verified" || change === "rejected";
     await tx

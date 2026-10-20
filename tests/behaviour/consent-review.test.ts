@@ -5,6 +5,7 @@
 // a super admin erases, after confirming, and an erased form is gone from
 // storage and answers 410 while its row stays as the record. Every change is
 // audited in its transaction; nobody else gets the page.
+// Nobody verifies or rejects the form of the participant whose login is her own.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -102,6 +103,70 @@ test("verify, reject with a reason, withdraw, and a super admin's erasure", { sk
       signIn(null);
       request.supabaseAdmin = undefined;
       await storage.close();
+      await f.cleanup();
+    }
+  });
+});
+
+// SEC-7: plan E.8, no self-review. An admin who is also a participant verified her own form.
+test("SEC-7: nobody verifies or rejects her own consent form (own_request), said in words on the page; another admin can; recording her own withdrawal is no review", { skip }, async () => {
+  const page = await import("../../apps/web/src/app/(authenticated)/admin/programmes/consent/page.tsx");
+  const { consentAction } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/consent/actions.ts");
+  const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  await withClient(async (c) => {
+    const t = tag("consent-self");
+    const f = fixture(c, t);
+    try {
+      const pa = { id: await f.user("programme_admin", "pa"), role: "programme_admin" as const };
+      const colleague = { id: await f.user("programme_admin", "pb"), role: "programme_admin" as const };
+      const mine = await f.row("ascend_participants", { full_name: `Pema ${t}`, institution_kind: "na", user_id: pa.id });
+      const hers = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na" });
+      const received = async (participant: string, n: number) =>
+        f.row("consent_documents", {
+          participant_id: participant,
+          file_id: await f.row("files", { bucket: "documents", object_key: `consent/${t}/${n}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" }),
+          status: "received",
+        });
+      const [ownForm, otherForm] = [await received(mine, 1), await received(hers, 2)];
+      f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = ANY($1::uuid[])`, [[mine, hers]]);
+      const status = async (id: string) => (await c.query(`SELECT status, reviewed_by_user_id FROM consent_documents WHERE id = $1`, [id])).rows[0] as { status: string; reviewed_by_user_id: string | null };
+      const PAGE = "/admin/programmes/consent";
+      const act = (who: { id: string; role: string }, fields: Record<string, string>) => {
+        signIn(who);
+        return outcome(() => consentAction(form(fields)));
+      };
+
+      // Verify and reject (with its reason) are refused on her own form, whoever the form's other party is.
+      assert.deepEqual(await changeConsent(pa, ownForm, "verified", null), { ok: false, error: "own_request" });
+      assert.deepEqual(await changeConsent(pa, ownForm, "rejected", "Unsigned"), { ok: false, error: "own_request" });
+      assert.deepEqual(await act(pa, { consentId: ownForm, change: "verified" }), { kind: "redirect", location: `${PAGE}?error=own_request` });
+      assert.deepEqual(await act(pa, { consentId: ownForm, change: "rejected", note: "Unsigned" }), { kind: "redirect", location: `${PAGE}?error=own_request` });
+      assert.deepEqual(await status(ownForm), { status: "received", reviewed_by_user_id: null }, "nothing changed");
+      assert.deepEqual(await changeConsent(pa, otherForm, "verified", null), { ok: true }, "another participant's form is hers to review");
+      assert.equal((await status(otherForm)).reviewed_by_user_id, pa.id);
+
+      // Another admin decides it.
+      assert.deepEqual(await act(colleague, { consentId: ownForm, change: "verified" }), { kind: "redirect", location: `${PAGE}?done=verified` });
+      assert.deepEqual(await status(ownForm), { status: "verified", reviewed_by_user_id: colleague.id });
+      // Recording that she withdrew her own consent is her right, not a review.
+      assert.deepEqual(await act(pa, { consentId: ownForm, change: "withdrawn" }), { kind: "redirect", location: `${PAGE}?done=withdrawn` });
+
+      // The queue says it in her language.
+      try {
+        for (const locale of ["en", "hi", "bo"] as const) {
+          request.locale = locale;
+          signIn(pa);
+          const r = await outcome(async () => render(withAppRouter(await page.default({ searchParams: Promise.resolve({ error: "own_request" }) }))));
+          const said = ((loadMessages(locale) as any).admin.consent.error.own_request) as string;
+          assert.ok(said.length > 0, locale);
+          assert.ok(String((r as { value: unknown }).value).includes(said), `${locale}: the page shows the sentence`);
+        }
+      } finally {
+        request.locale = "en";
+      }
+    } finally {
+      signIn(null);
       await f.cleanup();
     }
   });

@@ -111,6 +111,14 @@ test("an account an administrator creates must change its password before using 
   assert.ok(res.ok, JSON.stringify(res));
   assert.equal(fakeUserByEmail(email)?.appMetadata.must_change_password, true, "the initial password must be marked for change");
 
+  // The sign-in itself goes to Settings, so the address bar names the page shown (e2e 05 found
+  // /dashboard in the bar over the Settings page when the proxy redirected a client navigation).
+  resetRequest({ "x-real-ip": IP });
+  const { loginAction } = await import("../../apps/web/src/app/login/actions.ts");
+  assert.deepEqual(await outcome(() => loginAction(undefined, form({ email, password: initial, from: "/dashboard" }))), {
+    kind: "redirect",
+    location: "/settings?password=required",
+  });
   await signInThroughApp(email, initial);
   assert.equal(await proxyRedirect("/dashboard"), "/settings?password=required", "every page sends them to Settings first");
   assert.equal(await proxyRedirect("/observation/123"), "/settings?password=required");

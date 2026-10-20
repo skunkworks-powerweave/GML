@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const DONE = new Set(["completed", "not_completed"]);
-const ERRORS = new Set(["invalid", "not_found", "not_open", "reason_required", "forbidden"]);
+const ERRORS = new Set(["invalid", "not_found", "not_open", "reason_required", "forbidden", "own_request"]);
 
 export default async function CohortPage({
   params,

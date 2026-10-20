@@ -579,7 +579,8 @@
       "not_found": "That form is not there any more.",
       "forbidden": "Only a super admin can erase a form.",
       "state": "That form has already moved on; reload the page.",
-      "note_required": "Say why the form is rejected."
+      "note_required": "Say why the form is rejected.",
+      "own_request": "This is your own form, so you cannot verify or reject it. Another admin has to."
     },
     "waiting": "{count, plural, =0 {Waiting for review} one {# waiting for review} other {# waiting for review}}",
     "none": "Nothing is waiting.",
@@ -685,7 +686,8 @@
       "not_found": "That enrolment is not in this cohort.",
       "not_open": "That enrolment is already closed.",
       "reason_required": "Say why the programme was not completed.",
-      "forbidden": "Only programme admins record completion."
+      "forbidden": "Only programme admins record completion.",
+      "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to."
     },
     "download": "Download as CSV",
     "allocation": {

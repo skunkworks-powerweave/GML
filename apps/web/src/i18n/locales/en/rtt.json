@@ -488,6 +488,7 @@
     "error": {
       "not_on_roster": "One of those teachers is not on this session's roster. Nothing was saved.",
       "invalid": "That form could not be read. Nothing was saved.",
+      "minutes_not_attended": "Minutes count only for someone marked Present or Late. Clear the minutes of anyone else, or change their mark. Nothing was saved.",
       "cancelled": "This session was cancelled. Nothing was saved."
     },
     "rosterIntroCohort": "{cohort}: everyone enrolled, and anyone already marked here.",

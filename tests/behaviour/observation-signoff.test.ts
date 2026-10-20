@@ -417,6 +417,7 @@ test("an administrator who sent a cycle for sign-off does not sign it off hersel
         assert.ok(text(page).includes(msg(locale, "observation.cycle.errors.own_request")), `${locale}: another approver must decide`);
         const refused = text(await renderCycle(w.admin, cyc.id, { error: "own_request" }));
         assert.ok(refused.includes(msg(locale, "observation.cycle.errors.own_request")), `${locale}: the redirect from the action says it`);
+        assert.equal(refused.split(msg(locale, "observation.cycle.errors.own_request")).length - 1, 1, `${locale}: once, not as a banner and a note`);
       }
       request.locale = "en";
       const mentorPage = await renderCycle(w.mentor, cyc.id);
