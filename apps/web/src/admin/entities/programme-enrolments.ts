@@ -25,8 +25,10 @@ import { touches } from "../rules";
 // (active or paused) enrolment per programme (programme_enrolments_open_*_uq),
 // and an open enrolment has no end date while a closed one has one
 // (programme_enrolments_open_check). Once an enrolment has attempts, attendance
-// marks or phase rows, its person is fixed (_post/022, SEC-6; db-errors.ts says
-// it). One rule is this entity's alone: the
+// marks or phase rows, or is closed, its person is fixed (_post/022, SEC-6;
+// db-errors.ts says it). The Status column stays the admin's way to correct an
+// outcome, her own included (SEC-7 refuses that only in recordCompletion), as
+// the rtt-attendance table is for marks. One rule is this entity's alone: the
 // person is of the kind the programme takes, a teacher in RTT and an ASCEND
 // participant in a tracking programme (plan D.5).
 //

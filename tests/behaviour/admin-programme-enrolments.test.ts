@@ -637,6 +637,12 @@ test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or 
       assert.equal((await update("programme-enrolments", withAttempt, { ...base, ascendParticipantId: dolma, status: "paused", statusReason: "away" })).ok, true, "status, same person");
       await c.query(`UPDATE programme_enrolments SET ascend_participant_id = ascend_participant_id, teacher_id = teacher_id, status = 'active' WHERE id = $1`, [withAttempt]);
 
+      // A closed enrolment is a record too: an RTT one with only its outcome, say.
+      const sonam = await person("Sonam");
+      f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = $1`, [sonam]);
+      const closed = await f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: w.cohort2, ascend_participant_id: sonam, status: "completed", ended_on: new Date() });
+      await assert.rejects(c.query(`UPDATE programme_enrolments SET ascend_participant_id = $2 WHERE id = $1`, [closed, dolma]), rule, "closed, raw SQL");
+
       // No records yet: the person can still be corrected.
       const fixed = await update("programme-enrolments", bare, { ...base, ascendParticipantId: anna });
       assert.equal(fixed.ok, true, JSON.stringify(fixed));

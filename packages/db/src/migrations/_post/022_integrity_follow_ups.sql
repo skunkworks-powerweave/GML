@@ -191,7 +191,9 @@ CREATE OR REPLACE FUNCTION public.programme_enrolment_person_fixed() RETURNS tri
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.rtt_attendance WHERE enrolment_id = OLD.id)
+  -- A closed enrolment is itself a record (its outcome, and the audit of it), RTT ones included.
+  IF OLD.status NOT IN ('active', 'paused')
+     OR EXISTS (SELECT 1 FROM public.rtt_attendance WHERE enrolment_id = OLD.id)
      OR EXISTS (SELECT 1 FROM public.assignment_submissions WHERE enrolment_id = OLD.id)
      OR EXISTS (SELECT 1 FROM public.enrolment_phases WHERE enrolment_id = OLD.id) THEN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'programme_enrolment_person_fixed',
