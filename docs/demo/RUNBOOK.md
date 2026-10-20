@@ -59,8 +59,9 @@ Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
 ## Browser tests
 
 `tests/e2e` drives a real browser through the roles and the journeys of
-[DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, 03 to 05 write to
-the data). It expects the app on http://localhost:3000 and the accounts file
+[DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, on a phone and on
+desktop; 03 to 05 write to the data on desktop; 06 then opens their screens on a
+phone). It expects the app on http://localhost:3000 and the accounts file
 above, and it needs a fresh `--reset` every time (and another before a
 presentation):
 
