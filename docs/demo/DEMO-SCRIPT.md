@@ -4,6 +4,10 @@ About 45 minutes. Start from a fresh demo (`bash scripts/demo/up.sh --reset`,
 [RUNBOOK.md](RUNBOOK.md)). Open `workspace/demo/accounts.json` for the
 passwords and the section passwords; it is on this machine only.
 
+**Branch.** Run the demo and the browser tests from `integration/redesign-programmes`: it is
+`feat/programme-foundation` plus the redesigned screens these documents describe (Home's
+Programmes panel, the new navigation). `feat/programme-foundation` alone has the earlier screens.
+
 Tip: use one normal browser window and one private window, so two people can be
 signed in at once (an admin and a participant, say). Steps marked 📱 are worth
 showing on a phone (or the browser's phone view): every page works at 390 px.
@@ -33,8 +37,8 @@ are the page at `/dashboard`.
 4. **All tables → Programme enrolments** (under Programmes): the form takes a
    teacher for RTT or an ASCEND participant for ASCEND, never the wrong kind.
    Try a teacher in ASCEND: "ASCEND enrols ASCEND participants, not teachers…"
-   appears under the Teacher box and above **Add row**, and nothing is saved
-   (the form clears its choices when it refuses).
+   appears under the Teacher box and, as "Teacher: …", above **Add row**;
+   nothing is saved and the form keeps the choices, so they can be corrected.
 
 ## 2. The ASCEND participant (8 min) 📱 — `tashi`
 
@@ -141,8 +145,7 @@ initial password (type one or **Generate**; it is shown in plain text in the for
 so it can be read out, and nowhere afterwards). Sign in as that person in the
 private window: the app shows Settings with "Choose your own password to
 continue" and a locked menu; she enters the initial password and her own twice,
-and her Home opens. (Today the address bar still reads `/dashboard` while this
-page is shown; a reload goes to `/settings`.) Back as admin, give her a
+and her Home opens. Back as admin, give her a
 programme role (**All tables → Programme staff → Add new**: her login, ASCEND,
 role support) and she sees **Training** on her next page (empty until she is
 staffed on a session). Sign out (top right).

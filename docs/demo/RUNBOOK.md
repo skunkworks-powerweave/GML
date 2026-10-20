@@ -3,6 +3,10 @@
 How to start, use and stop the local RTT + ASCEND demonstration. The demo script
 (what to show, step by step) is [DEMO-SCRIPT.md](DEMO-SCRIPT.md).
 
+**Branch.** Run the demo and the browser tests from `integration/redesign-programmes`: it is
+`feat/programme-foundation` plus the redesigned screens these documents describe (Home's
+Programmes panel, the new navigation). `feat/programme-foundation` alone has the earlier screens.
+
 ## What runs, and what is real
 
 | Part | In the demo | Real or simulated |
