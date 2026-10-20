@@ -45,11 +45,27 @@ takes about a minute plus the build). The script:
 4. builds the web app and serves it on http://localhost:3000.
 
 Options: `--dev` serves `next dev` instead of a production build; `--no-app`
-stops after the data (the E2E suite starts its own server).
+stops after the data (build and start the app yourself, as in "Browser tests"
+below).
 
 Passwords for every demo account, and the three section passwords (Observation,
 Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
 (git-ignored). They are generated on each `--reset`; nothing else records them.
+
+## Browser tests
+
+`tests/e2e` drives a real browser through the roles and the journeys of
+[DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, 03 to 05 write to
+the data). It expects the app on http://localhost:3000 and the accounts file
+above, and it needs a fresh `--reset` every time (and another before a
+presentation):
+
+```bash
+bash scripts/demo/up.sh --reset --no-app
+set -a; . workspace/demo/.env; set +a
+pnpm --filter @gml/web build && (PORT=3000 pnpm --filter @gml/web start &)
+cd tests/e2e && pnpm install --ignore-workspace && pnpm test
+```
 
 ## Stop
 
@@ -67,7 +83,7 @@ All addresses are `<key>@demo.gml.test`. Passwords: `workspace/demo/accounts.jso
 | `superadmin` | Demo Super Admin | super_admin | Super admin | admin index and data tables, approve an assignment, record completion, programme reports, create a login |
 | `progadmin` | Demo Programme Admin | programme_admin | Programme admin | enrol a participant, staff a session, verify consent, request changes, transfer a teacher, cohort report |
 | `tsering` | Tsering Dolma | teacher | RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt | dashboard, RTT phase and subjects, My teaching, observation cycle |
-| `anjali` | Dr. Anjali Bhatt | mentor | Mentor of four teachers | mentorship pairings, meeting outcome |
+| `anjali` | Dr. Anjali Bhatt | mentor | Mentor of five teachers | mentorship pairings, meeting outcome |
 | `observer` | Lobzang Tundup | observer | Classroom observer for OBS-2026-001 to 004 | observation cycles |
 | `stanzin` | Stanzin Dorjey | member | ASCEND trainer for ASCEND 0.1 | /training, take attendance, never on his own roster |
 | `deachen` | Deachen Angmo | member | ASCEND assistant trainer | /training (read-only) |

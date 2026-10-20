@@ -52,7 +52,8 @@ test("a wrong password is refused and nobody is signed in", async ({ page }) => 
   await page.locator('input[type="email"]').fill(account("tashi").email);
   await page.locator('input[type="password"]').fill("not-her-password");
   await page.locator('button[type="submit"]').click();
-  await expect(page).toHaveURL(/\/login/);
+  // Wait for the answer: navigating while the sign-in is in flight would abort it, and pass for any password.
+  await expect(page.getByRole("alert").filter({ hasText: "Incorrect email or password." })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login/);
 });

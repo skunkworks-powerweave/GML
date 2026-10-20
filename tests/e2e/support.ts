@@ -4,7 +4,7 @@
 // never printed.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 type Account = { key: string; email: string; password: string; name: string; role: string; persona: string };
 type Demo = { accounts: Account[]; sectionPasswords: Record<string, string | null> };
@@ -28,18 +28,34 @@ export function account(key: Key): Account {
 /** Signs in through the login form, as a person would; lands wherever the app sends her. */
 export async function signIn(page: Page, key: Key): Promise<void> {
   const a = account(key);
+  await signInWith(page, a.email, a.password);
+}
+
+/** The same, for a login that is not in the demo cast (one the journey created itself). */
+export async function signInWith(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(a.email);
-  await page.locator('input[type="password"]').fill(a.password);
+  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[type="password"]').fill(password);
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login(\?|$)/);
   await skipTour(page);
 }
 
-/** The first-run tour covers the page on a login's first visits; a person would close it. */
+/**
+ * The first-run tour covers the page on a login's first visit; a person would close it. The layout
+ * renders it for as long as the login has not saved ftux_seen_at, so this waits for the page,
+ * skips the tour, and waits for that save: leaving at once would cancel it and the tour would
+ * come back on the next page.
+ */
 export async function skipTour(page: Page): Promise<void> {
+  await page.locator("nav a[href], aside a[href]").first().waitFor().catch(() => undefined);
+  if ((await page.locator(".ftux-root").count()) === 0) return;
   const skip = page.getByRole("button", { name: /skip tour/i });
-  if (await skip.isVisible({ timeout: 1500 }).catch(() => false)) await skip.click();
+  await skip.waitFor({ state: "visible", timeout: 10_000 });
+  const saved = page.waitForResponse((r) => r.url().includes("/api/user-prefs") && r.request().method() === "PUT", { timeout: 10_000 }).catch(() => null);
+  await skip.click();
+  await saved;
+  await expect(page.locator(".ftux-root")).toHaveCount(0);
 }
 
 export async function signOut(page: Page): Promise<void> {
@@ -80,8 +96,73 @@ export async function outcomeOf(page: Page, path: string): Promise<"shown" | "ga
   return "shown";
 }
 
+/** The whole number a Programmes-panel figure on Home shows (exact, unlike a text match: 1 is not 10). */
+export async function figure(page: Page, key: string): Promise<number> {
+  const text = await page.getByTestId("programmes-panel").locator(`[data-figure="${key}"]`).innerText();
+  return Number(/(\d+)\s*$/.exec(text.trim())![1]);
+}
+
 /** No sideways scrolling at the current viewport. */
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "page wider than the viewport").toBeLessThanOrEqual(1);
+}
+
+type Upload = { name: string; mimeType: string; buffer: Buffer };
+
+/** A small valid PDF, in memory: the server sniffs the bytes (%PDF- ... %%EOF), so a renamed text file is refused. */
+export function pdfFile(name: string, text = "Demo consent form"): Upload {
+  const body = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\n% ${text}\ntrailer<</Root 1 0 R>>\n%%EOF\n`;
+  return { name, mimeType: "application/pdf", buffer: Buffer.from(body, "latin1") };
+}
+
+/** A 1x1 PNG, in memory (an image as evidence). */
+export function pngFile(name: string): Upload {
+  const b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  return { name, mimeType: "image/png", buffer: Buffer.from(b64, "base64") };
+}
+
+const BOM = String.fromCharCode(0xfeff);
+
+/** Parses a CSV (RFC 4180 quoting, optional byte order mark) into objects keyed by its header row. */
+export function parseCsv(text: string): Array<Record<string, string>> {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  const src = text.startsWith(BOM) ? text.slice(1) : text;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  const [head = [], ...body] = rows.filter((r) => r.some((v) => v !== ""));
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+
+/** Fetches a link the page offers (a stored document) with the signed-in session: its status, type and bytes. */
+export async function fetchHref(page: Page, link: Locator): Promise<{ status: number; type: string; body: Buffer }> {
+  const href = await link.getAttribute("href");
+  expect(href, "the link has an address").toBeTruthy();
+  const res = await page.request.get(href!);
+  return { status: res.status(), type: res.headers()["content-type"] ?? "", body: await res.body() };
 }
