@@ -1,9 +1,11 @@
 // The journeys' screens on a phone, after 03 to 05 have run on desktop: each
 // person opens the pages the demo shows on a phone (DEMO-SCRIPT's 📱 steps and
-// the admin's review pages) and finds what the journeys saved, with nothing
-// wider than the screen. Read only: it opens pages and writes nothing.
+// the admin's review pages), each renders with nothing wider than the screen,
+// and the pages that hold the journeys' results show them (consent verified,
+// the approved attempt and its feedback, the marks, Home's figures). Read only:
+// it opens pages and writes nothing beyond what any sign-in records.
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, signIn, unlockSection, type Key } from "./support";
+import { expectNoHorizontalOverflow, figure, signIn, unlockSection, type Key } from "./support";
 
 const WEBINAR_1 = "Webinar 1: Leading learning";
 const PLAN = "School improvement plan";
@@ -30,7 +32,6 @@ const PAGES: Array<[Key, string, string | RegExp]> = [
   ["progadmin", "/admin/programmes/consent", "Tashi Palmo"],
   ["progadmin", "/approvals", "Approvals"],
   ["superadmin", "/admin/programmes/reports", "ASCEND 0.1"],
-  ["superadmin", "/dashboard", "Programmes"],
 ];
 
 for (const key of [...new Set(PAGES.map(([k]) => k))]) {
@@ -57,6 +58,15 @@ test("stanzin: the Webinar 1 sheet on a phone holds the marks he took", async ({
   await page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 }).getByRole("link", { name: "Take attendance" }).click();
   await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("attendance-tally")).toContainText("1 present · 1 late · 1 absent");
+  await expectNoHorizontalOverflow(page);
+});
+
+test("superadmin: Home's Programmes panel on a phone counts what the journeys did", async ({ page }) => {
+  await signIn(page, "superadmin");
+  await page.goto("/dashboard");
+  // ASCEND by default: Tashi completed (03); Padma, Phuntsog and 05's new participant active.
+  expect(await figure(page, "completions")).toBe(1);
+  expect(await figure(page, "activeEnrolments")).toBe(3);
   await expectNoHorizontalOverflow(page);
 });
 
