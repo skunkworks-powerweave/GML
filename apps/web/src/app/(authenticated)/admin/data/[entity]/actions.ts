@@ -113,10 +113,11 @@ function writeErrorState(
 /** Field errors from the entity's database-backed rules, as an action state. */
 function problemsState(
   t: Translate,
+  entity: ReturnType<typeof getEntityOrThrow>,
   fields: Record<string, string>,
   problems: Record<string, AdminMessage>,
 ): AdminActionState {
-  const { summary, fields: fieldErrors } = problemsText(t, problems);
+  const { summary, fields: fieldErrors } = problemsText(t, problems, entity);
   return {
     ok: false,
     error: summary,
@@ -246,7 +247,7 @@ export async function createRowAction(
   const parsed = parse.data as Record<string, unknown>;
   const filled = { ...parsed, ...(await entityFilledColumns(entity, parsed)) };
   const problems = await entityRowProblems(entity, filled);
-  if (problems) return problemsState(t, echo, problems);
+  if (problems) return problemsState(t, entity, echo, problems);
   // The columns the server sets itself (who marked an attendance, and when).
   const values = { ...filled, ...stampFor(entity, session.user.id, "create") };
 
@@ -378,7 +379,7 @@ export async function updateRowAction(
     await audited();
   } catch (err) {
     if (err instanceof MutationRefused) return { ok: false, error: err.message };
-    if (err instanceof RowProblems) return problemsState(t, echo, err.problems);
+    if (err instanceof RowProblems) return problemsState(t, entity, echo, err.problems);
     console.error("[admin.row.update] failed", err);
     return writeErrorState(t, entity, echo, err);
   }

@@ -82,14 +82,18 @@ export function adminMessage(t: Translate, message: AdminMessage): string {
   return t(message.key, message.values);
 }
 
-/** The first of a rule's field problems as `field: message`, and each as a sentence. */
+/**
+ * The first of a rule's field problems as `field: message`, and each as a sentence. Given the
+ * entity (the grid's form), the field is named by its label; a CSV report keeps the column key.
+ */
 export function problemsText(
   t: Translate,
   problems: Record<string, AdminMessage>,
+  entity?: Named,
 ): { summary: string; fields: Record<string, string> } {
   const fields = Object.fromEntries(Object.entries(problems).map(([f, m]) => [f, adminMessage(t, m)]));
   const [field, message] = Object.entries(fields)[0]!;
-  return { summary: t("fieldMessage", { field, message }), fields };
+  return { summary: t("fieldMessage", { field: entity ? fieldLabel(t, entity, field) : field, message }), fields };
 }
 
 /**
