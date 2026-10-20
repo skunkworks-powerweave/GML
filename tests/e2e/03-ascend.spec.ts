@@ -9,7 +9,7 @@
 // The steps run in order and share the demo data: run on a fresh
 // `bash scripts/demo/up.sh --reset --no-app`.
 import { expect, test, type Page } from "@playwright/test";
-import { fetchHref, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut } from "./support";
+import { fetchHref, figure, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut } from "./support";
 
 
 const WEBINAR_1 = "Webinar 1: Leading learning";
@@ -186,7 +186,7 @@ test.describe.serial("ASCEND journey", () => {
   test("progadmin: reads the attempt in Approvals, is told to write a comment, then requests changes with one", async ({ page }) => {
     await signIn(page, "progadmin");
     await page.goto("/dashboard");
-    await expect(page.locator('[data-figure="attemptsWaiting"]')).toContainText("1");
+    expect(await figure(page, "attemptsWaiting")).toBe(1);
 
     await page.goto("/approvals?type=assignment_submission");
     await expect(page.getByTestId("approval-count")).toHaveText("1 request");
@@ -428,12 +428,12 @@ test.describe.serial("ASCEND journey", () => {
     // Home's Programmes panel (ASCEND by default) reads the same.
     await page.goto("/dashboard");
     const panel = page.getByTestId("programmes-panel");
-    await expect(panel.locator('[data-figure="activeEnrolments"]')).toContainText("2");
-    await expect(panel.locator('[data-figure="completions"]')).toContainText("1");
-    await expect(panel.locator('[data-figure="sessionsHeld"]')).toContainText("1");
-    await expect(panel.locator('[data-figure="attendance"]')).toContainText("2 of 3");
-    await expect(panel.locator('[data-figure="consentWaiting"]')).toContainText("0");
-    await expect(panel.locator('[data-figure="attemptsWaiting"]')).toContainText("0");
+    expect(await figure(page, "activeEnrolments")).toBe(2);
+    expect(await figure(page, "completions")).toBe(1);
+    expect(await figure(page, "sessionsHeld")).toBe(1);
+    await expect(panel.locator('[data-figure="attendance"]')).toContainText(/(^|\D)2 of 3(\D|$)/);
+    expect(await figure(page, "consentWaiting")).toBe(0);
+    expect(await figure(page, "attemptsWaiting")).toBe(0);
   });
 
   test("persistence: a reload and a fresh sign-in show Tashi's saved state", async ({ page, browser }) => {
@@ -462,8 +462,12 @@ test.describe.serial("ASCEND journey", () => {
 
     await signIn(page, "tashi");
     await check(page);
+    // check() ends on Home: a reload shows the same.
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard/);
+    await expect(todayCard(page).getByRole("link", { name: "Send your consent form" })).toHaveCount(0);
+    await expect(todayCard(page).getByRole("link", { name: new RegExp(PLAN) })).toHaveCount(0);
+    await check(page);
     await signOut(page);
 
     // A different browser, signing in from scratch.

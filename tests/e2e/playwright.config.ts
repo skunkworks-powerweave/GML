@@ -33,6 +33,7 @@ export default defineConfig({
     // The phone runs first and only the read-only specs: the journeys (03 to 05) change data, and 04 opens
     // the password-gated sections for good (a grant lasts hours), which 02 expects to find locked.
     { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" }, testMatch: /0[12]-.*\.spec\.ts$/ },
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
+    // Made explicit, not left to project order: desktop runs after phone, also when run alone.
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } }, dependencies: ["phone"] },
   ],
 });

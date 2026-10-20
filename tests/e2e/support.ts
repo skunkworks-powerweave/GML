@@ -96,6 +96,12 @@ export async function outcomeOf(page: Page, path: string): Promise<"shown" | "ga
   return "shown";
 }
 
+/** The whole number a Programmes-panel figure on Home shows (exact, unlike a text match: 1 is not 10). */
+export async function figure(page: Page, key: string): Promise<number> {
+  const text = await page.getByTestId("programmes-panel").locator(`[data-figure="${key}"]`).innerText();
+  return Number(/(\d+)\s*$/.exec(text.trim())![1]);
+}
+
 /** No sideways scrolling at the current viewport. */
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

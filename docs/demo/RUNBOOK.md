@@ -83,7 +83,7 @@ All addresses are `<key>@demo.gml.test`. Passwords: `workspace/demo/accounts.jso
 | `superadmin` | Demo Super Admin | super_admin | Super admin | admin index and data tables, approve an assignment, record completion, programme reports, create a login |
 | `progadmin` | Demo Programme Admin | programme_admin | Programme admin | enrol a participant, staff a session, verify consent, request changes, transfer a teacher, cohort report |
 | `tsering` | Tsering Dolma | teacher | RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt | dashboard, RTT phase and subjects, My teaching, observation cycle |
-| `anjali` | Dr. Anjali Bhatt | mentor | Mentor of four teachers | mentorship pairings, meeting outcome |
+| `anjali` | Dr. Anjali Bhatt | mentor | Mentor of five teachers | mentorship pairings, meeting outcome |
 | `observer` | Lobzang Tundup | observer | Classroom observer for OBS-2026-001 to 004 | observation cycles |
 | `stanzin` | Stanzin Dorjey | member | ASCEND trainer for ASCEND 0.1 | /training, take attendance, never on his own roster |
 | `deachen` | Deachen Angmo | member | ASCEND assistant trainer | /training (read-only) |

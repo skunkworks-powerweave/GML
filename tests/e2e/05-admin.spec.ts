@@ -8,7 +8,7 @@
 // `bash scripts/demo/up.sh --reset --no-app`. The new person's address is made
 // unique per run, so a repeat on the same data creates a second one.
 import { expect, test, type Page } from "@playwright/test";
-import { navHrefs, signIn, signInWith, signOut } from "./support";
+import { figure, navHrefs, signIn, signInWith, signOut } from "./support";
 
 
 const run = Date.now().toString(36);
@@ -21,12 +21,6 @@ const RTT_ID = "00000000-0000-0000-0000-000000000101";
 async function otherBrowser(browser: import("@playwright/test").Browser): Promise<{ page: Page; close: () => Promise<void> }> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   return { page: await context.newPage(), close: () => context.close() };
-}
-
-/** The whole number a Programmes-panel figure shows. */
-async function figure(page: Page, key: string): Promise<number> {
-  const text = await page.getByTestId("programmes-panel").locator(`[data-figure="${key}"]`).innerText();
-  return Number(/(\d+)\s*$/.exec(text.trim())![1]);
 }
 
 /** Opens one of the data tables from the admin index (All tables), as the menu does. */
@@ -70,6 +64,8 @@ test.describe.serial("Administrator journeys", () => {
     const { page, close } = await otherBrowser(browser);
     try {
       await signInWith(page, NEWBIE.email, NEWBIE.initial);
+      // The sign-in itself goes to Settings, so the address names the page shown (it read /dashboard, ea9ebed).
+      await expect(page).toHaveURL(/\/settings\?password=required$/);
       // Every page leads back to Settings until she has replaced the password.
       await expect(page.getByTestId("password-required-banner")).toContainText("Choose your own password to continue");
       await expect(page.getByText("Menu locked. Choose your own password in Settings to open it.")).toBeVisible();
@@ -105,22 +101,10 @@ test.describe.serial("Administrator journeys", () => {
       await page.locator('input[type="email"]').fill(NEWBIE.email);
       await page.locator('input[type="password"]').fill(NEWBIE.initial);
       await page.locator('button[type="submit"]').click();
-      await expect(page).toHaveURL(/\/login/);
+      // Wait for the answer: navigating while the sign-in is in flight would abort it, and pass for any password.
+      await expect(page.getByRole("alert").filter({ hasText: "Incorrect email or password." })).toBeVisible();
       await page.goto("/dashboard");
       await expect(page).toHaveURL(/\/login/);
-    } finally {
-      await close();
-    }
-  });
-
-  // DEFECT (minor): straight after the first sign-in with an administrator-set password the address bar still
-  // reads /dashboard and the breadcrumb says Dashboard, while the page shown is Settings (the redirect happens
-  // inside a client navigation; a reload goes to /settings?password=required). See the report, "Defects found".
-  test.fixme("DEFECT: first sign-in with an administrator's password leaves the address at /dashboard while Settings is shown", async ({ browser }) => {
-    const { page, close } = await otherBrowser(browser);
-    try {
-      await signInWith(page, NEWBIE.email, NEWBIE.initial);
-      await expect(page).toHaveURL(/\/settings/);
     } finally {
       await close();
     }
@@ -167,10 +151,13 @@ test.describe.serial("Administrator journeys", () => {
     await page.locator('select[name="cohortId"]').first().selectOption({ label: "ASCEND · ASCEND 0.1" });
     await page.locator('select[name="teacherId"]').first().selectOption({ label: "Fatima Bano" });
     await addRow(page);
-    // Said under the field and again over the button.
-    const refusal = /ASCEND enrols ASCEND participants, not teachers\. A teacher who leads a school joins through an ASCEND participant profile linked to her login\./;
-    await expect(page.getByText(refusal)).toHaveCount(2);
-    await expect(page.getByRole("alert").filter({ hasText: refusal })).toBeVisible();
+    // Said over the button, naming the field as the form labels it (it read "teacherId: ..."), and under the field.
+    const refusal = "ASCEND enrols ASCEND participants, not teachers. A teacher who leads a school joins through an ASCEND participant profile linked to her login.";
+    await expect(page.getByRole("alert").filter({ hasText: `Teacher: ${refusal}` })).toBeVisible();
+    await expect(page.getByText(refusal, { exact: true })).toBeVisible();
+    // The form keeps what was chosen, so it can be corrected (the choices fell back to blank).
+    await expect(page.locator('select[name="programmeId"]').first()).toHaveValue(ASCEND_ID);
+    await expect(page.locator('select[name="teacherId"]').first().locator("option:checked")).toHaveText("Fatima Bano");
 
     await openTable(page, "Programme enrolments");
     await expect(page.locator("tbody tr")).toHaveCount(rows);
