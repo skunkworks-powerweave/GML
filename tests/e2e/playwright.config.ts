@@ -7,8 +7,9 @@
 //
 // 01 and 02 only read (roles and permissions, on a phone too); 03 to 05 are the
 // journeys of docs/demo/DEMO-SCRIPT.md (ASCEND, RTT, administration) and write
-// to the demo data (attendance, consent, submissions, a new login), so run the
-// suite on a fresh `--reset` and reset again before presenting the demo.
+// to the demo data (attendance, consent, submissions, a new login); 06 then reads
+// their screens on a phone. Run the suite on a fresh `--reset` and reset again
+// before presenting the demo.
 // One worker: the journeys share that one database and run in order.
 import { defineConfig, devices } from "@playwright/test";
 
@@ -34,6 +35,8 @@ export default defineConfig({
     // the password-gated sections for good (a grant lasts hours), which 02 expects to find locked.
     { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" }, testMatch: /0[12]-.*\.spec\.ts$/ },
     // Made explicit, not left to project order: desktop runs after phone, also when run alone.
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } }, dependencies: ["phone"] },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } }, dependencies: ["phone"], testIgnore: /06-.*\.spec\.ts$/ },
+    // Then the journeys' screens on a phone, reading what desktop's journeys saved.
+    { name: "phone-pages", use: { ...devices["Pixel 7"], browserName: "chromium" }, testMatch: /06-.*\.spec\.ts$/, dependencies: ["desktop"] },
   ],
 });
