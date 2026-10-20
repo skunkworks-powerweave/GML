@@ -146,3 +146,31 @@ On `integration/redesign-programmes`, with `next dev` against a local database a
 | at 09aa5d2: behaviour, fresh database | 1,676 tests: 1,646 pass, 0 fail, 30 skip |
 
 Not run anywhere: CI (nothing is pushed), staging, a real Supabase project (`_post/020` storage policies are skipped on plain Postgres), a real phone, the smoke test against a deployment.
+
+## Final verification for the demo (20 Oct)
+
+The two final commits were checked out frozen (detached, clean, no `workspace/`) and run on fresh databases in the local test Postgres. Workflow `wf_94b6ebe4-697`; logs kept in the session scratchpad.
+
+| Check | feat 8ea917a | integration dfe3fbf |
+|---|---|---|
+| migrate on an empty database; second run | pass; the second run applies nothing | pass; the second run applies nothing |
+| catalog check | manifest match; every invariant 0 | manifest match; every invariant 0 |
+| typecheck, lint | pass, 0 warnings | pass, 0 warnings |
+| build (placeholder `DATABASE_URL`, as CI) | pass | pass |
+| governance | 1,668 tests: 1,666 pass, 0 fail, 2 skip | 1,672 tests: 1,670 pass, 0 fail, 2 skip |
+| scripts | 141 / 141 | 141 / 141 |
+| behaviour, every file | 293 files: 1,671 pass, 0 fail, 30 skip | 297 files: 1,710 pass, 0 fail, 30 skip |
+| upgrade check from `origin/main` (fcf6535) | PASS; 60 tables, 0 unexpected changes; baseline tests 47 / 47 | PASS; same |
+
+Skips: FR-007 (2, no `workspace/`), transcode (25, no ffmpeg here), worker shutdown (4, no SIGTERM on Windows), the readiness route row (1, needs Storage).
+
+**Browser E2E on dfe3fbf** (`tests/e2e`, Playwright 1.62.1, Chromium 151, the local `gml-demo` stack: GoTrue v2.196.0, Storage v1.72.1, Postgres 17.6.1.167; production build; one worker, no retries), from a fresh `up.sh --reset --no-app` each time:
+
+| Run | phone 01 / 02 | desktop 01 / 02 / 03 / 04 / 05 | phone-pages 06 | Total | Time |
+|---|---|---|---|---|---|
+| 1 | 13 / 13 | 13 / 13 / 12 / 10 / 7 | 13 | 94 / 94 | 5.4 min |
+| 2 | 13 / 13 | 13 / 13 / 12 / 10 / 7 | 13 | 94 / 94 | 4.9 min |
+
+No failures, skips or flaky tests. An earlier run on 185389f (76 pass, 1 fail, 16 not run, identical twice) failed on a stale assertion in 03: the test expected the generic refusal, but the minutes-on-absent sentence (ce7163f) is its own. Fixed in 8d4c4ff; a diagnostic copy with only that line changed passed 93 / 93 there.
+
+The commit that adds the final demo readiness report changes Markdown only; governance was rerun on it.

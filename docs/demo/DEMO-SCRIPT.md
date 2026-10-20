@@ -9,7 +9,8 @@ passwords and the section passwords; it is on this machine only.
 Programmes panel, the new navigation). `feat/programme-foundation` alone has the earlier screens.
 
 Tip: use one normal browser window and one private window, so two people can be
-signed in at once (an admin and a participant, say). Steps marked 📱 are worth
+signed in at once (an admin and a participant, say). An account's first visits
+open a four-step tour; **Skip tour** closes it. Steps marked 📱 are worth
 showing on a phone (or the browser's phone view): every page works at 390 px.
 
 Every step below is walked, with what the screen must show, by the browser suite
