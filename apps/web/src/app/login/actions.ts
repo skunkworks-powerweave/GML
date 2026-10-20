@@ -39,5 +39,6 @@ export async function loginAction(
   // it out of any catch removes the chance of a future edit swallowing it.
   // An administrator-set password goes straight to choosing her own. Sending her to the page she
   // asked for left the address bar on it while the proxy's redirect showed Settings (found by e2e 05).
-  redirect(mustChangePassword ? "/settings?password=required" : safeInternalPath(String(formData.get("from") ?? "")));
+  if (mustChangePassword) redirect("/settings?password=required");
+  redirect(safeInternalPath(String(formData.get("from") ?? "")));
 }

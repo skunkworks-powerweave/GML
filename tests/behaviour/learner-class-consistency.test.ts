@@ -151,7 +151,7 @@ test("the grid's Add row refuses a school or grade that contradicts the class, n
       assert.equal(wrongSchool?.ok, false);
       assert.match(wrongSchool?.fieldErrors?.schoolId ?? "", new RegExp(`${w.nameB}`), "names the school she was given");
       assert.match(wrongSchool?.fieldErrors?.schoolId ?? "", new RegExp(`${w.nameA}`), "and the class's school");
-      assert.match(wrongSchool?.error ?? "", /^schoolId: /, "the summary says which field");
+      assert.match(wrongSchool?.error ?? "", /^School: /, "the summary names the field as the form labels it");
       assert.equal(wrongSchool?.fieldErrors?.grade, undefined, "the grade was right");
       assert.equal(await countNamed(f, `WrongSchool ${t}`), 0, "nothing was saved");
 

@@ -147,6 +147,9 @@ export function RowForm({
               // A foreign key, picked by name. The option VALUE is still the
               // row's UUID, so the server sees exactly what it always did.
               <select
+                // React applies a select's defaultValue on mount only and resets the form after
+                // each action, so without a remount a refused save fell back to the blank choice.
+                key={initial}
                 name={field}
                 defaultValue={initial}
                 aria-invalid={fieldError ? "true" : undefined}
@@ -161,6 +164,7 @@ export function RowForm({
               </select>
             ) : choices ? (
               <select
+                key={initial}
                 name={field}
                 defaultValue={initial || fieldDefault(shape[field])}
                 aria-invalid={fieldError ? "true" : undefined}
@@ -183,6 +187,7 @@ export function RowForm({
               </select>
             ) : kind === "boolean" ? (
               <select
+                key={initial}
                 name={field}
                 defaultValue={initial || fieldDefault(shape[field])}
                 className="min-h-11 rounded-lg border border-neutral-300 px-3 py-2 text-sm"

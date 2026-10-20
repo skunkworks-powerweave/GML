@@ -393,6 +393,9 @@ test("an ASCEND participant is enrolled from the grid; both people or neither is
           const words = (loadMessages(locale) as any).adminData.validation;
           const teacher = await create("programme-enrolments", { ...base, teacherId: w.t1 });
           assert.equal(teacher.fieldErrors?.teacherId, words.enrolmentTeacherInTracking.replace("{programme}", w.prog2Code), locale);
+          // The summary names the field as the form labels it, not by its key ("teacherId: ...", e2e 05).
+          const label = (loadMessages(locale) as any).adminData.entities["programme-enrolments"].columns.teacherId as string;
+          assert.equal(teacher.error, `${label}: ${teacher.fieldErrors?.teacherId}`, locale);
           const participant = await create("programme-enrolments", { programmeId: RTT, cohortId: RTT_ALL, ascendParticipantId: leader, status: "active", source: "manual" });
           assert.equal(participant.fieldErrors?.ascendParticipantId, words.enrolmentParticipantInRtt.replace("{programme}", "RTT"), locale);
         }
