@@ -72,6 +72,12 @@ pnpm --filter @gml/web build && (PORT=3000 pnpm --filter @gml/web start &)
 cd tests/e2e && pnpm install --ignore-workspace && pnpm test
 ```
 
+The projects run in a chain: `phone` (01, 02), then `desktop` (01 to 05), then
+`phone-pages` (06). A failure skips everything after it in the chain, and asking
+for one project also runs the ones before it, which write to the data. To rerun
+only spec 06 on data the journeys have already written, add `--no-deps`
+(`npx playwright test --project=phone-pages --no-deps`).
+
 ## Stop
 
 ```bash

@@ -66,7 +66,8 @@ are the page at `/dashboard`.
    Tashi present, 55 minutes; Padma late, 40 minutes; Phuntsog absent. **Save
    attendance**: "Saved: 3 marks changed", and each mark names him and the time.
    (Minutes count only with Present or Late; minutes on an Absent row refuse the
-   whole form, "That form could not be read. Nothing was saved.")
+   whole form: "Minutes count only for someone marked Present or Late. Clear the
+   minutes of anyone else, or change their mark. Nothing was saved.")
 2. Deachen (assistant): **Training** shows only the two sessions he assists
    (Webinar 1 and the Leh day) with no **Take attendance**; the sheet's address
    is refused.
@@ -113,15 +114,17 @@ are the page at `/dashboard`.
 
 1. Tsering (teacher): Home ("What's next"), **RTT Training** (Phase 2 is "Your
    phase", three subjects; **CPA in mathematics** has its webinar with a **Join**
-   link), **My teaching**, **My observations** (section password `observation`):
-   cycle OBS-2026-001, Nominated.
-2. Dr. Anjali Bhatt (mentor): **My mentees** (section password `mentorship`): five
-   pairings (Rinchen's is In review) → Tsering's: the meeting next week (4:00 pm,
-   by video call, 45 min); **+ Log meeting** with a past date and **Save meeting**
-   (it shows Held and the count goes from 1 to 2 meetings); **Mark as missed** (the
-   count drops back) and **Mark as held**.
-3. Lobzang Tundup (observer): **Observation cycles** (section password
-   `observation`): the four cycles assigned to him, OBS-2026-001 to 004.
+   link), **My teaching**, **My observations** (the Observation section password,
+   `sectionPasswords.observation` in the accounts file): cycle OBS-2026-001,
+   Nominated.
+2. Dr. Anjali Bhatt (mentor): **My mentees** (the Mentorship section password,
+   `sectionPasswords.mentorship`): five pairings (Rinchen's is In review) →
+   Tsering's: the meeting next week (4:00 pm, by video call, 45 min); **+ Log
+   meeting** with a past date and **Save meeting** (it shows Held and the count
+   goes from 1 to 2 meetings); **Mark as missed** (the count drops back) and
+   **Mark as held**.
+3. Lobzang Tundup (observer): **Observation cycles** (the Observation section
+   password): the four cycles assigned to him, OBS-2026-001 to 004.
 
 ## 8. A transfer keeps history (3 min) — `progadmin`
 
