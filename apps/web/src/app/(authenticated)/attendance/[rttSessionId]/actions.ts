@@ -28,7 +28,7 @@ const MINUTES_FIELD = "minutes:";
 export async function saveAttendanceAction(formData: FormData): Promise<void> {
   const sessionId = formData.get("rttSessionId");
   if (!isUuid(sessionId)) notFound();
-  const { session, isAdmin } = await requireAttendanceMarker(sessionId);
+  const { session } = await requireAttendanceMarker(sessionId);
   const back = `/attendance/${sessionId}`;
 
   const marks = new Map<string, AttendanceStatus>();
@@ -50,8 +50,9 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   }
   const allPresent = formData.get("intent") === "all_present";
 
-  // A trainer never marks herself: her own row is off her roster (lib/rtt/attendance.ts sessionRoster).
-  const input = { sessionId, marks, minutes, fillPresent: allPresent, actorId: session.user.id, exceptUserId: isAdmin ? undefined : session.user.id };
+  // Nobody marks herself, an admin included: her own row is off her roster (lib/rtt/attendance.ts sessionRoster).
+  // The rtt-attendance data table stays the admin's way to correct any row, her own too.
+  const input = { sessionId, marks, minutes, fillPresent: allPresent, actorId: session.user.id, exceptUserId: session.user.id };
   const result = (await cohortSession(db, sessionId)) ? await markCohortAttendance(db, input) : await markAttendance(db, input);
   if (!result.ok) {
     if (result.error === "not_found") notFound();

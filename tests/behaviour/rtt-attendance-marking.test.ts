@@ -464,3 +464,32 @@ test("/attendance and a session's roster fit a phone: one column, rows that wrap
     assert.deepEqual(await phoneLayoutIssues(await sessionHtml(w.admin, sessionId, { saved: "1" })), [], "the roster");
   });
 });
+
+// SEC-7: plan E.8, no self-review. The page and the action already left a trainer off her own roster; an admin was marking herself.
+test("SEC-7: an admin never marks her own row, on the page, in the action or through Mark all present; another admin does", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { sessionId } = await w.sessionFor("zone");
+    const colleague = await w.addTeacher("Colleague");
+    const { rows: [before] } = await w.c.query(`SELECT user_id FROM teachers WHERE id = $1`, [w.teacherId]);
+    await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [w.admin.id, w.teacherId]);
+    try {
+      for (const who of [w.admin, w.superAdmin]) {
+        const ids = rosterIds(await sessionHtml(who, sessionId));
+        assert.ok(ids.includes(colleague.teacherId), `${who.role}: the others are on the roster`);
+        assert.equal(ids.includes(w.teacherId), who !== w.admin, `${who.role}: her own row is ${who === w.admin ? "off" : "on"} the roster`);
+      }
+      assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=not_on_roster` });
+      assert.equal((await save(w.admin, sessionId, {}, "all_present")).kind, "redirect");
+      const done = await marks(w, sessionId);
+      assert.equal(done.has(w.teacherId), false, "nor through Mark all present");
+      assert.equal(done.get(colleague.teacherId)?.status, "present", "the others are marked");
+
+      // Another admin takes hers. (The rtt-attendance data table, an admin's own correction tool, stays open to her too.)
+      assert.deepEqual(await save(w.superAdmin, sessionId, { [w.teacherId]: "late" }), { kind: "redirect", location: `/attendance/${sessionId}?saved=1` });
+      assert.equal((await marks(w, sessionId)).get(w.teacherId)?.marked_by_user_id, w.superAdmin.id);
+    } finally {
+      await w.c.query(`DELETE FROM rtt_attendance WHERE rtt_session_id = $1`, [sessionId]);
+      await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [before.user_id, w.teacherId]);
+    }
+  });
+});

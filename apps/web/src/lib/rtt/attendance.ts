@@ -266,7 +266,7 @@ export type RosterEntry = {
 
 /**
  * The session's roster (see the header), school by school, as `viewer` may see
- * it. `exceptUserId`: a trainer who marks is never on her own roster, so she
+ * it. `exceptUserId`: whoever marks is never on her own roster (an admin too), so she
  * can neither see an editable row for herself nor mark it (spec 172 plan E.9
  * B: no self-marking).
  */
@@ -341,7 +341,7 @@ export async function markAttendance(
     marks: ReadonlyMap<string, AttendanceStatus>;
     fillPresent?: boolean;
     actorId: string;
-    /** A marker who is not an admin: her own row is off her roster, so a mark for it is refused. */
+    /** The marker's own login: her own row is off her roster, so a mark for it is refused, whatever her role. */
     exceptUserId?: string;
   },
 ): Promise<MarkResult> {

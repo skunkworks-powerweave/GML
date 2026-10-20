@@ -122,14 +122,14 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
       [/marks of the enrolment on sessions/, "dbError.attendanceEnrolmentHasMarks"],
     ],
   },
-  // _post/022: the attempts' rule, raised when an enrolment's cohort, or a task's, moves from under them; its other reasons keep the general sentence.
+  // _post/022: the attempts' rule, raised when an enrolment's cohort moves from under them; its other reasons keep the general sentence.
   assignment_submission_rules: {
     fallback: "dbError.check",
-    reasons: [
-      [/tasks of another cohort/, "dbError.enrolmentHasAttempts"],
-      [/participants of other cohorts/, "dbError.assignmentHasOtherCohorts"],
-    ],
+    reasons: [[/tasks of another cohort/, "dbError.enrolmentHasAttempts"]],
   },
+  // _post/022: a task and an enrolment are fixed once records were made under them (one reason each).
+  assignment_keeps_submissions: { fallback: "dbError.assignmentKeepsRules", reasons: [] },
+  programme_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",
     reasons: [[/cannot change/, "dbError.observationSubmitted"]],

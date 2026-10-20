@@ -9,7 +9,9 @@ import { touches } from "../rules";
 // attempt it on /programmes/assignments; one that needs review goes to the
 // approvals queue. Required-for-completion tasks feed the completion
 // indicators (AR-01). The cohort and phase must be the programme's own -- the
-// composite foreign keys hold that, and this says it in words first.
+// composite foreign keys hold that, and this says it in words first. Once a task
+// has an attempt its review rule, cohort and programme are fixed (_post/022,
+// DB-9; db-errors.ts says it): close the task and set a new one.
 // Test: tests/behaviour/admin-assignments.test.ts.
 
 async function assignmentRules(

@@ -265,3 +265,53 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
     }
   });
 });
+
+// SEC-7: plan E.8, no self-review, for a cohort's sheet too: an admin who is also in the cohort.
+test("SEC-7: an admin enrolled in the cohort never marks her own row; another admin does", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("cohort-self");
+    const f = fixture(c, t);
+    try {
+      const programme = await f.row("programmes", { code: `T${t.slice(-22)}`, name: `ASC ${t}`, workflow: "tracking" });
+      const cohort = await f.row("cohorts", { programme_id: programme, code: "C1", label: `Cohort ${t}` });
+      const pa: TestUser = { id: await f.user("programme_admin", "pa"), role: "programme_admin" };
+      const pb: TestUser = { id: await f.user("programme_admin", "pb"), role: "programme_admin" };
+      const enrolOf = async (name: string, userId: string | null) =>
+        f.row("programme_enrolments", {
+          programme_id: programme,
+          cohort_id: cohort,
+          ascend_participant_id: await f.row("ascend_participants", { full_name: `${name} ${t}`, institution_kind: "na", user_id: userId }),
+        });
+      const mine = await enrolOf("Pema", pa.id);
+      const hers = await enrolOf("Dolma", null);
+      const session = await f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `Day ${t}`, scheduled_at: new Date(Date.now() - 86_400_000) });
+      f.defer(`DELETE FROM rtt_attendance WHERE rtt_session_id = $1`, [session]);
+      const rosterOf = async (who: TestUser) => {
+        signIn(who);
+        const { default: Page } = await sessionPage();
+        const r = await outcome(async () => render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: session }), searchParams: Promise.resolve({}) }))));
+        assert.equal(r.kind, "returned", JSON.stringify(r));
+        return new Set(openingTags(String((r as { value: unknown }).value), "li").map((tg) => attr(tg, "data-enrolment-id")).filter(Boolean));
+      };
+      const save = async (who: TestUser, marks: Record<string, string>, intent = "save") => {
+        signIn(who);
+        const { saveAttendanceAction } = await actions();
+        const fields: Record<string, string> = { rttSessionId: session, intent };
+        for (const [k, v] of Object.entries(marks)) fields[`status:${k}`] = v;
+        return outcome(() => saveAttendanceAction(form(fields)));
+      };
+      const marked = async () => new Map((await c.query(`SELECT enrolment_id, status FROM rtt_attendance WHERE rtt_session_id = $1`, [session])).rows.map((r) => [r.enrolment_id as string, r.status as string]));
+
+      assert.deepEqual(await rosterOf(pa), new Set([hers]), "her own row is off her roster");
+      assert.deepEqual(await rosterOf(pb), new Set([mine, hers]), "another admin sees both");
+      assert.deepEqual(await save(pa, { [mine]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=not_on_roster` });
+      assert.deepEqual(await save(pa, {}, "all_present"), { kind: "redirect", location: `/attendance/${session}?saved=1` }, "Mark all present marks the others");
+      assert.deepEqual([...(await marked())], [[hers, "present"]], "and not her");
+      assert.deepEqual(await save(pb, { [mine]: "late" }), { kind: "redirect", location: `/attendance/${session}?saved=1` });
+      assert.equal((await marked()).get(mine), "late");
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
