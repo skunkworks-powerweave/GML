@@ -10,7 +10,7 @@
 # Usage: bash scripts/demo/up.sh [--reset] [--dev] [--no-app]
 #   --reset   throw the demo stack's data away first and start again from empty
 #   --dev     run `next dev` instead of a production build
-#   --no-app  stop after the data (the E2E suite starts the app itself)
+#   --no-app  stop after the data; build and start the app yourself (RUNBOOK, "Browser tests")
 #
 # Needs Docker and the Supabase CLI 2.x (SUPABASE_CLI, default `npx --no-install
 # supabase`). Writes only under workspace/demo (git-ignored): .env with the
