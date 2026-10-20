@@ -1,5 +1,7 @@
 # Readiness report 172 (requirement by requirement)
 
+> The demo sprint (19–20 Oct) and its final status are in [`docs/demo/FINAL-DEMO-READINESS-REPORT.md`](../../docs/demo/FINAL-DEMO-READINESS-REPORT.md); this file is the requirement-by-requirement record as of 18 Oct.
+
 Code: `feat/programme-foundation` at `17a2986` (local, not pushed), and the local redesign integration branch `integration/redesign-programmes`. Baseline reconciliation: an independent read-only review of all 93 rows of `plan.md` §C.2 at `39a70df`, updated here for every change made since (the `Since 39a70df` column).
 
 **Verified** means: the behaviour tests named in the row pass on a freshly migrated local Postgres, and for the flows marked *browser*, the flow was walked through in a real browser (desktop and phone width) against a local, isolated stack (fake Auth and Storage, local database). It does **not** mean CI, staging or production evidence: none exists yet. **Production readiness is not claimed.**

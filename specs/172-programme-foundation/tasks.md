@@ -146,11 +146,11 @@ Each item: implemented by a Sonnet agent or the lead on a task branch, reviewed 
 | Integrated frontend: Home items for members and multi-role teachers, admin Programmes nav and panel with programme filter (AR-02 dashboard filter), ASCEND subtitle | IMPLEMENTED (integration branch) | 3c64c76, 1638659. Test: `dashboard-programmes`, `ui-redesign-nav` |
 | BQ-20 proposed default | PREPARED, NOT MERGED | `task/bq-20-proposed` (16d0d4b): waits for the owner's decision |
 | Local demo on real Supabase Auth and Storage | IMPLEMENTED | 8d507e2: `scripts/demo/` (gml-demo stack, up/down), `seed_demo.ts`, `docs/demo/RUNBOOK.md`, `DEMO-SCRIPT.md` |
-| Browser E2E suite (Playwright) | IMPLEMENTED | d579297, 1fd4328 (integration): 01-roles, 02-permissions (desktop and phone), 03-ascend, 04-rtt, 05-admin. 81 pass, 0 fail, 1 skipped (the sign-in defect, since fixed) on two fresh resets |
+| Browser E2E suite (Playwright) | IMPLEMENTED AND VERIFIED | d579297, 1fd4328, 6c81b6c, 7a74060, 8d4c4ff (integration): 01-roles, 02-permissions (phone and desktop), 03-ascend, 04-rtt, 05-admin, 06-phone-pages. 94 / 94 twice on dfe3fbf from fresh resets |
 | Grid refusal names the field by its label; a refused save keeps its dropdown choices (found by e2e 05, demo step 1.4) | IMPLEMENTED | b3c9523. Tests: `admin-programme-enrolments`, `learner-class-consistency`, e2e 05 |
 | Login keeps the literal safe redirect (governance test_005 caught ea9ebed's ternary) | IMPLEMENTED | b3c9523. Test: `test_005_authjs_credentials` |
 | E2E review fixes: refused sign-ins wait for the refusal, first sign-in lands on Settings, exact Home figures, checks after reload, explicit project order | IMPLEMENTED (integration branch) | 6c81b6c |
 | E2E 06: the journeys' screens on a phone, read only | IMPLEMENTED (integration branch) | 7a74060 |
 | Demo docs current on both branches, naming the branch to run | IMPLEMENTED | 162a34f, 662ddd1, 1238ed4 |
-| Final verification on the final commits | SEE test-evidence.md | |
-| Final demo readiness report | SEE docs/demo/FINAL-DEMO-READINESS-REPORT.md | |
+| Final verification on the final commits | VERIFIED | feat 8ea917a, integration dfe3fbf: every gate passes (test-evidence.md, "Final verification for the demo") |
+| Final demo readiness report | DONE | `docs/demo/FINAL-DEMO-READINESS-REPORT.md`: local demo YES; real-service staging NO; production NO |
