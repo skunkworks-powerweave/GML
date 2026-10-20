@@ -124,3 +124,26 @@ All QR-01..07 tasks need staging (P0-02) except QR-03 and QR-07.
 |---|---|---|
 | QR-03 Post-deploy invariants | IMPLEMENTED (part) | 1e86723: `catalog-check.ts` invariants (one open posting per teacher at her school, programmes present, one participant per enrolment, no future duties under revoked roles); exit 1 on a broken one. Not yet: the RTT-enrolment invariant (waits on F2-05) and a PUBLIC EXECUTE check |
 | QR-07 Release docs | IMPLEMENTED (part) | `release-readiness.md`, `release-runbook.md` |
+
+## Demo sprint (19–20 Oct): completion, security, real-service demo
+
+Each item: implemented by a Sonnet agent or the lead on a task branch, reviewed by an Opus reviewer, review follow-ups applied, merged into `feat/programme-foundation` and then `integration/redesign-programmes`.
+
+| Item | Status | Notes |
+|---|---|---|
+| SEC-3 Self-review (approvals, teach-back, observation sign-off) | IMPLEMENTED | 187078f, 82e3ab6, 621a96b: nobody decides a request she sent or her own cycle; requests leave her queue and badge. Tests: `approvals-core`, `approvals-queue`, `approvals-badge`, `observation-signoff`, `teach-back-approval` |
+| SEC-3 `userRoles` enforced on the server | IMPLEMENTED | c36f514: grid and CSV refuse a login of another role. Test: `admin-user-roles` |
+| SEC-4 Consent replacement | IMPLEMENTED | 61a60c7, f9ca409: a participant cannot replace a received or verified form (her programme's or a general one) and files only under a programme she is enrolled in. Test: `documents-api` |
+| SEC-6 An enrolment's person is fixed once it has records | IMPLEMENTED | task/sec-final: `_post/022` trigger. Test: `admin-programme-enrolments` |
+| SEC-7 No self-review for consent, completion, attendance | IMPLEMENTED | task/sec-final. Tests: `consent-review`, `programme-completion`, `rtt-attendance-marking`, `cohort-attendance` |
+| FLOW-5 Enrolment takes its programme's kind of person | IMPLEMENTED | a4ac472, 82e3ab6 (workflow fixed once enrolled). Test: `admin-programme-enrolments` |
+| FLOW-6 Admin uploads a paper consent | IMPLEMENTED | 518ebf1. Test: `admin-ascend-participant-detail` |
+| FLOW-7 Webinar minutes | IMPLEMENTED | b32179c, f0215ae, ce7163f (own refusal sentence). Test: `cohort-attendance` |
+| FLOW-11, FLOW-12, AS-06 lows, TA-09 low, plurals | IMPLEMENTED | b32179c, 97ecc9e, 518ebf1, 62b15c5, 30913fe |
+| DB-1, DB-2, DB-4, DB-5, DB-7, DB-8/RTT-5, DB-9 | IMPLEMENTED | `_post/022`, migrate.ts lock_timeout, purge (c3df0e5..43dc6cd, b6f46d2, fd011f1, ce7163f, task/sec-final). DB-5 residual: one rare retryable deadlock pair (release-readiness.md) |
+| RTT-1, RTT-6 Meeting counts; FLOW-9, FLOW-10; TP-07 | IMPLEMENTED | 2cdaea2, 2ef242f, 996a8d9, d8a7a7d, 97546bc |
+| Sign-in to Settings for an administrator-set password | IMPLEMENTED | ea9ebed (found by e2e 05). Test: `auth-initial-password` |
+| Integrated frontend: Home items for members and multi-role teachers, admin Programmes nav and panel with programme filter (AR-02 dashboard filter), ASCEND subtitle | IMPLEMENTED (integration branch) | 3c64c76, 1638659. Test: `dashboard-programmes`, `ui-redesign-nav` |
+| BQ-20 proposed default | PREPARED, NOT MERGED | `task/bq-20-proposed` (16d0d4b): waits for the owner's decision |
+| Local demo on real Supabase Auth and Storage | IMPLEMENTED | 8d507e2: `scripts/demo/` (gml-demo stack, up/down), `seed_demo.ts`, `docs/demo/RUNBOOK.md`, `DEMO-SCRIPT.md` |
+| Browser E2E suite (Playwright) | IMPLEMENTED | d579297, 1fd4328 (integration): 01-roles, 02-permissions (desktop and phone), 03-ascend, 04-rtt, 05-admin. 81 pass, 0 fail, 1 skipped (the sign-in defect, since fixed) on two fresh resets |

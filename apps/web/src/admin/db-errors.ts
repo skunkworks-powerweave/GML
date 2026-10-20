@@ -127,6 +127,9 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
     fallback: "dbError.check",
     reasons: [[/tasks of another cohort/, "dbError.enrolmentHasAttempts"]],
   },
+  // _post/022: a task and an enrolment are fixed once records were made under them (one reason each).
+  assignment_keeps_submissions: { fallback: "dbError.assignmentKeepsRules", reasons: [] },
+  programme_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",
     reasons: [[/cannot change/, "dbError.observationSubmitted"]],

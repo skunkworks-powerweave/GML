@@ -232,6 +232,131 @@ test("DB-1: a move of an enrolment and an attempt at a task that race wait for e
   });
 });
 
+test("DB-9: once any attempt exists a task keeps its review rule, cohort and programme, whatever they change to; title, instructions, due date and active stay editable", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-keep-task");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const elsewhere = await f.row("programmes", { code: `U${t.slice(-22)}`, name: `Q ${t}`, workflow: "tracking" });
+      const fresh = await w.task({ title: `Fresh ${t}` });
+      const task = await w.task();
+      const anyone = await w.task({ cohort_id: null, title: `Open ${t}` });
+      const dolma = await w.person("Dolma", w.c1);
+      for (const taskId of [task, anyone]) {
+        await f.row("assignment_submissions", { assignment_id: taskId, programme_id: w.programme, enrolment_id: dolma, attempt: 1 });
+      }
+      const change = (taskId: string, set: string, ...values: unknown[]) => c.query(`UPDATE assignments SET ${set} WHERE id = $1`, [taskId, ...values]);
+      const kept = (e: PgError & { message?: string }) => e.code === "23514" && e.constraint === "assignment_keeps_submissions";
+      const stateOf = async (taskId: string) =>
+        (await c.query(`SELECT requires_review, cohort_id, programme_id FROM assignments WHERE id = $1`, [taskId])).rows[0] as { requires_review: boolean; cohort_id: string | null; programme_id: string };
+
+      // Nobody has attempted it: all three change freely.
+      await change(fresh, "requires_review = false");
+      await change(fresh, "cohort_id = $2", w.c2);
+      await change(fresh, "cohort_id = NULL, programme_id = $2", elsewhere);
+      assert.deepEqual(await stateOf(fresh), { requires_review: false, cohort_id: null, programme_id: elsewhere });
+
+      // With an attempt: the review rule (a no-review attempt would turn undecidable and stop counting) ...
+      const before = await stateOf(task);
+      await assert.rejects(change(task, "requires_review = false"), kept, "the review rule");
+      // ... the cohort, to another one, to none (the old cohort rule let this through), and for a task open to all, to the cohort everyone is in ...
+      await assert.rejects(change(task, "cohort_id = $2", w.c2), kept, "to another cohort");
+      await assert.rejects(change(task, "cohort_id = NULL"), kept, "opened to all");
+      await assert.rejects(change(anyone, "cohort_id = $2", w.c1), kept, "to the cohort every attempt is in");
+      // ... and the programme, in the rule's words rather than the attempts' foreign key's.
+      await assert.rejects(change(anyone, "programme_id = $2", elsewhere), kept, "the programme");
+      await assert.rejects(change(task, "programme_id = $2, cohort_id = NULL", elsewhere), kept, "programme and cohort");
+      assert.deepEqual(await stateOf(task), before, "the refused changes changed nothing");
+      assert.deepEqual(await stateOf(anyone), { requires_review: true, cohort_id: null, programme_id: w.programme });
+
+      // The rest of the task, and the same values written again, are not the rule's business.
+      await change(task, "title = 'Renamed', instructions = 'read first', due_on = '2026-12-01', active = false");
+      await change(task, "active = true, kind = 'reflection', required_for_completion = true");
+      await change(task, "requires_review = requires_review, cohort_id = cohort_id, programme_id = programme_id");
+      assert.deepEqual(await stateOf(task), before);
+
+      // The administrator reads the refusal in her own language, with no constraint name in it.
+      const error = await change(task, "requires_review = false").then(() => null, (e: unknown) => e as PgError);
+      assert.ok(error && kept(error));
+      for (const locale of ["en", "hi", "bo"] as const) {
+        const adminData = loadMessages(locale).adminData;
+        const translate = Object.assign((key: string) => key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], adminData) as string, { has: () => true });
+        const dbError = (adminData as unknown as { dbError: Record<string, string> }).dbError;
+        const said = describeWriteError(translate as never, ADMIN_ENTITIES.assignments!, error!).text;
+        assert.equal(said, dbError.assignmentKeepsRules, locale);
+        assert.ok(said.length > 0 && said !== dbError.enrolmentHasAttempts && said !== dbError.check && !said.includes("assignment_keeps_submissions"), locale);
+      }
+    } finally {
+      await cleanup(f);
+    }
+  });
+});
+
+test("DB-9: a change to a task's review rule, cohort or programme and an attempt at the task that race wait for each other, in either order", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("asg-race-task");
+    const f = fixture(c, t);
+    const a = new Client({ connectionString: DATABASE_URL });
+    const b = new Client({ connectionString: DATABASE_URL });
+    await a.connect();
+    await b.connect();
+    try {
+      const w = await world(f, t);
+      const task = await w.task({ cohort_id: null });
+      const dolma = await w.person("Dolma", w.c1);
+      f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+      const start = "INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, attempt) VALUES ($1, $2, $3, 1)";
+      const regroup = "UPDATE assignments SET cohort_id = $1 WHERE id = $2";
+      const review = "UPDATE assignments SET requires_review = false WHERE id = $1";
+      /** Something has started waiting on `holder`'s open transaction. */
+      const waitsOn = async (holder: Client) => {
+        const pid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+        const until = Date.now() + 5_000;
+        while (Date.now() < until) {
+          if ((await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).rows[0].n > 0) return true;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        return false;
+      };
+      const settle = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as PgError & { message?: string });
+      const reset = async () => {
+        await c.query(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [dolma]);
+        await c.query(`UPDATE assignments SET cohort_id = NULL, requires_review = true WHERE id = $1`, [task]);
+      };
+
+      // The attempt is being made: the change waits for it, then finds it and is refused (the cohort and the review rule alike).
+      for (const [what, sql, params] of [["the cohort", regroup, [w.c2, task]], ["the review rule", review, [task]]] as const) {
+        await reset();
+        await a.query("BEGIN");
+        await a.query(start, [task, w.programme, dolma]);
+        const changing = settle(b.query(sql, [...params]));
+        const changeWaited = await waitsOn(a);
+        await a.query("COMMIT");
+        const refusedChange = await changing;
+        assert.ok(changeWaited, `the change to ${what} did not wait for the attempt being made`);
+        assert.ok(refusedChange && /keeps its review rule, cohort and programme/.test(refusedChange.message ?? ""), `the change to ${what} was not refused after the attempt committed: ${String(refusedChange)}`);
+      }
+
+      // The change is being made: the attempt waits for it, then sees the new cohort and is refused.
+      await reset();
+      await a.query("BEGIN");
+      await a.query(regroup, [w.c2, task]);
+      const starting = settle(b.query(start, [task, w.programme, dolma]));
+      const startWaited = await waitsOn(a);
+      await a.query("COMMIT");
+      const refusedAttempt = await starting;
+      assert.ok(startWaited, "the attempt did not wait for the change");
+      assert.ok(refusedAttempt && /not open to this participant/.test(refusedAttempt.message ?? ""), `the attempt was not refused after the change committed: ${String(refusedAttempt)}`);
+    } finally {
+      await a.query("ROLLBACK").catch(() => undefined);
+      await a.end();
+      await b.end();
+      await cleanup(f);
+    }
+  });
+});
+
 test("her attempt through the library and the queue: submitted with its audit row in one transaction, sent back, tried again", { skip }, async () => {
   const lib = await import("../../apps/web/src/lib/assignments.ts");
   const approvals = await import("../../apps/web/src/lib/approvals/index.ts");

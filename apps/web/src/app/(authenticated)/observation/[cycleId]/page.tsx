@@ -308,7 +308,7 @@ export default async function CycleDetailPage({
           the user saw the cycle again, unchanged, with no indication their
           answers had been discarded. Unknown codes get a generic sentence
           rather than the raw code. */}
-      {cycleError ? (
+      {cycleError && !(error === "own_request" && ownSignOff) ? (
         <div
           role="alert"
           data-testid="cycle-error"
