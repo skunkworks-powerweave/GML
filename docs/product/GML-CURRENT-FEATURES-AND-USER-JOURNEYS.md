@@ -2,10 +2,6 @@
 
 **Current Features & User Journey Specification**
 
-**RTT + ASCEND**
-
-*Describes the integrated test version (`integration/redesign-programmes`, commit `ae1000b`), reviewed on 22 October 2026. It runs only in a local demonstration. The live website still runs the earlier RTT-only version.*
-
 ## 1. Goldenmile LMS at a glance
 
 Goldenmile LMS is Goldenmile's own website for its teacher and leadership training in Ladakh. Each person signs in with their own account and sees only what their work needs. It works on a computer or a phone, in English, Hindi and Bhoti.
