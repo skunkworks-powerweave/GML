@@ -122,8 +122,8 @@ export default async function RepoHomePage() {
   if (!actor) redirect("/login");
   // A teacher's figures are her own: her school, her classes, her sessions,
   // herself, her mentor(s), her students, the outlines she may open. Subjects
-  // and reading material are shared reference data and count in full. For
-  // every other role each predicate is undefined: the programme's figures.
+  // and reading material are shared reference data and count in full. Staff
+  // see the programme's figures, less teachers' unsent lesson plans.
   const scope = await repoScope(db, actor);
   const t = await getTranslations("repo");
   // ---------- 8 parallel count queries ----------
