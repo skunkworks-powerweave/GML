@@ -166,6 +166,8 @@ async function main() {
           )
         : null,
       // The designation text and the completion tables both arrive with 0051.
+      // Unlike the rest, no constraint holds this one: _post/023 does, and after
+      // it every writer (until H, the grid's picker writes designation_id alone).
       designationsNotCarriedOver: (await exists("public.enrolment_completions"))
         ? Number(await one("SELECT count(*) FROM ascend_participants WHERE designation_id IS NOT NULL AND designation IS NULL"))
         : null,

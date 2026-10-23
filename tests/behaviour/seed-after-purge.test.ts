@@ -637,6 +637,7 @@ test(
           assert.ok(!listed.includes(needle!), `the audit row names ${needle}, which was kept: ${listed}`);
         }
         assert.equal((m.counts as Record<string, number>)?.templates, 1, `the audit row must count the templates: ${listed}`);
+        assert.equal((m.counts as Record<string, number>)?.completions, 1, `the audit row must count the completion records: ${listed}`);
 
         const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
         assert.match(doc, /^\| `demo_data\.purged` \|/m, "docs/audit-actions.md must document demo_data.purged");

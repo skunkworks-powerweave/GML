@@ -140,6 +140,8 @@ test("0051: completion rules, their items and completion records refuse what AP-
 
 test("_post/023 carries each listed designation over once, and its self-check raises on a blank label", { skip }, async () => {
   await rolledBack(async (c) => {
+    // The file updates and counts every profile: no other file may commit one between its UPDATE and its self-check.
+    await c.query(`LOCK TABLE ascend_participants IN SHARE ROW EXCLUSIVE MODE`);
     const t = tag("designation");
     const listed = await id(c, `INSERT INTO designations (label) VALUES ($1) RETURNING id`, [`  Principal ${t} `]);
     const fresh = await id(c, `INSERT INTO ascend_participants (full_name, institution_kind, designation_id) VALUES ($1, 'na', $2) RETURNING id`, [`Dolma ${t}`, listed]);

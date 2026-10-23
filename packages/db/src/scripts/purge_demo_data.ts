@@ -524,6 +524,7 @@ async function record(q: Exec, p: Plan): Promise<void> {
       schools: p.schools.length,
       templates: n(p.also.templates),
       enrolments: n(p.also.enrolments),
+      completions: n(p.also.completions),
       unlinked_sessions: n(p.also.unlinked_sessions),
       unowned_outlines: n(p.also.unowned_outlines),
     },
