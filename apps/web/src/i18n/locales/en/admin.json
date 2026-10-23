@@ -464,6 +464,32 @@
       "yesRotate": "Yes, rotate",
       "yesShare": "Yes, send",
       "cancel": "Cancel"
+    },
+    "onboarding": {
+      "cohort": "Cohort",
+      "chooseCohort": "Choose a cohort",
+      "file": "CSV file",
+      "limit": "At most {max} rows in one file",
+      "submit": "Onboard these people",
+      "sending": "Working…",
+      "sampleDownload": "Download sample",
+      "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors",
+      "outcome": {
+        "created_login": "Login created",
+        "created_profile": "Profile created, no login",
+        "linked": "Existing login linked",
+        "enrolled": "Enrolled",
+        "unchanged": "Unchanged",
+        "error": "Error"
+      },
+      "report": {
+        "download": "Download this report (CSV)",
+        "line": "Line",
+        "name": "Name",
+        "email": "Email",
+        "outcome": "Outcome",
+        "message": "Message"
+      }
     }
   },
   "teacherPostings": {
@@ -583,6 +609,12 @@
       "gateOff": "Deleting originals is switched off. IT turns it on only after GML's written legal approval (see the runbook). Until then this page is a report only.",
       "gateOn": "Deleting originals is switched on. Only a super admin can delete, and only the originals listed as due below.",
       "summary": "{due, plural, =0 {No originals are due for deletion.} one {# original is due for deletion.} other {# originals are due for deletion.}}",
+      "counts": {
+        "due": "{count, plural, one {# original due} other {# originals due}}",
+        "notYet": "{count, plural, one {# original not due yet} other {# originals not due yet}}",
+        "participating": "{count, plural, one {# original kept: still taking part} other {# originals kept: still taking part}}",
+        "neverEnrolled": "{count, plural, one {# original kept: not enrolled in its programme} other {# originals kept: not enrolled in their programme}}"
+      },
       "columns": {
         "participant": "Participant",
         "programme": "Programme",
@@ -853,26 +885,20 @@
   "onboarding": {
     "metaTitle": "Onboard participants",
     "title": "Onboard participants",
-    "intro": "Upload a CSV of the people to add to one cohort. Each row creates or links a login, creates or finds her profile and enrols her. Uploading the same file again changes nothing.",
+    "intro": "Upload a CSV of the people to add to one cohort. Each row finds or creates her profile and enrols her; a row with an email also creates or links her login. Uploading the same file again changes nothing.",
+    "noOverwrite": "An existing profile is never changed here: where a row differs from her profile, the row's values are ignored. Correct her details in the participants table.",
     "format": "File format: a header line, then one row per person. The columns are the participants table's own field names plus email, in any order. An unknown column refuses the whole file.",
     "required": "Required in every row: fullName, institutionKind, and at least one of email or phone.",
-    "sample": "A sample file",
-    "sampleDownload": "Download sample",
-    "cohort": "Cohort",
-    "chooseCohort": "Choose a cohort",
-    "file": "CSV file",
-    "submit": "Onboard these people",
-    "sending": "Working…",
-    "limit": "At most {max} rows in one file",
-    "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
-    "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors",
-    "outcome": {
-      "created_login": "Login created",
-      "created_profile": "Profile created, no login",
-      "linked": "Existing login linked",
-      "enrolled": "Enrolled",
-      "unchanged": "Unchanged"
+    "formTable": {
+      "column": "Column",
+      "required": "Required",
+      "example": "Example",
+      "yes": "Yes",
+      "no": "No",
+      "emailOrPhone": "Email or phone"
     },
+    "sample": "A sample file",
+    "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
     "error": {
       "emailOrPhone": "Give an email address or a phone number.",
       "emailInvalid": "That email address is not valid.",
@@ -884,6 +910,7 @@
       "emailBelongsToOther": "That login is linked to a different profile than the name and phone in this row.",
       "ambiguousName": "A profile with this name already exists and this row has no phone: add her phone to tell them apart, or link her by hand.",
       "otherOpenEnrolment": "Already enrolled in {cohort}",
+      "alreadyInCohort": "Already in this cohort ({status})",
       "authOrphan": "An account exists outside the user list; ask IT.",
       "authFailed": "The login could not be created. Nothing was saved for this row.",
       "passwordColumn": "The file has a column that looks like a password. A file must never carry passwords: remove that column.",
@@ -891,14 +918,6 @@
       "noRows": "The file has no rows.",
       "unknownColumn": "Unknown column {column}",
       "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants."
-    },
-    "report": {
-      "download": "Download this report (CSV)",
-      "line": "Line",
-      "name": "Name",
-      "email": "Email",
-      "outcome": "Outcome",
-      "message": "Message"
     }
   },
   "programmeStaffRevoke": {
