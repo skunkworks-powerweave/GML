@@ -165,6 +165,16 @@ async function main() {
                        WHERE ss.removed_at IS NULL AND ps.revoked_at IS NOT NULL AND s.scheduled_at > now()`),
           )
         : null,
+      // The designation text and the completion tables both arrive with 0051.
+      designationsNotCarriedOver: (await exists("public.enrolment_completions"))
+        ? Number(await one("SELECT count(*) FROM ascend_participants WHERE designation_id IS NOT NULL AND designation IS NULL"))
+        : null,
+      completionsLiveTwice: (await exists("public.enrolment_completions"))
+        ? Number(
+            await one(`SELECT count(*) FROM (SELECT enrolment_id, rule_id FROM enrolment_completions
+                       WHERE revoked_at IS NULL GROUP BY 1, 2 HAVING count(*) > 1) x`),
+          )
+        : null,
     };
     console.log(JSON.stringify({ ...report, invariants }, null, 2));
     const broken = Object.entries(invariants).filter(([, n]) => (n ?? 0) > 0);
