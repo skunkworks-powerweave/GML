@@ -17,7 +17,7 @@
 // engagement, not a role: authorization reads the role only.
 
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { teachers } from "./geography";
 import { users } from "./identity";
 import { programmeEnrolments } from "./enrolments";
@@ -81,6 +81,8 @@ export const programmeStaff = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
     revokedByUserId: uuid("revoked_by_user_id").references(() => users.id, { onDelete: "set null" }),
     revokeReason: varchar("revoke_reason", { length: 240 }),
+    // AP-E: a trainer reviews her programme's (or cohort's) attempts only once an admin ticks this.
+    reviewsSubmissions: boolean("reviews_submissions").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
@@ -106,6 +108,7 @@ export const programmeStaff = pgTable(
     check("programme_staff_certified_check", sql`${t.staffRole} <> 'indigenous_trainer' OR ${t.certificationId} IS NOT NULL`),
     check("programme_staff_dates_check", sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
     check("programme_staff_revoke_check", sql`${t.revokedAt} IS NULL OR ${t.revokeReason} IS NOT NULL`),
+    check("programme_staff_reviews_check", sql`${t.reviewsSubmissions} = false OR ${t.staffRole} IN ('trainer', 'indigenous_trainer')`),
   ],
 );
 

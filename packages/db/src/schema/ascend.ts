@@ -57,6 +57,8 @@ export const ascendParticipants = pgTable(
     stateId: uuid("state_id").references(() => states.id, { onDelete: "restrict" }),
     designationId: uuid("designation_id").references(() => designations.id, { onDelete: "restrict" }),
     designationDetail: varchar("designation_detail", { length: 120 }),
+    // AP-H: the designation as she writes it; _post/023 carried each listed label over.
+    designation: varchar("designation", { length: 120 }),
     roleJoinedYear: smallint("role_joined_year"),
     expectedRetirementYear: smallint("expected_retirement_year"),
     leadershipYears: smallint("leadership_years"),
@@ -89,6 +91,10 @@ export const ascendParticipants = pgTable(
     ),
     check("ascend_participants_language_check", sql`${t.preferredTrainingLanguage} IS NULL OR ${t.preferredTrainingLanguage} IN ('en', 'hi')`),
     check("ascend_participants_kind_check", sql`${t.institutionKind} IN ('school', 'institution', 'na')`),
+    check(
+      "ascend_participants_designation_check",
+      sql`${t.designation} IS NULL OR (char_length(${t.designation}) BETWEEN 1 AND 120 AND ${t.designation} = btrim(${t.designation}))`,
+    ),
   ],
 );
 
@@ -109,6 +115,9 @@ export const consentDocuments = pgTable(
     withdrawnAt: timestamp("withdrawn_at", { withTimezone: true, mode: "date" }),
     erasedAt: timestamp("erased_at", { withTimezone: true, mode: "date" }),
     erasedByUserId: uuid("erased_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    // AP-G: the stored original was deleted after retention; the row and its status stay.
+    originalDeletedAt: timestamp("original_deleted_at", { withTimezone: true, mode: "date" }),
+    originalDeletedByUserId: uuid("original_deleted_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },

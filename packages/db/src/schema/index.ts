@@ -29,3 +29,4 @@ export * from "./enrolments";
 export * from "./training";
 export * from "./ascend";
 export * from "./assignments";
+export * from "./completion";
