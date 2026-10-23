@@ -154,3 +154,33 @@ Each item: implemented by a Sonnet agent or the lead on a task branch, reviewed 
 | Demo docs current on both branches, naming the branch to run | IMPLEMENTED | 162a34f, 662ddd1, 1238ed4 |
 | Final verification on the final commits | VERIFIED | feat 8ea917a, integration dfe3fbf: every gate passes (test-evidence.md, "Final verification for the demo") |
 | Final demo readiness report | DONE | `docs/demo/FINAL-DEMO-READINESS-REPORT.md`: local demo YES; real-service staging NO; production NO |
+
+## Approved rules sprint (from 23 Oct): AP-A to AP-M
+
+The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026") are built in waves. The plan is in `approved-rules/PLAN.md`, and the three area designs are beside it; where they differ, the plan wins. Each task: own branch and worktree, implemented, reviewed by an Opus reviewer, follow-ups applied, merged into `feat/programme-foundation` and then ported to `integration/redesign-programmes`.
+
+| Wave | Task | Approval | Status |
+|---|---|---|---|
+| 1 | S0 One migration (0051) for every new column, check and table; `_post/023` designation text | A, E, G, H, J | PLANNED |
+| 1 | L0 Every new locale key (en, hi and bo drafts) and audit-action row | all | PLANNED |
+| 1 | C One login, many responsibilities (BQ-20 rebased, then kept and locked logins) | C | PLANNED |
+| 1 | M Draft lesson plans private to their author (pages) | M | PLANNED |
+| 2 | A RTT auto-enrolment, enrol-on-insert and the idempotent backfill (`_post/024`) | A | PLANNED |
+| 2 | D Attendance recorded and corrected by administrators only; trainers and assistants read | D | PLANNED |
+| 2 | E1 Trainer review engine (approvals scope, badge, evidence) | E | PLANNED |
+| 2 | RG1 Grid: rules that know the acting admin; no self-completion through Status | J | PLANNED |
+| 2 | DE Database sentences for the new constraints; the reviewer flag | E, J | PLANNED |
+| 3 | J1 Completion rules in SQL (`_post/025`), nightly sweep | J | PLANNED |
+| 3 | RG2 Grid row scope: draft plans hidden from the admin grids | M | PLANNED |
+| 3 | B Learning already started stays open after a transfer | B | PLANNED |
+| 3 | H Free-text designation | H | PLANNED |
+| 3 | G Consent retention: metadata, expiry, dry run, gated deletion (off) | G | PLANNED |
+| 3 | E2 Approvals pages for assigned trainers | E | PLANNED |
+| 3 | F2 Certification eligibility warning (never blocks) | F | PLANNED |
+| 4 | J2 Completion configuration grid | J | PLANNED |
+| 4 | J3 Completion in the app: status, reasons, revoke, recheck, CSV | J | PLANNED |
+| 4 | I Bulk participant onboarding (CSV) | I | PLANNED |
+| 5 | F1 Session material for RTT trainers; Training links | F | PLANNED |
+| 5 | J4 Completion displays; consent wording in English | J, K | PLANNED |
+| 5 | SD Demo seed for the new rules | all | PLANNED |
+| 6-9 | Integration ports, L (Home figures), E2E, documents, final verification | L, all | PLANNED |
