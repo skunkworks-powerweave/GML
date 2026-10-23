@@ -12,7 +12,7 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { actorFrom, sessionVideoAccess } from "@/lib/authz";
 import { linkedCycle } from "@/lib/gated-reads";
 import { observationAccess } from "@/lib/visibility";
-import { mayOpenSession, repoScope } from "@/lib/teaching/visibility";
+import { mayOpenOutline, mayOpenSession, repoScope } from "@/lib/teaching/visibility";
 import { enumLabel } from "@/components/repo/repo-i18n";
 import { SessionVideosCard } from "@/components/video/SessionVideosCard";
 import { videosOfSessions } from "@/lib/video/session-videos";
@@ -73,7 +73,8 @@ export default async function RepoSessionPage({
   if (!s) notFound();
   // A teacher opens her own sessions only; a colleague's answers 404
   // (lib/teaching/visibility.ts). Other roles are unchanged.
-  if (!mayOpenSession(await repoScope(db, actor), s)) notFound();
+  const scope = await repoScope(db, actor);
+  if (!mayOpenSession(scope, s)) notFound();
 
   const [school] = await db.select().from(schools).where(eq(schools.id, s.schoolId)).limit(1);
   const [cls] = await db.select().from(classes).where(eq(classes.id, s.classId)).limit(1);
@@ -98,6 +99,10 @@ export default async function RepoSessionPage({
       outline = ol;
     }
   }
+  // A lesson from a teacher's unsent plan is hers alone: no title, objectives
+  // or outline link for anyone else, just a sentence saying so.
+  const lessonPrivate = !!outline && !mayOpenOutline(scope, outline);
+  if (lessonPrivate) lesson = outline = undefined;
 
   // The linked cycle's code and UUID are observation-section data, and this page
   // is outside that section. It used to select the cycle by id alone, so any
@@ -114,6 +119,7 @@ export default async function RepoSessionPage({
   const videos = videoViewer ? await videosOfSessions([id]) : [];
 
   const t = await getTranslations("repo");
+  const tTeaching = await getTranslations("teaching");
   const statusChip = STATUS_CHIP[s.status] ?? STATUS_CHIP.planned;
   const statusLabel = enumLabel(t, "sessionStatus", STATUS_CHIP[s.status] ? s.status : "planned");
   const mono = (chunks: React.ReactNode) => <span className="mono">{chunks}</span>;
@@ -215,6 +221,8 @@ export default async function RepoSessionPage({
                       })
                     : t.rich("session.notesLesson", { sequence: lesson.sequence, title: lesson.title, b: bold })}
                 </p>
+              ) : lessonPrivate ? (
+                <p style={{ margin: "8px 0" }}>{tTeaching("sessions.lessonPrivate")}</p>
               ) : null}
               <p style={{ margin: "8px 0" }}>
                 {s.status === "complete"
@@ -224,7 +232,7 @@ export default async function RepoSessionPage({
                     })
                   : t.rich("session.notesAttendancePending", { b: bold })}
               </p>
-              {!s.topic && !lesson ? (
+              {!s.topic && !lesson && !lessonPrivate ? (
                 <p style={{ color: "var(--ink-3)", fontStyle: "italic", margin: "8px 0" }}>
                   {t("session.noNotes")}
                 </p>
