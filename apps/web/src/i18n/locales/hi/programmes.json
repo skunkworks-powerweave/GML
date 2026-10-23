@@ -31,6 +31,17 @@
     "exempt": "छूट-प्राप्त"
   },
   "completedOn": "{date} को पूर्ण",
+  "completion": {
+    "heading": "पूर्णता",
+    "attendance": "आवश्यक सत्रों में उपस्थिति: {required} में से {attended} ({pct}%), कम से कम {min}% आवश्यक",
+    "pending": "{count, plural, one {# आवश्यक सत्र अभी होना बाकी है} other {# आवश्यक सत्र अभी होने बाकी हैं}}",
+    "phases": "आवश्यक चरण पूर्ण: {required} में से {done}",
+    "tasks": "आवश्यक कार्य पूर्ण: {required} में से {done}",
+    "outstanding": "अभी भी आवश्यक: {items}",
+    "met": "सभी आवश्यकताएँ पूरी हुईं",
+    "completedOn": "{date} को पूर्ण",
+    "cycle": "{rule}: {date} को पूर्ण"
+  },
   "sessions": {
     "upcoming": "आगामी सत्र",
     "earlier": "पहले के सत्र",
@@ -64,7 +75,8 @@
     "reason": "कारण: {note}",
     "view": "आपका भेजा हुआ पत्र खोलें",
     "uploadTitle": "अपना सहमति पत्र भेजें",
-    "uploadHelp": "PDF, या हस्ताक्षरित पत्र की फ़ोटो (JPEG या PNG), अधिकतम 9 एमबी।"
+    "uploadHelp": "PDF, या हस्ताक्षरित पत्र की फ़ोटो (JPEG या PNG), अधिकतम 9 एमबी।",
+    "originalDeleted": "प्रतिधारण नीति के अंतर्गत मूल पत्र {date} को हटा दिया गया; उसका सत्यापन सुरक्षित है।"
   },
   "tasks": {
     "metaTitle": "मेरे कार्य",
@@ -157,6 +169,12 @@
     "language": {
       "en": "अंग्रेज़ी",
       "hi": "हिंदी"
+    },
+    "designationForm": {
+      "label": "आपका पदनाम",
+      "save": "सहेजें",
+      "saved": "आपका पदनाम सहेज लिया गया।",
+      "invalid": "अधिकतम 120 अक्षर लिखें, या खाली छोड़ दें।"
     }
   },
   "client": {

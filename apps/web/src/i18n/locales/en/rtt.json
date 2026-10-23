@@ -30,7 +30,8 @@
     "yourPhase": "Your phase",
     "phaseSubjects": "{count} subjects",
     "phaseTerms": "{count} terms",
-    "noSubjects": "no subjects yet"
+    "noSubjects": "no subjects yet",
+    "keptSubject": "Started at an earlier school"
   },
   "placePicker": {
     "label": "District and zone",
@@ -452,6 +453,7 @@
     "eyebrow": "Refresher Teacher Training",
     "listTitle": "RTT attendance",
     "intro": "Open an RTT session to see the teachers it is for, mark each one present, late, absent or excused, and save.",
+    "readOnly": "Attendance is recorded and corrected by GML administrators. This is a read-only view.",
     "filterLabel": "Filter sessions",
     "subject": "Subject",
     "allSubjects": "All subjects",
