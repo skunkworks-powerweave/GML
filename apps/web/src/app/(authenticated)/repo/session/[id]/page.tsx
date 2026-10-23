@@ -100,8 +100,10 @@ export default async function RepoSessionPage({
     }
   }
   // A lesson from a teacher's unsent plan is hers alone: no title, objectives
-  // or outline link for anyone else, just a sentence saying so.
-  const lessonPrivate = !!outline && !mayOpenOutline(scope, outline);
+  // or outline link for anyone else, just a sentence saying so. Any other
+  // outline's lesson is named as before.
+  const lessonPrivate =
+    !!outline && outline.ownerTeacherId !== null && outline.approvalStatus === "draft" && !mayOpenOutline(scope, outline);
   if (lessonPrivate) lesson = outline = undefined;
 
   // The linked cycle's code and UUID are observation-section data, and this page

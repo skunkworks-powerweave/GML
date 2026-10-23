@@ -19,7 +19,6 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import type { Client } from "pg";
 import { render, withAppRouter, decodeEntities } from "./_ui.js";
 import { closeAppDb, outcome, signIn } from "./_server-actions.js";
 import { fixture, form, type Fixture } from "./_admin-fixture.js";
@@ -68,17 +67,24 @@ async function quickfindOutlines(q: string): Promise<string[]> {
   return results.filter((r) => r.kind === "outline").map((r) => r.id).sort();
 }
 
-/** The figure on the /repo Course outlines tile. */
-function homeOutlines(out: string): number {
-  const n = /Course outlines (\d+)/.exec(out)?.[1];
-  assert.ok(n, `no outlines figure on /repo: ${out.slice(0, 1500)}`);
-  return Number(n);
+/** /repo shows its Course outlines tile with a figure. */
+function homeOutlines(out: string): void {
+  assert.match(out, /Course outlines \d+/, `no outlines figure on /repo: ${out.slice(0, 1500)}`);
 }
 
-/** What /repo should count for staff: every outline but teachers' unsent drafts. */
-async function sharedCount(c: Client): Promise<number> {
-  const { rows } = await c.query(`SELECT count(*)::int AS n FROM course_outlines WHERE owner_teacher_id IS NULL OR approval_status <> 'draft'`);
-  return rows[0].n as number;
+/**
+ * Which of this world's outlines the /repo figure counts for the viewer. The
+ * figure is a count of every course_outlines row under outlinesWhere
+ * (repo/page.tsx; test_187 pins that), so it is checked on these rows only:
+ * comparing the global figure races any test file that adds or removes outlines.
+ */
+async function homeCounts(viewer: { id: string; role: string }, w: World): Promise<string[]> {
+  const { db } = await import("@gml/db");
+  const { courseOutlines } = await import("@gml/db/schema");
+  const { and, inArray } = await import("drizzle-orm");
+  const { outlinesWhere, repoScope } = await import("../../apps/web/src/lib/teaching/visibility.ts");
+  const where = and(inArray(courseOutlines.id, [w.draft, w.programmeDraft]), outlinesWhere(await repoScope(db, viewer)));
+  return (await db.select({ id: courseOutlines.id }).from(courseOutlines).where(where)).map((r) => r.id).sort();
 }
 
 /**
@@ -103,25 +109,36 @@ async function world(f: Fixture, T: string) {
   const klass = await f.row("classes", { school_id: school, grade: 4, stage: "Primary" });
   await f.row("teacher_classes", { teacher_id: teacher, class_id: klass });
   const subject = await f.row("subjects", { name: `Subject ${T}`, code: `SB${code}`.slice(0, 16), grades_min: 1, grades_max: 10 });
-  const names = { draft: `Draft plan ${T}`, lesson: `Draft lesson ${T}`, programmeDraft: `Programme draft ${T}`, topic: `Topic ${T}` };
+  const names = {
+    draft: `Draft plan ${T}`,
+    lesson: `Draft lesson ${T}`,
+    programmeDraft: `Programme draft ${T}`,
+    programmeLesson: `Programme lesson ${T}`,
+    topic: `Topic ${T}`,
+  };
   const outline = (values: Record<string, unknown>) => f.row("course_outlines", { subject_id: subject, term: 1, ...values });
   const draft = await outline({ grade: 4, name: names.draft, owner_teacher_id: teacher, approval_status: "draft" });
   const programmeDraft = await outline({ grade: 5, name: names.programmeDraft, approval_status: "draft" });
   const lesson = await f.row("outline_lessons", { outline_id: draft, sequence: 1, title: names.lesson });
-  const session = await f.row("sessions", {
-    school_id: school,
-    class_id: klass,
-    subject_id: subject,
-    teacher_id: teacher,
-    outline_lesson_id: lesson,
-    scheduled_date: new Date().toISOString().slice(0, 10),
-    topic: names.topic,
-    approval_status: "draft",
-  });
+  const programmeLesson = await f.row("outline_lessons", { outline_id: programmeDraft, sequence: 1, title: names.programmeLesson });
+  const sessionOf = (outline_lesson_id: string) =>
+    f.row("sessions", {
+      school_id: school,
+      class_id: klass,
+      subject_id: subject,
+      teacher_id: teacher,
+      outline_lesson_id,
+      scheduled_date: new Date().toISOString().slice(0, 10),
+      topic: names.topic,
+      approval_status: "draft",
+    });
+  const session = await sessionOf(lesson);
+  // Not a lesson the app's picker offers her; an administrator can set it in the sessions grid.
+  const programmeSession = await sessionOf(programmeLesson);
   // What sending and deciding the plan create, removed before the rows above (defers run last-registered first).
   f.defer(`DELETE FROM approvals WHERE item_id = $1`, [draft]);
   f.defer(`DELETE FROM notifications WHERE entity_type = 'approval' AND entity_id IN (SELECT id::text FROM approvals WHERE item_id = $1)`, [draft]);
-  return { users, subject, draft, programmeDraft, session, names };
+  return { users, subject, draft, programmeDraft, session, programmeSession, names };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -133,7 +150,7 @@ const STAFF = [
 ] as const;
 
 /** What staff see of PD while it is a draft (hidden) or once sent (shown). */
-async function staffSee(c: Client, w: World, T: string, sent: boolean): Promise<void> {
+async function staffSee(w: World, T: string, sent: boolean): Promise<void> {
   const n = w.names;
   const [shown, hidden] = sent ? [[n.draft], []] : [[], [n.draft]];
   for (const [who, role] of STAFF) {
@@ -144,7 +161,12 @@ async function staffSee(c: Client, w: World, T: string, sent: boolean): Promise<
     assert.equal((await open("repo/outline/[id]/page.tsx", w.draft)).status, sent ? "ok" : "404", `${where} /repo/outline/PD`);
     shows((await page("repo/outline/[id]/page.tsx", w.programmeDraft)).text, [n.programmeDraft], [], `${where} a programme draft`);
 
-    assert.equal(homeOutlines((await page("repo/page.tsx")).text), await sharedCount(c), `${where} /repo outlines figure`);
+    homeOutlines((await page("repo/page.tsx")).text);
+    assert.deepEqual(
+      await homeCounts({ id: w.users[who], role }, w),
+      [w.programmeDraft, ...(sent ? [w.draft] : [])].sort(),
+      `${where} /repo outlines figure`,
+    );
     // Not /repo/subjects: its correlated counts render an unqualified "id"
     // (course_outlines.id, not subjects.id) and read 0 for every role and
     // every subject, drafts or not -- a defect outside this task.
@@ -195,6 +217,8 @@ test("a draft lesson plan is its author's alone, administrators included, until 
       shows((await page("repo/outline/[id]/page.tsx", w.draft)).text, [n.draft, n.lesson], [], "her /repo/outline/PD");
       assert.deepEqual(await quickfindOutlines(T), [w.draft], "her quick find");
       shows((await page("repo/session/[id]/page.tsx", w.session)).html, [n.lesson, `/repo/outline/${w.draft}"`], [], "her /repo/session/S");
+      // A programme outline's lesson is not a teacher's plan: never the private sentence.
+      shows((await page("repo/session/[id]/page.tsx", w.programmeSession)).text, [n.programmeLesson], [PRIVATE], "her session on a programme draft's lesson");
       // Her session draft is not private, and its hint no longer says it is.
       shows(
         (await page("teaching/sessions/[id]/page.tsx", w.session)).text,
@@ -203,7 +227,7 @@ test("a draft lesson plan is its author's alone, administrators included, until 
         "her /teaching/sessions/S",
       );
 
-      await staffSee(c, w, T, false);
+      await staffSee(w, T, false);
 
       // She sends it: everyone sees it, and it is in the queue.
       signIn({ id: w.users.teacher, role: "teacher" });
@@ -211,7 +235,7 @@ test("a draft lesson plan is its author's alone, administrators included, until 
         submitPlanAction: (prev: unknown, fd: FormData) => Promise<{ ok?: string; error?: string } | undefined>;
       };
       assert.match((await submitPlanAction(undefined, form({ id: w.draft })))?.ok ?? "", /Sent for approval/);
-      await staffSee(c, w, T, true);
+      await staffSee(w, T, true);
       const admin = { id: w.users.admin, role: "programme_admin" as never };
       const [entry] = (await approvals.listApprovals(db as never, admin, { limit: 1000 })).filter((e) => e.itemId === w.draft);
       assert.ok(entry, "the sent plan is in the admin's queue");
@@ -222,7 +246,7 @@ test("a draft lesson plan is its author's alone, administrators included, until 
         true,
       );
       assert.equal((await c.query(`SELECT approval_status FROM course_outlines WHERE id = $1`, [w.draft])).rows[0].approval_status, "changes_requested");
-      await staffSee(c, w, T, true);
+      await staffSee(w, T, true);
     } finally {
       signIn(null);
       await f.cleanup();

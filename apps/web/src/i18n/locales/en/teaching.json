@@ -73,7 +73,7 @@
   "hub": {
     "label": "My teaching",
     "title": "My teaching",
-    "intro": "{name}: your classes, students, lesson plans and sessions. Only you and the programme administrators see them.",
+    "intro": "{name}: your classes, students, lesson plans and sessions. A lesson plan is yours alone until you first send it for approval.",
     "stats": {
       "classes": "Classes",
       "students": "Students",
