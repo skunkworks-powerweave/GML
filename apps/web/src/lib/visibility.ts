@@ -45,12 +45,12 @@ export function actorFrom(session: {
   return { id, role };
 }
 
-/** teachers.id for the signed-in user, or null if they are not a teacher. */
+/** teachers.id for the signed-in user, or null if they are not a teacher or their teacher record is inactive (BQ-20). */
 export async function teacherIdFor(db: Db, actor: Actor): Promise<string | null> {
   const [row] = await db
     .select({ id: teachers.id })
     .from(teachers)
-    .where(eq(teachers.userId, actor.id))
+    .where(and(eq(teachers.userId, actor.id), eq(teachers.active, true)))
     .limit(1);
   return row?.id ?? null;
 }

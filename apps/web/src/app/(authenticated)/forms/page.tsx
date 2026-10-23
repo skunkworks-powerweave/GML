@@ -411,7 +411,7 @@ async function pairingsFor(
             .from(mentorPairings)
             .innerJoin(mentors, eq(mentors.id, mentorPairings.mentorId))
             .innerJoin(teachers, eq(teachers.id, mentorPairings.teacherId))
-            .where(eq(mentors.userId, userId))
+            .where(and(eq(mentors.userId, userId), eq(mentors.active, true)))
             .orderBy(asc(teachers.fullName))
             .limit(200)
         : await db
@@ -419,7 +419,7 @@ async function pairingsFor(
             .from(mentorPairings)
             .innerJoin(teachers, eq(teachers.id, mentorPairings.teacherId))
             .innerJoin(mentors, eq(mentors.id, mentorPairings.mentorId))
-            .where(eq(teachers.userId, userId))
+            .where(and(eq(teachers.userId, userId), eq(teachers.active, true)))
             .orderBy(asc(mentors.name))
             .limit(200);
 

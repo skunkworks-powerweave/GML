@@ -59,6 +59,7 @@ import { LEGACY_ROLES, hasAnyRole, isRoleName, type RoleName } from "@gml/shared
 import { buildCsp } from "@/lib/csp";
 import { boundSessionCookie, isSecureOrigin, sessionCookieOptions } from "@/lib/supabase/cookies";
 import { mustChangePassword } from "@/lib/password-policy";
+import { actorStatus } from "@/auth";
 
 type PolicyRule = {
   prefix: string;
@@ -261,6 +262,7 @@ export default async function proxy(request: NextRequest) {
   // signs ES256, so there is no network hop) and rotates the token when it is
   // near expiry. Calling it is what makes job 1 happen; the claims are a bonus.
   let role: unknown;
+  let userId: unknown;
   let signedIn = false;
   let mustChange = false;
   try {
@@ -269,6 +271,7 @@ export default async function proxy(request: NextRequest) {
       signedIn = true;
       const claims = data.claims as unknown as Record<string, unknown>;
       role = claims.user_role;
+      userId = claims.sub;
       mustChange = mustChangePassword(claims.app_metadata);
     }
   } catch {
@@ -311,11 +314,24 @@ export default async function proxy(request: NextRequest) {
     return carryCookies(response, NextResponse.redirect(target));
   }
 
+  // The token's role is the one stored when it was minted (up to an hour ago).
+  // A teacher or mentor whose own record is inactive but who still holds a
+  // programme role or an active ASCEND profile is a "member" now (BQ-20,
+  // auth.ts), as is one an admin has re-roled since, and the legacy prefixes
+  // admit no member, so ask which she is -- pages that leave this check to the
+  // proxy would otherwise serve her. A locked login (null) is left to the
+  // page's own auth(), which sends it to /login as it always did.
+  let effectiveRole: RoleName = role;
+  if (policy.roles && (role === "teacher" || role === "mentor") && typeof userId === "string") {
+    const status = await actorStatus(userId);
+    if (status) effectiveRole = status.role;
+  }
+
   // 403: authenticated but under-privileged. Rewrite (not redirect) so the URL
   // bar still shows the attempted path, with an explicit 403 status so curl,
   // fetch and monitoring probes see the right code without scraping the body --
   // a default rewrite would return 200.
-  if (policy.roles && !hasAnyRole(role, policy.roles)) {
+  if (policy.roles && !hasAnyRole(effectiveRole, policy.roles)) {
     const target = nextUrl.clone();
     target.pathname = "/forbidden";
     target.search = "";

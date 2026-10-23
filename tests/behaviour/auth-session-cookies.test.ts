@@ -21,8 +21,9 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Client } from "pg";
 import { request, resetRequest, closeAppDb, webRequire } from "./_auth-harness.ts";
-import { needsDatabase } from "./_harness.js";
+import { needsDatabase, DATABASE_URL } from "./_harness.js";
 import { fakeGoTrue, type FakeGoTrue } from "./_fake_gotrue.ts";
 
 // Sign-in is throttled by a Postgres counter.
@@ -32,13 +33,17 @@ const TWELVE_HOURS = 12 * 60 * 60;
 const authModule = () => import("../../apps/web/src/auth.ts");
 const proxyModule = () => import("../../apps/web/src/proxy.ts");
 
+let pg: Client;
 let fake: FakeGoTrue;
 let restoreEnv: () => void;
+const created: string[] = [];
 const savedAppUrl = process.env.APP_URL;
 const IP = `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
 
 before(async () => {
   if (skip) return;
+  pg = new Client({ connectionString: DATABASE_URL });
+  await pg.connect();
   fake = await fakeGoTrue();
   restoreEnv = fake.install();
 });
@@ -47,8 +52,10 @@ after(async () => {
   if (skip) return;
   if (savedAppUrl === undefined) delete process.env.APP_URL;
   else process.env.APP_URL = savedAppUrl;
+  if (created.length) await pg.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [created]);
   restoreEnv();
   await fake.close();
+  await pg.end();
   await closeAppDb();
 });
 
@@ -61,6 +68,9 @@ function setAppUrl(v: string | undefined) {
 async function signInWrites(headers: Record<string, string> = {}) {
   const password = `pw-${randomUUID()}`;
   const u = fake.addUser({ email: `cookie-${randomUUID()}@example.test`, password });
+  // Her profile, as the real access-token hook requires: sign-in refuses a login without one (effectiveRole).
+  await pg.query("INSERT INTO users (id, email, name, role, active) VALUES ($1, $2, 'Cookie test', 'teacher', true)", [u.id, u.email]);
+  created.push(u.id);
   resetRequest({ "x-real-ip": IP, ...headers });
   const { signInWithPassword } = await authModule();
   assert.equal((await signInWithPassword(u.email, password)).error, null);

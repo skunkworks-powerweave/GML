@@ -749,7 +749,8 @@ export default async function DashboardPage() {
     action: "dashboard.viewed",
     entityType: "dashboard",
     entityId: role,
-    metadata: { role },
+    // role is "member" for a login whose teacher (mentor) record is inactive (BQ-20): say why.
+    metadata: session.user.recordInactive ? { role, recordInactive: true } : { role },
   });
 
   // In IST, not UTC: see ./greeting.ts.
