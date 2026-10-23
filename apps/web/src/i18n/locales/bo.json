@@ -137,7 +137,10 @@
     "cohorts": "ཚོགས་པ།",
     "participants": "ཞུགས་མི།",
     "reports": "སྙན་ཞུ།",
-    "programmeStaff": "ལས་གཞིའི་ལས་བྱེད།"
+    "programmeStaff": "ལས་གཞིའི་ལས་བྱེད།",
+    "material": "དུས་ཚོད་ཀྱི་སློབ་རྒྱུ།",
+    "retention": "ཉར་འཇོག",
+    "onboarding": "ཞུགས་མི་ཐོ་འགོད།"
   },
   "role": {
     "super_admin": "སྤྱི་ཁྱབ་འགན་འཛིན།",

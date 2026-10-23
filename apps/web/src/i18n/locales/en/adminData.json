@@ -747,7 +747,8 @@
         "source": {
           "manual": "entered by hand",
           "import": "imported",
-          "backfill": "created from existing records"
+          "backfill": "created from existing records",
+          "auto": "added automatically with the teacher"
         }
       }
     },
@@ -773,6 +774,37 @@
           "incomplete": "incomplete",
           "exempt": "exempt"
         }
+      }
+    },
+    "completion-rules": {
+      "label": "Completion rules",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "label": "Name",
+        "closesEnrolment": "Closes the enrolment",
+        "minAttendancePct": "Minimum attendance %",
+        "active": "On"
+      },
+      "help": {
+        "closesEnrolment": "Yes: meeting the rule completes the enrolment. No: it records a cycle completion and the enrolment stays open (RTT).",
+        "minAttendancePct": "0 = attendance is not a requirement. 80 by default.",
+        "active": "Off until you turn it on. Each cohort page first shows who it would complete."
+      }
+    },
+    "completion-rule-items": {
+      "label": "Completion requirements",
+      "columns": {
+        "ruleId": "Rule",
+        "phaseId": "Phase",
+        "assignmentId": "Task",
+        "rttSessionId": "Session"
+      },
+      "help": {
+        "ruleId": "The completion rule this requirement belongs to. The rule must be off to add, change or remove requirements.",
+        "phaseId": "A phase of the rule's programme. Fill in exactly one of Phase, Task or Session.",
+        "assignmentId": "A task of the rule's programme, for the rule's cohort or for every cohort.",
+        "rttSessionId": "A session the participant must attend. The rule's attendance percentage must be above 0."
       }
     },
     "teacher-postings": {
@@ -844,7 +876,8 @@
         "validFrom": "Valid from",
         "validTo": "Valid to",
         "revokedAt": "Revoked at",
-        "revokeReason": "Revoked because"
+        "revokeReason": "Revoked because",
+        "reviewsSubmissions": "Reviews submissions"
       },
       "help": {
         "cohortId": "Empty: every cohort of the programme. Otherwise a cohort of the chosen programme.",
@@ -852,7 +885,8 @@
         "engagement": "Staff or volunteer. A description only: a volunteer has exactly the access of her role.",
         "certificationId": "Required for an indigenous trainer: her own certification, live on the start date.",
         "validFrom": "Empty: today.",
-        "validTo": "Empty: no end date. Setting it removes the person's session duties after that date."
+        "validTo": "Empty: no end date. Setting it removes the person's session duties after that date.",
+        "reviewsSubmissions": "This trainer reviews the assignment attempts of the role's programme, or of its cohort when one is set."
       },
       "enum": {
         "staffRole": {
@@ -946,6 +980,7 @@
         "fullName": "Name",
         "phone": "Phone",
         "designationId": "Designation",
+        "designation": "Designation",
         "institutionKind": "Works at",
         "schoolId": "School",
         "institutionName": "Institution",
@@ -973,6 +1008,7 @@
         "districtId": "Filled in from the zone. Without a zone, pick a district to fill in its State.",
         "stateId": "Filled in from the district.",
         "designationId": "A description of her position. It never gives or limits access.",
+        "designation": "Her position in her own words (Headmaster, ZEO, ZRP, Principal, DIET Coordinator ...). It never gives or limits access.",
         "roleJoinedYear": "Not later than this year.",
         "expectedRetirementYear": "Not before the year she joined the role.",
         "leadershipYears": "From 0 to 60.",
@@ -1112,6 +1148,9 @@
     "enrolmentOnePerson": "Choose either a teacher or an ASCEND participant: an enrolment is for exactly one person.",
     "enrolmentParticipantInRtt": "{programme} enrols teachers, not ASCEND participants. Choose the teacher instead.",
     "enrolmentTeacherInTracking": "{programme} enrols ASCEND participants, not teachers. A teacher who leads a school joins through an ASCEND participant profile linked to her login.",
+    "enrolmentTeacherInactive": "This teacher's record is inactive, so she cannot have an open RTT enrolment. Reactivate the teacher first; her enrolment then reopens by itself.",
+    "enrolmentOwnStatus": "This is your own enrolment: another administrator changes its status.",
+    "enrolmentOutcomeReason": "Write the reason for this outcome (or for correcting it) in Reason.",
     "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
     "phaseRecordProgramme": "must be the enrolment's programme, {programme}. Leave it blank to use that.",
     "phaseOfOtherProgramme": "must be a phase of the enrolment's programme, {programme}",
@@ -1126,6 +1165,7 @@
     "staffNeedsCertification": "An indigenous trainer needs her own certification: choose it.",
     "staffCertificationNotPersons": "This certification belongs to someone else. Choose one of this person's own.",
     "staffCertificationNotLive": "This certification is not live on the role's start date: it must be awarded by then, not expired and not revoked.",
+    "staffReviewsRole": "Only a trainer or an indigenous trainer can review submissions.",
     "dutyRemovalOnCreate": "A duty is removed after it exists: leave this empty when adding.",
     "sessionRttNeedsSubject": "An RTT session names its subject.",
     "sessionOtherNoSubject": "Only an RTT session has a subject: leave it empty for another programme's session.",
@@ -1142,7 +1182,18 @@
     "ascendJoinedInFuture": "The year cannot be later than this year.",
     "ascendRetirementBeforeJoined": "The expected retirement cannot be before the year the leader joined the role.",
     "ascendDistrictNoState": "This district has no State yet. Set its State under Districts first.",
-    "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme"
+    "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme",
+    "completionRuleNoItems": "Add at least one requirement before turning the rule on.",
+    "completionRuleSessionsNeedAttendance": "The rule lists sessions but its minimum attendance is 0. Set a percentage above 0, or remove the sessions.",
+    "completionRuleOverlap": "Another active rule already completes these enrolments: {rule}",
+    "completionRuleLocked": "Turn the rule off to change its requirements",
+    "completionItemRuleActive": "The rule is on. Turn it off before changing its requirements.",
+    "completionItemOneKind": "Choose exactly one of Phase, Task or Session.",
+    "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
+    "completionItemRttPhase": "RTT does not record phases per enrolment"
+  },
+  "notice": {
+    "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
   },
   "zod": {
     "required": "Required",
@@ -1196,6 +1247,7 @@
     "staffDates": "the valid-to date is before the valid-from date",
     "staffCohort": "the cohort is not one of the chosen programme's",
     "staffCertificationPerson": "the certification and the role must be the same person's; a certification that a role rests on cannot be given to someone else",
+    "staffReviewsRole": "only a trainer or an indigenous trainer can review submissions",
     "dutyUnknown": "the responsibility is not one this system knows",
     "removalNeedsReason": "a removed duty needs the reason",
     "dutyRolePerson": "a duty must be under a programme role of the same person; a role that duties rest on cannot be given to someone else",
@@ -1238,6 +1290,7 @@
     "participantPlace": "the zone needs its district, and the district its State",
     "participantYears": "the years are outside 1950-2100, the retirement year is before the year joined, or the years in leadership are outside 0-60",
     "participantLanguage": "the training language must be English or Hindi",
+    "participantDesignation": "the designation must be 1 to 120 characters, with no spaces at the start or end",
     "participantKind": "where the leader works must be a school, an institution or none",
     "participantLoginTaken": "this login is already linked to another ASCEND profile",
     "participantSchoolZone": "the school is not in the chosen zone",
@@ -1252,7 +1305,14 @@
     "consentFileUsed": "this file is already another consent form",
     "enrolmentParticipant": "an enrolment is for exactly one person: a teacher or an ASCEND participant",
     "enrolmentParticipantCohort": "this participant is already enrolled in this cohort",
-    "enrolmentParticipantOpen": "this participant already has an open enrolment in this programme"
+    "enrolmentParticipantOpen": "this participant already has an open enrolment in this programme",
+    "completionRttCycle": "an RTT cycle rule cannot close enrolments: RTT is continuing, so a cycle only records that it was completed",
+    "completionRuleLabel": "this programme already has a completion rule with this name",
+    "completionRulePct": "the minimum attendance must be between 0 and 100",
+    "completionItemOneKind": "a requirement is exactly one of a phase, a task or a session",
+    "completionItemTwice": "this rule already lists that requirement",
+    "completionItemLink": "A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first.",
+    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted"
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",

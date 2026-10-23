@@ -386,6 +386,7 @@
     "yearsToConfirm": "ལོ་ངེས་གཏན་བྱེད་དགོས།",
     "participationTitle": "ལས་གཞི།",
     "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}། {date} ལ་ལེགས་གྲུབ།",
     "volunteer": "རང་འགུལ་ཞབས་ཞུ་བ།",
     "revoked": "ཕྱིར་བསྡུས།",
     "enrolmentStatus": {

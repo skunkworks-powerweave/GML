@@ -137,7 +137,10 @@
     "cohorts": "Cohorts",
     "participants": "Participants",
     "reports": "Reports",
-    "programmeStaff": "Programme staff"
+    "programmeStaff": "Programme staff",
+    "material": "Session material",
+    "retention": "Retention",
+    "onboarding": "Onboard participants"
   },
   "role": {
     "super_admin": "Super Admin",

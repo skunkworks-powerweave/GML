@@ -62,7 +62,8 @@
     "none": "Not given",
     "emailHasLogin": "This email address already has a login. Approving will be refused: reject the request, and tell them to sign in or reset their password.",
     "loginCreated": "Approved: the login was created.",
-    "reason": "Reason for rejecting"
+    "reason": "Reason for rejecting",
+    "attempt": "The attempt"
   },
   "actions": {
     "notSignedIn": "Your sign-in has ended. Sign in again, then decide.",
