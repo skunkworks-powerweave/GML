@@ -2,7 +2,8 @@
 //
 // Everything starts from the signed-in login's own ascend_participants row
 // (user_id = the login); no id from a URL or a form decides whose data is
-// read. A login with no row has no participant view at all.
+// read. A login with no row, or whose row is deactivated, has no participant
+// view at all (BQ-20, AP-C: deactivating the profile ends it).
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
@@ -21,7 +22,7 @@ import {
 } from "@gml/db/schema";
 import type { Db } from "../visibility";
 
-/** Her profile, with the names of the places and the designation joined in. */
+/** Her active profile, with the names of the places and the designation joined in. */
 export async function myParticipant(db: Db, userId: string) {
   const [row] = await db
     .select({
@@ -48,7 +49,7 @@ export async function myParticipant(db: Db, userId: string) {
     .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
     .leftJoin(states, eq(states.id, ascendParticipants.stateId))
     .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
-    .where(eq(ascendParticipants.userId, userId))
+    .where(and(eq(ascendParticipants.userId, userId), eq(ascendParticipants.active, true)))
     .limit(1);
   return row ?? null;
 }

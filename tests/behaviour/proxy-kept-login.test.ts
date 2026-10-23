@@ -51,6 +51,11 @@ async function row(table: string, values: Record<string, unknown>): Promise<stri
 
 before(async () => {
   if (skip) return;
+  // Compile the proxy before any sign-in. A first import blocks the event loop
+  // for seconds, and the proxy's first JWKS fetch then failed now and again
+  // ("fetch failed"), most likely on the keep-alive socket the sign-in left,
+  // which the fake's server (Node's 5 s default) had closed meanwhile.
+  await import("../../apps/web/src/proxy.ts");
   pg = new Client({ connectionString: DATABASE_URL });
   await pg.connect();
   fake = await fakeGoTrue({

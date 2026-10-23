@@ -315,7 +315,7 @@ export default async function proxy(request: NextRequest) {
   }
 
   // The token's role is the stored one. A teacher or mentor whose own record is
-  // inactive but who still holds a programme duty or an open ASCEND enrolment
+  // inactive but who still holds a programme role or an active ASCEND profile
   // is a "member" now (BQ-20, auth.ts), and the legacy prefixes admit no
   // member, so ask which she is -- pages that leave this check to the proxy
   // would otherwise serve her. A locked login (null) is left to the page's
