@@ -5,8 +5,10 @@
 //                         locked while pending and once approved
 //   a programme outline   read-only, with "Start my plan from this outline"
 //   another teacher's     404 for a teacher
-//   programme admin /     read-only, any plan: they are the approvers, and the
-//   super admin           queue (/approvals) links here
+//   programme admin /     read-only, any plan once sent: they are the
+//   super admin           approvers, and the queue (/approvals) links here.
+//                         A teacher's unsent draft is 404 for them too
+//                         (lib/teaching/visibility.ts mayOpenOutline)
 // Mentors and observers have no business here (requireRole).
 
 import type { Metadata } from "next";
@@ -23,6 +25,7 @@ import { getDeviceType } from "@/lib/device";
 import { isEditable } from "@/lib/approvals";
 import { myTeacher } from "@/lib/teaching";
 import { isApprover } from "@/lib/teaching/current";
+import { mayOpenOutline, repoScope } from "@/lib/teaching/visibility";
 import { activeSubjects, approvalHistory } from "@/lib/teaching/records";
 import { SubmitButton } from "@/components/SubmitButton";
 import { MobileDetailFrame } from "@/components/shells";
@@ -134,8 +137,9 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
 
   const isProgramme = plan.owner === null;
   const mine = !!teacher && plan.owner === teacher.id;
-  // A teacher sees her own plans and the programme's outlines; nobody else's.
-  if (!approver && !mine && !(isProgramme && plan.state === "approved")) notFound();
+  // A teacher sees her own plans and the programme's approved outlines; an
+  // approver every outline but another teacher's unsent draft.
+  if (!mine && !mayOpenOutline(await repoScope(db, actor), { ownerTeacherId: plan.owner, approvalStatus: plan.state })) notFound();
   const editable = mine && isEditable(plan.state);
 
   const [lessons, history, subjectRows, [existing]] = await Promise.all([

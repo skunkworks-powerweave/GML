@@ -7,7 +7,8 @@
 //                         approved
 //   another teacher's     404
 //   programme admin /     read-only: they are the approvers, and the queue
-//   super admin           (/approvals) links here
+//   super admin           (/approvals) links here. A lesson from a teacher's
+//                         unsent plan is not named to them
 // Mentors and observers have no business here (requireRole).
 //
 // The attendance list names students (PII): rendering it is audited as every
@@ -27,6 +28,7 @@ import { getDeviceType } from "@/lib/device";
 import { isEditable } from "@/lib/approvals";
 import { myTeacher, roster } from "@/lib/teaching";
 import { isApprover } from "@/lib/teaching/current";
+import { mayOpenOutline, repoScope } from "@/lib/teaching/visibility";
 import {
   activeSubjects,
   approvalHistory,
@@ -91,6 +93,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       lessonTitle: outlineLessons.title,
       lessonSeq: outlineLessons.sequence,
       outlineName: courseOutlines.name,
+      outlineOwner: courseOutlines.ownerTeacherId,
+      outlineState: courseOutlines.approvalStatus,
       date: sessions.scheduledDate,
       time: sessions.scheduledTime,
       durationMin: sessions.durationMin,
@@ -114,6 +118,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   // A teacher sees her own sessions only; another teacher's answers 404.
   if (!approver && !mine) notFound();
   const editable = mine && isEditable(s.state);
+  // Another teacher's unsent plan is hers alone: an approver reads a sentence instead of its lesson.
+  const lessonPrivate =
+    !mine && s.outlineState !== null && !mayOpenOutline(await repoScope(db, actor), { ownerTeacherId: s.outlineOwner, approvalStatus: s.outlineState });
   const takesAttendance = editable && s.status !== "cancelled";
 
   const [history, marks, students, links, subjectRows] = await Promise.all([
@@ -158,7 +165,14 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     [t("fields.date"), when],
     [t("fields.class"), cls],
     [t("fields.subject"), s.subject],
-    [t("fields.lesson"), s.lessonTitle ? t("session.lessonFact", { outline: s.outlineName ?? "", n: s.lessonSeq ?? 0, title: s.lessonTitle }) : null],
+    [
+      t("fields.lesson"),
+      lessonPrivate
+        ? t("sessions.lessonPrivate")
+        : s.lessonTitle
+          ? t("session.lessonFact", { outline: s.outlineName ?? "", n: s.lessonSeq ?? 0, title: s.lessonTitle })
+          : null,
+    ],
     [t("fields.duration"), s.durationMin ? t("session.minutes", { minutes: s.durationMin }) : null],
     [t("fields.status"), t(`sessionStatus.${s.status}`)],
     [t("fields.notes"), s.notes],
@@ -182,6 +196,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           readOnly={approver}
           submit={mine ? submitSessionAction : undefined}
           blocker={blocker ? t(`errors.${blocker}`) : null}
+          draftHint={t("approval.hint.draftShared")}
         />
 
         {editable ? (
