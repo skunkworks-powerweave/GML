@@ -1,7 +1,7 @@
 // A kept login against the real proxy (spec 172, BQ-20).
 //
 // A teacher (mentor) whose own record is inactive but who holds a live programme
-// role or an open ASCEND enrolment stays signed in as "member" (auth.ts), yet her
+// role or an active ASCEND profile stays signed in as "member" (auth.ts), yet her
 // access token still says teacher (mentor). Many legacy pages (/repo/resources,
 // /repo/subjects, ...) leave the role check to proxy.ts alone, so the proxy must
 // answer with the same effective role. Executed: the real proxy.ts and auth.ts
@@ -144,10 +144,11 @@ for (const role of ["teacher", "mentor"] as const) {
   const grants: Array<[string, (p: Person) => Promise<void>]> = [
     ["a live programme role", async (p) => void (await row("programme_staff", { user_id: p.id, programme_id: programme, staff_role: "training_observer" }))],
     [
-      "an open ASCEND enrolment",
+      "an active ASCEND profile whose enrolment is completed",
       async (p) => {
         const participant = await row("ascend_participants", { full_name: `Participant ${t}`, institution_kind: "na", user_id: p.id });
-        await row("programme_enrolments", { programme_id: programme, cohort_id: cohort, ascend_participant_id: participant });
+        const enrolment = await row("programme_enrolments", { programme_id: programme, cohort_id: cohort, ascend_participant_id: participant });
+        await pg.query("UPDATE programme_enrolments SET status = 'completed', ended_on = current_date WHERE id = $1", [enrolment]);
       },
     ],
   ];
@@ -163,3 +164,10 @@ for (const role of ["teacher", "mentor"] as const) {
     });
   }
 }
+
+test("a teacher re-roled to member while her token still says teacher: the proxy answers with the role in the database", { skip }, async () => {
+  const p = await person("teacher");
+  await assertAnswers(p, "pass", "control: an active teacher");
+  await pg.query("UPDATE users SET role = 'member' WHERE id = $1", [p.id]);
+  await assertAnswers(p, "forbidden", "re-roled: the role in the token must not decide");
+});

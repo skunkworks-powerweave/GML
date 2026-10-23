@@ -314,16 +314,17 @@ export default async function proxy(request: NextRequest) {
     return carryCookies(response, NextResponse.redirect(target));
   }
 
-  // The token's role is the stored one. A teacher or mentor whose own record is
-  // inactive but who still holds a programme role or an active ASCEND profile
-  // is a "member" now (BQ-20, auth.ts), and the legacy prefixes admit no
-  // member, so ask which she is -- pages that leave this check to the proxy
-  // would otherwise serve her. A locked login (null) is left to the page's
-  // own auth(), which sends it to /login as it always did.
+  // The token's role is the one stored when it was minted (up to an hour ago).
+  // A teacher or mentor whose own record is inactive but who still holds a
+  // programme role or an active ASCEND profile is a "member" now (BQ-20,
+  // auth.ts), as is one an admin has re-roled since, and the legacy prefixes
+  // admit no member, so ask which she is -- pages that leave this check to the
+  // proxy would otherwise serve her. A locked login (null) is left to the
+  // page's own auth(), which sends it to /login as it always did.
   let effectiveRole: RoleName = role;
   if (policy.roles && (role === "teacher" || role === "mentor") && typeof userId === "string") {
     const status = await actorStatus(userId);
-    if (status?.recordInactive) effectiveRole = status.role;
+    if (status) effectiveRole = status.role;
   }
 
   // 403: authenticated but under-privileged. Rewrite (not redirect) so the URL

@@ -325,3 +325,16 @@ test("a teacher whose record is deactivated sends as her login stands: kept, a m
     }),
   );
 });
+
+// The same rule for a record closed with nothing else ever held (grantState
+// "none"): her login is locked, so she is no sender either.
+test("a teacher whose record is deactivated and who never held another responsibility is no sender", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      await w.c.query(`UPDATE teachers SET active = false WHERE id = $1`, [w.teacher.teacherId]);
+      const { sub } = await send(w, w.teacher.phone, w.cycleCode);
+      assert.equal(sub.submitted_by_user_id, null, "locked: no sender");
+      assert.deepEqual([sub.context_type, sub.context_id], ["generic", null]);
+    }),
+  );
+});
