@@ -550,3 +550,19 @@ All of these hold on both final commits:
 
 - **Not run.** No test or migration was run for this plan. The line numbers in the area designs are trusted, except the claims checked in section 1.
 - **Port conflicts are predicted, not proven.** The conflicts listed for P1-P5 come from the feat-versus-integration diff (116 files), not from trial merges. The one exception is area 1's trial merge of BQ-20, which found a single import-line conflict.
+
+---
+
+## 12. Lead decisions after wave 1 (23 Oct 2026)
+
+These amend the task rows above. Where they differ, this section wins.
+
+| # | Finding (W1 review) | Decision | Owner |
+|---|---|---|---|
+| L-1 | `designationsNotCarriedOver` is held by no constraint. Today's grid and four behaviour fixtures write `designation_id` alone, so `catalog-check.test.ts` fails at random in the parallel suite (`pnpm test:behaviour`, as CI runs it). H's self-edit would also leave `designation_id` set when the text is cleared | The invariant and its firing test move out of W1. **A** (W2) removes them from `catalog-check.ts` and `catalog-check.test.ts`. **H** (W3) re-adds both, and every designation write in H (grid update, CSV import, the self-edit) also sets `designation_id = NULL`; H updates the four fixtures (`admin-ascend-participants`, `admin-ascend-participant-detail`, `programmes-participant`, `staff-pii-projection`) to write text. SD (W5) stops writing `designation_id` in the seed (already in 4.8 item 6). `_post/023`'s own raising self-check still guards the backfill itself | A, H |
+| L-2 | `POST /api/documents` takes a consent hand-in from a **deactivated** ASCEND profile (`consentSubject` checks only that the profile is hers) | **E1** requires an active profile on the participant's own consent store path, with a `documents-api` case. Viewing her own earlier documents is unchanged (G, W3) | E1 |
+| L-3 | `grantState` reads only rows that still exist, so a hard-deleted `programme_staff` row counts as never held and leaves the login open as an empty member | Programme roles are revoked, never deleted (architecture D.1). **DE** makes the `programme-staff` grid refuse delete through the registry's existing no-delete mechanism (as `certifications`), so the admin revokes instead. A deleted ASCEND profile is left as is: an open member login with no grants sees only Home, Inbox and Settings | DE |
+| L-4 | `/repo/subjects` counts outlines and sessions with correlated subqueries in a single-table select. Drizzle drops the table name from columns in a single-table selection, so `= "id"` binds to the inner table and every count is 0. `/repo/resources` builds its subject list the same way | New small task **RS** (W2, Sonnet, Opus review) fixes both pages, adds a behaviour test with real counts, and adds area 1 M.4's `/repo/subjects` case to `teaching-draft-privacy.test.ts` | RS |
+| L-5 | `admin.cohort.reason` ("Reason (needed for not completed)") is false once J3 requires a reason for both outcomes | **J3** (W4) changes that value too, beside `cohort.error.reason_required` | J3 |
+| L-6 | The wave gate runs behaviour files one at a time; CI runs them in parallel | From W2 on, the wave gate also runs `pnpm test:behaviour` (parallel) once, and A's three-in-a-row acceptance uses the parallel run. A failure is classified with evidence as caused by the wave or pre-existing | lead, A |
+| L-7 | Merge-time fixes done by the lead | `dashboard.viewed` documents `recordInactive`; the stale "every other role" comments in `repo/outlines/page.tsx` and `repo/page.tsx` now describe draft privacy (commit 67ea404) | lead |

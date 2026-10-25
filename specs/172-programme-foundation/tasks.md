@@ -161,15 +161,16 @@ The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026")
 
 | Wave | Task | Approval | Status |
 |---|---|---|---|
-| 1 | S0 One migration (0051) for every new column, check and table; `_post/023` designation text | A, E, G, H, J | PLANNED |
-| 1 | L0 Every new locale key (en, hi and bo drafts) and audit-action row | all | PLANNED |
-| 1 | C One login, many responsibilities (BQ-20 rebased, then kept and locked logins) | C | PLANNED |
-| 1 | M Draft lesson plans private to their author (pages) | M | PLANNED |
+| 1 | S0 One migration (0051) for every new column, check and table; `_post/023` designation text | A, E, G, H, J | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
+| 1 | L0 Every new locale key (en, hi and bo drafts) and audit-action row | all | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
+| 1 | C One login, many responsibilities (BQ-20 rebased, then kept and locked logins) | C | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
+| 1 | M Draft lesson plans private to their author (pages) | M | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
 | 2 | A RTT auto-enrolment, enrol-on-insert and the idempotent backfill (`_post/024`) | A | PLANNED |
 | 2 | D Attendance recorded and corrected by administrators only; trainers and assistants read | D | PLANNED |
 | 2 | E1 Trainer review engine (approvals scope, badge, evidence) | E | PLANNED |
 | 2 | RG1 Grid: rules that know the acting admin; no self-completion through Status | J | PLANNED |
-| 2 | DE Database sentences for the new constraints; the reviewer flag | E, J | PLANNED |
+| 2 | DE Database sentences for the new constraints; the reviewer flag; programme roles revoked, not deleted (L-3) | E, J | PLANNED |
+| 2 | RS Repository subject counts and resource subject lists (L-4) | M | PLANNED |
 | 3 | J1 Completion rules in SQL (`_post/025`), nightly sweep | J | PLANNED |
 | 3 | RG2 Grid row scope: draft plans hidden from the admin grids | M | PLANNED |
 | 3 | B Learning already started stays open after a transfer | B | PLANNED |
