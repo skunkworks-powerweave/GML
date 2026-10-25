@@ -80,7 +80,8 @@ test("programme staff are an admin-only data table audited inside the write; the
   // A role is revoked, never deleted; a revoked one is not edited either.
   const db = undefined as never;
   assert.equal((await e.guardMutation!("delete", { id: "r1", revokedAt: null }, undefined, db))?.key, "guard.staffRoleUndeletable");
-  assert.equal((await e.guardMutation!("delete", { id: "r1", revokedAt: new Date() }, undefined, db))?.key, "guard.staffRoleUndeletable");
+  // A revoked role has no Revoke link, so its refusal says it has already ended.
+  assert.equal((await e.guardMutation!("delete", { id: "r1", revokedAt: new Date() }, undefined, db))?.key, "guard.staffRoleRevoked");
   assert.equal(await e.guardMutation!("update", { id: "r1", revokedAt: null }, { id: "r1" }, db), null);
   assert.equal((await e.guardMutation!("update", { id: "r1", revokedAt: new Date() }, { id: "r1" }, db))?.key, "guard.staffRoleRevoked");
   for (const locale of ["en", "hi", "bo"] as const) assert.ok(msg(locale, "adminData.guard.staffRoleUndeletable").length > 0, locale);

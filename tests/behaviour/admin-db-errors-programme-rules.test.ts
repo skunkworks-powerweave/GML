@@ -14,7 +14,9 @@
 //     generic one, not the English one in another language) with no
 //     constraint name in it;
 //   - the three foreign keys of a completion rule's requirements say the same
-//     sentence on a wrong-programme insert and on deleting a listed parent;
+//     sentence on a wrong-programme insert and on deleting a listed parent
+//     (describeWriteError does; the grid's delete does not call it yet and shows
+//     the generic "still referenced" sentence: actions.ts, not this task's file);
 //   - every check, composite key and partial or multi-column unique key that
 //     0051 creates is mapped or is on the short list of rules only code
 //     writes, so a new rule added without its sentence fails here.

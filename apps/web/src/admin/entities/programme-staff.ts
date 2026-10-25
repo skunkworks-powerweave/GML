@@ -93,10 +93,13 @@ async function staffRules(
   return Object.keys(problems).length ? problems : null;
 }
 
-/** A role is never deleted (it is revoked), and a revoked one is history: it is not edited (the database ended it and its duties). */
+/**
+ * A role is never deleted (it is revoked), and a revoked one is history: it is not edited (the database ended it and its duties).
+ * A revoked role has no Revoke link, so its delete is refused with the sentence that says it has already ended.
+ */
 function revokedStays(op: "update" | "delete", before: Record<string, unknown>): AdminMessage | null {
-  if (op === "delete") return { key: "guard.staffRoleUndeletable" };
-  return before.revokedAt ? { key: "guard.staffRoleRevoked" } : null;
+  if (before.revokedAt) return { key: "guard.staffRoleRevoked" };
+  return op === "delete" ? { key: "guard.staffRoleUndeletable" } : null;
 }
 
 export const programmeStaffEntity: AdminEntity = {
