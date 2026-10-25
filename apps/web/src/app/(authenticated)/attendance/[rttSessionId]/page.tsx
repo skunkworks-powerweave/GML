@@ -183,11 +183,7 @@ export default async function AttendanceSessionPage({
                     <span className="chip" style={{ background: CHOSEN[r.status]!.bg, color: CHOSEN[r.status]!.ink }}>
                       {t(`attendance.${r.status}`)}
                     </span>
-                    {r.minutes !== null ? (
-                      <span>
-                        {t("marking.minutes")}: {t("common.minutes", { minutes: r.minutes })}
-                      </span>
-                    ) : null}
+                    {r.minutes !== null ? <span>{t("common.minutes", { minutes: r.minutes })}</span> : null}
                   </div>
                 ) : null}
                 {stamp(r)}

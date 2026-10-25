@@ -372,7 +372,8 @@ export async function markAttendance(
   }
   if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
-  // Locked in a fixed order, so two admins saving one sheet wait on each other rather than deadlock.
+  // Existing rows are locked by id and new ones inserted by key, so two admins saving one sheet wait on each other
+  // rather than deadlock.
   // shortcut: a mark first written by a concurrent save after this read says `from: null` in this save's audit.
   const before = new Map(
     (
@@ -388,7 +389,7 @@ export async function markAttendance(
   const written = await db
     .insert(rttAttendance)
     .values(
-      [...wanted].map(([teacherId, status]) => ({
+      [...wanted].sort(([a], [b]) => a.localeCompare(b)).map(([teacherId, status]) => ({
         rttSessionId: session.id,
         teacherId,
         status,

@@ -240,8 +240,9 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       const { default: Page } = await sessionPage();
       const read = await render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: webinar }), searchParams: Promise.resolve({}) })));
       assert.equal(openingTags(read, "input").length, 0, "no minutes box, no radios");
-      assert.match(text(read), /Present Minutes attended: 80 min/);
-      assert.match(text(read), /Late Minutes attended: 45 min/);
+      assert.match(text(read), /Present 80 min/);
+      assert.match(text(read), /Late 45 min/);
+      assert.ok(!text(read).includes("Minutes attended"), "one ICU message, no label glued on with a colon");
 
       // Minutes typed for a row that ends up without a present or late mark are refused, not silently dropped: nothing is saved.
       // The refusal has its own sentence, not "that form could not be read", in every language.

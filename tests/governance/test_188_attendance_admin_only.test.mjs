@@ -4,7 +4,8 @@
 // programme_admin or a super_admin writes a mark, through any page, server
 // action, grid or CSV. So no duty carries a write capability for attendance,
 // the save action is admin-only before it reads anything, only the two marking
-// modules write rtt_attendance, and its data table names admins alone.
+// modules write rtt_attendance, only that action calls them, and its data table
+// names admins alone.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,6 +38,15 @@ test("only lib/rtt/attendance.ts and lib/training/attendance.ts insert into or u
     .map((p) => relative(SRC, p).replace(/\\/g, "/"))
     .sort();
   assert.deepEqual(writers, ["lib/rtt/attendance.ts", "lib/training/attendance.ts"]);
+});
+
+test("only the admin save action calls the marking functions", () => {
+  const callers = [...sources(SRC)]
+    .map((p) => relative(SRC, p).replace(/\\/g, "/"))
+    .filter((rel) => rel !== "lib/rtt/attendance.ts" && rel !== "lib/training/attendance.ts")
+    .filter((rel) => /\b(markAttendance|markCohortAttendance)\(/.test(strip(readFileSync(resolve(SRC, rel), "utf8"))))
+    .sort();
+  assert.deepEqual(callers, ["app/(authenticated)/attendance/[rttSessionId]/actions.ts"]);
 });
 
 test("the save action is admin-only before it reads the post, and audits in its transaction", () => {

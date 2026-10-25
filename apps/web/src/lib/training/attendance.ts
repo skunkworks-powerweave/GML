@@ -209,7 +209,8 @@ export async function markCohortAttendance(
   }
   if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
-  // Locked in a fixed order, as markAttendance does; the same shortcut for a mark a concurrent save writes first.
+  // Locked and inserted in a fixed order, as markAttendance does; the same shortcut for a mark a concurrent
+  // save writes first.
   const before = new Map(
     (
       await db
@@ -224,7 +225,7 @@ export async function markCohortAttendance(
   const written = await db
     .insert(rttAttendance)
     .values(
-      [...wanted].map(([enrolmentId, status]) => ({
+      [...wanted].sort(([a], [b]) => a.localeCompare(b)).map(([enrolmentId, status]) => ({
         rttSessionId: session.id,
         enrolmentId,
         status,
