@@ -1,5 +1,7 @@
 // The Approvals menu item carries a count of the requests waiting on the
-// viewer, and only for someone who decides approvals.
+// viewer, and only for someone who decides approvals. A trainer who reviews
+// submissions by her programme role alone (spec 172, AP-E) has no Approvals
+// item: her count rides on the Training item.
 //
 // Executed: the real lib/chrome-counts.ts (loadNavCounts, which the
 // authenticated layout awaits, and applyNavCounts, which the sidebar merges
@@ -125,6 +127,58 @@ test("the badge and the queue leave out a request the viewer sent herself; a req
       await c.query(`DELETE FROM approvals WHERE id = ANY($1::uuid[])`, [[own.approval, open.approval]]);
       await c.query(`DELETE FROM account_requests WHERE id = ANY($1::uuid[])`, [[own.request, open.request]]);
       await c.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids]);
+    }
+  });
+});
+
+test("a trainer who reviews (a member login) gets her count as reviews on the Training item, not approvals; a revoke takes it away", { skip }, async () => {
+  const { loadNavCounts, applyNavCounts } = await import("../../apps/web/src/lib/chrome-counts.ts");
+  await withClient(async (c) => {
+    const t = tag("abr");
+    const one = async (q: string, params: unknown[]) => (await c.query(q, params)).rows[0].id as string;
+    const user = (label: string, role: string) =>
+      one(`INSERT INTO users (id, email, name, role) VALUES ($1, $2, $3, $4) RETURNING id`, [randomUUID(), `${label}.${t}@example.test`, label, role]);
+    const trainer = await user("trainer", "member");
+    const learner = await user("learner", "member");
+    const programme = await one(`INSERT INTO programmes (code, name, workflow) VALUES ($1, $2, 'tracking') RETURNING id`, [`B${t.slice(-22)}`, `Badge ${t}`]);
+    try {
+      const cohort = await one(`INSERT INTO cohorts (programme_id, code, label) VALUES ($1, 'C1', $2) RETURNING id`, [programme, `C1 ${t}`]);
+      const person = await one(`INSERT INTO ascend_participants (full_name, institution_kind, user_id) VALUES ($1, 'na', $2) RETURNING id`, [`Learner ${t}`, learner]);
+      const enrolment = await one(`INSERT INTO programme_enrolments (programme_id, cohort_id, ascend_participant_id) VALUES ($1, $2, $3) RETURNING id`, [programme, cohort, person]);
+      const task = await one(`INSERT INTO assignments (programme_id, cohort_id, title) VALUES ($1, $2, $3) RETURNING id`, [programme, cohort, `Task ${t}`]);
+      const attempt = await one(
+        `INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, status, body, submitted_at, submitted_by_user_id) VALUES ($1, $2, $3, 'submitted', 'x', now(), $4) RETURNING id`,
+        [task, programme, enrolment, learner],
+      );
+      await c.query(`INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('assignment_submission', $1, $2)`, [attempt, learner]);
+      const role = await one(
+        `INSERT INTO programme_staff (user_id, programme_id, cohort_id, staff_role, reviews_submissions) VALUES ($1, $2, $3, 'trainer', true) RETURNING id`,
+        [trainer, programme, cohort],
+      );
+
+      const counts = await loadNavCounts(trainer, "member");
+      assert.equal(counts.reviews, 1, "the attempt of her cohort waits on her");
+      assert.equal(counts.approvals, undefined, "a member has no Approvals item");
+      const training = applyNavCounts([{ section: "main", items: [{ id: "training" }, { id: "approvals" }] }], counts)[0]!.items as Array<{ id: string; count?: number }>;
+      assert.deepEqual(training, [{ id: "training", count: 1 }, { id: "approvals" }]);
+      assert.equal((await loadNavCounts(learner, "member")).reviews, undefined, "the participant decides nothing");
+
+      await c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1`, [role]);
+      assert.equal((await loadNavCounts(trainer, "member")).reviews, undefined, "revoked: no badge on the next request");
+    } finally {
+      await c.query(`SET session_replication_role = replica`);
+      try {
+        await c.query(`DELETE FROM approvals WHERE item_id IN (SELECT id FROM assignment_submissions WHERE programme_id = $1)`, [programme]);
+        await c.query(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [[trainer, learner]]);
+        for (const table of ["assignment_submissions", "assignments", "programme_staff", "programme_enrolments", "cohorts"]) {
+          await c.query(`DELETE FROM ${table} WHERE programme_id = $1`, [programme]);
+        }
+        await c.query(`DELETE FROM ascend_participants WHERE user_id = $1`, [learner]);
+        await c.query(`DELETE FROM programmes WHERE id = $1`, [programme]);
+        await c.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [[trainer, learner]]);
+      } finally {
+        await c.query(`SET session_replication_role = origin`);
+      }
     }
   });
 });

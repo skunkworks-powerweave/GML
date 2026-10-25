@@ -483,17 +483,22 @@ export async function rejectAccountRequest(
 
 // ── one request's history ────────────────────────────────────────────────────
 
-/** Every approvals row for one item, oldest first, with who sent and decided each. */
-export async function approvalHistory(db: Db, itemType: ApprovalItemType, itemId: string) {
+/**
+ * Every approvals row for one item, oldest first, with who sent and decided
+ * each. `labels: "name"` names people by name only, never by e-mail: for a
+ * viewer who decides within a handler's scope (spec 172, AP-E; SEC-5).
+ */
+export async function approvalHistory(db: Db, itemType: ApprovalItemType, itemId: string, labels: "nameOrEmail" | "name" = "nameOrEmail") {
+  const label = labels === "name" ? sql`nullif(btrim(u.name), '')` : sql`coalesce(u.name, u.email)`;
   return db
     .select({
       id: approvals.id,
       status: approvals.status,
       note: approvals.note,
       submittedAt: approvals.submittedAt,
-      submittedBy: sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.submittedByUserId})`,
+      submittedBy: sql<string | null>`(select ${label} from users u where u.id = ${approvals.submittedByUserId})`,
       decidedAt: approvals.decidedAt,
-      decidedBy: sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.decidedByUserId})`,
+      decidedBy: sql<string | null>`(select ${label} from users u where u.id = ${approvals.decidedByUserId})`,
       comment: approvals.comment,
     })
     .from(approvals)

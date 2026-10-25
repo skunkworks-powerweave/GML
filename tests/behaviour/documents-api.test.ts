@@ -8,7 +8,9 @@
 // record: the file, the consent and its audit row commit together, a new form
 // supersedes the old one, a view is audited first and refused if it cannot be.
 // Her own hand-in is for a programme she is enrolled in and only while there is
-// no valid form (SEC-4); an admin may replace one and file for any programme.
+// no valid form (SEC-4), and only while her profile is active (spec 172 L-2);
+// an admin may replace one and file for any programme. An attempt's evidence
+// is read by her, the admins and the trainers who may review it (AP-E).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -278,5 +280,63 @@ test("a general consent counts in every programme: her own hand-in is refused wh
     await review("withdrawn");
     assert.equal((await mine()).status, 201, "a withdrawn general form leaves her free to send the programme's own");
     assert.deepEqual((await rows()).map((r) => [r.status, r.programme_id]), [["withdrawn", null], ["received", ASCEND]]);
+  });
+});
+
+test("a trainer who reviews her cohort's attempts reads its submitted evidence, audited; not a draft's, not another cohort's, not after a revoke", { skip }, async () => {
+  const { startAttempt } = await import("../../apps/web/src/lib/assignments.ts");
+  const webDb = () => (webRequire("@gml/db") as typeof import("@gml/db")).db;
+  await withWorld(async ({ f, t, participant, dolma }) => {
+    const cohort = await f.row("cohorts", { programme_id: ASCEND, code: `r${t.slice(-6)}`, label: `Review ${t}` });
+    const otherCohort = await f.row("cohorts", { programme_id: ASCEND, code: `q${t.slice(-6)}`, label: `Other ${t}` });
+    const enrolment = await f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: participant });
+    const task = await f.row("assignments", { programme_id: ASCEND, cohort_id: cohort, title: `Plan ${t}` });
+    f.defer(`SET session_replication_role = origin`, []);
+    f.defer(`DELETE FROM files WHERE id IN (SELECT file_id FROM assignment_submission_files WHERE submission_id IN (SELECT id FROM assignment_submissions WHERE enrolment_id = $1))`, [enrolment]);
+    f.defer(`DELETE FROM assignment_submission_files WHERE submission_id IN (SELECT id FROM assignment_submissions WHERE enrolment_id = $1)`, [enrolment]);
+    f.defer(`DELETE FROM assignment_submissions WHERE enrolment_id = $1`, [enrolment]);
+    f.defer(`SET session_replication_role = replica`, []);
+    const trainer = await f.user("member", "stanzin");
+    const role = await f.row("programme_staff", { user_id: trainer, programme_id: ASCEND, cohort_id: cohort, staff_role: "trainer", reviews_submissions: true });
+    const elsewhere = await f.user("member", "iqbal");
+    await f.row("programme_staff", { user_id: elsewhere, programme_id: ASCEND, cohort_id: otherCohort, staff_role: "trainer", reviews_submissions: true });
+
+    const started = await startAttempt(webDb(), { id: dolma, role: "member" }, task);
+    assert.ok(started.ok, JSON.stringify(started));
+    const submissionId = (started as { submissionId: string }).submissionId;
+    signIn({ id: dolma, role: "member" });
+    const { fileId } = (await (await upload({ purpose: "assignment", submissionId }, PNG, {}, "photo.png")).json()) as { fileId: string };
+    const views = async () => (await f.c.query(`SELECT user_id FROM audit_log WHERE action = 'document.viewed' AND entity_id = $1`, [submissionId])).rows.map((r) => r.user_id);
+
+    signIn({ id: trainer, role: "member" });
+    assert.equal((await read(fileId)).status, 404, "a draft is not hers to see");
+    await f.c.query(`UPDATE assignment_submissions SET status = 'submitted', submitted_at = now() WHERE id = $1`, [submissionId]);
+    assert.equal((await read(fileId)).status, 200, "submitted: her cohort's reviewer reads it");
+    assert.deepEqual(await views(), [trainer], "and the view is audited");
+    signIn({ id: elsewhere, role: "member" });
+    assert.equal((await read(fileId)).status, 404, "another cohort's reviewer does not");
+    await f.c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1`, [role]);
+    signIn({ id: trainer, role: "member" });
+    assert.equal((await read(fileId)).status, 404, "revoked: not on the next request");
+    assert.deepEqual(await views(), [trainer], "refused views are not audited");
+  });
+});
+
+test("a deactivated profile hands in no consent of her own; an admin still may, and her earlier form is still hers to read (L-2)", { skip }, async () => {
+  await withWorld(async ({ f, storage, t, participant, dolma, admin }) => {
+    await enrol(f, t, participant);
+    signIn({ id: dolma, role: "member" });
+    const earlier = (await (await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PDF)).json()) as { consentId: string; fileId: string };
+    const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+    assert.deepEqual(await changeConsent({ id: admin, role: "programme_admin" }, earlier.consentId, "withdrawn", null), { ok: true });
+    await f.c.query(`UPDATE ascend_participants SET active = false WHERE id = $1`, [participant]);
+
+    const objects = storage.keys("documents").length;
+    signIn({ id: dolma, role: "member" });
+    assert.equal((await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PNG)).status, 404, "her profile is deactivated");
+    assert.equal(storage.keys("documents").length, objects, "nothing stored");
+    assert.equal((await read(earlier.fileId)).status, 200, "viewing her earlier form is unchanged");
+    signIn({ id: admin, role: "programme_admin" });
+    assert.equal((await upload({ purpose: "consent", participantId: participant, programmeId: ASCEND }, PNG)).status, 201, "an admin files for her");
   });
 });

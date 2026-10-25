@@ -9,7 +9,7 @@
 
 import { eq } from "drizzle-orm";
 import { approvals, APPROVAL_ITEM_TYPES, type ApprovalItemType } from "@gml/db/schema";
-import type { RoleName } from "@gml/shared/auth/roles";
+import { hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
 import { decidableTypes, type ItemSummary } from "@/lib/approvals";
 import { APPROVAL_HANDLERS } from "@/lib/approvals/registry";
 import { accountRequestDetails, approvalHistory, type AccountRequestDetails } from "@/lib/approvals/account-requests";
@@ -52,8 +52,10 @@ export type OpenedApproval = {
 export async function openApproval(db: Db, actor: Actor, approvalId: string): Promise<OpenedApproval | null> {
   const [approval] = await db.select().from(approvals).where(eq(approvals.id, approvalId)).limit(1);
   if (!approval) return null;
-  if (!decidableTypes(actor).includes(approval.itemType)) return null;
+  if (!(await decidableTypes(db, actor)).includes(approval.itemType)) return null;
   const handler = APPROVAL_HANDLERS[approval.itemType];
+  // A reviewer through a handler's scope (AP-E) opens nothing here until this page checks that scope (spec 172 E2).
+  if (!hasAnyRole(actor.role, handler.deciderRoles)) return null;
   if (handler.canDecide && !(await handler.canDecide(db, actor, approval.itemId))) return null;
 
   const [summaries, history, account] = await Promise.all([
