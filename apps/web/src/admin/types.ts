@@ -174,13 +174,15 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * shown to the operator to refuse the write, or null to allow it. A rule that
    * needs another table (a session with videos attached) is async and reads
    * through `db`: the write's own transaction, so it judges what the write
-   * would leave behind. Every caller awaits it.
+   * would leave behind. Every caller awaits it. `actor` is the signed-in
+   * writer (her own closed enrolment, AP-J); the grid and CSV writes pass it.
    */
   guardMutation?: (
     op: "update" | "delete",
     before: Record<string, unknown>,
     next: Record<string, unknown> | undefined,
     db: AdminDb,
+    actor?: { id: string },
   ) => AdminMessage | null | Promise<AdminMessage | null>;
   /**
    * CSV import only: the form fields that together say "this record is

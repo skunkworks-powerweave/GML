@@ -31,10 +31,11 @@ import { touches } from "../rules";
 // db-errors.ts says it). The Status column stays the admin's way to correct an
 // outcome, as the rtt-attendance table is for marks, but never her own (AP-J,
 // SEC-7, as recordCompletion): another administrator sets the status of her
-// enrolment, and a recorded outcome, or a correction of one, carries a reason
-// typed for that change. Rules that are this entity's alone: the person is of
-// the kind the programme takes, a teacher in RTT and an ASCEND participant in
-// a tracking programme (plan D.5), and an inactive teacher has no open RTT
+// enrolment, and moves or deletes it once closed. A recorded outcome, or a
+// correction of one, carries a reason typed for that change. Rules that are
+// this entity's alone: the person is of the kind the programme takes, a
+// teacher in RTT and an ASCEND participant in a tracking programme (plan
+// D.5), and an inactive teacher has no open RTT
 // enrolment (spec 172 A.9: her record's deactivation closed it, and its
 // reactivation reopens it).
 //
@@ -73,10 +74,13 @@ async function enrolmentRules(
   const { programmeId, cohortId, teacherId, ascendParticipantId, status } = row;
   const problems: Record<string, AdminMessage> = {};
   const moves = !before || before.status !== status;
+  // A closed enrolment taken to another programme or cohort is an outcome
+  // recorded there.
+  const relocates = Boolean(before) && !OPEN.includes(String(status)) && touches(["programmeId", "cohortId"], row, before);
 
-  // AP-J / SEC-7: nobody sets the status of her own enrolment; another admin
-  // does. Enrolling herself as active or paused stays allowed.
-  if (moves && actor && (before || !OPEN.includes(String(status)))) {
+  // AP-J / SEC-7: nobody sets the status of her own enrolment, nor moves a
+  // closed one; another admin does. Enrolling herself as active or paused stays allowed.
+  if ((moves || relocates) && actor && (before || !OPEN.includes(String(status)))) {
     if ((await personLogins(db, [row, before])).includes(actor.id)) problems.status = { key: "validation.enrolmentOwnStatus" };
   }
   // A recorded outcome, or a correction of one, says why: a reason typed for this change.
@@ -116,7 +120,8 @@ async function enrolmentRules(
   }
 
   // An inactive teacher has no open RTT enrolment (A.9): reactivating her
-  // record reopens the one its deactivation closed.
+  // record reopens the one its deactivation closed. The teacher row is read
+  // FOR SHARE, so a deactivation under way commits first and is seen.
   if (
     typeof programmeId === "string" &&
     typeof teacherId === "string" &&
@@ -128,7 +133,8 @@ async function enrolmentRules(
       .from(teachers)
       .innerJoin(programmes, eq(programmes.id, programmeId))
       .where(eq(teachers.id, teacherId))
-      .limit(1);
+      .limit(1)
+      .for("share", { of: teachers });
     if (teacher?.workflow === "rtt" && !teacher.active) problems.teacherId = { key: "validation.enrolmentTeacherInactive" };
   }
 
@@ -166,15 +172,21 @@ async function enrolmentRules(
 /**
  * Deleting an enrolment deletes its per-phase rows with it (the foreign key
  * cascades), and those would leave no audit row of their own: delete them
- * first, from enrolment-phases, so each removal is recorded.
+ * first, from enrolment-phases, so each removal is recorded. A closed
+ * enrolment of her own is not hers to delete (AP-J): that would erase the
+ * outcome another administrator recorded.
  */
-async function noPhaseRecords(
+async function deleteRules(
   op: "update" | "delete",
   before: Record<string, unknown>,
   _next: Record<string, unknown> | undefined,
   db: AdminDb,
+  actor?: { id: string },
 ): Promise<AdminMessage | null> {
   if (op !== "delete") return null;
+  if (actor && !OPEN.includes(String(before.status)) && (await personLogins(db, [before])).includes(actor.id)) {
+    return { key: "validation.enrolmentOwnStatus" };
+  }
   const [found] = await db
     .select({ n: count() })
     .from(enrolmentPhases)
@@ -235,6 +247,6 @@ export const programmeEnrolmentsEntity: AdminEntity = {
       : {}),
   }),
   validate: enrolmentRules,
-  guardMutation: noPhaseRecords,
+  guardMutation: deleteRules,
   describeRow: (r) => `enrolment:${r.teacherId ?? r.ascendParticipantId}/${r.cohortId}`,
 };

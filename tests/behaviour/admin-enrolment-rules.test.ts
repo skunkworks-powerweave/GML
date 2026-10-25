@@ -7,12 +7,15 @@
 //   - an administrator never sets the status of her OWN enrolment, as the
 //     teacher (RTT) or as the ASCEND participant: not through the Status column,
 //     not by a CSV line; another administrator does. Enrolling herself as active
-//     stays allowed;
+//     stays allowed. Nor does she take her own closed enrolment to another
+//     programme or cohort, or delete it, and a CSV line is judged again
+//     against the row it locks, so an outcome recorded meanwhile stands;
 //   - moving an enrolment into or out of an outcome (completed, not completed)
 //     needs a reason typed for that change: blank, or the stored one, is refused
 //     on Reason;
 //   - an inactive teacher has no open RTT enrolment: a grid add, a reopening edit
-//     and a CSV line are refused on the teacher;
+//     and a CSV line are refused on the teacher, also when her deactivation
+//     commits while the edit is judged;
 //   - each refusal is a sentence in English, Hindi and Bhoti;
 //   - an entity's notices come back translated after a save, and a failing
 //     notice never fails the save.
@@ -26,8 +29,9 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import type { Client } from "pg";
 import { needsDatabase, withClient, tag } from "./_harness.js";
-import { fixture, form, type Fixture } from "./_admin-fixture.js";
+import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { request } from "./_ui.js";
 import { ADMIN_ENTITIES } from "../../apps/web/src/admin/registry.ts";
@@ -328,6 +332,140 @@ test("an entity's notices come back translated after a grid save, and a failing 
     } finally {
       delete entity.notices;
       request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+/** Waits, up to five seconds, for another session to queue on a lock in a query matching `like`. */
+async function lockWaiter(c: Client, like: string): Promise<void> {
+  for (let i = 0; i < 100; i += 1) {
+    const { rows } = await c.query(
+      `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1 LIMIT 1`,
+      [like],
+    );
+    if (rows.length) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+test("AP-J: her own closed enrolment is neither moved to another programme or cohort nor deleted by her", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("er-move");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const code = t.replace(/[^a-z0-9]/gi, "").slice(-8).toUpperCase();
+      const sameProg = await f.row("cohorts", { programme_id: w.prog, code: `B${code}`, label: `Second cohort ${t}` });
+      const prog2 = await f.row("programmes", { code: `Y${code}`, name: `Another ${t}`, workflow: "tracking" });
+      const cohort2 = await f.row("cohorts", { programme_id: prog2, code: `E${code}`, label: `Another cohort ${t}` });
+      f.defer(`DELETE FROM programme_enrolments WHERE programme_id = ANY($1::uuid[])`, [[w.prog, prog2]]);
+      // Her outcome, recorded by another administrator.
+      const done = await f.row("programme_enrolments", {
+        programme_id: w.prog, cohort_id: w.cohort, ascend_participant_id: w.ownParticipant, status: "completed", ended_on: "2026-10-20", status_reason: "all phases done",
+      });
+      signIn({ id: w.admin, role: "programme_admin" });
+
+      for (const locale of LOCALES) {
+        request.locale = locale;
+        const own = msg(locale, "validation.enrolmentOwnStatus");
+        const moved = await edit(f, done, { programmeId: prog2, cohortId: cohort2 });
+        assert.equal(moved.fieldErrors?.status, own, `${locale}: another programme: ${JSON.stringify(moved)}`);
+        const recohorted = await edit(f, done, { cohortId: sameProg });
+        assert.equal(recohorted.fieldErrors?.status, own, `${locale}: another cohort: ${JSON.stringify(recohorted)}`);
+        const r = await importCsv("programme-enrolments", ["id,programmeId,cohortId", `${done},${prog2},${cohort2}`].join("\n"));
+        assert.equal(r.updated, 0, `${locale}: ${JSON.stringify(r)}`);
+        assert.deepEqual(r.errors.map((e) => e.message), [`status: ${own}`], `${locale}: ${JSON.stringify(r.errors)}`);
+      }
+      request.locale = "en";
+
+      // Nor deleted by her, one row or in bulk.
+      const location = await redirectOf((await actions()).deleteRowAction(form({ entitySlug: "programme-enrolments", rowId: done })));
+      assert.match(location ?? "", /error=locked/, String(location));
+      const bulk = form({ entitySlug: "programme-enrolments" });
+      bulk.append("rowIds", done);
+      assert.match((await redirectOf((await actions()).bulkDeleteAction(bulk))) ?? "", /error=locked/);
+      const row = (await c.query(`SELECT programme_id, cohort_id, status FROM programme_enrolments WHERE id = $1`, [done])).rows[0];
+      assert.deepEqual(row, { programme_id: w.prog, cohort_id: w.cohort, status: "completed" }, "her outcome stands where it was recorded");
+
+      // An open enrolment of her own she may still delete; another administrator moves the closed one.
+      const joined = await create({ programmeId: prog2, cohortId: cohort2, ascendParticipantId: w.ownParticipant, status: "active" });
+      assert.equal(joined.ok, true, JSON.stringify(joined));
+      const open = (await c.query(`SELECT id FROM programme_enrolments WHERE ascend_participant_id = $1 AND programme_id = $2`, [w.ownParticipant, prog2])).rows[0].id;
+      await redirectOf((await actions()).deleteRowAction(form({ entitySlug: "programme-enrolments", rowId: open })));
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM programme_enrolments WHERE id = $1`, [open])).rows[0].n, 0);
+      signIn({ id: w.other, role: "super_admin" });
+      const byOther = await edit(f, done, { cohortId: sameProg });
+      assert.equal(byOther.ok, true, JSON.stringify(byOther));
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("AP-J: a CSV line is judged again against the row it locks, so a status changed since the file was read is not overwritten", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("er-race");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      signIn({ id: w.admin, role: "programme_admin" });
+      await withClient(async (other) => {
+        // Another administrator records her outcome, and has not committed yet.
+        await other.query("BEGIN");
+        await other.query(
+          `UPDATE programme_enrolments SET status = 'not_completed', ended_on = '2026-10-20', status_reason = 'left' WHERE id = $1`,
+          [w.ownRtt],
+        );
+        // Her file still says active, as the row read before her import's transaction.
+        const pending = importCsv("programme-enrolments", ["id,status,endedOn", `${w.ownRtt},active,`].join("\n"));
+        await lockWaiter(c, "%programme_enrolments%for update%");
+        await other.query("COMMIT");
+        const r = await pending;
+        assert.equal(r.updated, 0, JSON.stringify(r));
+        assert.ok(r.errors[0]?.message.includes(`status: ${msg("en", "validation.enrolmentOwnStatus")}`), JSON.stringify(r.errors));
+      });
+      assert.equal((await statusOf(f, w.ownRtt)).status, "not_completed", "the outcome another administrator recorded stands");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("A.9: a reopening edit waits for a deactivation of the teacher under way, and is refused once it commits", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("er-lock");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const school = (await c.query(`SELECT school_id FROM teachers WHERE id = $1`, [w.inactive])).rows[0].school_id;
+      const teacher = await f.row("teachers", { school_id: school, full_name: `Padma ${t}` });
+      f.defer(`DELETE FROM programme_enrolments WHERE teacher_id = $1`, [teacher]);
+      // Her RTT row, found or made, and closed.
+      const found = (await c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [teacher, RTT_ALL])).rows[0];
+      const id =
+        found?.id ??
+        (
+          await c.query(
+            `INSERT INTO programme_enrolments (programme_id, cohort_id, teacher_id, status) VALUES ($1, $2, $3, 'active') RETURNING id`,
+            [RTT, RTT_ALL, teacher],
+          )
+        ).rows[0].id;
+      await c.query(`UPDATE programme_enrolments SET status = 'withdrawn', ended_on = '2026-09-30' WHERE id = $1`, [id]);
+      signIn({ id: w.other, role: "super_admin" });
+      await withClient(async (other) => {
+        await other.query("BEGIN");
+        await other.query(`UPDATE teachers SET active = false WHERE id = $1`, [teacher]);
+        const pending = edit(f, id, { status: "active", endedOn: "", statusReason: "back" });
+        await lockWaiter(c, "%teachers%for share%");
+        await other.query("COMMIT");
+        const r = await pending;
+        assert.equal(r.fieldErrors?.teacherId, msg("en", "validation.enrolmentTeacherInactive"), JSON.stringify(r));
+      });
+      assert.equal((await statusOf(f, id)).status, "withdrawn", "nothing reopened");
+    } finally {
       await f.cleanup();
     }
   });
