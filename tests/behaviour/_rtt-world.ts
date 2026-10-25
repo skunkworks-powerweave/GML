@@ -233,7 +233,10 @@ export async function rttWorld(prefix = "rttw"): Promise<RttWorld> {
         await c.query(`DELETE FROM phases WHERE id = $1`, [phaseId]);
         await c.query(`DELETE FROM mentor_pairings WHERE id = $1`, [pairingId]);
         await c.query(`DELETE FROM mentors WHERE id = $1`, [mentorId]);
-        // Their RTT enrolments (_post/024), even one a test withdrew or moved.
+        // Their RTT enrolments (_post/024), even one a test withdrew or moved. They are
+        // deactivated first, so no other file's catalog check sees an active teacher
+        // without one.
+        await c.query(`UPDATE teachers SET active = false WHERE id = ANY($1::uuid[])`, [teacherIds]);
         await c.query(`DELETE FROM programme_enrolments WHERE teacher_id = ANY($1::uuid[])`, [teacherIds]);
         await c.query(`DELETE FROM teachers WHERE id = ANY($1::uuid[])`, [teacherIds]);
         await c.query(`DELETE FROM schools WHERE id = ANY($1::uuid[])`, [[...schoolIds.values()]]);

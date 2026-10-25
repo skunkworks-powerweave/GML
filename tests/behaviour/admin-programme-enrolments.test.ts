@@ -140,8 +140,11 @@ async function world(f: Fixture, t: string): Promise<World> {
   const cohortRtt2 = await f.row("cohorts", { programme_id: RTT, code: cohortRtt2Code, label: `Second RTT cohort ${t}` });
   const padmin = await f.user("programme_admin", "pa");
   const sadmin = await f.user("super_admin", "sa");
-  // Enrolments (and, by cascade, their phase rows) go before the teachers, cohorts and phases they hang off.
+  // Enrolments (and, by cascade, their phase rows) go before the teachers, cohorts and phases they hang off,
+  // and the teachers are deactivated before that, so no other file's catalog check sees an active teacher
+  // without her RTT enrolment (defers run last-registered first).
   f.defer(`DELETE FROM programme_enrolments WHERE teacher_id = ANY($1::uuid[])`, [[t1, t2]]);
+  f.defer(`UPDATE teachers SET active = false WHERE id = ANY($1::uuid[])`, [[t1, t2]]);
   return {
     f, t, t1, t2, t1Name, t2Name, rttPhase, rttPhase2, rttPhase2Label, prog2, prog2Code, cohort2, cohort2Code, phase2,
     cohortRtt2, cohortRtt2Code, padmin, sadmin,

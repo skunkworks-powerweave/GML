@@ -11,7 +11,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,6 +136,8 @@ test("the backfill enrols every active teacher once, records real RTT takers who
       await q(`INSERT INTO mentor_pairings (mentor_id, teacher_id) VALUES ($1, $2)`, [randomUUID(), await add("pairingOnly", false)]);
       await add("nothing", false);
       await handMade(await add("inactiveOpen", false), "active", null, null);
+      // Opened by an admin, who is not the one who closes it.
+      await q(`UPDATE programme_enrolments SET status_changed_by_user_id = $2 WHERE teacher_id = $1`, [teacher.inactiveOpen, randomUUID()]);
       await c.query("SET LOCAL session_replication_role = origin");
 
       const ids = Object.values(teacher);
@@ -179,6 +181,7 @@ test("the backfill enrols every active teacher once, records real RTT takers who
         nothing: [],
         inactiveOpen: [`withdrawn manual RTT-ALL 2025-01-10..${today} ${RTT_REASON_DEACTIVATED}`],
       });
+      assert.equal(after.find((e) => e.teacher_id === teacher.inactiveOpen)!.status_changed_by_user_id, null, "the backfill closed it, not her admin");
       assert.deepEqual(teachersAfter, teachersBefore, "the backfill never writes a teachers row");
 
       // Global figures: other files' committed teachers count too, so ours are a floor.
@@ -247,6 +250,15 @@ test("deactivating withdraws her enrolment and reactivating reopens the same row
 
       const dolma = await ins(true);
       const [auto] = await enrolmentsOf(c, [dolma]);
+      // An attempt recorded under it, to be found under it again once she is back.
+      const task = (await c.query(`INSERT INTO assignments (programme_id, title) VALUES ($1, $2) RETURNING id`, [RTT, `Task ${t}`])).rows[0].id;
+      const attempt = (
+        await c.query(
+          `INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, status, body, submitted_at)
+           VALUES ($1, $2, $3, 'submitted', 'My plan', now()) RETURNING id`,
+          [task, RTT, auto!.id],
+        )
+      ).rows[0].id;
       await c.query(`UPDATE teachers SET full_name = full_name || ' renamed' WHERE id = $1`, [dolma]);
       assert.deepEqual(await enrolmentsOf(c, [dolma]), [auto], "an edit that keeps her active changes nothing");
       await setActive(dolma, false);
@@ -260,6 +272,11 @@ test("deactivating withdraws her enrolment and reactivating reopens the same row
       assert.equal(reopened.length, 1);
       assert.equal(reopened[0]!.id, auto!.id, "the same enrolment, with everything recorded under it");
       assert.deepEqual([reopened[0]!.status, reopened[0]!.ended_on, reopened[0]!.status_reason], ["active", null, "Teacher record reactivated"]);
+      assert.deepEqual(
+        (await c.query(`SELECT enrolment_id, status, body FROM assignment_submissions WHERE id = $1`, [attempt])).rows,
+        [{ enrolment_id: auto!.id, status: "submitted", body: "My plan" }],
+        "her attempt is intact",
+      );
 
       // An admin withdrew her by hand: deactivating and reactivating leaves that decision alone.
       const sonam = await ins(true);
@@ -312,6 +329,20 @@ test("a teacher delete drops only an untouched automatic enrolment; a completion
       const attempted = await teacher("Attempt");
       const task = await f.row("assignments", { programme_id: RTT, title: `Task ${t}` });
       await f.row("assignment_submissions", { assignment_id: task, programme_id: RTT, enrolment_id: await enrolment(attempted) });
+      // Closed by the system (deactivated, or inactive at the backfill): still untouched.
+      const left = await teacher("Left");
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [left]);
+      const backfilled = await teacher("Backfilled");
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [backfilled]);
+      await c.query(`UPDATE programme_enrolments SET source = 'backfill', status_reason = $2 WHERE teacher_id = $1`, [
+        backfilled,
+        RTT_REASON_INACTIVE_AT_BACKFILL,
+      ]);
+      // An admin made or moved it: hers to undo, not the system's.
+      const manual = await teacher("Manual");
+      await c.query(`UPDATE programme_enrolments SET source = 'manual' WHERE teacher_id = $1`, [manual]);
+      const paused = await teacher("Paused");
+      await c.query(`UPDATE programme_enrolments SET status = 'paused', status_reason = 'On leave' WHERE teacher_id = $1`, [paused]);
 
       actAs(await f.user("programme_admin", "pa"), "programme_admin");
       const del = async (rowId: string) => {
@@ -319,10 +350,12 @@ test("a teacher delete drops only an untouched automatic enrolment; a completion
         const params = new URL(where ?? "/", "http://x").searchParams;
         return `${params.get("error")} ${params.get("ref")}`;
       };
-      await del(plain);
-      assert.deepEqual((await c.query(`SELECT id FROM teachers WHERE id = $1`, [plain])).rows, []);
-      assert.deepEqual(await enrolmentsOf(c, [plain]), [], "her untouched automatic enrolment went with her");
-      for (const kept of [completedCycle, completed, attempted]) {
+      for (const gone of [plain, left, backfilled]) {
+        await del(gone);
+        assert.deepEqual((await c.query(`SELECT id FROM teachers WHERE id = $1`, [gone])).rows, []);
+        assert.deepEqual(await enrolmentsOf(c, [gone]), [], "her untouched automatic enrolment went with her");
+      }
+      for (const kept of [completedCycle, completed, attempted, manual, paused]) {
         assert.equal(await del(kept), "still_referenced programme_enrolments");
         assert.equal((await enrolmentsOf(c, [kept])).length, 1);
       }
@@ -331,6 +364,52 @@ test("a teacher delete drops only an untouched automatic enrolment; a completion
       await f.cleanup();
     }
   });
+});
+
+test("a phase record written while her teacher is deleted keeps the enrolment, and the delete is refused", { skip }, async () => {
+  await withClient(async (a) =>
+    withClient(async (b) => {
+      const t = tag("rtt-delete-race");
+      const f = fixture(a, t);
+      try {
+        const district = await f.row("districts", { name: `D ${t}`, code: t.slice(-12) });
+        const zone = await f.row("zones", { district_id: district, name: `Z ${t}` });
+        const school = await f.row("schools", { zone_id: zone, name: `S ${t}`, code: t.slice(-12) });
+        const phase = await f.row("phases", { label: `P ${t}`.slice(0, 24), sequence: 2_000_000 + randomInt(1_000_000_000) });
+        const teacher = await f.row("teachers", { school_id: school, full_name: `T ${t}` });
+        const [auto] = await enrolmentsOf(a, [teacher]);
+        f.defer(`DELETE FROM enrolment_phases WHERE enrolment_id = $1`, [auto!.id]);
+        const bPid = (await b.query(`SELECT pg_backend_pid() AS p`)).rows[0].p as number;
+
+        // A records her phase; her foreign key holds the enrolment while the teacher delete runs.
+        await a.query("BEGIN");
+        await a.query(`INSERT INTO enrolment_phases (enrolment_id, programme_id, phase_id, status) VALUES ($1, $2, $3, 'in_progress')`, [
+          auto!.id,
+          RTT,
+          phase,
+        ]);
+        await b.query("BEGIN");
+        const del = b.query(`DELETE FROM teachers WHERE id = $1`, [teacher]).then(
+          () => "deleted",
+          (e: { constraint?: string }) => e.constraint ?? String(e),
+        );
+        let waiting = false;
+        for (let i = 0; i < 100 && !waiting; i++) {
+          waiting = (await a.query(`SELECT count(*)::int AS n FROM pg_locks WHERE pid = $1 AND NOT granted`, [bPid])).rows[0].n > 0;
+          if (!waiting) await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.ok(waiting, "the delete waits for the phase record");
+        await a.query("COMMIT");
+        assert.equal(await del, "programme_enrolments_teacher_id_teachers_id_fk");
+        await b.query("ROLLBACK");
+        assert.equal((await a.query(`SELECT count(*)::int AS n FROM enrolment_phases WHERE enrolment_id = $1`, [auto!.id])).rows[0].n, 1);
+      } finally {
+        await a.query("ROLLBACK").catch(() => undefined);
+        await b.query("ROLLBACK").catch(() => undefined);
+        await f.cleanup();
+      }
+    }),
+  );
 });
 
 test("a teacher written while the backfill holds its lock waits, then is enrolled once", { skip }, async () => {

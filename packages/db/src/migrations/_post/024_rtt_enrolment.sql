@@ -116,10 +116,16 @@ CREATE TRIGGER teachers_rtt_enrolment
 
 -- A completed RTT cycle (enrolment_completions, ON DELETE RESTRICT) keeps the
 -- enrolment, so the teacher delete is then refused in words, as any other record's.
+-- The enrolment is locked first: a record being written under it (its foreign key
+-- holds KEY SHARE) commits before the DELETE takes its snapshot and so keeps it,
+-- where enrolment_phases' ON DELETE CASCADE would otherwise take a new phase row.
 CREATE OR REPLACE FUNCTION public.teachers_drop_system_enrolment() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
+  PERFORM 1 FROM public.programme_enrolments e
+   WHERE e.teacher_id = OLD.id AND e.programme_id = '00000000-0000-0000-0000-000000000101'
+     FOR UPDATE;
   DELETE FROM public.programme_enrolments e
    WHERE e.teacher_id = OLD.id AND e.programme_id = '00000000-0000-0000-0000-000000000101'
      AND e.source IN ('auto', 'backfill')
@@ -154,7 +160,7 @@ BEGIN
   -- An open enrolment of an inactive teacher (written by hand before this release).
   UPDATE public.programme_enrolments e
      SET status = 'withdrawn', ended_on = greatest(e.enrolled_on, today), status_reason = 'Teacher record deactivated',
-         status_changed_at = now(), updated_at = now()
+         status_changed_at = now(), status_changed_by_user_id = NULL, updated_at = now()
     FROM public.teachers t
    WHERE t.id = e.teacher_id AND NOT t.active AND e.programme_id = rtt AND e.status IN ('active', 'paused');
   GET DIAGNOSTICS closed = ROW_COUNT;
