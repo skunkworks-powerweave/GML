@@ -141,14 +141,23 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * Run by the create and update actions and by CSV import, after zod. On an
    * update `before` is the stored row the write replaces, so a rule can judge
    * only what changes: a value stored long ago may no longer pass (an account
-   * since deactivated) and must not block an unrelated edit.
+   * since deactivated) and must not block an unrelated edit. `actor` is the
+   * signed-in writer, for a rule about her own records (her own enrolment's
+   * status, AP-J); every grid and CSV write passes it.
    */
   validate?: (
     db: AdminDb,
     row: Record<string, unknown>,
     before?: Record<string, unknown>,
     memo?: RowLookups,
+    actor?: { id: string },
   ) => Promise<Record<string, AdminMessage> | null>;
+  /**
+   * After a successful grid save: sentences that warn without refusing (AP-F
+   * eligibility), shown under the form's success line. A failed read is logged
+   * and dropped, never a failed save. Not run by CSV.
+   */
+  notices?: (db: AdminDb, row: Record<string, unknown>) => Promise<AdminMessage[]>;
   /**
    * Audit every grid and CSV write of this entity INSIDE the write's
    * transaction (lib/audit.ts recordAuditTx), one row per changed record, so the

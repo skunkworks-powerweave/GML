@@ -1,14 +1,16 @@
 import { z } from "zod";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import {
+  ascendParticipants,
   cohorts,
   ENROLMENT_SOURCES,
   ENROLMENT_STATUSES,
   enrolmentPhases,
   programmeEnrolments,
   programmes,
+  teachers,
 } from "@gml/db/schema";
-import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "../types";
 import { touches } from "../rules";
 
 // Who takes part in which cohort of which programme (migration 0045), and
@@ -27,23 +29,61 @@ import { touches } from "../rules";
 // (programme_enrolments_open_check). Once an enrolment has attempts, attendance
 // marks or phase rows, or is closed, its person is fixed (_post/022, SEC-6;
 // db-errors.ts says it). The Status column stays the admin's way to correct an
-// outcome, her own included (SEC-7 refuses that only in recordCompletion), as
-// the rtt-attendance table is for marks. One rule is this entity's alone: the
-// person is of the kind the programme takes, a teacher in RTT and an ASCEND
-// participant in a tracking programme (plan D.5).
+// outcome, as the rtt-attendance table is for marks, but never her own (AP-J,
+// SEC-7, as recordCompletion): another administrator sets the status of her
+// enrolment, and a recorded outcome, or a correction of one, carries a reason
+// typed for that change. Rules that are this entity's alone: the person is of
+// the kind the programme takes, a teacher in RTT and an ASCEND participant in
+// a tracking programme (plan D.5), and an inactive teacher has no open RTT
+// enrolment (spec 172 A.9: her record's deactivation closed it, and its
+// reactivation reopens it).
 //
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
-// Test: tests/behaviour/admin-programme-enrolments.test.ts.
+// Tests: tests/behaviour/admin-programme-enrolments.test.ts, and
+// admin-enrolment-rules.test.ts for who moves a status and why.
 
 const OPEN: readonly string[] = ["active", "paused"];
+const OUTCOMES: readonly string[] = ["completed", "not_completed"];
+
+/** The logins of the people (teacher or ASCEND participant) the given rows enrol. */
+async function personLogins(db: AdminDb, rows: Array<Record<string, unknown> | undefined>): Promise<string[]> {
+  const ids = (key: string) => rows.map((r) => r?.[key]).filter((v): v is string => typeof v === "string");
+  const [teacherIds, participantIds] = [ids("teacherId"), ids("ascendParticipantId")];
+  const found = [
+    ...(teacherIds.length
+      ? await db.select({ userId: teachers.userId }).from(teachers).where(inArray(teachers.id, teacherIds))
+      : []),
+    ...(participantIds.length
+      ? await db
+          .select({ userId: ascendParticipants.userId })
+          .from(ascendParticipants)
+          .where(inArray(ascendParticipants.id, participantIds))
+      : []),
+  ];
+  return found.flatMap((f) => (f.userId ? [f.userId] : []));
+}
 
 async function enrolmentRules(
   db: AdminDb,
   row: Record<string, unknown>,
   before?: Record<string, unknown>,
+  _memo?: RowLookups,
+  actor?: { id: string },
 ): Promise<Record<string, AdminMessage> | null> {
   const { programmeId, cohortId, teacherId, ascendParticipantId, status } = row;
   const problems: Record<string, AdminMessage> = {};
+  const moves = !before || before.status !== status;
+
+  // AP-J / SEC-7: nobody sets the status of her own enrolment; another admin
+  // does. Enrolling herself as active or paused stays allowed.
+  if (moves && actor && (before || !OPEN.includes(String(status)))) {
+    if ((await personLogins(db, [row, before])).includes(actor.id)) problems.status = { key: "validation.enrolmentOwnStatus" };
+  }
+  // A recorded outcome, or a correction of one, says why: a reason typed for this change.
+  if (moves && (OUTCOMES.includes(String(status)) || OUTCOMES.includes(String(before?.status)))) {
+    const reason = typeof row.statusReason === "string" ? row.statusReason.trim() : "";
+    if (!reason || reason === (before?.statusReason ?? "")) problems.statusReason = { key: "validation.enrolmentOutcomeReason" };
+  }
 
   if (typeof programmeId === "string" && typeof cohortId === "string" && touches(["programmeId", "cohortId"], row, before)) {
     const [cohort] = await db
@@ -73,6 +113,23 @@ async function enrolmentRules(
     } else if (programme && programme.workflow !== "rtt" && typeof teacherId === "string") {
       problems.teacherId = { key: "validation.enrolmentTeacherInTracking", values: { programme: programme.code } };
     }
+  }
+
+  // An inactive teacher has no open RTT enrolment (A.9): reactivating her
+  // record reopens the one its deactivation closed.
+  if (
+    typeof programmeId === "string" &&
+    typeof teacherId === "string" &&
+    OPEN.includes(String(status)) &&
+    touches(["programmeId", "teacherId", "status"], row, before)
+  ) {
+    const [teacher] = await db
+      .select({ active: teachers.active, workflow: programmes.workflow })
+      .from(teachers)
+      .innerJoin(programmes, eq(programmes.id, programmeId))
+      .where(eq(teachers.id, teacherId))
+      .limit(1);
+    if (teacher?.workflow === "rtt" && !teacher.active) problems.teacherId = { key: "validation.enrolmentTeacherInactive" };
   }
 
   // The person is whichever of the two is set; the form refuses both or neither.

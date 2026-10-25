@@ -468,7 +468,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
     // (a cycle's observer must be a live observer account). An update is
     // judged against the row it changes, so a stored value the file does not
     // change (an observer deactivated since) does not refuse it.
-    const problems = await entityRowProblems(entity, valid, before, undefined, lookups);
+    const problems = await entityRowProblems(entity, valid, before, undefined, lookups, session.user.id);
     if (problems) {
       errors.push({ row: line, message: problemsText(t, problems).summary });
       continue;

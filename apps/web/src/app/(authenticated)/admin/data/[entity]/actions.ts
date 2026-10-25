@@ -21,9 +21,10 @@ import { getTranslations } from "next-intl/server";
 import { unwrapShape, coerceFormValues } from "@/admin/zod-shape";
 import { redirect } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
+import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
 import { entityFilledColumns, entityRowProblems } from "@/admin/access";
-import type { AdminDb, AdminMessage } from "@/admin/types";
+import type { AdminDb, AdminEntity, AdminMessage } from "@/admin/types";
 import { auditRowLabel, deleteImage, MutationRefused, updateAudit } from "@/admin/audit-image";
 import { describeWriteError } from "@/admin/db-errors";
 import { issueLine, issueMessage } from "@/admin/issues";
@@ -42,6 +43,8 @@ export type AdminActionState = {
   fields?: Record<string, string>;
   /** Field-level zod errors (spec 114): `{ fieldName: "must be uuid" }`. */
   fieldErrors?: Record<string, string>;
+  /** After a save: warnings that did not refuse it (AdminEntity.notices). */
+  notices?: string[];
 };
 
 function getEntityOrThrow(slug: string) {
@@ -51,6 +54,22 @@ function getEntityOrThrow(slug: string) {
 }
 
 const BULK_BEFORE_IMAGE_CAP = 200;
+
+/**
+ * A save's state: ok, with the entity's warnings about the row just saved
+ * (AdminEntity.notices) in the operator's words. A failed read is logged and
+ * dropped: a warning never fails a save that has already committed.
+ */
+async function savedState(t: Translate, entity: AdminEntity, row: Record<string, unknown>): Promise<AdminActionState> {
+  if (!entity.notices) return { ok: true };
+  try {
+    const notices = await entity.notices(db as unknown as AdminDb, row);
+    return notices.length ? { ok: true, notices: notices.map((m) => adminMessage(t, m)) } : { ok: true };
+  } catch (err) {
+    console.error(`[admin.row.notices] ${entity.slug} failed`, err);
+    return { ok: true };
+  }
+}
 
 function mutateRolesFor(entity: ReturnType<typeof getEntityOrThrow>) {
   return entity.mutateRoles ?? entity.readRoles;
@@ -246,7 +265,7 @@ export async function createRowAction(
   // grade, from her class) are filled before its rules judge the row.
   const parsed = parse.data as Record<string, unknown>;
   const filled = { ...parsed, ...(await entityFilledColumns(entity, parsed)) };
-  const problems = await entityRowProblems(entity, filled);
+  const problems = await entityRowProblems(entity, filled, undefined, undefined, undefined, session.user.id);
   if (problems) return problemsState(t, entity, echo, problems);
   // The columns the server sets itself (who marked an attendance, and when).
   const values = { ...filled, ...stampFor(entity, session.user.id, "create") };
@@ -285,7 +304,7 @@ export async function createRowAction(
   }
 
   revalidatePath(`/admin/data/${slug}`);
-  return { ok: true };
+  return savedState(t, entity, filled);
 }
 
 /**
@@ -328,6 +347,8 @@ export async function updateRowAction(
   // the read and so re-judged every stored value, changed or not (a cycle
   // whose observer had since been deactivated could not have its topic fixed).
   const next = parse.data as Record<string, unknown>;
+  // The row as the update left it, for the entity's notices after the commit.
+  let saved: Record<string, unknown> = next;
   const updateMeta = {
     action: "admin.row.update",
     entityType: entity.slug,
@@ -352,9 +373,10 @@ export async function updateRowAction(
         const write = keepStoredPrecision(before, filled);
         const reason = await entity.guardMutation?.("update", before, { ...before, ...write }, tx as unknown as AdminDb);
         if (reason) throw new MutationRefused(adminMessage(t, reason));
-        const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb);
+        const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb, undefined, session.user.id);
         if (problems) throw new RowProblems(problems);
         const stamped = { ...write, ...stampFor(entity, session.user.id, "update", { before, after: { ...before, ...write } }) };
+        saved = { ...before, ...stamped };
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before, { ...before, ...stamped }], () =>
           tx
             .update(entity.table as never)
@@ -385,7 +407,7 @@ export async function updateRowAction(
   }
 
   revalidatePath(`/admin/data/${slug}`);
-  return { ok: true };
+  return savedState(t, entity, saved);
 }
 
 /**
