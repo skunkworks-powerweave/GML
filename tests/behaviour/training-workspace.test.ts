@@ -93,20 +93,32 @@ test("/training lists her own live duties with what each allows, and nothing els
     const s1 = await w.session(subject, { sequence: 1, title: `Webinar ${w.T}`, scheduledAt: new Date(Date.now() + 86_400_000) });
     const s2 = await w.session(subject, { sequence: 2, title: `Other ${w.T}`, scheduledAt: new Date(Date.now() + 2 * 86_400_000) });
     const trainer = await w.user("Trainer", "member");
+    const assistant = await w.user("Helper", "member");
     const observer = await w.user("Watcher", "member");
+    const helper = await w.user("Support", "member");
     const nobody = await w.user("Nobody", "member");
     const other = await w.user("Elsewhere", "member");
     await staff(w, rec, trainer, "trainer", "trainer", s1);
+    await staff(w, rec, assistant, "assistant_trainer", "assistant_trainer", s1);
     await staff(w, rec, observer, "training_observer", "training_observer", s1);
+    await staff(w, rec, helper, "support", "support", s1);
     await staff(w, rec, other, "trainer", "trainer", s2);
+    const workspaceOf = async (who: TestUser) => html(await page(who, async () => (await workspace()).default()));
 
-    const mine = html(await page(trainer, async () => (await workspace()).default()));
+    const mine = await workspaceOf(trainer);
     assert.deepEqual(openingTags(mine, "li").map((t) => attr(t, "data-session-id")).filter(Boolean), [s1], "only her session");
-    assert.ok(mine.includes(`href="/attendance/${s1}"`), "a trainer takes attendance");
+    // AP-D: GML administrators record attendance; a trainer and an assistant view it.
+    for (const [who, label] of [[trainer, "a trainer"], [assistant, "an assistant"]] as const) {
+      const ws = await workspaceOf(who);
+      assert.ok(ws.includes(`href="/attendance/${s1}"`), `${label} views the attendance`);
+      assert.match(text(ws), /View attendance/, `${label}: the link says so`);
+      assert.doesNotMatch(text(ws), /Take attendance/, `${label}: nothing offers to take it`);
+    }
     assert.ok(!mine.includes(`/training/observe/${s1}`), "but does not observe");
-    const watcher = html(await page(observer, async () => (await workspace()).default()));
+    const watcher = await workspaceOf(observer);
     assert.ok(watcher.includes(`href="/training/observe/${s1}"`), "an observer observes");
-    assert.ok(!watcher.includes(`href="/attendance/${s1}"`), "but does not take attendance");
+    assert.ok(!watcher.includes(`href="/attendance/${s1}"`), "but has no attendance link");
+    assert.ok(!(await workspaceOf(helper)).includes(`href="/attendance/${s1}"`), "nor has support");
     assert.match(text(html(await page(nobody, async () => (await workspace()).default()))), /You have no training duties at the moment/);
   });
 });

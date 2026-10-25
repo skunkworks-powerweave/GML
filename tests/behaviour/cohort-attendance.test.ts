@@ -3,9 +3,10 @@
 //
 // The roster is the cohort's open enrolments (an ASCEND leader, or a teacher
 // enrolled in ASCEND), plus anyone already marked; never another cohort's.
-// Marks are keyed by enrolment, stamped with who took them. An admin or the
-// trainer staffed on the session marks; nobody else; nothing on a cancelled
-// session. A webinar's sheet also takes the minutes each one attended (FLOW-7).
+// Marks are keyed by enrolment, stamped with who took them. Only an admin
+// marks (spec 172, AP-D); the trainer and the assistant staffed on the session
+// read the sheet; nothing on a cancelled session. A webinar's sheet also takes
+// the minutes each one attended (FLOW-7).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -83,28 +84,44 @@ test("a cohort session's roster, marks keyed by enrolment, and who may take them
       assert.deepEqual(await save(admin, { [left]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=not_on_roster` }, "a withdrawn enrolment");
       assert.deepEqual(await save(admin, { [dolma]: "present" }), { kind: "redirect", location: `/attendance/${session}?saved=0` }, "an unchanged mark is not rewritten");
 
-      // The trainer staffed on it marks; an unstaffed member does not.
-      const trainer: TestUser = { id: await f.user("member", "trainer"), role: "member" };
-      const staff = await f.row("programme_staff", { user_id: trainer.id, programme_id: programme, staff_role: "trainer", cohort_id: c1, valid_from: "2026-01-01" });
-      await f.row("session_staff", { rtt_session_id: session, programme_staff_id: staff, user_id: trainer.id, responsibility: "trainer" });
-      assert.deepEqual(await save(trainer, { [dolma]: "excused" }), { kind: "redirect", location: `/attendance/${session}?saved=1` });
-      assert.equal((await marks()).get(dolma)?.marked_by_user_id, trainer.id);
-      // She never marks herself (plan E.9 B): a trainer enrolled in the cohort she trains is off her own roster.
+      // AP-D: the trainer and the assistant staffed on it read the sheet; neither saves.
+      const reader = async (label: string, role: string) => {
+        const who: TestUser = { id: await f.user("member", label), role: "member" };
+        const staff = await f.row("programme_staff", { user_id: who.id, programme_id: programme, staff_role: role, cohort_id: c1, valid_from: "2026-01-01" });
+        await f.row("session_staff", { rtt_session_id: session, programme_staff_id: staff, user_id: who.id, responsibility: role });
+        return who;
+      };
+      const trainer = await reader("trainer", "trainer");
+      const assistant = await reader("assistant", "assistant_trainer");
+      const consentChip = /No consent form|Consent (received|verified|rejected)/;
+      for (const who of [trainer, assistant]) {
+        const r = await open(who);
+        assert.equal(r.kind, "returned", JSON.stringify(r));
+        const sheet = String((r as { value: unknown }).value);
+        assert.deepEqual(new Set(openingTags(sheet, "li").map((tg) => attr(tg, "data-enrolment-id")).filter(Boolean)), new Set([dolma, headEnrol]));
+        assert.equal(openingTags(sheet, "form").length, 0, "no form");
+        assert.deepEqual(openingTags(sheet, "input"), [], "no radios, no minutes inputs");
+        assert.match(text(sheet), /This is a read-only view\./);
+        assert.match(text(sheet), /Present Marked by/, "the admin's marks are shown");
+        assert.deepEqual(await save(who, { [dolma]: "excused" }), { kind: "redirect", location: "/forbidden" }, "a crafted save is refused");
+        assert.deepEqual(await save(who, {}, "all_present"), { kind: "redirect", location: "/forbidden" });
+      }
+      const sheetOf = async (who: TestUser) => String(((await open(who)) as { value: unknown }).value);
+      assert.match(text(await sheetOf(trainer)), consentChip, "the trainer sees each one's consent");
+      assert.doesNotMatch(text(await sheetOf(assistant)), consentChip, "the assistant's sheet has no consent chip");
+      assert.equal((await marks()).get(dolma)?.status, "present", "nothing they posted was written");
+      assert.equal((await marks()).get(dolma)?.marked_by_user_id, admin.id);
+      // She never sees her own row (plan E.9 B): a trainer enrolled in the cohort she trains is off her own sheet.
       await c.query(`UPDATE ascend_participants SET user_id = $1 WHERE id = $2`, [trainer.id, dolmaLeader]);
       try {
-        const own = await open(trainer);
-        assert.equal(own.kind, "returned", JSON.stringify(own));
-        const ownIds = openingTags(String((own as { value: unknown }).value), "li").map((tg) => attr(tg, "data-enrolment-id"));
-        assert.ok(!ownIds.includes(dolma) && ownIds.includes(headEnrol), "her own row is not on her roster; the others are");
-        assert.deepEqual(await save(trainer, { [dolma]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=not_on_roster` });
-        assert.deepEqual(await save(trainer, {}, "all_present"), { kind: "redirect", location: `/attendance/${session}?saved=1` }, "Mark all present marks the others");
-        assert.equal((await marks()).get(dolma)?.status, "excused", "and leaves her own mark alone");
+        const ownIds = openingTags(await sheetOf(trainer), "li").map((tg) => attr(tg, "data-enrolment-id"));
+        assert.ok(!ownIds.includes(dolma) && ownIds.includes(headEnrol), "her own row is not on her sheet; the others are");
       } finally {
         await c.query(`UPDATE ascend_participants SET user_id = NULL WHERE id = $1`, [dolmaLeader]);
       }
       const stranger: TestUser = { id: await f.user("member", "stranger"), role: "member" };
       assert.deepEqual(await open(stranger), { kind: "notFound" });
-      assert.deepEqual(await save(stranger, { [dolma]: "present" }), { kind: "notFound" });
+      assert.deepEqual(await save(stranger, { [dolma]: "present" }), { kind: "redirect", location: "/forbidden" });
 
       await c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [session]);
       assert.deepEqual(await save(admin, { [headEnrol]: "present" }), { kind: "redirect", location: `/attendance/${session}?error=cancelled` });
@@ -204,6 +221,27 @@ test("a webinar's sheet records the minutes each one attended, saved with the ma
       m = await rows();
       assert.deepEqual([a, b].map((e) => m.get(e)?.minutes_attended), [80, 45]);
       assert.ok(m.get(a)!.marked_at > stamped);
+      // Its audit row says which minutes changed, from what to what.
+      const [last] = (await c.query(`SELECT metadata FROM audit_log WHERE action = 'rtt.attendance.marked' AND entity_id = $1 ORDER BY created_at DESC LIMIT 1`, [webinar])).rows;
+      const byEnrolment = (list: Array<{ enrolmentId: string }>) => [...list].sort((x, y) => x.enrolmentId.localeCompare(y.enrolmentId));
+      assert.deepEqual(
+        byEnrolment(last.metadata.changes),
+        byEnrolment([
+          { enrolmentId: a, from: "present", to: "present", minutesFrom: 75, minutesTo: 80 },
+          { enrolmentId: b, from: "late", to: "late", minutesFrom: null, minutesTo: 45 },
+        ]),
+      );
+
+      // AP-D: the trainer staffed on the webinar reads the minutes; there is no box to change them.
+      const trainer: TestUser = { id: await f.user("member", "trainer"), role: "member" };
+      const staff = await f.row("programme_staff", { user_id: trainer.id, programme_id: programme, staff_role: "trainer", cohort_id: cohort, valid_from: "2026-01-01" });
+      await f.row("session_staff", { rtt_session_id: webinar, programme_staff_id: staff, user_id: trainer.id, responsibility: "trainer" });
+      signIn(trainer);
+      const { default: Page } = await sessionPage();
+      const read = await render(withAppRouter(await Page({ params: Promise.resolve({ rttSessionId: webinar }), searchParams: Promise.resolve({}) })));
+      assert.equal(openingTags(read, "input").length, 0, "no minutes box, no radios");
+      assert.match(text(read), /Present Minutes attended: 80 min/);
+      assert.match(text(read), /Late Minutes attended: 45 min/);
 
       // Minutes typed for a row that ends up without a present or late mark are refused, not silently dropped: nothing is saved.
       // The refusal has its own sentence, not "that form could not be read", in every language.

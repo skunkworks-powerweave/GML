@@ -25,6 +25,14 @@ test("the duty/role table equals the database's, and every duty has capabilities
   const schema = webRequire("@gml/db/schema") as typeof import("@gml/db/schema");
   assert.deepEqual(Object.keys(DUTY_FITS_ROLE).sort(), [...schema.SESSION_RESPONSIBILITIES].sort());
   assert.deepEqual(Object.keys(DUTY_CAPABILITIES).sort(), [...schema.SESSION_RESPONSIBILITIES].sort());
+  // AP-D: GML administrators record attendance; no duty writes anything but an observation.
+  const writes = new Set(Object.values(DUTY_CAPABILITIES).flat().filter((c) => !c.endsWith(".view") && !c.endsWith(".read")));
+  assert.deepEqual([...writes], ["observation.write"]);
+  assert.deepEqual(
+    Object.entries(DUTY_CAPABILITIES).filter(([, can]) => can.includes("attendance.view")).map(([duty]) => duty).sort(),
+    ["assistant_trainer", "trainer"],
+    "a trainer and an assistant read their session's sheet; an observer and support do not",
+  );
   await withClient(async (c) => {
     for (const duty of schema.SESSION_RESPONSIBILITIES) {
       for (const role of schema.STAFF_ROLES_IN_PROGRAMME) {
@@ -59,15 +67,15 @@ test("a duty grants only its capabilities on its own session, and stops on the n
       const db = appDb();
       const ctx = await trainingContext(db, trainerUser);
       assert.deepEqual(ctx.staffIds, [trainer]);
-      assert.ok(dutyFor(ctx, "attendance.mark", s1), "the trainer marks her own session");
-      assert.equal(dutyFor(ctx, "attendance.mark", s2), null, "not a session she is not staffed on");
+      assert.ok(dutyFor(ctx, "attendance.view", s1), "the trainer views her own session's attendance");
+      assert.equal(dutyFor(ctx, "attendance.view", s2), null, "not a session she is not staffed on");
       assert.equal(dutyFor(ctx, "observation.write", s1), null, "a trainer does not write observations");
       const obs = await trainingContext(db, observerUser);
       assert.ok(dutyFor(obs, "observation.write", s1));
-      assert.equal(dutyFor(obs, "attendance.mark", s1), null, "an observer does not mark attendance");
+      assert.equal(dutyFor(obs, "attendance.view", s1), null, "an observer does not see the attendance sheet");
 
       await c.query("UPDATE session_staff SET removed_at = now(), removed_by_user_id = NULL, removal_reason = 't' WHERE id = $1", [duty]);
-      assert.equal(dutyFor(await trainingContext(db, trainerUser), "attendance.mark", s1), null, "a removed duty grants nothing");
+      assert.equal(dutyFor(await trainingContext(db, trainerUser), "attendance.view", s1), null, "a removed duty grants nothing");
       await c.query("UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [observer]);
       assert.deepEqual(await trainingContext(db, observerUser), { staffIds: [], duties: [] }, "a revoked role grants nothing");
 
@@ -77,7 +85,7 @@ test("a duty grants only its capabilities on its own session, and stops on the n
       const cert = await f.row("certifications", { user_id: teacherUser, teacher_id: teacher, kind: "indigenous_trainer", certified_on: day(-100) });
       const indigenous = await f.row("programme_staff", { user_id: teacherUser, programme_id: programme, staff_role: "indigenous_trainer", certification_id: cert });
       await f.row("session_staff", { rtt_session_id: s2, programme_staff_id: indigenous, user_id: teacherUser, responsibility: "trainer" });
-      assert.ok(dutyFor(await trainingContext(db, teacherUser), "attendance.mark", s2));
+      assert.ok(dutyFor(await trainingContext(db, teacherUser), "attendance.view", s2));
       await c.query("UPDATE certifications SET revoked_at = now(), revoke_reason = 't' WHERE id = $1", [cert]);
       assert.deepEqual(await trainingContext(db, teacherUser), { staffIds: [], duties: [] }, "a revoked certification ends her training access");
     } finally {
