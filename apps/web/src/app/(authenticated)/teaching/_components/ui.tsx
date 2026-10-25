@@ -178,6 +178,7 @@ export async function ApprovalPanel({
   submit,
   readOnly,
   blocker,
+  draftHint,
 }: {
   t: Translate;
   state: string;
@@ -188,12 +189,14 @@ export async function ApprovalPanel({
   readOnly?: boolean;
   /** Why she cannot send it yet (a missing lesson, attendance not taken), if so. */
   blocker?: string | null;
+  /** The hint while a draft, when staff can already read it (a session); default approval.hint.draft. */
+  draftHint?: string;
 }) {
   const stamp = await stampFormatter();
   const latest = history[0];
   const editable = isEditable(state);
   return (
-    <Card title={t("approval.title")} sub={t(`approval.hint.${state}`)}>
+    <Card title={t("approval.title")} sub={state === "draft" && draftHint ? draftHint : t(`approval.hint.${state}`)}>
       <div style={wrapRow}>
         <span style={mutedText}>{t("approval.stateLabel")}</span>
         <StateChip t={t} state={state} />

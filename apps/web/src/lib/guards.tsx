@@ -12,9 +12,9 @@ import { sql } from "drizzle-orm";
 /** The signed-in login's live programme duties, read once per request (spec 172, RT-14). */
 export const actorTrainingContext = cache((userId: string) => trainingContext(db, userId));
 
-/** Does the login have an ASCEND participant record (spec 172, AS-08: My programmes)? Once per request. */
+/** Does the login have an active ASCEND participant record (spec 172, AS-08: My programmes)? Once per request. */
 export const actorIsParticipant = cache(async (userId: string): Promise<boolean> => {
-  const { rows } = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM ascend_participants WHERE user_id = ${userId}) AS yes`);
+  const { rows } = await db.execute(sql`SELECT EXISTS (SELECT 1 FROM ascend_participants WHERE user_id = ${userId} AND active) AS yes`);
   return Boolean((rows[0] as { yes?: boolean } | undefined)?.yes);
 });
 

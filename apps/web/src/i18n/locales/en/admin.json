@@ -479,6 +479,32 @@
       "yesRotate": "Yes, rotate",
       "yesShare": "Yes, send",
       "cancel": "Cancel"
+    },
+    "onboarding": {
+      "cohort": "Cohort",
+      "chooseCohort": "Choose a cohort",
+      "file": "CSV file",
+      "limit": "At most {max} rows in one file",
+      "submit": "Onboard these people",
+      "sending": "Working…",
+      "sampleDownload": "Download sample",
+      "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors",
+      "outcome": {
+        "created_login": "Login created",
+        "created_profile": "Profile created, no login",
+        "linked": "Existing login linked",
+        "enrolled": "Enrolled",
+        "unchanged": "Unchanged",
+        "error": "Error"
+      },
+      "report": {
+        "download": "Download this report (CSV)",
+        "line": "Line",
+        "name": "Name",
+        "email": "Email",
+        "outcome": "Outcome",
+        "message": "Message"
+      }
     }
   },
   "teacherPostings": {
@@ -488,6 +514,11 @@
     "dataTable": "Edit in the data table",
     "historyTitle": "Posting history",
     "empty": "No postings recorded yet.",
+    "kept": {
+      "title": "Learning kept from earlier postings",
+      "intro": "Subjects she started before moving stay open so she can finish them. New subjects follow her current school.",
+      "item": "{subject} · started {date}"
+    },
     "col": {
       "school": "School",
       "place": "Zone · district",
@@ -584,7 +615,48 @@
     },
     "waiting": "{count, plural, =0 {Waiting for review} one {# waiting for review} other {# waiting for review}}",
     "none": "Nothing is waiting.",
-    "reviewed": "Reviewed"
+    "reviewed": "Reviewed",
+    "retention": {
+      "link": "Retention",
+      "metaTitle": "Consent form retention",
+      "title": "Consent form retention",
+      "intro": "An original consent form is due for deletion 90 days after the last enrolment it covers has ended. The record, its status and who verified it are kept. This page lists what is due; it deletes nothing by itself.",
+      "gateOff": "Deleting originals is switched off. IT turns it on only after GML's written legal approval (see the runbook). Until then this page is a report only.",
+      "gateOn": "Deleting originals is switched on. Only a super admin can delete, and only the originals listed as due below.",
+      "summary": "{due, plural, =0 {No originals are due for deletion.} one {# original is due for deletion.} other {# originals are due for deletion.}}",
+      "counts": {
+        "due": "{count, plural, one {# original due} other {# originals due}}",
+        "notYet": "{count, plural, one {# original not due yet} other {# originals not due yet}}",
+        "participating": "{count, plural, one {# original kept: still taking part} other {# originals kept: still taking part}}",
+        "neverEnrolled": "{count, plural, one {# original kept: not enrolled in its programme} other {# originals kept: not enrolled in their programme}}"
+      },
+      "columns": {
+        "participant": "Participant",
+        "programme": "Programme",
+        "status": "Status",
+        "ended": "Participation ended",
+        "deleteAfter": "Delete after",
+        "state": "State"
+      },
+      "state": {
+        "due": "Due",
+        "notYet": "Due on {date}",
+        "participating": "Still taking part",
+        "neverEnrolled": "Not enrolled in this programme: kept until someone decides"
+      },
+      "confirm": "Delete these originals for good",
+      "delete": "{count, plural, one {Delete # original} other {Delete # originals}}",
+      "done": {
+        "deleted": "Originals deleted. Remove them from the disaster-recovery copy too (see the runbook)."
+      },
+      "error": {
+        "gate_closed": "Deleting originals is switched off, so nothing was deleted.",
+        "confirm": "Tick the box to confirm deleting the originals.",
+        "forbidden": "Only a super admin can delete originals.",
+        "none": "None of those originals is due for deletion now. Nothing was deleted."
+      }
+    },
+    "originalDeleted": "Original deleted on {date}"
   },
   "certificationRevoke": {
     "eyebrow": "Revoke a certification",
@@ -674,12 +746,37 @@
         "rejected": "Consent form rejected"
       }
     },
+    "rule": {
+      "heading": "Completion requirements: {rule}",
+      "off": "Automatic completion is off for this rule; this shows what it would decide.",
+      "attendance": "Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed",
+      "pending": "{count, plural, one {# required session is} other {# required sessions are}} still to be held",
+      "phases": "Required phases done: {done} of {required}",
+      "tasks": "Required tasks done: {done} of {required}",
+      "outstanding": "Still needed: {items}",
+      "met": "All requirements met",
+      "wouldComplete": "Meets the requirements: completed automatically once the rule is turned on",
+      "ownAdmin": "An administrator's own enrolment is completed by another administrator",
+      "revokedBefore": "A completion under this rule was revoked: record any new one by hand"
+    },
+    "completion": {
+      "auto": "Completed automatically on {date}",
+      "admin": "Recorded as completed on {date}: {reason}",
+      "cycle": "{rule}: completed on {date}",
+      "lapsed": "The requirements are no longer met (since {date}). Revoke the completion, or record it by hand with a reason.",
+      "revoke": "Revoke completion",
+      "revokeReason": "Why it is revoked",
+      "recordCycle": "Record cycle completion"
+    },
     "reason": "Reason (needed for not completed)",
     "complete": "Record as completed",
     "notComplete": "Record as not completed",
+    "recheck": "Check completion now",
     "done": {
       "completed": "Recorded as completed.",
-      "not_completed": "Recorded as not completed."
+      "not_completed": "Recorded as not completed.",
+      "revoked": "Completion revoked.",
+      "rechecked": "Completion checked."
     },
     "error": {
       "invalid": "That request could not be read. Nothing changed.",
@@ -687,7 +784,11 @@
       "not_open": "That enrolment is already closed.",
       "reason_required": "Say why the programme was not completed.",
       "forbidden": "Only programme admins record completion.",
-      "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to."
+      "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to.",
+      "revoke_reason_required": "Say why the completion is revoked.",
+      "not_live": "That completion was already revoked.",
+      "other_open": "She has another open enrolment in this programme: close it before reopening this one.",
+      "rule_not_applicable": "That rule does not apply to this enrolment."
     },
     "download": "Download as CSV",
     "allocation": {
@@ -744,6 +845,9 @@
     "noPhase": "No phases",
     "empty": "No programme, cohort or phase matches these filters."
   },
+  "programmes": {
+    "onboardLink": "Onboard participants"
+  },
   "ascendParticipant": {
     "metaTitle": "ASCEND participant",
     "eyebrow": "ASCEND participant",
@@ -761,6 +865,8 @@
       "tooMany": "Too many free logins to list: paste the id of the login to link.",
       "noneFree": "No active member or teacher login is free to link.",
       "submit": "Link login",
+      "neverSignedIn": "Has never signed in",
+      "setPassword": "Set a first password on Users",
       "problem": {
         "deleted": "Deleted account",
         "inactive": "Inactive account",
@@ -789,6 +895,44 @@
       "bad_login": "That login cannot be linked. It must be an active member or teacher account.",
       "login_taken": "That login is already linked to another participant.",
       "failed": "Nothing was changed because the link could not be saved. Try again; if it keeps failing, tell IT."
+    }
+  },
+  "onboarding": {
+    "metaTitle": "Onboard participants",
+    "title": "Onboard participants",
+    "intro": "Upload a CSV of the people to add to one cohort. Each row finds or creates her profile and enrols her; a row with an email also creates or links her login. Uploading the same file again changes nothing.",
+    "noOverwrite": "An existing profile is never changed here: where a row differs from her profile, the row's values are ignored. Correct her details in the participants table.",
+    "format": "File format: a header line, then one row per person. The columns are the participants table's own field names plus email, in any order. An unknown column refuses the whole file.",
+    "required": "Required in every row: fullName, institutionKind, and at least one of email or phone.",
+    "formTable": {
+      "column": "Column",
+      "required": "Required",
+      "example": "Example",
+      "yes": "Yes",
+      "no": "No",
+      "emailOrPhone": "Email or phone"
+    },
+    "sample": "A sample file",
+    "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
+    "error": {
+      "emailOrPhone": "Give an email address or a phone number.",
+      "emailInvalid": "That email address is not valid.",
+      "repeatsLine": "Repeats line {line}",
+      "loginOtherKind": "That email belongs to a login that is not a member or teacher account. Nothing was changed.",
+      "loginInactive": "That email belongs to a login that is inactive or deleted.",
+      "profileInactive": "Her profile is inactive. It is never reactivated here: reactivate it in the participants table first.",
+      "profileHasOtherLogin": "Her profile is already linked to a different login.",
+      "emailBelongsToOther": "That login is linked to a different profile than the name and phone in this row.",
+      "ambiguousName": "A profile with this name already exists and this row has no phone: add her phone to tell them apart, or link her by hand.",
+      "otherOpenEnrolment": "Already enrolled in {cohort}",
+      "alreadyInCohort": "Already in this cohort ({status})",
+      "authOrphan": "An account exists outside the user list; ask IT.",
+      "authFailed": "The login could not be created. Nothing was saved for this row.",
+      "passwordColumn": "The file has a column that looks like a password. A file must never carry passwords: remove that column.",
+      "tooManyRows": "The file has more than {max} rows. Split it into smaller files.",
+      "noRows": "The file has no rows.",
+      "unknownColumn": "Unknown column {column}",
+      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants."
     }
   },
   "programmeStaffRevoke": {

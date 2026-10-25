@@ -387,6 +387,7 @@
     "yearsToConfirm": "वर्ष पुष्टि होने बाकी",
     "participationTitle": "कार्यक्रम",
     "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}: {date} को पूर्ण",
     "volunteer": "स्वयंसेवक",
     "revoked": "रद्द",
     "enrolmentStatus": {

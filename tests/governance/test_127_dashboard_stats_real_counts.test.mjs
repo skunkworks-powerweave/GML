@@ -310,7 +310,7 @@ test("spec 127 — page fires the dashboard.viewed audit per render", () => {
   // Role goes into the metadata so the audit log surface can group by role.
   assert.match(
     src,
-    /metadata:\s*\{\s*role\s*\}/,
+    /metadata:\s*[^;]*\{\s*role\b/,
     "dashboard.viewed audit must carry metadata.role so ops can filter by which dashboard a user opened",
   );
   // The audit call is fire-and-forget (void) so a slow insert doesn't delay

@@ -387,6 +387,7 @@
     "yearsToConfirm": "years to be confirmed",
     "participationTitle": "Programmes",
     "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}: completed on {date}",
     "volunteer": "volunteer",
     "revoked": "Revoked",
     "enrolmentStatus": {

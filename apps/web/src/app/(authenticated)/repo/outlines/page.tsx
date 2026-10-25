@@ -55,7 +55,7 @@ export default async function RepoOutlinesIndexPage({
   if (!actor) redirect("/login");
   // A teacher lists the approved programme outlines and her own lesson plans;
   // other teachers' plans are not hers to read (lib/teaching/visibility.ts).
-  // Every other role lists every outline, as before.
+  // Staff list every outline except a teacher's unsent drafts (sharedOutline).
   const own = outlinesWhere(await repoScope(db, actor));
   const sp = await searchParams;
   const t = await getTranslations("repo");

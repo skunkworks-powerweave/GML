@@ -33,7 +33,7 @@ registerHooks({
   },
 });
 
-export type TestUser = { id: string; role: string; name?: string | null; email?: string | null };
+export type TestUser = { id: string; role: string; name?: string | null; email?: string | null; recordInactive?: boolean };
 
 /** Sign `user` in for every auth() call until the next signIn(). */
 export function signIn(user: TestUser | null): void {

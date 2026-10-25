@@ -7,7 +7,10 @@
 // a teacher, changed no test. This runs the REAL proxy.ts for every prefix and
 // every role against ./_fake_gotrue.ts, which mints the same ES256 tokens
 // (with the `user_role` claim the access-token hook adds) that getClaims()
-// verifies locally, so no database is involved.
+// verifies locally. No database is needed: a teacher or mentor token on a roles
+// prefix also asks auth.ts's actorStatus whether her record is inactive (BQ-20),
+// and these made-up users have no row, so that answer is null and the token's
+// role stands. proxy-kept-login.test.ts runs the kept-login case with a database.
 //
 // Two layers, both must move together with a policy change:
 //
@@ -25,7 +28,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { webRequire } from "./_auth-harness.ts";
+import { webRequire, closeAppDb } from "./_auth-harness.ts";
 import { fakeGoTrue, type FakeGoTrue } from "./_fake_gotrue.ts";
 import { ROLES, LEGACY_ROLES } from "../../packages/shared/src/auth/roles.ts";
 
@@ -105,6 +108,7 @@ before(async () => {
 after(async () => {
   restoreEnv();
   await fake.close();
+  await closeAppDb();
 });
 
 /** What the real proxy does with GET `path` for `who`. */

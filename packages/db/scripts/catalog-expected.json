@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 51,
+  "numberedApplied": 52,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -23,7 +23,8 @@
     "019_training_delivery.sql",
     "020_documents_bucket.sql",
     "021_assignment_rules.sql",
-    "022_integrity_follow_ups.sql"
+    "022_integrity_follow_ups.sql",
+    "023_designation_text.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
@@ -51,10 +52,13 @@
     "certifications",
     "classes",
     "cohorts",
+    "completion_rule_items",
+    "completion_rules",
     "consent_documents",
     "course_outlines",
     "designations",
     "districts",
+    "enrolment_completions",
     "enrolment_phases",
     "feedback_forms",
     "feedback_responses",

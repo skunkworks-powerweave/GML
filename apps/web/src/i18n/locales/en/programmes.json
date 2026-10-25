@@ -31,6 +31,17 @@
     "exempt": "Exempt"
   },
   "completedOn": "Completed {date}",
+  "completion": {
+    "heading": "Completion",
+    "attendance": "Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed",
+    "pending": "{count, plural, one {# required session is} other {# required sessions are}} still to be held",
+    "phases": "Required phases done: {done} of {required}",
+    "tasks": "Required tasks done: {done} of {required}",
+    "outstanding": "Still needed: {items}",
+    "met": "All requirements met",
+    "completedOn": "Completed on {date}",
+    "cycle": "{rule}: completed on {date}"
+  },
   "sessions": {
     "upcoming": "Upcoming sessions",
     "earlier": "Earlier sessions",
@@ -64,7 +75,8 @@
     "reason": "Reason: {note}",
     "view": "Open the form you sent",
     "uploadTitle": "Send your consent form",
-    "uploadHelp": "A PDF, or a photo of the signed form (JPEG or PNG), up to 9 MB."
+    "uploadHelp": "A PDF, or a photo of the signed form (JPEG or PNG), up to 9 MB.",
+    "originalDeleted": "The original form was deleted on {date} under the retention policy; its verification is kept."
   },
   "tasks": {
     "metaTitle": "My tasks",
@@ -157,6 +169,12 @@
     "language": {
       "en": "English",
       "hi": "Hindi"
+    },
+    "designationForm": {
+      "label": "Your designation",
+      "save": "Save",
+      "saved": "Your designation is saved.",
+      "invalid": "Write up to 120 characters, or leave it empty."
     }
   },
   "client": {

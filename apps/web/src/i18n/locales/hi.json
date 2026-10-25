@@ -152,7 +152,10 @@
     "cohorts": "समूह",
     "participants": "प्रतिभागी",
     "reports": "रिपोर्ट",
-    "programmeStaff": "कार्यक्रम स्टाफ़"
+    "programmeStaff": "कार्यक्रम स्टाफ़",
+    "material": "सत्र सामग्री",
+    "retention": "प्रतिधारण",
+    "onboarding": "प्रतिभागियों को जोड़ें"
   },
   "role": {
     "super_admin": "सुपर एडमिन",

@@ -421,6 +421,10 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
   const enrolmentPhase = await r.add("enrolment_phases", {
     enrolment_id: enrolment, programme_id: RTT, phase_id: ph, status: "in_progress",
   });
+  // An admin's completion record on it (0051) RESTRICTs the enrolment too, so the purge takes it first.
+  const completion = await r.add("enrolment_completions", {
+    enrolment_id: enrolment, programme_id: RTT, method: "admin", closed_enrolment: false, reason: `Purge test ${id}`,
+  });
   const tm = await r.add("terms", { phase_id: ph, name: "Purge real term", sequence: 1 });
   const rs = await r.add("rtt_subjects", { term_id: tm, name: "Purge real subject" });
   const se = await r.add("rtt_sessions", { rtt_subject_id: rs, sequence: 1, title: "Purge real webinar" });
@@ -436,7 +440,7 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
       dLinked, linkedCycle, dDraft, pDraft, pairingDraft, dCycleDraft, draftCycle, cycleDraft,
       dUsed, usedCycle, session, attendance, us, usClass, learner,
     },
-    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase },
+    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase, completion },
   };
 }
 
@@ -501,6 +505,11 @@ test(
           /^\s*programme enrolments\s+1\b/m,
           `the dry run must count the idle demo teacher's programme enrolment among the rows removed:\n${out}`,
         );
+        assert.match(
+          removed,
+          /^\s*completion records\s+1\b/m,
+          `the dry run must count the completion record on that enrolment among the rows removed:\n${out}`,
+        );
 
         // A classroom session, an RTT mark, a class or a learner is someone's
         // work: it keeps its teacher or school, and the listing says so. It is
@@ -532,6 +541,7 @@ test(
           ["observation_cycles", w.gone.idleCycle], ["mentor_pairings", w.gone.pIdle], ["teachers", w.gone.dIdle],
           ["mentors", w.gone.mIdle], ["observation_forms", w.gone.template], ["schools", w.gone.ds],
           ["programme_enrolments", w.gone.enrolment], ["enrolment_phases", w.gone.enrolmentPhase],
+          ["enrolment_completions", w.gone.completion],
         ]) {
           assert.ok(await exists(c, table!, rowId!), `a dry run must change nothing, but ${table} ${rowId} is gone`);
         }
@@ -603,6 +613,7 @@ test(
           ["schools", w.gone.ds, `the demo school ${w.demoSchoolCode}, with no teacher and nothing entered at it`],
           ["programme_enrolments", w.gone.enrolment, "the removed demo teacher's programme enrolment"],
           ["enrolment_phases", w.gone.enrolmentPhase, "and its per-phase row"],
+          ["enrolment_completions", w.gone.completion, "and the completion record on it"],
         ];
         for (const [table, rowId, what] of gone) {
           assert.ok(!(await exists(c, table, rowId)), `${what} must still be removed:\n${out}`);
@@ -626,6 +637,7 @@ test(
           assert.ok(!listed.includes(needle!), `the audit row names ${needle}, which was kept: ${listed}`);
         }
         assert.equal((m.counts as Record<string, number>)?.templates, 1, `the audit row must count the templates: ${listed}`);
+        assert.equal((m.counts as Record<string, number>)?.completions, 1, `the audit row must count the completion records: ${listed}`);
 
         const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
         assert.match(doc, /^\| `demo_data\.purged` \|/m, "docs/audit-actions.md must document demo_data.purged");

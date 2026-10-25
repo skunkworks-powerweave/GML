@@ -350,7 +350,9 @@ async function plan(q: Exec): Promise<Plan> {
          AND submitted_by_user_id IS NULL)::int AS templates,
       (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc}))::int AS unlinked_sessions,
       (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch}))::int AS unowned_outlines,
-      (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments`);
+      (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments,
+      (SELECT count(*) FROM enrolment_completions WHERE enrolment_id IN
+         (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS completions`);
 
   const doomedTeacherIds = new Set(doomedTeachers.map((r) => String(r.id)));
   return {
@@ -383,6 +385,7 @@ function report(p: Plan): void {
     console.log("\n  and, with them:");
     console.log(`    observation form templates  ${n(a.templates)}  unsubmitted, on the cycles above`);
     console.log(`    programme enrolments        ${n(a.enrolments)}  and their phase records, of the teachers above`);
+    console.log(`    completion records          ${n(a.completions)}  on those enrolments`);
     console.log("  and, kept but no longer linked to them:");
     console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above`);
     console.log(`    course outlines             ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
@@ -485,8 +488,10 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   // the check makes this fail instead of taking it.
   //
   // Their programme enrolments go first (programme_enrolments.teacher_id is
-  // RESTRICT), and the per-phase rows under them: a demo teacher's enrolment
-  // is the backfill's or an admin's entry about a seed name, not their work.
+  // RESTRICT), and the completion records (which RESTRICT the enrolment) and
+  // per-phase rows under them: a demo teacher's enrolment is the backfill's
+  // or an admin's entry about a seed name, not their work.
+  await q.execute(sql`DELETE FROM enrolment_completions WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
   await q.execute(sql`DELETE FROM enrolment_phases WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
   await q.execute(sql`DELETE FROM programme_enrolments WHERE teacher_id IN (${teachers})`);
   await q.execute(sql`DELETE FROM teachers WHERE id IN (${teachers})`);
@@ -519,6 +524,7 @@ async function record(q: Exec, p: Plan): Promise<void> {
       schools: p.schools.length,
       templates: n(p.also.templates),
       enrolments: n(p.also.enrolments),
+      completions: n(p.also.completions),
       unlinked_sessions: n(p.also.unlinked_sessions),
       unowned_outlines: n(p.also.unowned_outlines),
     },

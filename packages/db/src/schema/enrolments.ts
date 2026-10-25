@@ -49,7 +49,8 @@ export const programmeEnrolments = pgTable(
       "programme_enrolments_status_check",
       sql`${t.status} IN ('active', 'paused', 'withdrawn', 'completed', 'not_completed')`,
     ),
-    check("programme_enrolments_source_check", sql`${t.source} IN ('manual', 'import', 'backfill')`),
+    // 'auto' (AP-A) is in the CHECK before any writer uses it; ENROLMENT_SOURCES gains it with its writer.
+    check("programme_enrolments_source_check", sql`${t.source} IN ('manual', 'import', 'backfill', 'auto')`),
     check("programme_enrolments_participant_check", sql`num_nonnulls(${t.teacherId}, ${t.ascendParticipantId}) = 1`),
     // An open enrolment has no end date; a closed one has one.
     check("programme_enrolments_open_check", sql`(${t.status} IN ('active', 'paused')) = (${t.endedOn} IS NULL)`),

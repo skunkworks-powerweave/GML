@@ -65,6 +65,12 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
         await c.query(`SET session_replication_role = replica`);
         const teacher = await one(`INSERT INTO teachers (school_id, full_name) VALUES ($1, $2) RETURNING id`, [s, `T ${t}`]);
         await c.query(`SET session_replication_role = origin`);
+        // A listed designation with no text, as a _post/023 that did not run would leave it.
+        const listed = await one(`INSERT INTO designations (label) VALUES ($1) RETURNING id`, [`Listed ${t}`]);
+        const leader = await one(
+          `INSERT INTO ascend_participants (full_name, institution_kind, designation_id) VALUES ($1, 'na', $2) RETURNING id`,
+          [`L ${t}`, listed],
+        );
         try {
           const run = spawnSync(process.execPath, ["--import", TSX_LOADER, SCRIPT], {
             cwd,
@@ -74,7 +80,11 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
           });
           assert.equal(run.status, 1, run.stderr);
           assert.match(run.stderr, /INVARIANT teachersWithoutOneOpenPostingAtTheirSchool: 1/);
+          // Any count: until H, another file's grid write can add a designation_id-only profile meanwhile.
+          assert.match(run.stderr, /INVARIANT designationsNotCarriedOver: [1-9]/);
         } finally {
+          await c.query(`DELETE FROM ascend_participants WHERE id = $1`, [leader]);
+          await c.query(`DELETE FROM designations WHERE id = $1`, [listed]);
           await c.query(`DELETE FROM teachers WHERE id = $1`, [teacher]);
           await c.query(`DELETE FROM schools WHERE id = $1`, [s]);
           await c.query(`DELETE FROM zones WHERE id = $1`, [z]);
