@@ -28,7 +28,7 @@ test("her profile shows her enrolment, her indigenous-trainer role and her certi
       const school = await f.row("schools", { zone_id: zone, name: `S ${t}`, code: `s${t.slice(-11)}` });
       const user = await f.user("teacher", "dolkar");
       const teacher = await f.row("teachers", { school_id: school, full_name: `Dolkar ${t}`, user_id: user });
-      await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: teacher });
+      // Her RTT-ALL enrolment is the one _post/024 made when her teachers row was written.
       const cert = await f.row("certifications", { user_id: user, teacher_id: teacher, kind: "indigenous_trainer", certified_on: "2025-04-01" });
       await f.row("programme_staff", { user_id: user, programme_id: RTT, staff_role: "indigenous_trainer", certification_id: cert, valid_from: "2025-05-01" });
 

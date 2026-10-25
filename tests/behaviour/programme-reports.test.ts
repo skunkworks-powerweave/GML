@@ -103,7 +103,8 @@ async function world(f: Fixture, t: string) {
   };
   // An RTT teacher: her place is her current school's.
   const teacher = await f.row("teachers", { school_id: s1b, full_name: `Teacher ${t}` });
-  const et = await enrol(RTT, RTT_ALL, { teacher_id: teacher });
+  // Her automatic RTT-ALL enrolment (_post/024).
+  const et = (await f.c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [teacher, RTT_ALL])).rows[0].id as string;
 
   const session = (programmeId: string, cohortId: string, sequence: number, values: Record<string, unknown>) =>
     f.row("rtt_sessions", { programme_id: programmeId, cohort_id: cohortId, sequence, title: `S${sequence} ${t}`, ...values });

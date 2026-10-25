@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { poolConfig } from "../src/client.js";
+import { RTT_EVIDENCE_SQL } from "./rtt-evidence-sql.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = resolve(here, "..", "src", "migrations");
@@ -78,6 +79,29 @@ async function main() {
       ),
     };
 
+    const RTT = "00000000-0000-0000-0000-000000000101";
+    const ASCEND = "00000000-0000-0000-0000-000000000102";
+    const hasEnrolments = await exists("public.programme_enrolments");
+    // _post/024's dry run, as counts: active teachers it enrols (all but those
+    // with an RTT enrolment), inactive ones it records as withdrawn (with
+    // evidence) or leaves out (without). Inactive teachers already holding an
+    // RTT enrolment are skipped, so they are in neither inactive figure.
+    const noRttEnrolment = hasEnrolments
+      ? `NOT EXISTS (SELECT 1 FROM programme_enrolments e WHERE e.teacher_id = t.id AND e.programme_id = '${RTT}')`
+      : "true";
+    const rttBackfillPreview = {
+      activeTeachers: Number(await one("SELECT count(*) FROM teachers WHERE active")),
+      activeWithRttEnrolment: hasEnrolments
+        ? Number(await one(`SELECT count(*) FROM teachers t WHERE t.active AND NOT ${noRttEnrolment}`))
+        : 0,
+      inactiveWithEvidence: Number(
+        await one(`SELECT count(*) FROM teachers t WHERE NOT t.active AND ${noRttEnrolment} AND ${RTT_EVIDENCE_SQL}`),
+      ),
+      inactiveWithoutEvidence: Number(
+        await one(`SELECT count(*) FROM teachers t WHERE NOT t.active AND ${noRttEnrolment} AND NOT ${RTT_EVIDENCE_SQL}`),
+      ),
+    };
+
     const report = {
       server: await one("SHOW server_version"),
       schema,
@@ -134,13 +158,12 @@ async function main() {
         teacherRowsLinkedToNonTeacherLogins: Number(
           await one(`SELECT count(*) FROM teachers t JOIN users u ON u.id = t.user_id WHERE u.role <> 'teacher'`),
         ),
+        rttBackfillPreview,
       },
     };
     // Post-deploy invariants (spec 172, QR-03): facts the database's own
     // constraints and triggers hold, so any count above 0 means a backfill or a
     // trigger did not run as released. Each is skipped (null) until its tables exist.
-    const RTT = "00000000-0000-0000-0000-000000000101";
-    const ASCEND = "00000000-0000-0000-0000-000000000102";
     const invariants: Record<string, number | null> = {
       teachersWithoutOneOpenPostingAtTheirSchool: (await exists("public.teacher_postings"))
         ? Number(
@@ -165,11 +188,15 @@ async function main() {
                        WHERE ss.removed_at IS NULL AND ps.revoked_at IS NOT NULL AND s.scheduled_at > now()`),
           )
         : null,
-      // The designation text and the completion tables both arrive with 0051.
-      // Unlike the rest, no constraint holds this one: _post/023 does, and after
-      // it every writer (until H, the grid's picker writes designation_id alone).
-      designationsNotCarriedOver: (await exists("public.enrolment_completions"))
-        ? Number(await one("SELECT count(*) FROM ascend_participants WHERE designation_id IS NOT NULL AND designation IS NULL"))
+      // _post/024's triggers and the grid's enrolment rules hold these two.
+      activeTeachersWithoutRttEnrolment: hasEnrolments
+        ? Number(await one(`SELECT count(*) FROM teachers t WHERE t.active AND ${noRttEnrolment}`))
+        : null,
+      inactiveTeachersWithOpenRttEnrolment: hasEnrolments
+        ? Number(
+            await one(`SELECT count(*) FROM programme_enrolments e JOIN teachers t ON t.id = e.teacher_id
+                       WHERE NOT t.active AND e.programme_id = '${RTT}' AND e.status IN ('active', 'paused')`),
+          )
         : null,
       completionsLiveTwice: (await exists("public.enrolment_completions"))
         ? Number(

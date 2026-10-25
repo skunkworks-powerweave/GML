@@ -20,6 +20,8 @@ import { DATABASE_URL, needsDatabase, withRlsProbeLock } from "./_harness.js";
 const here = fileURLToPath(import.meta.url);
 const SCRIPT = resolve(here, "..", "..", "..", "packages/db/scripts/catalog-check.ts");
 const TSX_LOADER = pathToFileURL(createRequire(here).resolve("tsx")).href;
+const RTT = "00000000-0000-0000-0000-000000000101";
+const RTT_ALL = "00000000-0000-0000-0000-000000000201";
 
 test("catalog check contains no write statement and runs read-only", () => {
   const src = readFileSync(SCRIPT, "utf8").replace(/\/\/.*$/gm, "");
@@ -45,6 +47,9 @@ test("catalog check matches the expected manifest on a migrated database", { ski
     const report = JSON.parse(run.stdout);
     assert.equal(report.schema.foreignLedgerRows, 0);
     assert.deepEqual(report.schema.tablesWithRlsOff, []);
+    // _post/024's dry run, as counts only.
+    assert.deepEqual(Object.keys(report.shapes.rttBackfillPreview), ["activeTeachers", "activeWithRttEnrolment", "inactiveWithEvidence", "inactiveWithoutEvidence"]);
+    assert.ok(Object.values(report.shapes.rttBackfillPreview).every((n) => Number.isInteger(n)));
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -65,11 +70,11 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
         await c.query(`SET session_replication_role = replica`);
         const teacher = await one(`INSERT INTO teachers (school_id, full_name) VALUES ($1, $2) RETURNING id`, [s, `T ${t}`]);
         await c.query(`SET session_replication_role = origin`);
-        // A listed designation with no text, as a _post/023 that did not run would leave it.
-        const listed = await one(`INSERT INTO designations (label) VALUES ($1) RETURNING id`, [`Listed ${t}`]);
-        const leader = await one(
-          `INSERT INTO ascend_participants (full_name, institution_kind, designation_id) VALUES ($1, 'na', $2) RETURNING id`,
-          [`L ${t}`, listed],
+        // An inactive teacher left with an open RTT enrolment, as one written by hand before _post/024 would be.
+        const leaver = await one(`INSERT INTO teachers (school_id, full_name, active) VALUES ($1, $2, false) RETURNING id`, [s, `L ${t}`]);
+        const open = await one(
+          `INSERT INTO programme_enrolments (programme_id, cohort_id, teacher_id) VALUES ($1, $2, $3) RETURNING id`,
+          [RTT, RTT_ALL, leaver],
         );
         try {
           const run = spawnSync(process.execPath, ["--import", TSX_LOADER, SCRIPT], {
@@ -80,12 +85,12 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
           });
           assert.equal(run.status, 1, run.stderr);
           assert.match(run.stderr, /INVARIANT teachersWithoutOneOpenPostingAtTheirSchool: 1/);
-          // Any count: until H, another file's grid write can add a designation_id-only profile meanwhile.
-          assert.match(run.stderr, /INVARIANT designationsNotCarriedOver: [1-9]/);
+          // The replica-mode teacher also missed her RTT enrolment.
+          assert.match(run.stderr, /INVARIANT activeTeachersWithoutRttEnrolment: 1/);
+          assert.match(run.stderr, /INVARIANT inactiveTeachersWithOpenRttEnrolment: 1/);
         } finally {
-          await c.query(`DELETE FROM ascend_participants WHERE id = $1`, [leader]);
-          await c.query(`DELETE FROM designations WHERE id = $1`, [listed]);
-          await c.query(`DELETE FROM teachers WHERE id = $1`, [teacher]);
+          await c.query(`DELETE FROM programme_enrolments WHERE id = $1`, [open]);
+          await c.query(`DELETE FROM teachers WHERE id IN ($1, $2)`, [teacher, leaver]);
           await c.query(`DELETE FROM schools WHERE id = $1`, [s]);
           await c.query(`DELETE FROM zones WHERE id = $1`, [z]);
           await c.query(`DELETE FROM districts WHERE id = $1`, [d]);

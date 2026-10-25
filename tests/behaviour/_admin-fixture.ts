@@ -34,6 +34,8 @@ export function fixture(c: Client, t: string): Fixture {
     );
     const id = rows[0].id as string;
     undo.push([`DELETE FROM ${table} WHERE id = $1`, [id]]);
+    // Her RTT enrolment (_post/024) goes first, even one whose status a test moved.
+    if (table === "teachers") undo.push([`DELETE FROM programme_enrolments WHERE teacher_id = $1`, [id]]);
     return id;
   };
   return {

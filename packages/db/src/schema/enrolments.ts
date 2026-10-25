@@ -15,7 +15,7 @@ import { cohorts } from "./programmes";
 import { ascendParticipants } from "./ascend";
 
 export const ENROLMENT_STATUSES = ["active", "paused", "withdrawn", "completed", "not_completed"] as const;
-export const ENROLMENT_SOURCES = ["manual", "import", "backfill"] as const;
+export const ENROLMENT_SOURCES = ["manual", "import", "backfill", "auto"] as const;
 
 export const programmeEnrolments = pgTable(
   "programme_enrolments",
@@ -49,7 +49,7 @@ export const programmeEnrolments = pgTable(
       "programme_enrolments_status_check",
       sql`${t.status} IN ('active', 'paused', 'withdrawn', 'completed', 'not_completed')`,
     ),
-    // 'auto' (AP-A) is in the CHECK before any writer uses it; ENROLMENT_SOURCES gains it with its writer.
+    // 'auto' (AP-A): the rows _post/024's teacher trigger makes; 'backfill': its one-time backfill.
     check("programme_enrolments_source_check", sql`${t.source} IN ('manual', 'import', 'backfill', 'auto')`),
     check("programme_enrolments_participant_check", sql`num_nonnulls(${t.teacherId}, ${t.ascendParticipantId}) = 1`),
     // An open enrolment has no end date; a closed one has one.

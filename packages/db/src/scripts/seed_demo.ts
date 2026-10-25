@@ -177,8 +177,12 @@ export async function main(): Promise<void> {
       padma: await enrol(ASCEND, cohort, "ascend_participant_id", participant.padma, day(-20)),
       phuntsog: await enrol(ASCEND, cohort, "ascend_participant_id", participant.phuntsog, day(-18)),
     };
-    // RTT enrolments by hand: the backfill of every teacher waits on BQ-02/03.
-    for (const k of ["tsering", "rinchen", "padma", "fatima"] as const) await enrol(RTT, RTT_ALL, "teacher_id", teacher[k], day(-200));
+    // Every active teacher is enrolled in RTT-ALL by _post/024's trigger; four of them joined 200 days ago.
+    await db.query(`UPDATE programme_enrolments SET enrolled_on = $1 WHERE cohort_id = $2 AND teacher_id = ANY($3::uuid[])`, [
+      day(-200),
+      RTT_ALL,
+      (["tsering", "rinchen", "padma", "fatima"] as const).map((k) => teacher[k]),
+    ]);
     await db.query(
       `INSERT INTO enrolment_phases (enrolment_id, programme_id, phase_id, status, recorded_by_user_id) VALUES ($1, $2, $3, 'in_progress', $4), ($5, $2, $3, 'in_progress', $4)`,
       [ascendEnrolment.tashi, ASCEND, ascendPhase1, ids.progadmin, ascendEnrolment.padma],
