@@ -19,14 +19,24 @@ import { touches } from "../rules";
 // on the role's start date (BD-4): said in words here, held by the database for
 // every writer (programme_staff_certified, programme_staff_certification_fk).
 //
-// REVOKING a role is not a field edit and is not done here: the revoke columns
-// are not form fields, and a revoked role is not edited. The two ways a role
-// ends today are the date it ends (Valid to, which removes its future session
-// duties in the database) and revoking the certification it rests on
-// (/admin/certifications/[id]/revoke). A revoke page for a single role, with a
-// reason, is a follow-up. Test: tests/behaviour/admin-programme-staff.test.ts.
+// A trainer or an indigenous trainer may also REVIEW SUBMISSIONS (reviewsSubmissions):
+// she reviews the assignment attempts of the role's programme, or of its cohort
+// when one is set. No other role may (programme_staff_reviews_check, said in
+// words here).
+//
+// A role is REVOKED, never deleted (spec 172 PLAN L-3): a deleted row counts as
+// never held, so the login would stay open as an empty member. REVOKING is not a
+// field edit: the revoke columns are not form fields, the row's Revoke link
+// (/admin/programme-staff/[id]/revoke) takes a reason, and a revoked role is not
+// edited. A role also ends on the date it ends (Valid to, which removes its
+// future session duties in the database) and when the certification it rests on
+// is revoked (/admin/certifications/[id]/revoke).
+// Test: tests/behaviour/admin-programme-staff.test.ts.
 
 const isoDate = z.string().trim().date("validation.isoDate");
+
+// The roles programme_staff_reviews_check lets review submissions.
+const REVIEWER_ROLES: readonly string[] = ["trainer", "indigenous_trainer"];
 
 async function staffRules(
   db: AdminDb,
@@ -35,6 +45,10 @@ async function staffRules(
 ): Promise<Record<string, AdminMessage> | null> {
   const { programmeId, cohortId, staffRole, certificationId, userId } = row;
   const problems: Record<string, AdminMessage> = {};
+
+  if (row.reviewsSubmissions === true && touches(["staffRole", "reviewsSubmissions"], row, before) && !REVIEWER_ROLES.includes(String(staffRole))) {
+    problems.reviewsSubmissions = { key: "validation.staffReviewsRole" };
+  }
 
   if (typeof programmeId === "string" && typeof cohortId === "string" && touches(["programmeId", "cohortId"], row, before)) {
     const [cohort] = await db
@@ -79,9 +93,10 @@ async function staffRules(
   return Object.keys(problems).length ? problems : null;
 }
 
-/** A revoked role is history: it is not edited (the database ended it and its duties). */
+/** A role is never deleted (it is revoked), and a revoked one is history: it is not edited (the database ended it and its duties). */
 function revokedStays(op: "update" | "delete", before: Record<string, unknown>): AdminMessage | null {
-  return op === "update" && before.revokedAt ? { key: "guard.staffRoleRevoked" } : null;
+  if (op === "delete") return { key: "guard.staffRoleUndeletable" };
+  return before.revokedAt ? { key: "guard.staffRoleRevoked" } : null;
 }
 
 export const programmeStaffEntity: AdminEntity = {
@@ -98,6 +113,7 @@ export const programmeStaffEntity: AdminEntity = {
     { key: "cohortId" },
     { key: "staffRole" },
     { key: "engagement" },
+    { key: "reviewsSubmissions" },
     { key: "certificationId" },
     { key: "validFrom" },
     { key: "validTo" },
@@ -112,6 +128,8 @@ export const programmeStaffEntity: AdminEntity = {
       cohortId: z.string().uuid().optional().nullable(),
       staffRole: z.enum(STAFF_ROLES_IN_PROGRAMME),
       engagement: z.enum(STAFF_ENGAGEMENTS).default("staff"),
+      // Trainer and indigenous trainer only (staffRules; programme_staff_reviews_check).
+      reviewsSubmissions: z.boolean().default(false),
       certificationId: z.string().uuid().optional().nullable(),
       // DATE columns: ISO only (admin/dates.ts). Blank start on a new row: today (IST), the column's default.
       validFrom: isoDate.optional(),
@@ -122,7 +140,7 @@ export const programmeStaffEntity: AdminEntity = {
       message: "validation.staffEndsBeforeStart",
       path: ["validTo"],
     }),
-  formFields: ["userId", "programmeId", "cohortId", "staffRole", "engagement", "certificationId", "validFrom", "validTo"],
+  formFields: ["userId", "programmeId", "cohortId", "staffRole", "engagement", "reviewsSubmissions", "certificationId", "validFrom", "validTo"],
   writeStamp: ({ userId, op }) => (op === "create" ? { assignedByUserId: userId } : { updatedAt: new Date() }),
   validate: staffRules,
   guardMutation: revokedStays,

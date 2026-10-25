@@ -82,6 +82,22 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   programme_enrolments_participant_check: "dbError.enrolmentParticipant",
   programme_enrolments_cohort_participant_uq: "dbError.enrolmentParticipantCohort",
   programme_enrolments_open_participant_uq: "dbError.enrolmentParticipantOpen",
+  // Migration 0051: the reviewer flag, ASCEND designations, completion rules and the records they write.
+  programme_staff_reviews_check: "dbError.staffReviewsRole",
+  ascend_participants_designation_check: "dbError.participantDesignation",
+  completion_rules_rtt_cycle_check: "dbError.completionRttCycle",
+  completion_rules_programme_label_uq: "dbError.completionRuleLabel",
+  completion_rules_pct_check: "dbError.completionRulePct",
+  completion_rules_cohort_fk: "dbError.sessionCohort",
+  completion_rule_items_one_kind: "dbError.completionItemOneKind",
+  completion_rule_items_phase_uq: "dbError.completionItemTwice",
+  completion_rule_items_assignment_uq: "dbError.completionItemTwice",
+  completion_rule_items_session_uq: "dbError.completionItemTwice",
+  // Raised by a wrong-programme insert and by deleting a phase, task or session a rule lists.
+  completion_rule_items_phase_fk: "dbError.completionItemLink",
+  completion_rule_items_assignment_fk: "dbError.completionItemLink",
+  completion_rule_items_session_fk: "dbError.completionItemLink",
+  enrolment_completions_enrolment_fk: "dbError.enrolmentHasCompletion",
 };
 
 /**
