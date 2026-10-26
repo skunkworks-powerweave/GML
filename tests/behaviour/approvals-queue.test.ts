@@ -7,7 +7,8 @@
 // both, a mentor and an observer neither, a teacher not the page at all.
 // Decisions: approve, request changes (comment required), reject, twice
 // (refused), by a teacher (refused), and an account request cannot be sent
-// back for changes.
+// back for changes. A member who reviews submissions (spec 172, AP-E) opens
+// neither request (404); her own pages are approvals-trainer-review.test.ts.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -222,6 +223,13 @@ test("a request page is 404 to anyone who may not decide it, and the pages speak
 
       as(w.mentor, "mentor");
       assert.deepEqual(await open(w.requestApproval), { kind: "notFound" }, "a mentor does not decide account requests");
+      assert.deepEqual(await open(w.sessionApproval), { kind: "notFound" }, "nor sessions");
+      // A member who reviews submissions (spec 172, AP-E) decides attempts and nothing else.
+      const reviewer = await f.user("member", "rv");
+      const programme = await f.row("programmes", { code: `Q${w.t.slice(-22)}`, name: `Queue ${w.t}`, workflow: "tracking" });
+      await f.row("programme_staff", { user_id: reviewer, programme_id: programme, staff_role: "trainer", reviews_submissions: true });
+      as(reviewer, "member");
+      assert.deepEqual(await open(w.requestApproval), { kind: "notFound" }, "a reviewer does not decide account requests");
       assert.deepEqual(await open(w.sessionApproval), { kind: "notFound" }, "nor sessions");
       as(w.teacherUser, "teacher");
       assert.deepEqual(await open(w.sessionApproval), { kind: "redirect", location: "/forbidden" }, "not even her own");

@@ -87,7 +87,7 @@
     "closed": "This enrolment has ended. You can read your attempts here but not add to them.",
     "due": "Due {date}",
     "review": {
-      "yes": "A programme administrator reviews it",
+      "yes": "An administrator or your cohort's trainer reviews it",
       "no": "Not reviewed"
     },
     "kind": {

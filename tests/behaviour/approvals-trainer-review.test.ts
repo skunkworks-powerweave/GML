@@ -1,9 +1,10 @@
 // Trainers review their cohort's assignment attempts (spec 172, AP-E; area 2
-// section 2.4, cases 2-11 at the engine level; the pages are E2's, the badge is
-// approvals-badge.test.ts, the evidence route documents-api.test.ts).
+// section 2.4: case 1 through the pages, cases 2-11 at the engine level; the
+// badge is approvals-badge.test.ts, the evidence route documents-api.test.ts).
 //
-// Executed: the real lib/approvals (queue, decision, notifications) and
-// lib/programmes/review.ts against Postgres, on the app's own pool. Who
+// Executed: the real /approvals pages (rendered) and their action, the real
+// lib/approvals (queue, decision, notifications) and lib/programmes/review.ts
+// against Postgres, on the app's own pool. Who
 // reviews: a live trainer or indigenous-trainer role in the attempt's
 // programme, of its cohort or of none, with "Reviews submissions" ticked.
 // Never her own attempt, never a draft, never to reject; a revoke and a
@@ -14,7 +15,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { Client } from "pg";
 import { needsDatabase, withClient, tag, DATABASE_URL } from "./_harness.js";
-import { closeAppDb } from "./_server-actions.js";
+import { render } from "./_ui.js";
+import { closeAppDb, form, outcome, signIn } from "./_server-actions.js";
 import { reviewWorld, appDb, day, type Who } from "./_review-world.js";
 
 const skip = needsDatabase();
@@ -74,6 +76,107 @@ test("a C1 reviewer's queue holds C1's attempt, not C2's; a programme-wide revie
       assert.equal((await approvalHistory(db, "assignment_submission", hers.submissionId, "name"))[0]!.submittedBy, null);
       assert.match((await approvalHistory(db, "assignment_submission", hers.submissionId))[0]!.submittedBy ?? "", /@example\.test$/);
     } finally {
+      await w.cleanup();
+    }
+  });
+});
+
+test("her pages: C1's attempt in the queue and inline on its request page, no /admin link and no Reject; C2's is a 404; deciding nothing is /forbidden", { skip }, async () => {
+  const { decideApproval, submitForApproval } = await engine();
+  const { saveDraft, startAttempt } = await import("../../apps/web/src/lib/assignments.ts");
+  const { default: QueuePage } = await import("../../apps/web/src/app/(authenticated)/approvals/page.tsx");
+  const { default: RequestPage } = await import("../../apps/web/src/app/(authenticated)/approvals/[id]/page.tsx");
+  const { default: SubmissionPage } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/submissions/[id]/page.tsx");
+  const { decideAction } = await import("../../apps/web/src/app/(authenticated)/approvals/actions.ts");
+  const queue = () => QueuePage({ searchParams: Promise.resolve({}) });
+  const opened = (id: string) => RequestPage({ params: Promise.resolve({ id }) });
+  await withClient(async (c) => {
+    const w = await reviewWorld(c, tag("rv-pages"));
+    try {
+      const db = appDb();
+      await c.query(`UPDATE assignments SET instructions = $2 WHERE id = $1`, [w.task, `Write a plan ${w.t}`]);
+      // Attempt 1, sent back by the admin; attempt 2, with a link and a photo, waits on the C1 trainer.
+      const first = await w.attempt(w.dolma);
+      assert.ok((await decideApproval(db, { approvalId: first.approvalId, decision: "changes_requested", comment: `Add a timeline ${w.t}`, actor: w.admin })).ok);
+      const started = await startAttempt(db, w.dolma, w.task);
+      assert.ok(started.ok);
+      const second = (started as { submissionId: string }).submissionId;
+      await saveDraft(db, w.dolma, second, { body: `My second plan ${w.t}`, linkUrl: "https://example.org/plan" });
+      const photo = await w.f.row("files", { bucket: "b", object_key: `rv/${w.t}`, mime_type: "image/png", kind: "attachment", status: "stored", original_filename: `photo ${w.t}.png` });
+      await w.f.row("assignment_submission_files", { submission_id: second, file_id: photo });
+      const sent = await submitForApproval(db, { itemType: "assignment_submission", itemId: second, actor: w.dolma });
+      assert.ok(sent.ok);
+      const mine = { submissionId: second, approvalId: (sent as { approvalId: string }).approvalId };
+      const theirs = await w.attempt(w.pema);
+
+      signIn({ id: w.trainer.id, role: "member" });
+      const list = await render(await queue());
+      assert.ok(list.includes(`href="/approvals/${mine.approvalId}"`), "her cohort's attempt is in her queue");
+      assert.ok(!list.includes(theirs.approvalId), "C2's is not");
+      assert.match(list, new RegExp(`dolma ${w.t}`), "the sender, by name");
+      assert.doesNotMatch(list, /href="\/admin\//, "no link to an administrator's page");
+      assert.match(list, /value="changes_requested"/);
+      assert.doesNotMatch(list, /value="rejected"/, "rejecting stays an admin's");
+
+      const page = await render(await opened(mine.approvalId));
+      const attempt = page.slice(page.indexOf('data-testid="approval-attempt"')).replace(/<!-- -->/g, "");
+      assert.match(attempt, /The attempt/);
+      assert.match(attempt, new RegExp(`Write a plan ${w.t}`), "the task");
+      assert.match(attempt, new RegExp(`My second plan ${w.t}`), "her answer");
+      assert.match(attempt, /href="https:\/\/example\.org\/plan"/, "her link");
+      assert.ok(attempt.includes(`href="/api/documents/${photo}"`), "her photo, through the audited route");
+      assert.match(attempt, new RegExp(`<li>Attempt 1 · Changes requested · Add a timeline ${w.t}</li>`), "the earlier attempt and its feedback, as text");
+      // On a phone a long word wraps (the task, the answer, the link, the files, the feedback), and the cards sit under "The attempt".
+      const cards = attempt.slice(0, attempt.indexOf('aria-labelledby="approval-decision"'));
+      const blocks = [...cards.matchAll(/<(?:p|ul) style="([^"]*)"/g)].map((m) => m[1]!);
+      assert.equal(blocks.length, 5);
+      assert.ok(blocks.every((s) => s.includes("overflow-wrap:anywhere")), "every block of the attempt wraps a long word");
+      assert.match(cards, /<h3 class="label">The task<\/h3>/);
+      assert.doesNotMatch(cards, /<h2 class="label">/);
+      assert.doesNotMatch(page, /href="\/admin\//, "no /admin link on her request page either");
+      assert.doesNotMatch(page, /@example\.test/, "and no e-mail");
+      assert.match(page, /value="changes_requested"/);
+      assert.doesNotMatch(page, /value="rejected"/);
+      assert.equal((await render(await opened(first.approvalId))).includes(`Add a timeline ${w.t}`), true, "a decided request of her cohort stays readable");
+      assert.deepEqual(await outcome(() => opened(theirs.approvalId)), { kind: "notFound" }, "C2's request is a 404 to her");
+      assert.deepEqual(await outcome(() => SubmissionPage({ params: Promise.resolve({ id: mine.submissionId }) })), { kind: "redirect", location: "/forbidden" }, "the admin page stays an admin's");
+      assert.match((await decideAction(undefined, form({ approvalId: mine.approvalId, decision: "rejected", comment: "No" }))).error ?? "", /cannot take that decision/);
+
+      // Names only (SEC-5): a sender and a decider with no name on file are the neutral word to her, never an e-mail, and not "no longer on the system".
+      const nameless: Who = { id: await w.f.user("member", "nameless"), role: "member" };
+      await w.enrol(nameless.id, w.c1, "Nameless");
+      const hers = await w.attempt(nameless);
+      await c.query(`UPDATE users SET name = NULL WHERE id = ANY($1)`, [[nameless.id, w.admin.id]]);
+      const unnamed = (html: string, where: string, times: number) => {
+        assert.equal(html.split("someone whose name is not recorded").length - 1, times, where);
+        assert.doesNotMatch(html, /@example\.test|no longer on the system/, where);
+      };
+      unnamed(await render(await opened(hers.approvalId)), "her request page: the sender and the history", 2);
+      unnamed(await render(await opened(first.approvalId)), "a decided request: the decider and the history", 2);
+      unnamed(await render(await queue()), "the queue: the sender", 1);
+      unnamed(await render(await QueuePage({ searchParams: Promise.resolve({ status: "changes_requested" }) })), "the queue: the decider", 1);
+
+      // Deciding nothing: the flag off, or not signed in.
+      const off: Who = { id: await w.f.user("member", "off"), role: "member" };
+      await w.role(off.id, w.c1, { reviews_submissions: false });
+      signIn(off);
+      assert.deepEqual(await outcome(queue), { kind: "redirect", location: "/forbidden" });
+      assert.deepEqual(await outcome(() => opened(mine.approvalId)), { kind: "redirect", location: "/forbidden" });
+      signIn(null);
+      assert.deepEqual(await outcome(queue), { kind: "redirect", location: "/login" });
+
+      // The admin's pages are as before: the record link on the request page, and the attempt's own page.
+      signIn(w.admin);
+      assert.ok((await render(await opened(mine.approvalId))).includes(`href="/admin/programmes/submissions/${mine.submissionId}"`));
+      assert.ok((await render(await opened(hers.approvalId))).includes(`nameless.${w.t}@example.test`), "the admin reads a nameless sender's e-mail");
+      assert.ok((await render(await opened(first.approvalId))).includes(`pa.${w.t}@example.test`), "and a nameless decider's");
+      const admin = await render(await SubmissionPage({ params: Promise.resolve({ id: mine.submissionId }) }));
+      assert.ok(admin.includes('<h2 class="label">The task</h2>'), "its cards keep their h2 on the admin page");
+      assert.ok(admin.includes(`href="/approvals/${mine.approvalId}"`), "Decide on it");
+      assert.ok(admin.includes(`href="/admin/programmes/submissions/${first.submissionId}"`), "the earlier attempt opens on its page");
+      assert.ok(admin.includes(`href="/api/documents/${photo}"`) && admin.includes(`My second plan ${w.t}`));
+    } finally {
+      signIn(null);
       await w.cleanup();
     }
   });

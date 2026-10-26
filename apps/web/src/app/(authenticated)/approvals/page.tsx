@@ -4,10 +4,13 @@
 //
 // What the viewer sees is lib/approvals' listApprovals: only the kinds of item
 // their role decides (a mentor or an observer sees no sessions and no account
-// requests), and within those only what the item's handler lets them decide.
+// requests), and within those only what the item's handler lets them decide;
+// a trainer who reviews submissions (spec 172, AP-E) sees her cohort's
+// attempts and nothing else. Whoever decides nothing goes to /forbidden.
 // Tabs by status, chips by kind. Each pending request can be decided here or
 // opened (/approvals/[id]) for its full history; the record itself opens on
-// its own page (a session, a plan, marks), read-only for the approver.
+// its own page (a session, a plan, marks), read-only for the approver -- but
+// not an administrator's page for a viewer who is not one (./data.ts recordLink).
 //
 // One column of cards: it is used on a phone as much as at a desk.
 
@@ -15,12 +18,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { requireRole } from "@/lib/guards";
-import { actorFrom } from "@/lib/visibility";
-import { decidableTypes, decisionsFor, listApprovals, type QueueEntry } from "@/lib/approvals";
+import { decisionsFor, listApprovals, type QueueEntry } from "@/lib/approvals";
 import { accountRequestDetails } from "@/lib/approvals/account-requests";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
-import { APPROVAL_STATUSES, DECIDER_ROLES, STATUS_CHIP, parseStatus, parseType } from "./data";
+import { APPROVAL_STATUSES, STATUS_CHIP, grantKind, parseStatus, parseType, recordLink, requestLogins, requireDecider } from "./data";
 import { DecisionForm } from "./decision-form";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +43,8 @@ export default async function ApprovalsPage({
 }: {
   searchParams?: Promise<{ status?: string; type?: string }>;
 }) {
-  const session = await requireRole(DECIDER_ROLES);
-  const actor = actorFrom(session)!;
+  const { actor, types } = await requireDecider();
   const sp = searchParams ? await searchParams : {};
-  const types = await decidableTypes(db as never, actor);
   const status = parseStatus(sp.status);
   const type = parseType(sp.type, types);
 
@@ -59,6 +58,10 @@ export default async function ApprovalsPage({
     db as never,
     entries.filter((e) => e.itemType === "account_request").map((e) => e.itemId),
   );
+  // A null label is a login with no name on file (a reviewer through a scope
+  // reads names only) or no login at all; a decider's id tells them apart.
+  const deciders = await requestLogins(db as never, entries.filter((e) => e.decidedAt && !e.decidedBy).map((e) => e.id));
+  const who = (label: string | null, userId: string | null | undefined) => label ?? (userId ? t("queue.unnamed") : t("queue.someone"));
 
   const chip = (active: boolean): React.CSSProperties => ({
     textDecoration: "none",
@@ -71,7 +74,7 @@ export default async function ApprovalsPage({
   const entry = (e: QueueEntry) => {
     const account = e.itemType === "account_request" ? accounts.get(e.itemId) : undefined;
     const openHref = `/approvals/${e.id}`;
-    const recordHref = e.summary?.href && e.summary.href !== openHref ? e.summary.href : null;
+    const recordHref = recordLink(actor, e.summary, openHref);
     return (
       <li key={e.id} className="card" data-testid="approval-entry" style={{ padding: 16, display: "grid", gap: 8 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
@@ -90,7 +93,7 @@ export default async function ApprovalsPage({
         <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
           {e.itemType === "account_request" && !e.submittedBy
             ? t("queue.sentPublic", { date: when(e.submittedAt) })
-            : t("queue.sentBy", { name: e.submittedBy ?? t("queue.someone"), date: when(e.submittedAt) })}
+            : t("queue.sentBy", { name: who(e.submittedBy, e.submittedByUserId), date: when(e.submittedAt) })}
         </p>
         {e.note ? (
           <div style={{ fontSize: 13 }}>
@@ -100,7 +103,7 @@ export default async function ApprovalsPage({
         ) : null}
         {e.status !== "pending" && e.decidedAt ? (
           <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
-            {t("queue.decidedBy", { name: e.decidedBy ?? t("queue.someone"), date: when(e.decidedAt) })}
+            {t("queue.decidedBy", { name: who(e.decidedBy, deciders.get(e.id)?.decidedByUserId), date: when(e.decidedAt) })}
           </p>
         ) : null}
         {e.comment ? (
@@ -113,7 +116,7 @@ export default async function ApprovalsPage({
           <Link href={openHref}>{t("queue.open")}</Link>
           {recordHref ? <Link href={recordHref}>{t("queue.openRecord")}</Link> : null}
         </div>
-        {e.status === "pending" ? <DecisionForm approvalId={e.id} decisions={decisionsFor(e.itemType)} /> : null}
+        {e.status === "pending" ? <DecisionForm approvalId={e.id} decisions={decisionsFor(e.itemType, grantKind(actor, e.itemType))} /> : null}
       </li>
     );
   };

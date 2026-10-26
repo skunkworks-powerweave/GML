@@ -39,7 +39,8 @@
     "open": "Open request",
     "openRecord": "Open the record",
     "missingItem": "This record no longer exists",
-    "someone": "someone no longer on the system"
+    "someone": "someone no longer on the system",
+    "unnamed": "someone whose name is not recorded"
   },
   "detail": {
     "metaTitle": "Approval request",
