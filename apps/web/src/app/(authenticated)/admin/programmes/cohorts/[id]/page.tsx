@@ -6,7 +6,9 @@
 // same), what an inactive rule would decide, and her completion record with
 // its Revoke form; an active cycle rule (RTT) offers a cycle completion by
 // hand. For each open enrolment the form that records her outcome, with a
-// reason either way; the indicators beside it are warnings, never a gate.
+// reason either way; the indicators beside it are warnings, never a gate. An
+// RTT enrolment has it too: an administrator may close one by hand, and it
+// then stays as she left it (PLAN section 7, decision 4; area 1 A).
 // "Check completion now" runs the cohort's sweep. Below them, who is staffed
 // on each session, removed duties included (TA-09).
 
@@ -196,7 +198,10 @@ export default async function CohortPage({
                       {r.phases.required ? <div>{t("cohort.rule.phases", { done: r.phases.done, required: r.phases.required })}</div> : null}
                       {r.tasks.required ? <div>{t("cohort.rule.tasks", { done: r.tasks.done, required: r.tasks.required })}</div> : null}
                       {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
-                      {r.met && !r.completion && !r.ownAdmin ? <div>{r.active ? t("cohort.rule.met") : t("cohort.rule.wouldComplete")}</div> : null}
+                      {/* The dry run promises only what turning the rule on does: the sweep completes an active enrolment, never one revoked under it before. */}
+                      {r.met && !r.completion && !r.ownAdmin ? (
+                        <div>{r.active || e.status !== "active" || r.revokedBefore ? t("cohort.rule.met") : t("cohort.rule.wouldComplete")}</div>
+                      ) : null}
                       {r.ownAdmin && !r.completion ? <div>{t("cohort.rule.ownAdmin")}</div> : null}
                       {r.revokedBefore && !r.completion ? <div>{t("cohort.rule.revokedBefore")}</div> : null}
                       {r.completion ? recordLine(r.completion) : null}

@@ -731,6 +731,28 @@ test("L-14: a lapse no write could see -- the sweep recorded her while a correct
       await w.sweep();
       assert.equal((await w.completions(kept))[0].lapsed_at, null);
       assert.deepEqual(await w.audits(kept, "programme_enrolment.completion_lapsed"), []);
+
+      // Each guard on its own, for one completed at 1 of 2 sessions at 50%: a higher minimum
+      // (the same items and counts), then one session fewer (the one she attended, so 0 of 1).
+      const [a, b] = [await w.session({ cohort: w.c2 }), await w.session({ cohort: w.c2 })];
+      const half = await w.rule({ pct: 50, cohort: w.c2, items: [{ session: a }, { session: b }], active: true });
+      const k2 = await w.enrol({ cohort: w.c2 });
+      await w.mark(b, k2, "absent");
+      await w.mark(a, k2);
+      assert.equal((await w.completions(k2)).length, 1, "met at 1 of 2");
+      for (const change of [
+        `UPDATE completion_rules SET min_attendance_pct = 100, updated_at = now() WHERE id = $1`,
+        `UPDATE completion_rules SET min_attendance_pct = 50, updated_at = now() WHERE id = $1`,
+        `DELETE FROM completion_rule_items WHERE rule_id = $1 AND rtt_session_id = '${a}'`,
+      ]) {
+        await w.activate(half, false);
+        await c.query(change, [half]);
+        await w.activate(half);
+        await w.sweep(w.c2);
+        assert.equal((await w.completions(k2))[0].lapsed_at, null, change);
+      }
+      assert.deepEqual(await w.audits(k2, "programme_enrolment.completion_lapsed"), []);
+      assert.equal((await w.status([k2]))(k2, half)?.met, false, "and the changed rule is not met");
     } finally {
       await s.end().catch(() => undefined);
       await w.cleanup();

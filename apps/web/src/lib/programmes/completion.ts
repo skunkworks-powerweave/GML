@@ -14,7 +14,9 @@
 // changes the status only. A cycle completion (a rule that never closes the
 // enrolment: RTT) is recorded beside the open enrolment. revokeCompletion
 // takes a completion back with a reason and reopens the enrolment it closed;
-// after that no rule records it again automatically. recheckCompletion runs
+// after that the revoked record's own rule never records her again
+// automatically, but another active rule she meets can, at the reopen's commit
+// (a record under no rule has no rule of its own). recheckCompletion runs
 // the sweep over a cohort (what no write announces: a session's time passing).
 //
 // Every writer of enrolment_completions here locks the enrolment row first
@@ -119,7 +121,11 @@ export type RuleStatus = {
   ownAdmin: boolean;
 };
 
-/** Each enrolment's rules, closing ones first, and a live administrator's completion under no rule. */
+/**
+ * Each enrolment's rules -- closing ones first, and of those the one holding
+ * her live completion, else an active one, else a cohort's, as recordCompletion
+ * chooses -- and a live administrator's completion under no rule.
+ */
 export type EnrolmentCompletion = { rules: RuleStatus[]; noRule: CompletionRecord | null };
 
 const uuids = (ids: string[]) => sql`ARRAY[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`;
@@ -153,7 +159,7 @@ export async function completionStatus(db: Db, enrolmentIds: string[], now = new
         LEFT JOIN ascend_participants ap ON ap.id = e.ascend_participant_id
         LEFT JOIN teachers t ON t.id = e.teacher_id
         LEFT JOIN enrolment_completions live ON live.enrolment_id = s.enrolment_id AND live.rule_id = s.rule_id AND live.revoked_at IS NULL
-        ORDER BY cr.closes_enrolment DESC, cr.label, cr.id`,
+        ORDER BY cr.closes_enrolment DESC, live.id IS NULL, cr.active DESC, cr.cohort_id IS NULL, cr.label, cr.id`,
   );
   for (const r of rows as Record<string, unknown>[]) {
     out.get(r.enrolment_id as string)!.rules.push({
@@ -340,7 +346,10 @@ export type RevokeResult =
  * Take a completion back, with a reason. If it closed the enrolment, the
  * enrolment is reopened (active, no end date, the reason as its status
  * reason); refused (other_open) when she is open elsewhere in the programme.
- * The rule never records her again automatically; an administrator can.
+ * The record's own rule never records her again automatically; an
+ * administrator can. Another active rule she meets completes the reopened
+ * enrolment at commit, as it would any active one (so revoking a record under
+ * no rule, while such a rule applies, closes her again under that rule).
  */
 export async function revokeCompletion(db: Db, actor: Actor, input: { completionId: string; reason: string | null }): Promise<RevokeResult> {
   if (!hasAnyRole(actor.role, ADMIN_ROLES)) return { ok: false, error: "forbidden" };

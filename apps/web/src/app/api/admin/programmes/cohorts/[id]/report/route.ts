@@ -7,8 +7,9 @@
 //
 // The columns after `required_tasks` came later and are appended, so a file
 // read by its first columns still reads (AP-H, AP-J): her designation, then
-// her completion rule as the page shows it -- the closing rule, else the
-// first -- with its figures, what is still needed, and when and how it was
+// her completion rule as the page shows it first -- the closing rule that
+// holds her completion, else the active closing rule, else the first -- with
+// its figures, what is still needed, and when and how it was
 // completed (else an administrator's completion under no rule). Her other
 // rules' completions follow the date as `label: date`.
 
@@ -82,7 +83,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const data = progress.enrolments.map((e) => {
     const status = completion.get(e.enrolmentId);
     const rules = status?.rules ?? [];
-    // The closing rule, else the first (they come closing first).
+    // The closing rule that holds her completion, else the active one, else the first (completionStatus's order).
     const rule = rules[0];
     const record = rule?.completion ?? status?.noRule;
     const cycles = rules.filter((r) => r !== rule && r.completion).map((r) => `${r.label}: ${r.completion!.completedOn}`);

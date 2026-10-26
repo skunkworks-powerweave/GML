@@ -17,7 +17,11 @@
 //   - a revocation needs a reason, is never her own, reopens the enrolment
 //     (refused while she is open elsewhere), and the rule never records her
 //     again; she is then completed by hand, with a reason, once;
-//   - "Check completion now" completes what time passing made met.
+//   - "Check completion now" completes what time passing made met;
+//   - the dry run promises only what turning the rule on does (never for a
+//     paused enrolment, nor one revoked under the rule), and beside an
+//     inactive closing rule the CSV and the page put first the rule that holds
+//     her completion.
 //
 // Rules of a programme or cohort of each test's own; the RTT rules belong to an
 // RTT cohort of its own, so no other file's enrolment is ever under them.
@@ -577,6 +581,80 @@ test("\"Check completion now\" completes what time passing made met, and says so
       assert.deepEqual((await w.completions(e)).map((r) => [r.rule_id, r.method]), [[rule, "auto"]]);
       assert.equal((await w.enrolment(e)).status, "completed");
       assert.ok(flat(text(await view(w.admin, w.c1, "en", { done: "rechecked" }))).includes((await tr("en"))("cohort.done.rechecked")));
+    } finally {
+      signIn(null);
+      await w.cleanup();
+    }
+  });
+});
+
+test("the dry run promises only what turning the rule on does: never for a paused enrolment, or one whose completion under the rule was revoked", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("ac-dry");
+    const w: World = await trackingWorld(c, t);
+    try {
+      const PAGE = `/admin/programmes/cohorts/${w.c1}`;
+      const s1 = await w.session();
+      const rule = await w.rule({ pct: 100, cohort: w.c1, items: [{ session: s1 }] });
+      const waits = await w.learner("Waits");
+      const paused = await w.learner("Paused");
+      const revoked = await w.learner("Revoked");
+      for (const e of [waits, paused, revoked]) await w.mark(s1, e);
+      await c.query(`UPDATE programme_enrolments SET status = 'paused', status_reason = 'On leave', status_changed_at = now(), updated_at = now() WHERE id = $1`, [paused]);
+      // Recorded by hand under the rule, then revoked: open again, and she meets it.
+      assert.equal(await w.act("completionAction", { cohortId: w.c1, enrolmentId: revoked, ruleId: rule, outcome: "completed", reason: "Met it" }), `${PAGE}?done=completed`);
+      const [byHand] = await w.completions(revoked);
+      assert.equal(await w.act("revokeCompletionAction", { cohortId: w.c1, completionId: byHand.id, reason: "Recorded too early" }), `${PAGE}?done=revoked`);
+      assert.equal((await w.enrolment(revoked)).status, "active");
+
+      const en = await tr("en");
+      const html = await view(w.admin, w.c1);
+      const said = (e: string) => flat(text(ruleHtml(html, e, rule)));
+      assert.ok(said(waits).includes(flat(en("cohort.rule.wouldComplete"))), said(waits));
+      for (const e of [paused, revoked]) {
+        assert.match(ruleHtml(html, e, rule), /data-met="true"/);
+        assert.ok(!said(e).includes(flat(en("cohort.rule.wouldComplete"))), said(e));
+        assert.ok(said(e).includes(flat(en("cohort.rule.met"))), said(e));
+      }
+      assert.ok(said(revoked).includes(flat(en("cohort.rule.revokedBefore"))));
+
+      // Turned on: it completes whom the page said, and nobody else.
+      await c.query(`UPDATE completion_rules SET active = true, updated_at = now() WHERE id = $1`, [rule]);
+      assert.deepEqual((await w.completions(waits)).map((r) => [r.rule_id, r.method]), [[rule, "auto"]]);
+      assert.deepEqual(await w.completions(paused), []);
+      assert.equal((await w.completions(revoked)).length, 1, "only the revoked record");
+      assert.deepEqual([(await w.enrolment(paused)).status, (await w.enrolment(revoked)).status], ["paused", "active"]);
+    } finally {
+      signIn(null);
+      await w.cleanup();
+    }
+  });
+});
+
+test("an inactive closing rule beside the active one: the CSV, as the page, puts first the rule that holds her completion, with its method", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("ac-two");
+    const w: World = await trackingWorld(c, t);
+    try {
+      const s1 = await w.session();
+      const draft = await w.rule({ label: `A draft ${t}`, pct: 100, items: [{ session: s1 }, { phase: await w.phase() }] });
+      const final = await w.rule({ label: `B final ${t}`, pct: 100, cohort: w.c1, items: [{ session: s1 }], active: true });
+      const done = await w.learner("Done");
+      await w.learner("Lacks");
+      await w.mark(s1, done);
+      assert.deepEqual((await w.completions(done)).map((r) => [r.rule_id, r.method]), [[final, "auto"]]);
+
+      const csv = await csvRows(w.admin, w.c1);
+      const row = csv.get(`Done ${t}`)!;
+      assert.deepEqual(
+        [row.completion_rule, row.required_sessions, row.outstanding, row.completed_on, row.completion_method],
+        [`B final ${t}`, "1", "", istToday(), "auto"],
+      );
+      assert.equal(csv.get(`Lacks ${t}`)!.completion_rule, `B final ${t}`, "the active closing rule, not the first by label");
+      const html = await view(w.admin, w.c1);
+      await agree(html, row, done, final);
+      const mine = enrolmentHtml(html, done);
+      assert.ok(mine.indexOf(`data-rule-id="${final}"`) < mine.indexOf(`data-rule-id="${draft}"`), "and the page lists it first");
     } finally {
       signIn(null);
       await w.cleanup();
