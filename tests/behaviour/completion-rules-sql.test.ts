@@ -672,6 +672,94 @@ test("lapses: a correction is flagged while another transaction holds the enrolm
   });
 });
 
+test("L-14: a lapse no write could see -- the sweep recorded her while a correction committed -- is flagged by the next sweep, under the recorded requirements only", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-lost-lapse"));
+    const s = await connect();
+    try {
+      // Met once a session still to come is behind us: only a sweep records it (no write announces time).
+      const p1 = await w.phase();
+      const s1 = await w.session({ status: "scheduled", at: new Date(Date.now() + DAY) });
+      const rule = await w.rule({ pct: 100, cohort: w.c1, items: [{ phase: p1 }, { session: s1 }], active: true });
+      const e = await w.enrol();
+      const kept = await w.enrol();
+      for (const id of [e, kept]) {
+        await w.phaseAs(id, p1, "completed");
+        await w.mark(s1, id);
+      }
+      assert.deepEqual(await w.completions(e), []);
+
+      // The session's time passes inside the sweep's transaction (so no other file's sweep records
+      // her first). The sweep records her and holds the record. A phase correction takes no lock
+      // the sweep holds, so it commits first, and its own check cannot see that record. Both
+      // commit: a live completion the evidence no longer meets.
+      await s.query("BEGIN");
+      await s.query(`UPDATE rtt_sessions SET scheduled_at = now() - interval '1 hour' WHERE id = $1`, [s1]);
+      await s.query(`SELECT public.programme_completion_sweep($1, NULL)`, [w.c1]);
+      await within(w.phaseAs(e, p1, "in_progress"), "the correction");
+      await s.query("COMMIT");
+      let [r] = await w.completions(e);
+      assert.equal(r.method, "auto");
+      assert.equal(r.lapsed_at, null, "the lapse was lost");
+      assert.equal((await w.enrolment(e)).status, "completed");
+      assert.deepEqual(await w.audits(e, "programme_enrolment.completion_lapsed"), []);
+
+      // The next sweep (the worker's, nightly) flags it, and only flags it.
+      assert.equal(await w.sweep(), 0);
+      [r] = await w.completions(e);
+      assert.ok(r.lapsed_at instanceof Date, "flagged");
+      assert.equal(r.revoked_at, null);
+      assert.equal((await w.enrolment(e)).status, "completed", "and never undone");
+      const lapsed = await w.audits(e, "programme_enrolment.completion_lapsed");
+      assert.equal(lapsed.length, 1);
+      assert.equal(lapsed[0].user_id, null);
+      const figures = (done: number) => ({ sessions: { required: 1, held: 1, attended: 1 }, phases: { required: 1, done }, tasks: { required: 0, done: 0 }, minAttendancePct: 100 });
+      assert.deepEqual(lapsed[0].metadata, { ruleId: rule, figures: figures(0) });
+      assertDocumented("programme_enrolment.completion_lapsed", lapsed[0]);
+      await w.sweep();
+      assert.equal((await w.audits(e, "programme_enrolment.completion_lapsed")).length, 1, "a second sweep adds nothing");
+      // Met again: her own correction clears it, as before.
+      await w.phaseAs(e, p1, "completed");
+      assert.equal((await w.completions(e))[0].lapsed_at, null);
+
+      // A changed rule flags nobody completed under the old one: turned off, given a task she has
+      // not done, turned on again.
+      assert.equal((await w.completions(kept)).length, 1, "the sweep recorded her too");
+      await w.activate(rule, false);
+      await w.item(rule, { task: await w.task() });
+      await w.activate(rule);
+      await w.sweep();
+      assert.equal((await w.completions(kept))[0].lapsed_at, null);
+      assert.deepEqual(await w.audits(kept, "programme_enrolment.completion_lapsed"), []);
+
+      // Each guard on its own, for one completed at 1 of 2 sessions at 50%: a higher minimum
+      // (the same items and counts), then one session fewer (the one she attended, so 0 of 1).
+      const [a, b] = [await w.session({ cohort: w.c2 }), await w.session({ cohort: w.c2 })];
+      const half = await w.rule({ pct: 50, cohort: w.c2, items: [{ session: a }, { session: b }], active: true });
+      const k2 = await w.enrol({ cohort: w.c2 });
+      await w.mark(b, k2, "absent");
+      await w.mark(a, k2);
+      assert.equal((await w.completions(k2)).length, 1, "met at 1 of 2");
+      for (const change of [
+        `UPDATE completion_rules SET min_attendance_pct = 100, updated_at = now() WHERE id = $1`,
+        `UPDATE completion_rules SET min_attendance_pct = 50, updated_at = now() WHERE id = $1`,
+        `DELETE FROM completion_rule_items WHERE rule_id = $1 AND rtt_session_id = '${a}'`,
+      ]) {
+        await w.activate(half, false);
+        await c.query(change, [half]);
+        await w.activate(half);
+        await w.sweep(w.c2);
+        assert.equal((await w.completions(k2))[0].lapsed_at, null, change);
+      }
+      assert.deepEqual(await w.audits(k2, "programme_enrolment.completion_lapsed"), []);
+      assert.equal((await w.status([k2]))(k2, half)?.met, false, "and the changed rule is not met");
+    } finally {
+      await s.end().catch(() => undefined);
+      await w.cleanup();
+    }
+  });
+});
+
 test("reopening a completed enrolment from the grid revokes the record that closed it, and automatic completion never records that rule again", { skip }, async () => {
   await withClient(async (c) => {
     const w = await world(c, tag("cr-reopen"));

@@ -753,7 +753,7 @@
       "revokeReason": "Why it is revoked",
       "recordCycle": "Record cycle completion"
     },
-    "reason": "Reason (needed for not completed)",
+    "reason": "Reason (required for either outcome)",
     "complete": "Record as completed",
     "notComplete": "Record as not completed",
     "recheck": "Check completion now",
@@ -767,7 +767,7 @@
       "invalid": "That request could not be read. Nothing changed.",
       "not_found": "That enrolment is not in this cohort.",
       "not_open": "That enrolment is already closed.",
-      "reason_required": "Say why the programme was not completed.",
+      "reason_required": "Write the reason for this outcome.",
       "forbidden": "Only programme admins record completion.",
       "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to.",
       "revoke_reason_required": "Say why the completion is revoked.",
