@@ -14,7 +14,8 @@ import { render, withAppRouter, decodeEntities, openingTags, attr, elements, mou
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { withRowFault } from "./_fake_gotrue.ts";
-import { loadMessages } from "../../apps/web/src/i18n/config.ts";
+import { loadMessages, INTL_LOCALE } from "../../apps/web/src/i18n/config.ts";
+import { getTranslations } from "./_stubs/next-intl-server.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -399,20 +400,358 @@ test("she edits her own designation: saved as written and audited without its va
   });
 });
 
-test("both pages render in English, Hindi and Bhoti, with the upload form's labels in the same language", { skip }, async () => {
+test("both pages render in English, Hindi and Bhoti -- but for the consent block, which is English in all three (AP-K)", { skip }, async () => {
   await withWorld(async (w) => {
+    type Words = Record<string, Record<string, string> & { consent: Record<string, string>; client: { consent: Record<string, string> }; profile: Record<string, string> }>;
+    const en = loadMessages("en").programmes as unknown as Words;
     for (const locale of ["en", "hi", "bo"] as const) {
-      const m = loadMessages(locale).programmes as unknown as Record<string, Record<string, string> & { consent: Record<string, string>; client: { consent: Record<string, string> }; profile: Record<string, string> }>;
+      const m = loadMessages(locale).programmes as unknown as Words;
       const home_ = await pageIn(locale, w.p1, home);
       const t = text(home_);
-      for (const s of [m.title, m.enrolmentStatus.active, m.enrolmentStatus.withdrawn, m.stats.held, m.consent.title, m.consent.uploadTitle, m.client.consent.choose, m.client.consent.takePhoto, m.client.consent.submit, m.sessions.upcoming, m.sessions.earlier]) {
+      for (const s of [m.title, m.enrolmentStatus.active, m.enrolmentStatus.withdrawn, m.stats.held, m.sessions.upcoming, m.sessions.earlier]) {
         assert.ok(t.includes(s as unknown as string), `${locale}: the home page reads "${s}"`);
+      }
+      for (const s of [en.consent.title, en.consent.uploadTitle, en.client.consent.choose, en.client.consent.takePhoto, en.client.consent.submit]) {
+        assert.ok(t.includes(s as unknown as string), `${locale}: the consent block reads "${s}" in English`);
       }
       const prof = text(await pageIn(locale, w.p1, profile));
       for (const s of [m.profile.title, m.profile.intro, m.profile.back, (m.profile as unknown as { fields: Record<string, string> }).fields.designation, (m.profile as unknown as { language: Record<string, string> }).language.hi, designationForm(locale).label, designationForm(locale).save]) {
         assert.ok(prof.includes(s), `${locale}: the profile reads "${s}"`);
       }
     }
+  });
+});
+
+test("the consent block is English on the Hindi and Bhoti pages -- lang=en, the upload form's words too -- and the rest of the page stays in her language (AP-K)", { skip }, async () => {
+  await withWorld(async (w) => {
+    const words = (locale: "en" | "hi" | "bo") =>
+      loadMessages(locale).programmes as unknown as { title: string; enrolmentStatus: { active: string }; consent: Record<string, string>; client: { consent: Record<string, string> }; sessions: { upcoming: string } };
+    const en = words("en");
+    const section = (out: string) => elements(out, "section").find((s) => attr(s.open, "data-consent") !== null)!;
+    for (const locale of ["hi", "bo"] as const) {
+      const m = words(locale);
+      let out = await pageIn(locale, w.p1, home);
+
+      // The consent block reads GML's English whatever the page's language.
+      let block = section(out);
+      assert.equal(attr(block.open, "lang"), "en", `${locale}: declared English`);
+      const said = text(block.inner);
+      for (const s of [en.consent.title, en.consent.none, en.consent.uploadTitle, en.consent.uploadHelp, en.client.consent.choose, en.client.consent.takePhoto]) {
+        assert.ok(said.includes(s), `${locale}: the consent block reads "${s}"`);
+      }
+      assert.ok(said.includes("No consent form has been received from you yet") && said.includes("Send your consent form"));
+      assert.deepEqual(elements(block.inner, "button").map((b) => text(b.inner).trim()), [en.client.consent.submit], `${locale}: the upload form's button reads "Send"`);
+      // None of the hi or bo drafts is shown there (they are not reviewed).
+      const draft = text(out);
+      for (const s of [m.consent.title, m.consent.none, m.consent.uploadTitle, m.consent.uploadHelp, m.client.consent.choose, m.client.consent.submit]) {
+        assert.ok(!draft.includes(s), `${locale}: the draft "${s}" is not on the page`);
+      }
+
+      // The page itself is hers: the title and the other sections.
+      assert.equal(text(out.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1]!).trim(), m.title);
+      for (const s of [m.enrolmentStatus.active, m.sessions.upcoming]) assert.ok(draft.includes(s), `${locale}: the page reads "${s}"`);
+      assert.equal(attr(openingTags(out, "section").find((s) => attr(s, "data-enrolment-id") === w.enrol.p1)!, "lang"), null, "only the consent block is declared English");
+
+      // Each status, in English.
+      const mine = await w.consentFile("p1", `k-${locale}`);
+      for (const [status, sentence, set] of [
+        ["received", en.consent.received, `status = 'received', reviewed_at = NULL, review_note = NULL`],
+        ["rejected", en.consent.rejected, `status = 'rejected', reviewed_at = now(), review_note = 'Unsigned page'`],
+        ["verified", en.consent.verified, `status = 'verified', reviewed_at = now(), review_note = NULL`],
+      ] as const) {
+        await w.f.c.query(`UPDATE consent_documents SET ${set} WHERE id = $1`, [mine.consent]);
+        out = await pageIn(locale, w.p1, home);
+        block = section(out);
+        assert.equal(attr(block.open, "data-consent"), status);
+        assert.equal(attr(block.open, "lang"), "en");
+        assert.ok(text(block.inner).includes(sentence), `${locale}: ${status}`);
+        if (status === "rejected") {
+          assert.ok(text(block.inner).includes("Reason: Unsigned page"), `${locale}: the reviewer's reason, in English`);
+          assert.deepEqual(elements(block.inner, "button").map((b) => text(b.inner).trim()), [en.client.consent.submit], `${locale}: send it again`);
+        }
+        assert.ok(text(block.inner).includes(en.consent.view), `${locale}: ${status}: her file's link reads in English`);
+      }
+      await w.f.c.query(`DELETE FROM consent_documents WHERE id = $1`, [mine.consent]);
+    }
+  });
+});
+
+test("a consent whose original was deleted under the retention policy says so, in English, on the day it happened: no link to the file that is gone, and its verification stays", { skip }, async () => {
+  await withWorld(async (w) => {
+    const mine = await w.consentFile("p1", "gone", { status: "verified", reviewed_at: new Date() });
+    const link = (out: string) => openingTags(out, "a").map((t) => attr(t, "href")).filter((h) => h?.startsWith("/api/documents/"));
+    let out = await pageIn("hi", w.p1, home);
+    assert.deepEqual(link(out), [`/api/documents/${mine.file}`], "before: her file");
+    assert.ok(!out.includes("data-original-deleted"));
+
+    // 6 March 2026 in India, still the 5th in UTC.
+    await w.f.c.query(`UPDATE consent_documents SET original_deleted_at = $2 WHERE id = $1`, [mine.consent, new Date("2026-03-05T20:00:00Z")]);
+    await w.f.c.query(`UPDATE files SET deleted_at = now(), original_filename = NULL WHERE id = $1`, [mine.file]);
+    const note = (await sayIn("en", "programmes"))("consent.originalDeleted", { date: "6 Mar 2026" });
+    for (const locale of ["en", "hi", "bo"] as const) {
+      out = await pageIn(locale, w.p1, home);
+      const block = elements(out, "section").find((s) => attr(s.open, "data-consent") !== null)!;
+      assert.equal(attr(block.open, "data-consent"), "verified", `${locale}: still verified`);
+      assert.equal(attr(block.open, "lang"), "en");
+      assert.ok(text(block.inner).includes(note), `${locale}: "${note}"`);
+      assert.ok(text(block.inner).includes("Received and verified."), `${locale}: its verification is kept`);
+      assert.deepEqual(link(out), [], `${locale}: nothing to open`);
+      assert.ok(!out.includes(mine.file), `${locale}: the file is not even named`);
+      assert.equal(openingTags(out, "form").filter((t) => t.includes("data-consent-upload")).length, 0, `${locale}: verified: no form`);
+    }
+  });
+});
+
+/** A closing rule of her cohort (off until a test turns it on): the webinar, the workshop (held, by its date) and Phase 1. Dolma has 1 of the 2 sessions and the phase; the rival 1 of 2 and no phase. */
+async function completionRule(w: World) {
+  const { c } = w.f;
+  const cohort = (await c.query(`SELECT cohort_id FROM programme_enrolments WHERE id = $1`, [w.enrol.p1])).rows[0].cohort_id as string;
+  const phase = (await c.query(`SELECT id, label FROM phases WHERE programme_id = $1 ORDER BY sequence LIMIT 1`, [ASCEND])).rows[0] as { id: string; label: string };
+  const rule = await w.f.row("completion_rules", { programme_id: ASCEND, cohort_id: cohort, label: `Completion ${w.t}`, closes_enrolment: true, min_attendance_pct: 80, active: false });
+  for (const [column, id] of [["rtt_session_id", w.s.webinar], ["rtt_session_id", w.s.unmarked], ["phase_id", phase.id]] as const) {
+    await c.query(`INSERT INTO completion_rule_items (rule_id, programme_id, ${column}) VALUES ($1, $2, $3)`, [rule, ASCEND, id]);
+  }
+  // Undone first (the fixture runs in reverse): the records, then the marks this test adds; the rule, its items and the world after them.
+  w.f.defer(`DELETE FROM rtt_attendance WHERE enrolment_id = ANY($1::uuid[])`, [[w.enrol.p1, w.enrol.p2]]);
+  w.f.defer(`DELETE FROM enrolment_completions WHERE enrolment_id = ANY($1::uuid[])`, [[w.enrol.p1, w.enrol.p2]]);
+  return { rule, cohort, phase: phase.label };
+}
+
+type Locale3 = "en" | "hi" | "bo";
+type Say = (key: string, values?: Record<string, unknown>) => string;
+const sayIn = async (locale: Locale3, namespace: "programmes" | "admin") => (await getTranslations({ locale, namespace })) as unknown as Say;
+const flat = (s: string) => s.replace(/\s+/g, " ");
+/** A date-only value as the pages show it (the programme's IST). */
+const dayIn = (iso: string, locale: Locale3) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(INTL_LOCALE[locale], { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+const istToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+const cohortModule = () => import("../../apps/web/src/app/(authenticated)/admin/programmes/cohorts/[id]/page.tsx");
+const cohortActions = () => import("../../apps/web/src/app/(authenticated)/admin/programmes/cohorts/[id]/actions.ts");
+const reportModule = () => import("../../apps/web/src/app/api/admin/programmes/cohorts/[id]/report/route.ts");
+const personModule = () => import("../../apps/web/src/app/(authenticated)/admin/programmes/participants/[id]/page.tsx");
+
+/** The cohort page as the admin, in `locale`. */
+async function cohortPageIn(w: World, cohort: string, locale: Locale3) {
+  request.locale = locale;
+  return html(await page(w.admin, async () => (await cohortModule()).default({ params: Promise.resolve({ id: cohort }), searchParams: Promise.resolve({}) })));
+}
+/** The admin's page for one participant, in `locale`. */
+async function personPageIn(w: World, person: string, locale: Locale3) {
+  request.locale = locale;
+  return html(await page(w.admin, async () => (await personModule()).default({ params: Promise.resolve({ id: person }), searchParams: Promise.resolve({}) })));
+}
+/** The cohort's CSV as the admin: each row by name. */
+async function cohortCsv(w: World, cohort: string): Promise<Map<string, Record<string, string>>> {
+  const { GET } = await reportModule();
+  signInAs(w.admin);
+  const res = await GET(new Request("http://app.test/x"), { params: Promise.resolve({ id: cohort }) });
+  assert.equal(res.status, 200);
+  const [head, ...rows] = (await res.text()).replace(/^﻿/, "").trim().split(/\r?\n/);
+  const names = head!.split(",");
+  return new Map(
+    rows.map((line) => {
+      const values = line.split(",");
+      const row = Object.fromEntries(names.map((n, i) => [n, values[i] ?? ""]));
+      return [row.name!, row];
+    }),
+  );
+}
+/** One enrolment's part of the cohort page, and one rule's block in it. */
+function ruleBlock(cohortHtml: string, enrolment: string, rule: string): string {
+  const at = cohortHtml.indexOf(`data-enrolment-id="${enrolment}"`);
+  assert.ok(at >= 0, `enrolment ${enrolment} is not on the cohort page`);
+  const end = cohortHtml.slice(at + 1).search(/data-enrolment-id="|data-section="allocation"/);
+  const mine = cohortHtml.slice(at, end < 0 ? undefined : at + 1 + end);
+  const from = mine.indexOf(`data-rule-id="${rule}"`);
+  assert.ok(from >= 0, `rule ${rule} is not under enrolment ${enrolment}`);
+  const next = mine.slice(from + 1).search(/data-rule-id="/);
+  return mine.slice(from, next < 0 ? undefined : from + 1 + next);
+}
+
+/**
+ * Her page, the cohort page and the cohort CSV say the same of one enrolment under the rule
+ * the CSV leads with: the figures (on her page only while the rule is on or holds her record),
+ * what is still needed, the date it was completed and each other rule's completion, named --
+ * and the admin's two the method, which hers does not. Returns the words of her block.
+ */
+async function agree(w: World, who: TestUser, person: string, enrolment: string, name: string, locale: Locale3, rule: { rule: string; cohort: string }) {
+  const [tp, ta] = [await sayIn(locale, "programmes"), await sayIn(locale, "admin")];
+  const csv = (await cohortCsv(w, rule.cohort)).get(name)!;
+  assert.ok(csv, `${name} is in the CSV`);
+  const out = await pageIn(locale, who, home);
+  const card = elements(out, "section").find((s) => attr(s.open, "data-enrolment-id") === enrolment)!;
+  const at = card.inner.indexOf("data-completion");
+  assert.ok(at >= 0, `${name}: her page has the completion block`);
+  const hers = flat(text(card.inner.slice(card.inner.lastIndexOf("<div", at))));
+  const block = ruleBlock(await cohortPageIn(w, rule.cohort, locale), enrolment, rule.rule);
+  const theirs = flat(text(block));
+  const shown = /data-active="true"/.test(block.slice(0, block.indexOf(">"))) || block.includes("data-completion-id");
+
+  const figures = {
+    attended: Number(csv.required_sessions_attended),
+    required: Number(csv.required_sessions),
+    min: Number(csv.required_attendance_pct),
+  };
+  const lines = (say: Say, ns: "completion" | "cohort.rule") => [
+    say(`${ns}.attendance`, { ...figures, pct: figures.required ? Math.floor((figures.attended * 100) / figures.required) : 0 }),
+    ...(Number(csv.required_phases) ? [say(`${ns}.phases`, { done: Number(csv.required_phases_done), required: Number(csv.required_phases) })] : []),
+    ...(csv.outstanding ? [say(`${ns}.outstanding`, { items: csv.outstanding.split("; ").join(", ") })] : []),
+  ];
+  for (const s of lines(tp, "completion")) assert.equal(hers.includes(flat(s)), shown, `${locale} ${name}: her page ${shown ? "says" : "does not say"} "${s}"\n${hers}`);
+  for (const s of lines(ta, "cohort.rule")) assert.ok(theirs.includes(flat(s)), `${locale} ${name}: the cohort page says "${s}"\n${theirs}`);
+
+  // completed_on: the record's date, then each other rule's completion as "label: date".
+  const entries = csv.completed_on ? csv.completed_on.split("; ") : [];
+  const date = entries.find((e) => /^\d{4}-\d{2}-\d{2}$/.test(e)) ?? "";
+  for (const e of entries.filter((e) => e !== date)) {
+    const [, label, on] = /^(.*): (\d{4}-\d{2}-\d{2})$/.exec(e)!;
+    const s = tp("completion.cycle", { rule: label, date: dayIn(on!, locale) });
+    assert.ok(hers.includes(flat(s)), `${locale} ${name}: her page names the other rule's completion "${s}"\n${hers}`);
+  }
+  if (date) {
+    assert.ok(hers.includes(flat(tp("completion.completedOn", { date: dayIn(date, locale) }))), `${locale} ${name}: her page has the CSV's date`);
+    const method = csv.completion_method === "auto" ? ta("cohort.completion.auto", { date: dayIn(date, locale) }) : ta("cohort.completion.admin", { date: dayIn(date, locale), reason: "@@" }).split("@@")[0]!;
+    assert.ok(theirs.includes(flat(method)), `${locale} ${name}: the cohort page has the CSV's date and method`);
+    // The person's own page in the admin's area says the same date and method.
+    const row = elements(await personPageIn(w, person, locale), "li").find((l) => attr(l.open, "data-enrolment-id") === enrolment)!;
+    assert.ok(flat(text(row.inner)).includes(flat(method)), `${locale} ${name}: her admin page has the CSV's date and method`);
+    assert.deepEqual(openingTags(row.inner, "div").map((d) => attr(d, "data-method")).filter(Boolean), [csv.completion_method]);
+  } else if (locale === "en") {
+    assert.ok(!hers.includes("Completed on"), `${name}: not completed, and her page does not say so`);
+  }
+  return { hers, csv };
+}
+
+test("her completion block, the cohort page and the cohort CSV give one enrolment the same figures, what is still needed and date -- in en, hi and bo; she is never told the method", { skip }, async () => {
+  const { completionAction, revokeCompletionAction } = await cohortActions();
+  await withWorld(async (w) => {
+    const { c } = w.f;
+    const r = await completionRule(w);
+    const dolma = { who: w.p1, person: w.person.p1, enrolment: w.enrol.p1, name: `Dolma ${w.t}` };
+    const rival = { who: w.p2, person: w.person.p2, enrolment: w.enrol.p2, name: `Rival ${w.t}` };
+    const statusOf = async (id: string) => (await c.query(`SELECT status FROM programme_enrolments WHERE id = $1`, [id])).rows[0].status as string;
+    // A rule on for the cohort she left too: it is outside every figure, so her page has no block for it.
+    const left = (await c.query(`SELECT cohort_id FROM programme_enrolments WHERE id = $1`, [w.enrol.p1Left])).rows[0].cohort_id as string;
+    const leftRule = await w.f.row("completion_rules", { programme_id: ASCEND, cohort_id: left, label: `Left ${w.t}`, closes_enrolment: true, min_attendance_pct: 80, active: true });
+    await c.query(`INSERT INTO completion_rule_items (rule_id, programme_id, rtt_session_id) VALUES ($1, $2, $3)`, [leftRule, ASCEND, w.s.left]);
+
+    // Off, a rule decides nothing: her page says nothing of it, while the cohort page shows what it would decide.
+    assert.ok(!(await pageIn("en", w.p1, home)).includes("data-completion"), "a rule that is off is not shown to her");
+    assert.match(ruleBlock(await cohortPageIn(w, r.cohort, "en"), w.enrol.p1, r.rule), /data-active="false"/);
+
+    // On, with the requirement not met: her figures, and what is still needed.
+    await c.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [r.rule]);
+    assert.deepEqual([await statusOf(w.enrol.p1), await statusOf(w.enrol.p2)], ["active", "active"], "neither meets it");
+    for (const locale of ["en", "hi", "bo"] as const) {
+      for (const p of [dolma, rival]) await agree(w, p.who, p.person, p.enrolment, p.name, locale, r);
+    }
+    const first = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, "en", r);
+    assert.ok(first.hers.includes("Required sessions attended: 1 of 2 (50%), at least 80% needed") && first.hers.includes("Required phases done: 1 of 1"), first.hers);
+    assert.ok(!first.hers.includes("Still needed") && !first.hers.includes("All requirements met"), "Dolma lacks one session, which is not listed by name");
+    const second = await agree(w, w.p2, w.person.p2, w.enrol.p2, rival.name, "en", r);
+    assert.ok(second.hers.includes(`Required phases done: 0 of 1`) && second.hers.includes(`Still needed: ${r.phase}`), second.hers);
+    assert.equal(openingTags(await pageIn("en", w.p1, home), "div").filter((d) => d.includes("data-completion")).length, 1, "one block: the withdrawn enrolment has none");
+
+    // Paused, she meets the rule (marked at the workshop) but a paused enrolment never completes: her page says so, and has no date.
+    await c.query(`UPDATE programme_enrolments SET status = 'paused' WHERE id = $1`, [w.enrol.p1]);
+    await c.query(`INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status, marked_by_user_id) VALUES ($1, $2, 'present', $3)`, [w.s.unmarked, w.enrol.p1, w.admin.id]);
+    assert.equal(await statusOf(w.enrol.p1), "paused");
+    assert.equal((await c.query(`SELECT count(*)::int AS n FROM enrolment_completions WHERE enrolment_id = $1`, [w.enrol.p1])).rows[0].n, 0);
+    const waiting = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, "en", r);
+    assert.ok(waiting.hers.includes("Required sessions attended: 2 of 2 (100%), at least 80% needed") && waiting.hers.includes("All requirements met"), waiting.hers);
+    assert.ok(!waiting.hers.includes("Completed on"));
+
+    // Resumed, she is completed by the rule: the sweep is what no write announces.
+    await c.query(`UPDATE programme_enrolments SET status = 'active' WHERE id = $1`, [w.enrol.p1]);
+    await c.query(`SELECT public.programme_completion_sweep($1::uuid, NULL)`, [r.cohort]);
+    const today = istToday();
+    assert.equal(await statusOf(w.enrol.p1), "completed");
+    assert.deepEqual((await c.query(`SELECT rule_id, method, completed_on::text FROM enrolment_completions WHERE enrolment_id = $1`, [w.enrol.p1])).rows, [{ rule_id: r.rule, method: "auto", completed_on: today }]);
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const done = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, locale, r);
+      assert.equal(done.csv.completion_method, "auto");
+      assert.equal(done.csv.completed_on, today);
+    }
+    const auto = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, "en", r);
+    assert.ok(auto.hers.includes(`Completed on ${dayIn(today, "en")}`), auto.hers);
+    assert.doesNotMatch(auto.hers, /automatic|recorded as|by hand|administrator/i, "she is not told how");
+    assert.ok(!auto.hers.includes("All requirements met"), "completed: the date says it");
+
+    // The rival is completed by an administrator, with a reason: hers says when, not how or why.
+    signInAs(w.admin);
+    assert.deepEqual(
+      await outcome(() => completionAction(posted({ cohortId: r.cohort, enrolmentId: w.enrol.p2, outcome: "completed", reason: "Finished the paper module" }))),
+      { kind: "redirect", location: `/admin/programmes/cohorts/${r.cohort}?done=completed` },
+    );
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const done = await agree(w, w.p2, w.person.p2, w.enrol.p2, rival.name, locale, r);
+      assert.equal(done.csv.completion_method, "admin");
+      assert.equal(done.csv.completed_on, today);
+      assert.ok(!done.hers.includes("Finished the paper module"), `${locale}: her page does not carry the administrator's reason`);
+    }
+    const byHand = await agree(w, w.p2, w.person.p2, w.enrol.p2, rival.name, "en", r);
+    assert.ok(byHand.hers.includes(`Completed on ${dayIn(today, "en")}`) && !byHand.hers.includes("Finished the paper module"), byHand.hers);
+    const adminLine = elements(await personPageIn(w, w.person.p2, "en"), "li").find((l) => attr(l.open, "data-enrolment-id") === w.enrol.p2)!;
+    assert.ok(flat(text(adminLine.inner)).includes(`Recorded as completed on ${dayIn(today, "en")}: Finished the paper module`), "the administrator's page has the reason");
+
+    // Dolma's completion is revoked: she is open again and the rule never records her again, so her page claims neither the date nor that all is met.
+    const live = (await c.query(`SELECT id FROM enrolment_completions WHERE enrolment_id = $1 AND revoked_at IS NULL`, [w.enrol.p1])).rows[0].id as string;
+    assert.deepEqual(
+      await outcome(() => revokeCompletionAction(posted({ cohortId: r.cohort, completionId: live, reason: "Marked at the wrong session" }))),
+      { kind: "redirect", location: `/admin/programmes/cohorts/${r.cohort}?done=revoked` },
+    );
+    assert.equal(await statusOf(w.enrol.p1), "active");
+    const reopened = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, "en", r);
+    assert.ok(reopened.hers.includes("Required sessions attended: 2 of 2 (100%)"), reopened.hers);
+    assert.ok(!reopened.hers.includes("Completed on") && !reopened.hers.includes("All requirements met"), reopened.hers);
+
+    const gone = elements(await pageIn("en", w.p1, home), "section").find((s) => attr(s.open, "data-enrolment-id") === w.enrol.p1Left)!;
+    assert.ok(!gone.inner.includes("data-completion"), "the enrolment she withdrew from has no block");
+  });
+});
+
+test("her block leads with the CSV's rule even while it is off: a completion under a rule that does not close her enrolment is named, never 'Completed on', and the admin's page says how it was recorded", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { c } = w.f;
+    // The cohort's closing rule, off; and a milestone on the webinar alone that never closes the enrolment (allowed outside RTT).
+    const r = await completionRule(w);
+    const label = `Milestone ${w.t}`;
+    const milestone = await w.f.row("completion_rules", { programme_id: ASCEND, cohort_id: r.cohort, label, closes_enrolment: false, min_attendance_pct: 100, active: false });
+    await c.query(`INSERT INTO completion_rule_items (rule_id, programme_id, rtt_session_id) VALUES ($1, $2, $3)`, [milestone, ASCEND, w.s.webinar]);
+    // Its records go before it (the fixture runs in reverse).
+    w.f.defer(`DELETE FROM enrolment_completions WHERE enrolment_id = ANY($1::uuid[])`, [[w.enrol.p1, w.enrol.p2]]);
+
+    // On, the milestone records Dolma (she was at the webinar) and leaves her enrolment open.
+    await c.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [milestone]);
+    const today = istToday();
+    assert.deepEqual(
+      (await c.query(`SELECT rule_id, method, closed_enrolment, completed_on::text FROM enrolment_completions WHERE enrolment_id = $1`, [w.enrol.p1])).rows,
+      [{ rule_id: milestone, method: "auto", closed_enrolment: false, completed_on: today }],
+    );
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const { csv } = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, locale, r);
+      assert.deepEqual(
+        [csv.status, csv.completion_rule, csv.completed_on, csv.completion_method],
+        ["active", `Completion ${w.t}`, `${label}: ${today}`, ""],
+        `${locale}: the CSV leads with the closing rule and names the milestone`,
+      );
+    }
+    const off = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, "en", r);
+    assert.ok(off.hers.includes(`${label}: completed on ${dayIn(today, "en")}`), off.hers);
+    assert.ok(!off.hers.includes("Required sessions attended") && !off.hers.includes("Completed on"), `the off rule's figures are not hers, nor a closure: ${off.hers}`);
+
+    // The admin's page for her names the milestone and says how it was recorded, as the cohort page does under its heading.
+    const ta = await sayIn("en", "admin");
+    const how = flat(ta("cohort.completion.auto", { date: dayIn(today, "en") }));
+    const row = flat(text(elements(await personPageIn(w, w.person.p1, "en"), "li").find((l) => attr(l.open, "data-enrolment-id") === w.enrol.p1)!.inner));
+    assert.ok(row.includes(flat(ta("cohort.rule.heading", { rule: label }))) && row.includes(how), row);
+    assert.ok(flat(text(ruleBlock(await cohortPageIn(w, r.cohort, "en"), w.enrol.p1, milestone))).includes(how));
+
+    // The closing rule turned on leads her block with its figures, the CSV's; the milestone stays named and the enrolment open.
+    await c.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [r.rule]);
+    const on = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, "en", r);
+    assert.ok(on.hers.includes("Required sessions attended: 1 of 2 (50%), at least 80% needed") && on.hers.includes(`${label}: completed on ${dayIn(today, "en")}`), on.hers);
+    assert.equal(on.csv.status, "active");
+    assert.ok(!on.hers.includes("Completed on"), on.hers);
   });
 });
 
