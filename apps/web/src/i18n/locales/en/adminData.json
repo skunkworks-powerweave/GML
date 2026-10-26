@@ -796,12 +796,14 @@
       "label": "Completion requirements",
       "columns": {
         "ruleId": "Rule",
+        "programmeId": "Programme",
         "phaseId": "Phase",
         "assignmentId": "Task",
         "rttSessionId": "Session"
       },
       "help": {
         "ruleId": "The completion rule this requirement belongs to. The rule must be off to add, change or remove requirements.",
+        "programmeId": "Leave blank: it is always the rule's programme.",
         "phaseId": "A phase of the rule's programme. Fill in exactly one of Phase, Task or Session.",
         "assignmentId": "A task of the rule's programme, for the rule's cohort or for every cohort.",
         "rttSessionId": "A session the participant must attend. The rule's attendance percentage must be above 0."
@@ -1171,6 +1173,7 @@
     "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme",
     "completionRuleNoItems": "Add at least one requirement before turning the rule on.",
     "completionRuleSessionsNeedAttendance": "The rule lists sessions but its minimum attendance is 0. Set a percentage above 0, or remove the sessions.",
+    "completionRuleNoSessions": "This rule asks for attendance but lists no session. List a session, or set the minimum attendance to 0.",
     "completionRuleOverlap": "Another active rule already completes these enrolments: {rule}",
     "completionRuleLocked": "Turn the rule off to change its requirements",
     "completionItemRuleActive": "The rule is on. Turn it off before changing its requirements.",

@@ -8,12 +8,16 @@
 // counts marks, phase records and attempts (her own submission only where the
 // task needs no review), never progress a learner ticks herself. The worker's
 // nightly job runs the sweep, isolated from the purges beside it.
-// The behaviour is executed in tests/behaviour/completion-rules-sql.test.ts
-// and worker-completion-sweep.test.ts.
+// _post/026 has the sweep also check every live automatic completion, so a
+// lapse no write could see is flagged by the next night (L-14). In the app,
+// lib/programmes/completion.ts asks a reason for either outcome, names no
+// certification, and locks the enrolment before it writes a completion row.
+// The behaviour is executed in tests/behaviour/completion-rules-sql.test.ts,
+// worker-completion-sweep.test.ts and programme-auto-completion.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -111,6 +115,73 @@ test("the worker's nightly job runs the sweep last, in its own try", () => {
   }
   const script = tsCode(read("packages/db/src/scripts/completion.ts"));
   assert.match(script, /SELECT programme_completion_sweep\(\) AS n/);
+});
+
+// ── The app (J3) and the lapse backstop (_post/026, L-14) ─────────────────────
+
+const POST_026 = sqlCode(read("packages/db/src/migrations/_post/026_completion_lapse_sweep.sql"));
+const COMPLETION_TS = tsCode(read("apps/web/src/lib/programmes/completion.ts"));
+
+/** The body of `export async function name(` up to the next top-level export. */
+const fnBody = (src, name) => {
+  const at = src.indexOf(`export async function ${name}(`);
+  assert.ok(at >= 0, `${name} is not in lib/programmes/completion.ts`);
+  const next = src.indexOf("\nexport ", at + 1);
+  return src.slice(at, next < 0 ? undefined : next);
+};
+
+test("_post/026 replaces the sweep under a lock timeout, revokes EXECUTE from PUBLIC, and isolates each evaluation in both its passes", () => {
+  assert.match(POST_026, /^SET LOCAL lock_timeout = '5s';$/m);
+  const fns = createdFunctions(POST_026);
+  assert.deepEqual(fns, ["programme_completion_sweep(uuid, uuid)"], "the same function and signature: an older image calls it as before");
+  for (const fn of fns) assert.ok(POST_026.includes(`REVOKE EXECUTE ON FUNCTION public.${fn} FROM PUBLIC;`), `no REVOKE EXECUTE for ${fn}`);
+  assert.match(POST_026, /BEGIN\s+v_recorded := v_recorded \+ public\.apply_programme_completion\(v_id, false\);\s+EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING/);
+  // The lapse pass: every live automatic completion, flagged and audited as _post/025 does, a failure skipping only it.
+  const lapses = POST_026.slice(POST_026.indexOf("FROM public.enrolment_completions c"));
+  assert.match(lapses, /c\.method = 'auto' AND c\.revoked_at IS NULL/);
+  assert.match(lapses, /'programme_enrolment\.completion_restored' ELSE 'programme_enrolment\.completion_lapsed'/);
+  assert.match(lapses, /EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '\[completion\] enrolment % not evaluated: %', v_c\.enrolment_id, SQLERRM;/);
+  // Not for a changed rule: an item added since, or other recorded requirements.
+  assert.match(lapses, /i\.created_at > c\.created_at/);
+  assert.match(lapses, /v_c\.evidence #>> '\{sessions,required\}'/);
+  assert.match(POST_026, /RAISE EXCEPTION '\[_post\/026\]/, "a raising self-check");
+  assert.doesNotMatch(POST_026, /\b(DROP|ALTER) (TABLE|COLUMN|FUNCTION)\b|\bcertifications\b/, "expand-only");
+});
+
+test("lib/programmes/completion.ts: a reason for either outcome and for a revocation, no certification, and every completion write after the enrolment's lock", () => {
+  assert.doesNotMatch(COMPLETION_TS, /\bcertifications?\b/i, "completion never names a certification");
+  const record = fnBody(COMPLETION_TS, "recordCompletion");
+  // The guard is the outcome's own: no outcome, no reason.
+  assert.match(record, /const reason = input\.reason\?\.trim\(\)\.slice\(0, 240\) \|\| null;\s+if \(!reason\) return \{ ok: false, error: "reason_required" \};/);
+  assert.doesNotMatch(record, /outcome === "not_completed" && !reason/);
+  const revoke = fnBody(COMPLETION_TS, "revokeCompletion");
+  assert.match(revoke, /if \(!reason\) return \{ ok: false, error: "revoke_reason_required" \};/);
+  // L-14: the enrolment row FOR UPDATE before any completion row is written or changed.
+  assert.match(COMPLETION_TS, /async function lockEnrolment\([\s\S]*?\.for\("update", \{ of: programmeEnrolments \}\)/);
+  for (const [name, body, write] of [
+    ["recordCompletion", record, ".insert(enrolmentCompletions)"],
+    ["revokeCompletion", revoke, ".update(enrolmentCompletions)"],
+  ]) {
+    const lock = body.indexOf("await lockEnrolment(");
+    assert.ok(lock >= 0 && lock < body.indexOf(write), `${name} writes a completion before it locks the enrolment`);
+  }
+  // No other app file writes completion rows.
+  const writers = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+      const p = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(e.name) && /(insert|update|delete)\(enrolmentCompletions\)|(INSERT INTO|UPDATE|DELETE FROM) enrolment_completions/i.test(tsCode(read(p)))) writers.push(p);
+    }
+  };
+  walk("apps/web/src");
+  assert.deepEqual(writers, ["apps/web/src/lib/programmes/completion.ts"]);
+});
+
+test("the cohort page's reason says it is needed either way (L-5), in English", () => {
+  const en = JSON.parse(read("apps/web/src/i18n/locales/en/admin.json")).cohort;
+  assert.doesNotMatch(en.reason, /not completed/i);
+  assert.doesNotMatch(en.error.reason_required, /not completed/i);
 });
 
 test("the checks would catch a regression", () => {

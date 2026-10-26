@@ -151,15 +151,18 @@ test("an admin's new form supersedes the current one; erased is 410; a view that
       [second.consentId, "received", first.consentId],
     ]);
 
-    await withRowFault(f.c, "audit_log", "INSERT", `NEW.action = 'document.viewed'`, async () => {
+    await withRowFault(f.c, "audit_log", "INSERT", `NEW.action = 'document.viewed' AND NEW.entity_id = '${second.consentId}'`, async () => {
       assert.equal((await read(second.fileId)).status, 503, "no audit, no document");
     });
     await f.c.query(`UPDATE consent_documents SET status = 'erased', erased_at = now() WHERE id = $1`, [first.consentId]);
     assert.equal((await read(first.fileId)).status, 410);
 
     // An upload whose audit row cannot be written leaves no consent and no object.
-    await withRowFault(f.c, "audit_log", "INSERT", `NEW.action = 'consent.uploaded'`, async () => {
-      await assert.rejects(upload({ purpose: "consent", participantId: participant }, PDF));
+    // The consent id does not exist before the insert: the row is found by whose form it is (the actor here is the admin).
+    await withRowFault(f.c, "audit_log", "INSERT", `NEW.action = 'consent.uploaded' AND NEW.metadata->>'participantId' = '${participant}'`, async () => {
+      await assert.rejects(upload({ purpose: "consent", participantId: participant }, PDF), (err: Error & { cause?: Error }) =>
+        /fault injected by a test/.test(`${err.message} ${err.cause?.message ?? ""}`),
+      );
     });
     assert.equal((await f.c.query(`SELECT count(*)::int AS n FROM consent_documents WHERE participant_id = $1 AND programme_id IS NULL`, [participant])).rows[0].n, 0);
   });

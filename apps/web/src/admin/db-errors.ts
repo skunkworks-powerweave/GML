@@ -93,7 +93,10 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   completion_rule_items_phase_uq: "dbError.completionItemTwice",
   completion_rule_items_assignment_uq: "dbError.completionItemTwice",
   completion_rule_items_session_uq: "dbError.completionItemTwice",
-  // Raised by a wrong-programme insert and by deleting a phase, task or session a rule lists.
+  // Raised by a wrong-programme insert and by deleting a phase, task or session a rule lists. The rule's key
+  // (rule_fk) is raised only when a rule's programme is changed while it lists items: an item takes its
+  // programme from its rule on every grid and CSV write (PLAN L-10; entities/completion-rule-items.ts).
+  completion_rule_items_rule_fk: "dbError.completionItemLink",
   completion_rule_items_phase_fk: "dbError.completionItemLink",
   completion_rule_items_assignment_fk: "dbError.completionItemLink",
   completion_rule_items_session_fk: "dbError.completionItemLink",

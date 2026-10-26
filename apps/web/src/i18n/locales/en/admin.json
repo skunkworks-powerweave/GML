@@ -504,7 +504,8 @@
         "email": "Email",
         "outcome": "Outcome",
         "message": "Message"
-      }
+      },
+      "failed": "The file could not be sent. Check the connection and try again."
     }
   },
   "teacherPostings": {
@@ -768,7 +769,7 @@
       "revokeReason": "Why it is revoked",
       "recordCycle": "Record cycle completion"
     },
-    "reason": "Reason (needed for not completed)",
+    "reason": "Reason (required for either outcome)",
     "complete": "Record as completed",
     "notComplete": "Record as not completed",
     "recheck": "Check completion now",
@@ -782,7 +783,7 @@
       "invalid": "That request could not be read. Nothing changed.",
       "not_found": "That enrolment is not in this cohort.",
       "not_open": "That enrolment is already closed.",
-      "reason_required": "Say why the programme was not completed.",
+      "reason_required": "Write the reason for this outcome.",
       "forbidden": "Only programme admins record completion.",
       "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to.",
       "revoke_reason_required": "Say why the completion is revoked.",
@@ -910,7 +911,8 @@
       "example": "Example",
       "yes": "Yes",
       "no": "No",
-      "emailOrPhone": "Email or phone"
+      "emailOrPhone": "Email or phone",
+      "placeExample": "A name or code as the participants table shows it"
     },
     "sample": "A sample file",
     "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
@@ -932,7 +934,12 @@
       "tooManyRows": "The file has more than {max} rows. Split it into smaller files.",
       "noRows": "The file has no rows.",
       "unknownColumn": "Unknown column {column}",
-      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants."
+      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants.",
+      "forbidden": "Only programme admins and super admins can onboard participants.",
+      "twoProfiles": "Two profiles have this name and phone. Link her login by hand on her profile page.",
+      "rowFailed": "This row could not be saved. {outcome}",
+      "unnamedColumn": "Column {position} has no name: remove it from the file.",
+      "profileLeftBehind": "The account for {email} could not be removed and stays on Users, inactive. Ask IT to remove it before uploading this row again."
     }
   },
   "programmeStaffRevoke": {

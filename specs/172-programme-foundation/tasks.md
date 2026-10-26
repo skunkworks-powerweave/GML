@@ -178,9 +178,9 @@ The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026")
 | 3 | G Consent retention: metadata, expiry, dry run, gated deletion (off) | G | DONE (merged 80eb1ab; lead merge fixes L-16) |
 | 3 | E2 Approvals pages for assigned trainers | E | DONE (merged 80eb1ab; lead merge fixes L-16) |
 | 3 | F2 Certification eligibility warning (never blocks) | F | DONE (merged 80eb1ab; lead merge fixes L-16) |
-| 4 | J2 Completion configuration grid | J | PLANNED |
-| 4 | J3 Completion in the app: status, reasons, revoke, recheck, CSV | J | PLANNED |
-| 4 | I Bulk participant onboarding (CSV) | I | PLANNED |
+| 4 | J2 Completion configuration grid | J | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
+| 4 | J3 Completion in the app: status, reasons, revoke, recheck, CSV | J | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
+| 4 | I Bulk participant onboarding (CSV) | I | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
 | 5 | F1 Session material for RTT trainers; Training links | F | PLANNED |
 | 5 | J4 Completion displays; consent wording in English | J, K | PLANNED |
 | 5 | SD Demo seed for the new rules | all | PLANNED |

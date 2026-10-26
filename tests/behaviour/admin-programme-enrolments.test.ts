@@ -23,7 +23,7 @@
 //     is the enrolment's (grid and CSV); who recorded it is stamped;
 //   - a CSV names the teacher, programme, cohort, enrolment and phase;
 //   - an enrolment with phase rows is not deleted (those rows would vanish
-//     unaudited).
+//     unaudited), nor one with a completion record (AP-J), said in words.
 //   - the person on an enrolment is fixed once it has attempts, attendance marks
 //     or phase rows (the records would pass to someone else), said in words.
 //
@@ -579,6 +579,53 @@ test("an enrolment's phase row takes the enrolment's programme, must be a phase 
         (await auditOf(f, "programme-enrolments", enrolment)).map((a) => a.action),
         ["admin.row.delete.failed", "admin.row.delete.failed", "admin.row.delete"],
       );
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("an enrolment completed on the cohort page keeps its completion record: the grid refuses its delete in words, in each language", { skip }, async () => {
+  const { completionAction } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/cohorts/[id]/actions.ts");
+  const { default: AdminGridPage } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
+  const { render, withAppRouter, decodeEntities, request } = await import("./_ui.js");
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  await withClient(async (c) => {
+    const t = tag("pe-completed");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const participant = await f.row("ascend_participants", { full_name: `Angmo ${t}`, institution_kind: "na" });
+      const enrolment = await f.row("programme_enrolments", { programme_id: w.prog2, cohort_id: w.cohort2, ascend_participant_id: participant });
+      f.defer(`DELETE FROM enrolment_completions WHERE enrolment_id = $1`, [enrolment]);
+      as(w.padmin, "programme_admin");
+      assert.equal(
+        await redirectOf(completionAction(form({ cohortId: w.cohort2, enrolmentId: enrolment, outcome: "completed", reason: "Met the requirements" }))),
+        `/admin/programmes/cohorts/${w.cohort2}?done=completed`,
+      );
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM enrolment_completions WHERE enrolment_id = $1`, [enrolment])).rows[0].n, 1);
+
+      // Another administrator deletes it from the grid: the record holds it, and the page says why.
+      as(w.sadmin, "super_admin");
+      const location = (await remove("programme-enrolments", enrolment)) ?? "";
+      const query = new URL(location, "http://x").searchParams;
+      assert.deepEqual(Object.fromEntries(query), { error: "refused", constraint: "enrolment_completions_enrolment_fk" }, location);
+      try {
+        for (const locale of ["en", "hi", "bo"] as const) {
+          request.locale = locale;
+          request.cookies = { "gml-device": "desktop" };
+          const html = await render(
+            withAppRouter(await AdminGridPage({ params: Promise.resolve({ entity: "programme-enrolments" }), searchParams: Promise.resolve(Object.fromEntries(query)) })),
+          );
+          const said = /data-testid="grid-error"[^>]*>([^<]*)</.exec(html)?.[1];
+          const words = (loadMessages(locale) as any).adminData.dbError.enrolmentHasCompletion as string;
+          assert.equal(said && decodeEntities(said), words, `${locale}: said in words`);
+          assert.doesNotMatch(html, /enrolment_completions_enrolment_fk|violates/, `${locale}: no constraint name`);
+        }
+      } finally {
+        request.locale = "en";
+      }
+      assert.equal((await c.query(`SELECT status FROM programme_enrolments WHERE id = $1`, [enrolment])).rows[0]?.status, "completed", "the enrolment stands");
     } finally {
       await f.cleanup();
     }

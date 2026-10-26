@@ -153,6 +153,9 @@ class RowProblems extends Error {
   }
 }
 
+/** Thrown inside the update's transaction when the entity's guard refuses the edit; the form keeps what was typed. */
+class GuardRefused extends MutationRefused {}
+
 /** The adminData translator for the user making the request. */
 async function translator(): Promise<Translate> {
   return (await getTranslations("adminData")) as unknown as Translate;
@@ -375,7 +378,7 @@ export async function updateRowAction(
         const reason = await entity.guardMutation?.("update", before, { ...before, ...write }, tx as unknown as AdminDb, {
           id: session.user.id,
         });
-        if (reason) throw new MutationRefused(adminMessage(t, reason));
+        if (reason) throw new GuardRefused(adminMessage(t, reason));
         const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb, undefined, session.user.id);
         if (problems) throw new RowProblems(problems);
         const stamped = { ...write, ...stampFor(entity, session.user.id, "update", { before, after: { ...before, ...write } }) };
@@ -403,6 +406,7 @@ export async function updateRowAction(
   try {
     await audited();
   } catch (err) {
+    if (err instanceof GuardRefused) return { ok: false, error: err.message, fields: echo };
     if (err instanceof MutationRefused) return { ok: false, error: err.message };
     if (err instanceof RowProblems) return problemsState(t, entity, echo, err.problems);
     console.error("[admin.row.update] failed", err);

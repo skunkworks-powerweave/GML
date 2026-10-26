@@ -97,6 +97,7 @@ const CRUMB_KEY: Record<string, string> = {
   training: "training",
   consent: "consent",
   retention: "retention",
+  onboarding: "onboarding",
   cohorts: "cohorts",
   participants: "participants",
   reports: "reports",
@@ -174,6 +175,8 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/consent",
   // When each original consent form is due for deletion (spec 172, AP-G).
   "/admin/programmes/consent/retention",
+  // Participants onboarded from a CSV (spec 172, AP-I).
+  "/admin/programmes/onboarding",
   "/admin/programmes/cohorts/[id]",
   "/admin/programmes/participants/[id]",
   "/admin/programmes/reports",

@@ -3,6 +3,7 @@ import { count, eq } from "drizzle-orm";
 import { ASSIGNMENT_KINDS, assignmentSubmissions, assignments, cohorts, phases, programmes } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
+import { cohortHeldByOnRule } from "./completion-rule-items";
 
 // A task set for a programme, or one of its cohorts (spec 172, AS-10/AS-11):
 // an assignment, a reflection, evidence of practice, a capstone. Participants
@@ -11,7 +12,8 @@ import { touches } from "../rules";
 // indicators (AR-01). The cohort and phase must be the programme's own -- the
 // composite foreign keys hold that, and this says it in words first. Once a task
 // has an attempt its review rule, cohort and programme are fixed (_post/022,
-// DB-9; db-errors.ts says it): close the task and set a new one.
+// DB-9; db-errors.ts says it): close the task and set a new one. While an ON
+// completion rule lists it, its cohort is fixed too (completion-rule-items.ts).
 // Test: tests/behaviour/admin-assignments.test.ts.
 
 async function assignmentRules(
@@ -40,14 +42,18 @@ async function assignmentRules(
   return Object.keys(problems).length ? problems : null;
 }
 
-/** A task someone has attempted keeps its record: close it (active off) instead. */
-async function noAttempts(
+/**
+ * A task someone has attempted keeps its record: close it (active off) instead. One an ON
+ * completion rule lists keeps its cohort, judged here in the write's transaction, so a CSV line
+ * meets a rule turned on since the file was read.
+ */
+async function heldTask(
   op: "update" | "delete",
   before: Record<string, unknown>,
-  _next: Record<string, unknown> | undefined,
+  next: Record<string, unknown> | undefined,
   db: AdminDb,
 ): Promise<AdminMessage | null> {
-  if (op !== "delete") return null;
+  if (op !== "delete") return cohortHeldByOnRule(db, "assignmentId", before, next!);
   const [found] = await db.select({ n: count() }).from(assignmentSubmissions).where(eq(assignmentSubmissions.assignmentId, String(before.id)));
   return found && found.n > 0 ? { key: "guard.assignmentHasAttempts", values: { count: found.n } } : null;
 }
@@ -83,6 +89,6 @@ export const assignmentsEntity: AdminEntity = {
   formFields: ["programmeId", "cohortId", "phaseId", "kind", "title", "instructions", "dueOn", "requiresReview", "requiredForCompletion", "active"],
   writeStamp: ({ userId, op }) => (op === "create" ? { createdByUserId: userId } : { updatedAt: new Date() }),
   validate: assignmentRules,
-  guardMutation: noAttempts,
+  guardMutation: heldTask,
   describeRow: (r) => `assignment:${r.title ?? r.id}`,
 };

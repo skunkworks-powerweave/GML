@@ -71,6 +71,20 @@ an administrator sets a new one at `/admin/users` and hands it over. Setting a
 password ends that user's other sessions, which is the right behaviour when you
 are not certain why they lost access.
 
+## Onboarding ASCEND participants and handing over their logins (spec 172, AP-I)
+
+**Where.** `/admin/programmes` → "Onboard participants" (programme admins and super admins). Choose one planned or running cohort of a tracking programme and a CSV of at most 200 rows; the page lists the columns and has a sample to download. Each row needs `fullName`, `institutionKind`, and an e-mail or a phone. Places (`school`, `zone`, `district`, `state`) are written as the participants table names them. A file with an unknown column, or with any column named like a password, is refused whole, and nothing is written: **a file must never carry passwords**.
+
+**What each row does.** It finds her profile (by the e-mail's login, else by name and phone) or makes one, and enrols her in the cohort; with an e-mail it also finds or makes her login and links it. A name alone never matches: a row with no phone whose name an unlinked profile already has is refused, so add her phone or link her by hand on her page. Onboarding never changes a stored profile, never changes an existing login's role, and never reactivates a profile, a login or a withdrawn enrolment: the report says why a row was left alone. A new login is a `member`; programme roles are given in the Programme staff grid. Each row is all or nothing, and one bad row does not stop the others. Uploading the same file again changes nothing (every row "Unchanged"), so after fixing the refused rows you can upload the whole file again.
+
+**People without e-mail** get a profile and an enrolment and no login. A later upload of the same name and phone with her e-mail makes the login and links it.
+
+**Handing over a login.** A new login has a random password that nobody knows: it is not stored, shown, logged or audited, and the report carries none. Until handover nobody can sign in with it, and her page (`/admin/programmes/participants/<id>`) shows "Has never signed in" with a link to Users. At handover, on `/admin/users`, use "Set password" on her account and give her the password through the channel you already use for that; she must choose her own at first sign-in (she lands on Settings). Do not put passwords in a spreadsheet or a group chat. One-time recovery links are not used: link previews in WhatsApp and mail scanners open them and use them up. When IT turns e-mail delivery on (`AUTH_EMAIL_ENABLED=true`), she can also use "Forgot password" herself (`shortcut:` an activation e-mail button is not built).
+
+**When a row reports a leftover account.** "An account exists outside the user list; ask IT": GoTrue already has a login for that address with no row in the user list (an earlier crash). IT removes it in the Supabase dashboard (Authentication → Users), and the row is uploaded again. "The login for … could not be removed": a row failed after its login was made and the rollback could not delete it; remove it the same way before uploading the row again. "The account for … could not be removed and stays on Users, inactive": the rollback could not delete the account's row in the user list, so its login stays too; IT deletes that row from `public.users` first (the login cannot go while it exists), then the login in the dashboard, before the row is uploaded again.
+
+**Audit.** `ascend_onboarding.row` for each applied row, `admin.user.create` for each new login, and one `ascend_onboarding.bulk_import` per upload with the counts (`docs/audit-actions.md`).
+
 ## A video will not play
 
 1. `/admin/transcode-jobs`. Two lists: **Dead jobs, every queue** at the top
