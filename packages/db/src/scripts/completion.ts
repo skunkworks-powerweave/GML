@@ -3,8 +3,10 @@
 // Completion is decided in SQL (_post/025): the triggers on the evidence --
 // marks, attempts, phases -- evaluate an enrolment at the commit of every
 // write. The sweep catches what no write announces: a required session whose
-// time passes with nobody marking anything, and an evaluation the triggers'
-// SKIP LOCKED skipped because another writer held the enrolment.
+// time passes with nobody marking anything, an evaluation the triggers'
+// SKIP LOCKED skipped because another writer held the enrolment, and
+// (_post/026, L-14) a lapse that a correction committed before the completion
+// it voids could not see.
 //
 // The worker runs it once a day, from the retention job (apps/worker/src/index.ts,
 // the `deleteOldNotifications` arm). It is idempotent: an enrolment is
@@ -16,7 +18,7 @@ import { getDb } from "../client.js";
 
 /**
  * Run programme_completion_sweep() over every active rule. Returns the number
- * of completions it recorded.
+ * of completions it recorded (the lapses it flags are audited, not counted).
  *
  * The function name is left to the search path, as the tables of every other
  * statement the worker runs are: the behaviour suite's worker world

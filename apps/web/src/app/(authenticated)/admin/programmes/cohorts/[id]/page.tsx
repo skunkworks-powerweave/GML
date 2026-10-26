@@ -1,26 +1,31 @@
-// /admin/programmes/cohorts/[id] — one cohort (spec 172, R7: AR-01): who is
-// enrolled and their standing -- sessions attended of those held, phases,
-// required tasks done, consent -- with the totals, and for each open
-// enrolment the form that records her outcome. The indicators beside it are
-// warnings, never a gate (no completion rule is decided: BQ-25). Below them,
-// who is staffed on each session, removed duties included (TA-09).
+// /admin/programmes/cohorts/[id] — one cohort (spec 172, R7: AR-01; AP-J): who
+// is enrolled, with her designation, and their standing -- sessions attended
+// of those held, phases, required tasks done, consent -- with the totals.
+// Under each enrolment, every completion rule that applies to her: its figures
+// and what is still needed, as the database counts them (the CSV reads the
+// same), what an inactive rule would decide, and her completion record with
+// its Revoke form; an active cycle rule (RTT) offers a cycle completion by
+// hand. For each open enrolment the form that records her outcome, with a
+// reason either way; the indicators beside it are warnings, never a gate.
+// "Check completion now" runs the cohort's sweep. Below them, who is staffed
+// on each session, removed duties included (TA-09).
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { cohorts, programmes } from "@gml/db/schema";
+import { ascendParticipants, cohorts, programmes } from "@gml/db/schema";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
 import { cohortAllocation } from "@/lib/programmes/allocation";
-import { completionIndicators, requiredTasks } from "@/lib/programmes/completion";
+import { completionIndicators, completionStatus, requiredTasks, type CompletionRecord } from "@/lib/programmes/completion";
 import { cohortProgress } from "@/lib/programmes/progress";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
-import { completionAction } from "./actions";
+import { completionAction, recheckAction, revokeCompletionAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +33,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("admin"))("cohort.metaTitle") };
 }
 
-const DONE = new Set(["completed", "not_completed"]);
-const ERRORS = new Set(["invalid", "not_found", "not_open", "reason_required", "forbidden", "own_request"]);
+const DONE = new Set(["completed", "not_completed", "revoked", "rechecked"]);
+const ERRORS = new Set([
+  "invalid",
+  "not_found",
+  "not_open",
+  "reason_required",
+  "forbidden",
+  "own_request",
+  "revoke_reason_required",
+  "not_live",
+  "other_open",
+  "rule_not_applicable",
+]);
 
 export default async function CohortPage({
   params,
@@ -49,16 +65,54 @@ export default async function CohortPage({
     .where(eq(cohorts.id, id))
     .limit(1);
   if (!cohort) notFound();
-  // One clock, so the header's "held" and the allocation's agree on a session at the boundary.
+  // One clock, so the header's "held", the rules' figures and the allocation agree on a session at the boundary.
   const now = new Date();
   const progress = await cohortProgress(db, id, now);
-  const tasks = await requiredTasks(db, progress.enrolments.map((e) => e.enrolmentId));
+  const enrolmentIds = progress.enrolments.map((e) => e.enrolmentId);
+  const tasks = await requiredTasks(db, enrolmentIds);
+  const completion = await completionStatus(db, enrolmentIds, now);
+  const participantIds = progress.enrolments.flatMap((e) => (e.participantId ? [e.participantId] : []));
+  const designations = new Map(
+    participantIds.length
+      ? (
+          await db
+            .select({ id: ascendParticipants.id, designation: ascendParticipants.designation })
+            .from(ascendParticipants)
+            .where(inArray(ascendParticipants.id, participantIds))
+        ).map((p) => [p.id, p.designation])
+      : [],
+  );
   const allocation = await cohortAllocation(db, id, now);
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
+  const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
+  const dayOf = (d: Date) => d.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const tot = progress.totals;
+  const small = { fontSize: 12, padding: "4px 8px" };
+  const formRow = { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const;
+  /** A completion record, lapsed or not, and the form that revokes it. */
+  const recordLine = (c: CompletionRecord) => (
+    <div data-completion-id={c.id} data-method={c.method} style={{ display: "grid", gap: 4 }}>
+      <div style={{ color: "var(--lichen)" }}>
+        {c.method === "auto"
+          ? t("cohort.completion.auto", { date: day(c.completedOn) })
+          : t("cohort.completion.admin", { date: day(c.completedOn), reason: c.reason ?? "" })}
+      </div>
+      {c.lapsedAt ? (
+        <div role="alert" style={{ color: "var(--rust)" }} data-testid="lapsed">
+          {t("cohort.completion.lapsed", { date: dayOf(c.lapsedAt) })}
+        </div>
+      ) : null}
+      <form action={revokeCompletionAction} style={formRow}>
+        <input type="hidden" name="cohortId" value={id} />
+        <input type="hidden" name="completionId" value={c.id} />
+        <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
+        <SubmitButton className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
+      </form>
+    </div>
+  );
 
   return (
     <div>
@@ -76,6 +130,10 @@ export default async function CohortPage({
         <a href={`/api/admin/programmes/cohorts/${id}/allocation`} className="btn btn-sm" style={{ marginTop: 6, marginInlineStart: 6 }}>
           {t("cohort.allocation.download")}
         </a>
+        <form action={recheckAction} style={{ display: "inline", marginInlineStart: 6 }}>
+          <input type="hidden" name="cohortId" value={id} />
+          <SubmitButton className="btn btn-sm" style={{ marginTop: 6 }}>{t("cohort.recheck")}</SubmitButton>
+        </form>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`cohort.done.${done}`)}</p> : null}
@@ -86,6 +144,8 @@ export default async function CohortPage({
             const req = tasks.get(e.enrolmentId);
             const warnings = completionIndicators(e, req);
             const open = e.status === "active" || e.status === "paused";
+            const status = completion.get(e.enrolmentId);
+            const designation = e.participantId ? designations.get(e.participantId) : null;
             return (
               <li key={e.enrolmentId} data-enrolment-id={e.enrolmentId} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "grid", gap: 6 }}>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
@@ -95,6 +155,7 @@ export default async function CohortPage({
                   ) : (
                     <span style={{ fontWeight: 500, fontSize: 13 }}>{e.name}</span>
                   )}
+                  {designation ? <span style={{ fontSize: 12, color: "var(--ink-2)" }} data-testid="designation">{designation}</span> : null}
                   <span className="chip">{t(`cohort.status.${e.status}`)}</span>
                   <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
                     {t("cohort.attended", { attended: e.attended, held: e.sessions.held })}
@@ -108,6 +169,50 @@ export default async function CohortPage({
                     {e.phases.map((ph) => `${ph.label}: ${t(`cohort.phase.${ph.status}`)}`).join(" · ")}
                   </div>
                 ) : null}
+                {status?.rules.map((r) => {
+                  const pending = r.sessions.required - r.sessions.held;
+                  const missing = [...r.phases.missing, ...r.tasks.missing];
+                  return (
+                    <div
+                      key={r.ruleId}
+                      data-rule-id={r.ruleId}
+                      data-met={r.met}
+                      data-active={r.active}
+                      style={{ display: "grid", gap: 2, fontSize: 11, color: "var(--ink-3)", borderInlineStart: "2px solid var(--line)", paddingInlineStart: 8 }}
+                    >
+                      <div style={{ fontWeight: 500, color: "var(--ink-2)" }}>{t("cohort.rule.heading", { rule: r.label })}</div>
+                      {r.active ? null : <div>{t("cohort.rule.off")}</div>}
+                      {r.minAttendancePct > 0 ? (
+                        <div>
+                          {t("cohort.rule.attendance", {
+                            attended: r.sessions.attended,
+                            required: r.sessions.required,
+                            pct: r.sessions.required ? Math.floor((r.sessions.attended * 100) / r.sessions.required) : 0,
+                            min: r.minAttendancePct,
+                          })}
+                          {pending > 0 ? ` · ${t("cohort.rule.pending", { count: pending })}` : null}
+                        </div>
+                      ) : null}
+                      {r.phases.required ? <div>{t("cohort.rule.phases", { done: r.phases.done, required: r.phases.required })}</div> : null}
+                      {r.tasks.required ? <div>{t("cohort.rule.tasks", { done: r.tasks.done, required: r.tasks.required })}</div> : null}
+                      {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
+                      {r.met && !r.completion && !r.ownAdmin ? <div>{r.active ? t("cohort.rule.met") : t("cohort.rule.wouldComplete")}</div> : null}
+                      {r.ownAdmin && !r.completion ? <div>{t("cohort.rule.ownAdmin")}</div> : null}
+                      {r.revokedBefore && !r.completion ? <div>{t("cohort.rule.revokedBefore")}</div> : null}
+                      {r.completion ? recordLine(r.completion) : null}
+                      {r.active && !r.closesEnrolment && !r.completion && e.status === "active" ? (
+                        <form action={completionAction} style={formRow}>
+                          <input type="hidden" name="cohortId" value={id} />
+                          <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
+                          <input type="hidden" name="ruleId" value={r.ruleId} />
+                          <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
+                          <SubmitButton name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
+                        </form>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule)}</div> : null}
                 {open ? (
                   <>
                     {warnings.length ? (
@@ -117,10 +222,10 @@ export default async function CohortPage({
                         ))}
                       </ul>
                     ) : null}
-                    <form action={completionAction} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <form action={completionAction} style={formRow}>
                       <input type="hidden" name="cohortId" value={id} />
                       <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
-                      <input name="reason" maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={{ fontSize: 12, padding: "4px 8px" }} />
+                      <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
                       <SubmitButton name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
                       <SubmitButton name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
                     </form>
