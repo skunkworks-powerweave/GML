@@ -12,7 +12,7 @@
 //     edit in the grid;
 //   - an old-place subject she never touched, and one added there after the
 //     move, stay hidden; a retired subject is hidden even when started; a kept
-//     `member` login keeps nothing;
+//     `member` login keeps nothing, and her postings page lists nothing kept;
 //   - /rtt marks a kept subject "Started at an earlier school", the postings
 //     page lists exactly the kept subjects, and the transfer's and the
 //     correction's audit rows carry their ids (keptSubjectIds);
@@ -419,12 +419,16 @@ test("a started subject that is retired is hidden; a kept member login keeps not
     const db = drizzle(w.c);
     assert.deepEqual((await keptRttSubjects(db, w.teacherId)).map((k) => k.id), [s.kept], "the card does not list a retired subject");
 
-    // Her teachers row ends; her login is kept, as `member` (BQ-20).
+    // Her teachers row ends; her login is kept, as `member` (BQ-20). The
+    // trigger withdraws her RTT enrolment in the same statement.
+    await w.c.query(`UPDATE teachers SET active = false WHERE id = $1`, [w.teacherId]);
     const member = { ...w.teacher, role: "member" };
     assert.deepEqual((await shown(member, s)).linked, []);
     assert.deepEqual(await subjectPage(member, s.kept), { kind: "notFound" });
     const scope = await rttScope(db, member);
     assert.equal(scope.teacherId, null);
+    assert.deepEqual(await keptRttSubjects(db, w.teacherId), [], "nothing is kept open to an inactive teacher");
+    assert.equal(keptCard(await postingsPage(w)), null, "so her postings page lists nothing");
   } finally {
     await w.cleanup();
   }

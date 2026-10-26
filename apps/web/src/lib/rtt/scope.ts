@@ -151,7 +151,8 @@ export type KeptSubject = { id: string; name: string; firstAt: Date };
  * What a move kept open for a teacher: the active subjects she has started
  * that her current place does not teach, first started first. The postings
  * page lists them, /rtt marks them, and a transfer or correction records
- * their ids in its audit row.
+ * their ids in its audit row. None for an inactive teacher: rttScope shows
+ * her nothing.
  */
 export async function keptRttSubjects(db: Db, teacherId: string): Promise<KeptSubject[]> {
   const [home] = await db
@@ -160,7 +161,7 @@ export async function keptRttSubjects(db: Db, teacherId: string): Promise<KeptSu
     .innerJoin(schools, eq(schools.id, teachers.schoolId))
     .innerJoin(zones, eq(zones.id, schools.zoneId))
     .innerJoin(districts, eq(districts.id, zones.districtId))
-    .where(eq(teachers.id, teacherId))
+    .where(and(eq(teachers.id, teacherId), eq(teachers.active, true)))
     .limit(1);
   if (!home) return [];
   const { userId, ...place } = home;
