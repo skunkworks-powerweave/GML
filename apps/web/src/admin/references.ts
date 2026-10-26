@@ -76,8 +76,8 @@ type LabelSource = {
    * The rows that may be named at all; any other row is secret (a teacher's
    * unsent plan and its lessons, spec 172 AP-M): never offered, never matched
    * by a CSV cell, never named in a cell or as the edit form's current value,
-   * which then shows the id, and never linked to by a write (secretLinks).
-   * Unlike `hide`, also for a link already stored.
+   * which then shows the id. Unlike `hide`, also for a link already stored. A
+   * write never sets or changes a link to one (secretLinks).
    */
   secret?: SQL;
   /**
