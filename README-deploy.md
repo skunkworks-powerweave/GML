@@ -650,6 +650,23 @@ the auth user so the correct password no longer works. Residual access is the
 access token already in their browser — hence §2.2b. Demoting an administrator
 also ends their sessions, and their admin access stops at once.
 
+### Consent forms: the retention gate (spec 172, AP-G)
+
+**Do not set `CONSENT_ORIGINAL_DELETION`** until GML's formal retention policy
+and a privacy and legal review (DPDP Act 2023) have approved deleting original
+consent forms, in writing. It ships commented out in `.env.example`, and
+`docker-compose.yml` passes it to the app with an empty default, which is off:
+`/admin/programmes/consent/retention` then only reports which originals would
+be due (90 days after participation ends), and no code path deletes one. After
+the approval, IT sets `CONSENT_ORIGINAL_DELETION=enabled` in `.env`, names the
+approval in the change request and runs `./scripts/deploy.sh`; a super admin
+then deletes due originals by hand, at most 100 at a time. Nothing runs on a
+schedule. Every deletion run also needs the matching objects removed from the
+DR bucket. Exporting participants' data to CSV or Excel does not remove the
+privacy duties that come with it: a download is still personal data, and the
+retention deletion does not reach it. The runbook is docs/operations.md,
+"Consent form retention".
+
 ### Logs
 
 ```bash

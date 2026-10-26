@@ -197,7 +197,14 @@ type Resolved = { entityType: string; entityId: string; key: string; type: strin
 /** What `fileId` is -- a consent form or an attempt's evidence -- if `actor` may see it. */
 async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved | null> {
   const [consent] = await db
-    .select({ id: consentDocuments.id, participantId: consentDocuments.participantId, status: consentDocuments.status, key: files.objectKey, type: files.mimeType })
+    .select({
+      id: consentDocuments.id,
+      participantId: consentDocuments.participantId,
+      status: consentDocuments.status,
+      originalDeletedAt: consentDocuments.originalDeletedAt,
+      key: files.objectKey,
+      type: files.mimeType,
+    })
     .from(consentDocuments)
     .innerJoin(files, eq(files.id, consentDocuments.fileId))
     .where(and(eq(consentDocuments.fileId, fileId), eq(files.bucket, BUCKETS.documents)))
@@ -209,7 +216,8 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
       entityId: consent.id,
       key: consent.key,
       type: consent.type,
-      erased: consent.status === "erased",
+      // Erased, or its original deleted after retention (lib/consent-retention.ts): the row and its status stay.
+      erased: consent.status === "erased" || consent.originalDeletedAt !== null,
       name: "consent",
       metadata: { fileId, participantId: consent.participantId },
     };
@@ -245,7 +253,8 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
 /**
  * Serve the document `fileId` to `actor`, or say why not. A consent form or
  * an attempt's evidence; anything else, and anything `actor` may not see, is
- * 404. An erased consent is 410 to those who could see it.
+ * 404. An erased consent, or one whose original was deleted after retention,
+ * is 410 to those who could see it.
  */
 export async function openDocument(actor: Actor, fileId: string): Promise<OpenResult> {
   const doc = await resolveDocument(actor, fileId);
