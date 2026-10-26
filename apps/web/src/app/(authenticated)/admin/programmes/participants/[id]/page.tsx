@@ -104,6 +104,7 @@ export default async function AscendParticipantPage({
       loginRole: users.role,
       loginActive: users.active,
       loginDeletedAt: users.deletedAt,
+      loginLastSeenAt: users.lastSeenAt,
     })
     .from(ascendParticipants)
     .leftJoin(schools, eq(schools.id, ascendParticipants.schoolId))
@@ -220,6 +221,13 @@ export default async function AscendParticipantPage({
                 {p.loginActive === false ? <span className="chip">{t("ascendParticipant.login.problem.inactive")}</span> : null}
                 {p.loginRole && !ASCEND_LOGIN_ROLES.includes(p.loginRole) ? <span className="chip">{t("ascendParticipant.login.problem.wrongRole")}</span> : null}
               </p>
+              {/* A login made by onboarding has no password anyone knows until one is set at handover (AP-I). */}
+              {p.loginLastSeenAt === null ? (
+                <p style={{ margin: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }} data-testid="login-never-signed-in">
+                  <span className="chip">{t("ascendParticipant.login.neverSignedIn")}</span>
+                  <Link href="/admin/users" style={{ fontSize: 12 }}>{t("ascendParticipant.login.setPassword")}</Link>
+                </p>
+              ) : null}
             </>
           ) : (
             <>
