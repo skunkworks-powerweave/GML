@@ -21,7 +21,7 @@ import { db } from "@gml/db";
 import { decisionsFor, listApprovals, type QueueEntry } from "@/lib/approvals";
 import { accountRequestDetails } from "@/lib/approvals/account-requests";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
-import { APPROVAL_STATUSES, STATUS_CHIP, grantKind, parseStatus, parseType, recordLink, requireDecider } from "./data";
+import { APPROVAL_STATUSES, STATUS_CHIP, grantKind, parseStatus, parseType, recordLink, requestLogins, requireDecider } from "./data";
 import { DecisionForm } from "./decision-form";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +58,10 @@ export default async function ApprovalsPage({
     db as never,
     entries.filter((e) => e.itemType === "account_request").map((e) => e.itemId),
   );
+  // A null label is a login with no name on file (a reviewer through a scope
+  // reads names only) or no login at all; a decider's id tells them apart.
+  const deciders = await requestLogins(db as never, entries.filter((e) => e.decidedAt && !e.decidedBy).map((e) => e.id));
+  const who = (label: string | null, userId: string | null | undefined) => label ?? (userId ? t("queue.unnamed") : t("queue.someone"));
 
   const chip = (active: boolean): React.CSSProperties => ({
     textDecoration: "none",
@@ -89,7 +93,7 @@ export default async function ApprovalsPage({
         <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
           {e.itemType === "account_request" && !e.submittedBy
             ? t("queue.sentPublic", { date: when(e.submittedAt) })
-            : t("queue.sentBy", { name: e.submittedBy ?? t("queue.someone"), date: when(e.submittedAt) })}
+            : t("queue.sentBy", { name: who(e.submittedBy, e.submittedByUserId), date: when(e.submittedAt) })}
         </p>
         {e.note ? (
           <div style={{ fontSize: 13 }}>
@@ -99,7 +103,7 @@ export default async function ApprovalsPage({
         ) : null}
         {e.status !== "pending" && e.decidedAt ? (
           <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
-            {t("queue.decidedBy", { name: e.decidedBy ?? t("queue.someone"), date: when(e.decidedAt) })}
+            {t("queue.decidedBy", { name: who(e.decidedBy, deciders.get(e.id)?.decidedByUserId), date: when(e.decidedAt) })}
           </p>
         ) : null}
         {e.comment ? (

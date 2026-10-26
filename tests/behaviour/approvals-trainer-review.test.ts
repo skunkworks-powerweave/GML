@@ -126,6 +126,13 @@ test("her pages: C1's attempt in the queue and inline on its request page, no /a
       assert.match(attempt, /href="https:\/\/example\.org\/plan"/, "her link");
       assert.ok(attempt.includes(`href="/api/documents/${photo}"`), "her photo, through the audited route");
       assert.match(attempt, new RegExp(`<li>Attempt 1 · Changes requested · Add a timeline ${w.t}</li>`), "the earlier attempt and its feedback, as text");
+      // On a phone a long word wraps (the task, the answer, the link, the files, the feedback), and the cards sit under "The attempt".
+      const cards = attempt.slice(0, attempt.indexOf('aria-labelledby="approval-decision"'));
+      const blocks = [...cards.matchAll(/<(?:p|ul) style="([^"]*)"/g)].map((m) => m[1]!);
+      assert.equal(blocks.length, 5);
+      assert.ok(blocks.every((s) => s.includes("overflow-wrap:anywhere")), "every block of the attempt wraps a long word");
+      assert.match(cards, /<h3 class="label">The task<\/h3>/);
+      assert.doesNotMatch(cards, /<h2 class="label">/);
       assert.doesNotMatch(page, /href="\/admin\//, "no /admin link on her request page either");
       assert.doesNotMatch(page, /@example\.test/, "and no e-mail");
       assert.match(page, /value="changes_requested"/);
@@ -134,6 +141,20 @@ test("her pages: C1's attempt in the queue and inline on its request page, no /a
       assert.deepEqual(await outcome(() => opened(theirs.approvalId)), { kind: "notFound" }, "C2's request is a 404 to her");
       assert.deepEqual(await outcome(() => SubmissionPage({ params: Promise.resolve({ id: mine.submissionId }) })), { kind: "redirect", location: "/forbidden" }, "the admin page stays an admin's");
       assert.match((await decideAction(undefined, form({ approvalId: mine.approvalId, decision: "rejected", comment: "No" }))).error ?? "", /cannot take that decision/);
+
+      // Names only (SEC-5): a sender and a decider with no name on file are the neutral word to her, never an e-mail, and not "no longer on the system".
+      const nameless: Who = { id: await w.f.user("member", "nameless"), role: "member" };
+      await w.enrol(nameless.id, w.c1, "Nameless");
+      const hers = await w.attempt(nameless);
+      await c.query(`UPDATE users SET name = NULL WHERE id = ANY($1)`, [[nameless.id, w.admin.id]]);
+      const unnamed = (html: string, where: string, times: number) => {
+        assert.equal(html.split("someone whose name is not recorded").length - 1, times, where);
+        assert.doesNotMatch(html, /@example\.test|no longer on the system/, where);
+      };
+      unnamed(await render(await opened(hers.approvalId)), "her request page: the sender and the history", 2);
+      unnamed(await render(await opened(first.approvalId)), "a decided request: the decider and the history", 2);
+      unnamed(await render(await queue()), "the queue: the sender", 1);
+      unnamed(await render(await QueuePage({ searchParams: Promise.resolve({ status: "changes_requested" }) })), "the queue: the decider", 1);
 
       // Deciding nothing: the flag off, or not signed in.
       const off: Who = { id: await w.f.user("member", "off"), role: "member" };
@@ -147,7 +168,10 @@ test("her pages: C1's attempt in the queue and inline on its request page, no /a
       // The admin's pages are as before: the record link on the request page, and the attempt's own page.
       signIn(w.admin);
       assert.ok((await render(await opened(mine.approvalId))).includes(`href="/admin/programmes/submissions/${mine.submissionId}"`));
+      assert.ok((await render(await opened(hers.approvalId))).includes(`nameless.${w.t}@example.test`), "the admin reads a nameless sender's e-mail");
+      assert.ok((await render(await opened(first.approvalId))).includes(`pa.${w.t}@example.test`), "and a nameless decider's");
       const admin = await render(await SubmissionPage({ params: Promise.resolve({ id: mine.submissionId }) }));
+      assert.ok(admin.includes('<h2 class="label">The task</h2>'), "its cards keep their h2 on the admin page");
       assert.ok(admin.includes(`href="/approvals/${mine.approvalId}"`), "Decide on it");
       assert.ok(admin.includes(`href="/admin/programmes/submissions/${first.submissionId}"`), "the earlier attempt opens on its page");
       assert.ok(admin.includes(`href="/api/documents/${photo}"`) && admin.includes(`My second plan ${w.t}`));

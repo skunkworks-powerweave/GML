@@ -12,7 +12,7 @@
 // teacher reviews through her programme role.
 
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db as appDb } from "@gml/db";
 import { approvals, APPROVAL_ITEM_TYPES, type ApprovalItemType } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
@@ -73,12 +73,30 @@ export function parseType(raw: unknown, allowed: ApprovalItemType[]): ApprovalIt
     : undefined;
 }
 
+/** Who sent and who decided a request, as login ids (null: none, or removed since). */
+export type RequestLogins = { submittedByUserId: string | null; decidedByUserId: string | null };
+
+/**
+ * The sender and decider ids of each of `ids`. A reviewer through a scope
+ * reads names only (SEC-5), so a null label is either a login with no name on
+ * file (approvals queue.unnamed) or no login at all (queue.someone): the id
+ * tells them apart.
+ */
+export async function requestLogins(db: Db, ids: string[]): Promise<Map<string, RequestLogins>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: approvals.id, submittedByUserId: approvals.submittedByUserId, decidedByUserId: approvals.decidedByUserId })
+    .from(approvals)
+    .where(inArray(approvals.id, ids));
+  return new Map(rows.map(({ id, ...logins }) => [id, logins]));
+}
+
 export type OpenedApproval = {
   approval: typeof approvals.$inferSelect;
   /** How the viewer decides it (decisionsFor). */
   grant: "role" | "scope";
   summary: ItemSummary | null;
-  history: Awaited<ReturnType<typeof approvalHistory>>;
+  history: (Awaited<ReturnType<typeof approvalHistory>>[number] & RequestLogins)[];
   account: AccountRequestDetails | null;
 };
 
@@ -106,5 +124,12 @@ export async function openApproval(db: Db, actor: Actor, approvalId: string): Pr
       ? accountRequestDetails(db, [approval.itemId]).then((m) => m.get(approval.itemId) ?? null)
       : Promise.resolve(null),
   ]);
-  return { approval, grant, summary: summaries.get(approval.itemId) ?? null, history, account };
+  const logins = await requestLogins(db, history.map((h) => h.id));
+  return {
+    approval,
+    grant,
+    summary: summaries.get(approval.itemId) ?? null,
+    history: history.map((h) => ({ submittedByUserId: null, decidedByUserId: null, ...h, ...logins.get(h.id) })),
+    account,
+  };
 }

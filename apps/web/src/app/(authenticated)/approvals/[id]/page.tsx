@@ -53,13 +53,11 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
   const recordHref = recordLink(actor, summary, openHref);
   const device = await getDeviceType();
   const current = history.find((h) => h.id === approval.id);
+  /** A sender or a decider by her label; without one, a login with no name on file (a reviewer through a scope reads names only) or none at all. */
+  const who = (label: string | null | undefined, userId: string | null) => label ?? (userId ? t("queue.unnamed") : t("queue.someone"));
   // An account request comes from the public form, with no sender; anything
   // else without one was sent by an account removed since.
-  const sender = approval.submittedByUserId
-    ? (current?.submittedBy ?? t("queue.someone"))
-    : account
-      ? t("detail.publicForm")
-      : t("queue.someone");
+  const sender = !approval.submittedByUserId && account ? t("detail.publicForm") : who(current?.submittedBy, approval.submittedByUserId);
 
   /** A label above its value: one column at every width. */
   const field = (label: string, value: React.ReactNode) => (
@@ -129,7 +127,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
             <h2 id="approval-attempt" style={{ fontSize: 16, fontWeight: 600 }}>
               {t("detail.attempt")}
             </h2>
-            <SubmissionDetail submission={attempt} />
+            <SubmissionDetail submission={attempt} headingLevel={3} />
           </section>
         ) : null}
 
@@ -146,7 +144,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           ) : (
             <>
               <dl style={{ display: "grid", gap: 10, margin: 0 }}>
-                {field(t("detail.decidedBy"), current?.decidedBy ?? t("queue.someone"))}
+                {field(t("detail.decidedBy"), who(current?.decidedBy, approval.decidedByUserId))}
                 {approval.decidedAt ? field(t("detail.decidedOn"), when(approval.decidedAt)) : null}
                 {approval.comment
                   ? field(account && approval.status === "rejected" ? t("detail.reason") : t("queue.comment"), approval.comment)
@@ -178,12 +176,12 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
                 <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
                   {account && !h.submittedBy
                     ? t("queue.sentPublic", { date: when(h.submittedAt) })
-                    : t("queue.sentBy", { name: h.submittedBy ?? t("queue.someone"), date: when(h.submittedAt) })}
+                    : t("queue.sentBy", { name: who(h.submittedBy, h.submittedByUserId), date: when(h.submittedAt) })}
                 </p>
                 {h.note ? <p style={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{h.note}</p> : null}
                 {h.decidedAt ? (
                   <p style={{ fontSize: 12, color: "var(--ink-3)" }}>
-                    {t("queue.decidedBy", { name: h.decidedBy ?? t("queue.someone"), date: when(h.decidedAt) })}
+                    {t("queue.decidedBy", { name: who(h.decidedBy, h.decidedByUserId), date: when(h.decidedAt) })}
                   </p>
                 ) : null}
                 {h.comment ? (
