@@ -35,9 +35,10 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
  * A phone number as the programme writes it: E.164, "+" and 8-15 digits; a bare
  * 10-digit number is an Indian mobile (the same rule as the users page,
  * admin/users/actions.ts normalisePhone, which is private to that "use server"
- * file). null = not a number.
+ * file). null = not a number. Exported so a participant import outside the grid
+ * applies the same rule.
  */
-function normalisePhone(raw: string): string | null {
+export function normalisePhone(raw: string): string | null {
   const s = raw.replace(/[\s\-().]/g, "");
   if (/^\+\d{8,15}$/.test(s)) return s;
   if (/^\d{10}$/.test(s)) return `+91${s}`;
