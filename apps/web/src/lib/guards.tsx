@@ -33,17 +33,18 @@ export async function requireCapability(capability: Capability, sessionId: strin
 }
 
 /**
- * Who may take attendance at `sessionId` (spec 172, RT-17; Doc B: trainers
- * record attendance for their own sessions): programme admins at any session,
- * a trainer at a session she is staffed on, while that duty is live.
+ * The attendance sheet of `sessionId` (spec 172, AP-D): programme admins record
+ * and correct it at any session; a live duty with attendance.view (a trainer,
+ * an assistant) reads her own session's. Anyone else: notFound(). Saving is the
+ * admins' alone (requireRole in app/(authenticated)/attendance/[rttSessionId]/actions.ts).
  */
-export async function requireAttendanceMarker(sessionId: string) {
+export async function requireAttendanceViewer(sessionId: string) {
   const session = await auth();
   if (!session?.user) redirect("/login");
-  if (hasAnyRole(session.user.role, ADMIN_ROLES)) return { session, isAdmin: true, viewer: "admin" as const };
-  const { duty } = await requireCapability("attendance.mark", sessionId);
+  if (hasAnyRole(session.user.role, ADMIN_ROLES)) return { session, canEdit: true, viewer: "admin" as const };
+  const { duty } = await requireCapability("attendance.view", sessionId);
   // `viewer`: what the sheet may show her (lib/programmes/visibility.ts).
-  return { session, isAdmin: false, viewer: duty.duty };
+  return { session, canEdit: false, viewer: duty.duty };
 }
 
 export async function getSessionOrRedirect(nextPath = "/") {

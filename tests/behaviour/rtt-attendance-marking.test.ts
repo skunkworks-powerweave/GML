@@ -16,12 +16,13 @@
 // ── WHAT IS CHECKED ──────────────────────────────────────────────────────────
 //
 // Who may open and save (programme and super admins; nobody else, on the
-// server); whose names the roster holds (the active teachers where the
+// server: spec 172, AP-D, a staffed trainer or assistant reads the sheet and
+// saves nothing); whose names the roster holds (the active teachers where the
 // subject is taught, lib/rtt/scope.ts); that a save upserts one row per
 // teacher stamped with who marked it and when, and leaves an unchanged mark's
 // stamp alone; "Mark all present"; that a crafted post is refused whole; that
-// "late" reaches the teacher; the audit row; the data-table entity; and the
-// pages in Bhoti.
+// "late" reaches the teacher; the audit row, written in the save's
+// transaction; the data-table entity; and the pages in Bhoti.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -140,7 +141,7 @@ test("only programme admins and super admins open /attendance and any session, a
       assert.deepEqual(await renderSession(who, sessionId), { kind: "notFound" }, `${who.role}: the session`);
       assert.deepEqual(
         await save(who, sessionId, { [w.teacherId]: "present" }),
-        { kind: "notFound" },
+        { kind: "redirect", location: "/forbidden" },
         `${who.role}: the action refuses, whatever the page showed`,
       );
     }
@@ -162,58 +163,102 @@ test("only programme admins and super admins open /attendance and any session, a
   });
 });
 
-test("a trainer staffed on a session takes its attendance; not another session, not once the duty ends, not as an assistant", { skip }, async () => {
+test("a trainer staffed on a session views its attendance read-only; nobody but an admin saves", { skip }, async () => {
   await withWorld(async (w) => {
     const RTT = "00000000-0000-0000-0000-000000000101";
     const { sessionId } = await w.sessionFor("zone");
     const other = await w.sessionFor("zone");
-    const trainer = await w.user("Trainer", "member");
-    const assistant = await w.user("Assistant", "member");
-    const staff = async (who: TestUser, role: string, duty: string) => {
+    const staffIds: string[] = [];
+    const staff = async (name: string, role: string, duty: string, engagement = "staff") => {
+      const who = await w.user(name, "member");
       const { rows } = await w.c.query(
-        `INSERT INTO programme_staff (user_id, programme_id, staff_role, valid_from) VALUES ($1, $2, $3, current_date - 30) RETURNING id`,
-        [who.id, RTT, role],
+        `INSERT INTO programme_staff (user_id, programme_id, staff_role, engagement, valid_from) VALUES ($1, $2, $3, $4, current_date - 30) RETURNING id`,
+        [who.id, RTT, role, engagement],
       );
-      const d = await w.c.query(
-        `INSERT INTO session_staff (rtt_session_id, programme_staff_id, user_id, responsibility) VALUES ($1, $2, $3, $4) RETURNING id`,
+      staffIds.push(rows[0].id);
+      await w.c.query(
+        `INSERT INTO session_staff (rtt_session_id, programme_staff_id, user_id, responsibility) VALUES ($1, $2, $3, $4)`,
         [sessionId, rows[0].id, who.id, duty],
       );
-      return { staffId: rows[0].id as string, dutyId: d.rows[0].id as string };
+      return { who, staffId: rows[0].id as string };
     };
-    const t = await staff(trainer, "trainer", "trainer");
-    const a = await staff(assistant, "assistant_trainer", "assistant_trainer");
     try {
-      assert.ok(rosterIds(await sessionHtml(trainer, sessionId)).includes(w.teacherId), "she opens her session");
-      assert.deepEqual(await save(trainer, sessionId, { [w.teacherId]: "late" }), { kind: "redirect", location: `/attendance/${sessionId}?saved=1` });
-      assert.equal((await marks(w, sessionId)).get(w.teacherId)?.marked_by_user_id, trainer.id, "the mark says she took it");
-      // She never marks herself (plan E.9 B): a roster row that is her own login's is off her roster.
+      const trainer = await staff("Trainer", "trainer", "trainer");
+      const assistant = await staff("Assistant", "assistant_trainer", "assistant_trainer");
+      const volunteer = await staff("Volunteer", "trainer", "trainer", "volunteer");
+      const observer = await staff("Watcher", "training_observer", "training_observer");
+      const support = await staff("Helper", "support", "support");
+      // An admin's mark, which the readers see.
+      assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "late" }), { kind: "redirect", location: `/attendance/${sessionId}?saved=1` });
+      for (const { who } of [trainer, assistant, volunteer]) {
+        const html = await sessionHtml(who, sessionId);
+        assert.ok(rosterIds(html).includes(w.teacherId), `${who.name}: the roster is shown`);
+        assert.equal(openingTags(html, "form").length, 0, `${who.name}: no form`);
+        assert.deepEqual(openingTags(html, "input"), [], `${who.name}: no radios, no hidden session id`);
+        assert.match(text(html), /Attendance is recorded and corrected by GML administrators\. This is a read-only view\./);
+        assert.match(text(html), new RegExp(`Late Marked by Admin ${w.T}`), `${who.name}: the mark and who took it`);
+        assert.match(text(html), /Not marked yet/, `${who.name}: an unmarked row says so`);
+        assert.ok(!text(html).includes("Mark all present"), `${who.name}: no buttons`);
+      }
+      for (const { who } of [trainer, assistant, volunteer, observer, support]) {
+        assert.deepEqual(await save(who, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: "/forbidden" }, `${who.name}: the action refuses`);
+        assert.deepEqual(await save(who, sessionId, {}, "all_present"), { kind: "redirect", location: "/forbidden" }, `${who.name}: nor Mark all present`);
+      }
+      const after = await marks(w, sessionId);
+      assert.equal(after.size, 1, "nothing else was written");
+      assert.equal(after.get(w.teacherId)?.status, "late", "and the admin's mark stands");
+      assert.equal(after.get(w.teacherId)?.marked_by_user_id, w.admin.id);
+      for (const { who } of [observer, support]) {
+        assert.deepEqual(await renderSession(who, sessionId), { kind: "notFound" }, `${who.name}: no sheet for this duty`);
+      }
+
+      // Her own row is not on the sheet she reads.
       const { rows: [own] } = await w.c.query(`SELECT user_id FROM teachers WHERE id = $1`, [w.teacherId]);
-      await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [trainer.id, w.teacherId]);
+      await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [trainer.who.id, w.teacherId]);
       try {
-        assert.ok(!rosterIds(await sessionHtml(trainer, sessionId)).includes(w.teacherId), "her own row is not on her roster");
-        assert.deepEqual(await save(trainer, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=not_on_roster` });
-        assert.equal((await save(trainer, sessionId, {}, "all_present")).kind, "redirect");
-        assert.equal((await marks(w, sessionId)).get(w.teacherId)?.status, "late", "nor through Mark all present");
-        assert.ok(rosterIds(await sessionHtml(w.admin, sessionId)).includes(w.teacherId), "an admin still marks her");
+        assert.ok(!rosterIds(await sessionHtml(trainer.who, sessionId)).includes(w.teacherId), "her own row is not on her roster");
       } finally {
         await w.c.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [own.user_id, w.teacherId]);
       }
-      assert.deepEqual(await listHtml(trainer), { kind: "redirect", location: "/forbidden" }, "the all-sessions list stays admin-only");
-      assert.deepEqual(await renderSession(trainer, other.sessionId), { kind: "notFound" }, "a session she is not staffed on");
-      assert.deepEqual(await save(trainer, other.sessionId, { [w.teacherId]: "present" }), { kind: "notFound" });
-      assert.deepEqual(await save(assistant, sessionId, { [w.teacherId]: "present" }), { kind: "notFound" }, "assistants do not mark (BQ-16)");
+      assert.deepEqual(await listHtml(trainer.who), { kind: "redirect", location: "/forbidden" }, "the all-sessions list stays admin-only");
+      assert.deepEqual(await renderSession(trainer.who, other.sessionId), { kind: "notFound" }, "a session she is not staffed on");
 
-      await w.c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 'test' WHERE id = $1`, [t.staffId]);
-      assert.deepEqual(await save(trainer, sessionId, { [w.teacherId]: "present" }), { kind: "notFound" }, "revoked: refused on the next request");
-      assert.equal((await marks(w, sessionId)).get(w.teacherId)?.status, "late", "nothing changed after the revoke");
+      await w.c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 'test' WHERE id = $1`, [trainer.staffId]);
+      assert.deepEqual(await renderSession(trainer.who, sessionId), { kind: "notFound" }, "revoked: the sheet is gone on the next request");
 
       await w.c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [sessionId]);
       assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=cancelled` });
       assert.match(text(await sessionHtml(w.admin, sessionId)), /This session was cancelled; attendance is not taken\./);
     } finally {
       await w.c.query(`DELETE FROM rtt_attendance WHERE rtt_session_id = $1`, [sessionId]);
-      await w.c.query(`DELETE FROM session_staff WHERE id = ANY($1)`, [[t.dutyId, a.dutyId]]);
-      await w.c.query(`DELETE FROM programme_staff WHERE id = ANY($1)`, [[t.staffId, a.staffId]]);
+      await w.c.query(`DELETE FROM session_staff WHERE programme_staff_id = ANY($1)`, [staffIds]);
+      await w.c.query(`DELETE FROM programme_staff WHERE id = ANY($1)`, [staffIds]);
+    }
+  });
+});
+
+test("the marks and their audit row commit together: a failed audit write leaves no mark", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { sessionId } = await w.sessionFor("zone");
+    const trigger = `test_fault_${randomUUID().replace(/-/g, "")}`;
+    try {
+      await w.c.query(
+        `CREATE FUNCTION public.${trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'fault injected by a test'; END $f$`,
+      );
+      await w.c.query(
+        `CREATE TRIGGER ${trigger} BEFORE INSERT ON audit_log FOR EACH ROW WHEN (NEW.entity_id::text = '${sessionId}') EXECUTE FUNCTION public.${trigger}()`,
+      );
+      await assert.rejects(save(w.admin, sessionId, { [w.teacherId]: "present", [w.sameZone.teacherId]: "late" }), (err: Error & { cause?: Error }) =>
+        /fault injected by a test/.test(`${err.message} ${err.cause?.message ?? ""}`),
+      );
+      await w.c.query(`DROP TRIGGER ${trigger} ON audit_log`);
+      assert.equal((await marks(w, sessionId)).size, 0, "the marks rolled back with their audit row");
+
+      assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?saved=1` });
+      assert.equal((await marks(w, sessionId)).size, 1, "and the save works once the audit does");
+    } finally {
+      await w.c.query(`DROP TRIGGER IF EXISTS ${trigger} ON audit_log`);
+      await w.c.query(`DROP FUNCTION IF EXISTS public.${trigger}()`);
     }
   });
 });
@@ -285,7 +330,17 @@ test("saving upserts one row per teacher, stamped with who marked it and when; a
     assert.equal(audit.length, 1);
     assert.equal(audit[0].entity_type, "rtt_session");
     assert.equal(audit[0].entity_id, sessionId);
-    assert.deepEqual(audit[0].metadata, { changed: 2, counts: { present: 0, absent: 1, excused: 0, late: 1 }, allPresent: false });
+    const { changes, ...rest } = audit[0].metadata;
+    assert.deepEqual(rest, { changed: 2, counts: { present: 0, absent: 1, excused: 0, late: 1 }, allPresent: false });
+    const byTeacher = (list: Array<{ teacherId: string }>) => [...list].sort((a, b) => a.teacherId.localeCompare(b.teacherId));
+    assert.deepEqual(
+      byTeacher(changes),
+      byTeacher([
+        { teacherId: w.teacherId, from: null, to: "late" },
+        { teacherId: w.otherZone.teacherId, from: null, to: "absent" },
+      ]),
+      "each mark written, from nothing",
+    );
     const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
     const row = doc.split("\n").find((l) => l.startsWith("| `rtt.attendance.marked` |"));
     assert.ok(row, "rtt.attendance.marked is documented");
@@ -305,6 +360,10 @@ test("saving upserts one row per teacher, stamped with who marked it and when; a
     assert.equal(two.get(w.teacherId)?.marked_at.getTime(), one.get(w.teacherId)?.marked_at.getTime());
     assert.equal(two.get(w.otherZone.teacherId)?.status, "excused");
     assert.equal(two.get(w.otherZone.teacherId)?.marked_by_user_id, w.superAdmin.id, "changed: now the super admin's");
+    const [secondAudit] = (
+      await w.c.query(`SELECT metadata FROM audit_log WHERE action = 'rtt.attendance.marked' AND user_id = $1 AND entity_id = $2`, [w.superAdmin.id, sessionId])
+    ).rows;
+    assert.deepEqual(secondAudit?.metadata.changes, [{ teacherId: w.otherZone.teacherId, from: "absent", to: "excused" }], "only the changed mark, from what to what");
 
     // The page shows each mark, who took it, and the choice checked.
     const html = await sessionHtml(w.admin, sessionId, { saved: "1" });
@@ -390,11 +449,13 @@ test("a teacher marked late sees Late on her subject page, and it counts as atte
 
 // ── the data table ───────────────────────────────────────────────────────────
 
-test("the rtt-attendance data table: programme admins may write it, 'late' is a choice, and a grid write says who marked it", { skip }, async () => {
+test("the rtt-attendance data table: only admins read and write it, 'late' is a choice, and a grid write says who marked it", { skip }, async () => {
   await withWorld(async (w) => {
     const { ADMIN_ENTITIES } = await import("../../apps/web/src/admin/registry.ts");
     const entity = ADMIN_ENTITIES["rtt-attendance"]!;
     assert.deepEqual([...(entity.mutateRoles ?? [])].sort(), ["programme_admin", "super_admin"]);
+    assert.deepEqual([...entity.readRoles].sort(), ["programme_admin", "super_admin"], "admins only read it too (AP-D)");
+    assert.equal(entity.auditInTransaction, true, "a grid or CSV correction commits with its audit row");
     const { sessionId } = await w.sessionFor("zone");
 
     signIn(w.admin);
@@ -414,7 +475,7 @@ test("the rtt-attendance data table: programme admins may write it, 'late' is a 
         createRowAction(undefined, form({ entitySlug: "rtt-attendance", rttSessionId: sessionId, teacherId: w.sameZone.teacherId, status: "present" })),
       ),
       { kind: "redirect", location: "/forbidden" },
-      "a mentor reads the table and writes nothing",
+      "a mentor writes nothing",
     );
   });
 });

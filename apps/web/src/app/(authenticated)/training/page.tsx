@@ -2,7 +2,8 @@
 //
 // The sessions this login is staffed on, from its live duties
 // (lib/training/access.ts, read on this request), each with what the duty lets
-// it do: a trainer takes attendance, a training observer observes. Nothing
+// it do: a trainer or an assistant views its attendance (GML administrators
+// record it, AP-D), a training observer observes. Nothing
 // else is listed -- no other session, no roster of other people. A login with
 // no live duty sees an empty state.
 
@@ -69,9 +70,9 @@ export default async function TrainingPage() {
               <span className="chip">{t(`duty.${duty}`)}</span>
               {live ? null : <span className="chip">{t("cancelled")}</span>}
             </div>
-            {live && can.includes("attendance.mark") ? (
+            {can.includes("attendance.view") ? (
               <div>
-                <Link href={`/attendance/${s.id}`} className="btn btn-sm">{t("takeAttendance")}</Link>
+                <Link href={`/attendance/${s.id}`} className="btn btn-sm">{t("viewAttendance")}</Link>
               </div>
             ) : null}
             {can.includes("observation.write") ? (

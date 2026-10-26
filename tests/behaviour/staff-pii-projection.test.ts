@@ -10,11 +10,11 @@
 // page used to fall back to (review finding SEC-5). An admin's views are as
 // they were: the email stays on the marked-by line.
 //
-// Surfaces that exist today: the attendance sheet (a trainer; an RTT session's
-// and a cohort's), the observation page (a training observer) and the /training
-// workspace (every duty). An assistant has no roster page until BQ-16 is
-// answered, so hers is checked at the library the pages read, as are the
-// observer's and the volunteer's.
+// Surfaces that exist today: the attendance sheet (a trainer and an assistant
+// read it, AP-D; an RTT session's and a cohort's), the observation page (a
+// training observer) and the /training workspace (every duty). Each duty's
+// fields are also checked at the library the pages read, the observer's and
+// the volunteer's among them.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -94,7 +94,7 @@ test("E.5: each duty is projected to exactly its fields, and no duty has a way t
   }
 });
 
-test("a cohort's sheet shows a trainer exactly her fields; the assistant, the observer and the volunteer have no roster", { skip }, async () => {
+test("a cohort's sheet shows a trainer and an assistant exactly their fields; the observer and the volunteer have no roster", { skip }, async () => {
   await withClient(async (c) => {
     const t = tag("piicoh");
     const f = fixture(c, t);
@@ -190,8 +190,15 @@ test("a cohort's sheet shows a trainer exactly her fields; the assistant, the ob
       assert.ok(text(theirs).includes(`Dolma ${t}`));
       assertAbsent(theirs, [secrets.dolmaPhone, secrets.headPhone, secrets.joined, secrets.retires, secrets.consentKey, secrets.consentName], "the admin's sheet");
 
+      // ── the assistant's sheet: read-only (AP-D), her fields only, no consent ──
+      const helping = text(html(await sheet(assistant, session)));
+      for (const shown of [`Dolma ${t}`, `Principal ${t}`, "Training language: Hindi", `Headmaster ${t}`]) {
+        assert.ok(helping.includes(shown), `the assistant sees ${shown}`);
+      }
+      assert.doesNotMatch(helping, /Consent verified|No consent form/, "an assistant: no consent flag");
+      assertAbsent(html(await sheet(assistant, session)), everyone, "the assistant's sheet");
+
       // ── who has no sheet ──
-      assert.deepEqual(await sheet(assistant, session), { kind: "notFound" }, "an assistant does not mark attendance (BQ-16)");
       assert.deepEqual(await sheet(observer, session), { kind: "notFound" });
       assert.deepEqual(await sheet(volunteer, session), { kind: "notFound" });
 
@@ -205,20 +212,20 @@ test("a cohort's sheet shows a trainer exactly her fields; the assistant, the ob
       assert.deepEqual(await observe(volunteer, session), { kind: "notFound" });
 
       // ── /training, every duty: their sessions and no one's details ──
-      for (const [who, label, takesAttendance, observes] of [
+      for (const [who, label, viewsAttendance, observes] of [
         [trainer, "Trainer", true, false],
-        [assistant, "Assistant trainer", false, false],
+        [assistant, "Assistant trainer", true, false],
         [observer, "Training observer", false, true],
         [volunteer, "Support", false, false],
       ] as const) {
         const page = html(await training(who));
         assert.ok(text(page).includes(label), `${label}: the duty is named`);
-        assert.equal(page.includes(`href="/attendance/${session}"`), takesAttendance, `${label}: attendance link`);
+        assert.equal(page.includes(`href="/attendance/${session}"`), viewsAttendance, `${label}: attendance link`);
         assert.equal(page.includes(`href="/training/observe/${session}"`), observes, `${label}: observation link`);
         assertAbsent(page, [...everyone, `Dolma ${t}`, `Tsering ${t}`, `Headmaster ${t}`], `${label}'s /training`);
       }
 
-      // ── the library the sheet reads, as each duty: the assistant has no page, so this is where hers is seen ──
+      // ── the library the sheet reads, as each duty ──
       const { cohortRoster, cohortSession } = await cohortLib();
       const s = (await cohortSession(appDb(), session))!;
       const as = async (viewer: "trainer" | "assistant_trainer" | "training_observer" | "support" | "admin") => {

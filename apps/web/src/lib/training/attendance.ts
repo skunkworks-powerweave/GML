@@ -207,13 +207,25 @@ export async function markCohortAttendance(
     const status = wanted.get(id);
     if (m !== null && !(status && ATTENDED.includes(status))) return { ok: false, error: "minutes_not_attended" };
   }
-  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts() };
+  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
+  // Locked and inserted in a fixed order, as markAttendance does; the same shortcut for a mark a concurrent
+  // save writes first.
+  const before = new Map(
+    (
+      await db
+        .select({ enrolmentId: rttAttendance.enrolmentId, status: rttAttendance.status, minutes: rttAttendance.minutesAttended })
+        .from(rttAttendance)
+        .where(and(eq(rttAttendance.rttSessionId, session.id), inArray(rttAttendance.enrolmentId, [...wanted.keys()])))
+        .orderBy(rttAttendance.id)
+        .for("update")
+    ).map((r) => [r.enrolmentId, r]),
+  );
   const markedAt = new Date();
   const written = await db
     .insert(rttAttendance)
     .values(
-      [...wanted].map(([enrolmentId, status]) => ({
+      [...wanted].sort(([a], [b]) => a.localeCompare(b)).map(([enrolmentId, status]) => ({
         rttSessionId: session.id,
         enrolmentId,
         status,
@@ -236,8 +248,13 @@ export async function markCohortAttendance(
         ? sql`${rttAttendance.status} IS DISTINCT FROM excluded.status OR ${rttAttendance.minutesAttended} IS DISTINCT FROM excluded.minutes_attended`
         : sql`${rttAttendance.status} IS DISTINCT FROM excluded.status`,
     })
-    .returning({ status: rttAttendance.status });
+    .returning({ enrolmentId: rttAttendance.enrolmentId, status: rttAttendance.status, minutes: rttAttendance.minutesAttended });
   const counts = emptyCounts();
   for (const w of written) counts[w.status] += 1;
-  return { ok: true, changed: written.length, counts };
+  const changes = written.map((w) => {
+    const was = before.get(w.enrolmentId);
+    const change = { enrolmentId: w.enrolmentId!, from: was?.status ?? null, to: w.status };
+    return withMinutes ? { ...change, minutesFrom: was?.minutes ?? null, minutesTo: w.minutes } : change;
+  });
+  return { ok: true, changed: written.length, counts, changes };
 }
