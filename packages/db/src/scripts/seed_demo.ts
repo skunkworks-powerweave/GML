@@ -5,7 +5,8 @@
 // It refuses to run unless both the database and Supabase Auth are on this
 // machine (localhost / 127.0.0.1): it creates logins with known passwords, so
 // it must never reach a real project. It runs once: a database that already has
-// the demo cohort is left alone.
+// the demo cohort is left alone (a stack seeded by an older version of this file
+// needs `up.sh --reset` to get the newer demo data).
 //
 // Every account is created through the Auth admin API, exactly as /admin/users
 // does, so the on_auth_user_created trigger writes the profile and the
@@ -14,9 +15,10 @@
 // and nowhere else. The section passwords set by seed_all.ts through
 // GATE_PASSWORD_* are copied there too, so the demo can open those sections.
 //
-// The rows below are DEMO DATA, not product decisions: the designation list,
-// for one, is BQ-23's proposed default, added here as data so the forms have
-// something to choose; no migration seeds it.
+// The rows below are DEMO DATA, not product decisions: the two closing rules,
+// for one, are examples left inactive for an administrator to turn on; no
+// migration seeds a rule. Every row respects the catalog invariants, so
+// catalog-check.ts reports none broken on a freshly seeded demo stack.
 
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
@@ -32,7 +34,8 @@ const RTT_ALL = "00000000-0000-0000-0000-000000000201";
 const DOMAIN = "demo.gml.test";
 
 type Role = "member" | "teacher" | "observer" | "mentor" | "programme_admin" | "super_admin";
-type Cast = { key: string; name: string; role: Role; persona: string; journeys: string[] };
+// `locked`: the login is refused at sign-in by design (every programme role revoked).
+type Cast = { key: string; name: string; role: Role; persona: string; journeys: string[]; locked?: true };
 
 /** The people of the demo. `key` is also the e-mail's local part. */
 const CAST: Cast[] = [
@@ -41,13 +44,15 @@ const CAST: Cast[] = [
   { key: "tsering", name: "Tsering Dolma", role: "teacher", persona: "RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt", journeys: ["dashboard", "RTT phase and subjects", "My teaching", "observation cycle"] },
   { key: "anjali", name: "Dr. Anjali Bhatt", role: "mentor", persona: "Mentor of five teachers", journeys: ["mentorship pairings", "log a meeting outcome"] },
   { key: "observer", name: "Lobzang Tundup", role: "observer", persona: "Classroom observer for OBS-2026-001 to 004", journeys: ["observation cycles"] },
-  { key: "stanzin", name: "Stanzin Dorjey", role: "member", persona: "ASCEND trainer for ASCEND 0.1", journeys: ["/training", "take attendance with minutes", "never on his own roster"] },
+  { key: "stanzin", name: "Stanzin Dorjey", role: "member", persona: "ASCEND trainer for ASCEND 0.1", journeys: ["/training", "view attendance (read-only)", "review ASCEND submissions", "never on his own roster"] },
   { key: "deachen", name: "Deachen Angmo", role: "member", persona: "ASCEND assistant trainer", journeys: ["/training (read-only roster)"] },
-  { key: "rinchen", name: "Rinchen Angmo", role: "teacher", persona: "RTT teacher (GHS Leh) and certified indigenous trainer", journeys: ["teacher pages plus Training", "mark RTT webinar attendance"] },
+  { key: "rinchen", name: "Rinchen Angmo", role: "teacher", persona: "RTT teacher (GHS Leh) and certified indigenous trainer", journeys: ["teacher pages plus Training", "view RTT webinar attendance (read-only)"] },
   { key: "karma", name: "Karma Yangzom", role: "member", persona: "Volunteer training observer (RTT)", journeys: ["observe Rinchen's webinar", "submit training feedback"] },
   { key: "tashi", name: "Tashi Palmo", role: "member", persona: "ASCEND participant: ZEO, Nyoma zone", journeys: ["My programmes", "upload consent", "submit an assignment", "resubmit after changes"] },
   { key: "padma", name: "Padma Lhamo", role: "teacher", persona: "Multi-role: RTT teacher (GMS Nyoma) and ASCEND participant (headmistress)", journeys: ["teacher pages plus My programmes"] },
   { key: "iqbal", name: "Prof. Iqbal Hussain", role: "mentor", persona: "Multi-role: mentor and RTT trainer", journeys: ["mentorship plus Training"] },
+  { key: "dawa", name: "Dawa Chondol", role: "teacher", persona: "Teacher whose record is closed but who is an RTT trainer: a kept login", journeys: ["Training and Inbox only", "trainer on the Activity-based EVS webinar"] },
+  { key: "nawang", name: "Nawang Gyalson", role: "member", persona: "Member whose only programme role was revoked: a locked login", journeys: ["sign-in is refused"], locked: true },
 ];
 
 function mustBeLocal(name: string, raw: string | undefined): string {
@@ -118,15 +123,16 @@ export async function main(): Promise<void> {
     for (const k of ["tsering", "rinchen", "padma"] as const) {
       await db.query(`UPDATE teachers SET user_id = $1 WHERE id = $2`, [ids[k], teacher[k]]);
     }
+    // dawa's record is closed: inserted inactive, so _post/024 gives her no RTT enrolment. Her RTT trainer role below keeps her login.
+    await db.query(
+      `INSERT INTO teachers (user_id, school_id, full_name, phone, active) VALUES ($1, (SELECT id FROM schools WHERE code = 'GPS-CHU'), 'Dawa Chondol', '+91 9419100011', false)`,
+      [ids.dawa],
+    );
     await db.query(`UPDATE mentors SET user_id = $1 WHERE name = 'Dr. Anjali Bhatt'`, [ids.anjali]);
     await db.query(`UPDATE mentors SET user_id = $1 WHERE name = 'Prof. Iqbal Hussain'`, [ids.iqbal]);
     await db.query(`UPDATE observation_cycles SET observer_id = $1 WHERE code IN ('OBS-2026-001', 'OBS-2026-002', 'OBS-2026-003', 'OBS-2026-004')`, [ids.observer]);
 
-    // ── ASCEND: designations (demo data), cohort, participants ────────────
-    const designation: Record<string, string> = {};
-    for (const [i, label] of ["ZEO", "ZRP", "Principal", "Headmaster", "DIET staff", "Other"].entries()) {
-      designation[label] = await one(`INSERT INTO designations (label, sequence) VALUES ($1, $2) RETURNING id`, [label, i + 1]);
-    }
+    // ── ASCEND: cohort, participants (designation is free text, AP-H) ─────
     const cohort = await one(
       `INSERT INTO cohorts (programme_id, code, label, starts_on, ends_on, status) VALUES ($1, 'ASCEND-0.1', 'ASCEND 0.1', $2, $3, 'running') RETURNING id`,
       [ASCEND, day(-20), day(120)],
@@ -144,26 +150,34 @@ export async function main(): Promise<void> {
       ).rows[0] as { school: string; zone: string; district: string; state: string };
     const nyoma = await place("GMS-NYM");
     const kargil = await place("GHS-KGL");
+    const leh = await place("GHS-LEH");
 
     const participant = {
       tashi: await one(
         `INSERT INTO ascend_participants (user_id, full_name, phone, institution_kind, institution_name, zone_id, district_id, state_id,
-           designation_id, role_joined_year, expected_retirement_year, leadership_years, preferred_training_language)
-         VALUES ($1, 'Tashi Palmo', '+919419100021', 'institution', 'Zonal Education Office, Nyoma', $2, $3, $4, $5, 2019, 2034, 7, 'hi') RETURNING id`,
-        [ids.tashi, nyoma.zone, nyoma.district, nyoma.state, designation.ZEO],
+           designation, role_joined_year, expected_retirement_year, leadership_years, preferred_training_language)
+         VALUES ($1, 'Tashi Palmo', '+919419100021', 'institution', 'Zonal Education Office, Nyoma', $2, $3, $4, 'ZEO', 2019, 2034, 7, 'hi') RETURNING id`,
+        [ids.tashi, nyoma.zone, nyoma.district, nyoma.state],
       ),
       padma: await one(
         `INSERT INTO ascend_participants (user_id, full_name, phone, institution_kind, school_id, zone_id, district_id, state_id,
-           designation_id, role_joined_year, expected_retirement_year, leadership_years, preferred_training_language)
-         VALUES ($1, 'Padma Lhamo', '+919419100008', 'school', $2, $3, $4, $5, $6, 2021, 2040, 4, 'en') RETURNING id`,
-        [ids.padma, nyoma.school, nyoma.zone, nyoma.district, nyoma.state, designation.Headmaster],
+           designation, role_joined_year, expected_retirement_year, leadership_years, preferred_training_language)
+         VALUES ($1, 'Padma Lhamo', '+919419100008', 'school', $2, $3, $4, $5, 'Headmaster', 2021, 2040, 4, 'en') RETURNING id`,
+        [ids.padma, nyoma.school, nyoma.zone, nyoma.district, nyoma.state],
       ),
       // No login and no e-mail: her paper consent is the admin's to upload.
       phuntsog: await one(
         `INSERT INTO ascend_participants (full_name, phone, institution_kind, school_id, zone_id, district_id, state_id,
-           designation_id, role_joined_year, expected_retirement_year, preferred_training_language)
-         VALUES ('Phuntsog Wangyal', '+919419100022', 'school', $1, $2, $3, $4, $5, 2016, 2031, 'hi') RETURNING id`,
-        [kargil.school, kargil.zone, kargil.district, kargil.state, designation.Principal],
+           designation, role_joined_year, expected_retirement_year, preferred_training_language)
+         VALUES ('Phuntsog Wangyal', '+919419100022', 'school', $1, $2, $3, $4, 'Principal', 2016, 2031, 'hi') RETURNING id`,
+        [kargil.school, kargil.zone, kargil.district, kargil.state],
+      ),
+      // No login either: she is the participant of cohort demo B below.
+      sonam: await one(
+        `INSERT INTO ascend_participants (full_name, phone, institution_kind, school_id, zone_id, district_id, state_id,
+           designation, role_joined_year, expected_retirement_year, preferred_training_language)
+         VALUES ('Sonam Dolkar', '+919419100023', 'school', $1, $2, $3, $4, 'Headmaster', 2018, 2036, 'en') RETURNING id`,
+        [leh.school, leh.zone, leh.district, leh.state],
       ),
     };
     const enrol = (programme: string, cohortId: string, column: "teacher_id" | "ascend_participant_id", person: string, on: string) =>
@@ -189,15 +203,15 @@ export async function main(): Promise<void> {
     );
 
     // ── sessions ───────────────────────────────────────────────────────────
-    const ascendSession = (sequence: number, title: string, when: string, type: string, extra: { minutes: number; link?: string; venue?: string; status?: string }) =>
+    const ascendSession = (cohortId: string, sequence: number, title: string, when: string, type: string, extra: { minutes: number; link?: string; venue?: string; status?: string }) =>
       one(
         `INSERT INTO rtt_sessions (programme_id, cohort_id, phase_id, sequence, title, scheduled_at, duration_min, type, platform, link_or_recording, venue, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [ASCEND, cohort, ascendPhase1, sequence, title, when, extra.minutes, type, extra.link ? "Google Meet" : null, extra.link ?? null, extra.venue ?? null, extra.status ?? "scheduled"],
+        [ASCEND, cohortId, ascendPhase1, sequence, title, when, extra.minutes, type, extra.link ? "Google Meet" : null, extra.link ?? null, extra.venue ?? null, extra.status ?? "scheduled"],
       );
-    const webinar1 = await ascendSession(1, "Webinar 1: Leading learning", at(-3, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-1", status: "held" });
-    const webinar2 = await ascendSession(2, "Webinar 2: Using data for school improvement", at(5, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-2" });
-    const visitDay = await ascendSession(3, "In-person day: school visits in Leh", at(12, "09:30"), "in_person", { minutes: 300, venue: "DIET Leh" });
+    const webinar1 = await ascendSession(cohort, 1, "Webinar 1: Leading learning", at(-3, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-1", status: "held" });
+    const webinar2 = await ascendSession(cohort, 2, "Webinar 2: Using data for school improvement", at(5, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-2" });
+    const visitDay = await ascendSession(cohort, 3, "In-person day: school visits in Leh", at(12, "09:30"), "in_person", { minutes: 300, venue: "DIET Leh" });
     const subject = (name: string) => idOf("rtt_subjects", "name", name);
     const rttSession = async (subjectName: string, when: string, status = "scheduled") =>
       one(
@@ -207,7 +221,21 @@ export async function main(): Promise<void> {
       );
     const readingWebinar = await rttSession("Reading comprehension", at(-2, "15:00"), "held");
     const cpaWebinar = await rttSession("CPA in mathematics", at(4, "15:00"));
-    await rttSession("Activity-based EVS", at(8, "15:00"));
+    const evsWebinar = await rttSession("Activity-based EVS", at(8, "15:00"));
+
+    // A subject taught in the Drass zone only, with one held webinar where Fatima Bano (GMS Drass, no login)
+    // was marked present: after her transfer to Kargil it is learning kept from the earlier posting (AP-B).
+    const drass = await place("GMS-DRS");
+    await db.query(
+      `INSERT INTO rtt_subjects (term_id, name, code, active, zone_id)
+       VALUES ((SELECT term_id FROM rtt_subjects WHERE name = 'Reading comprehension'), 'Multigrade teaching in Drass', 'RTT-MG-DRS', true, $1)`,
+      [drass.zone],
+    );
+    const drassWebinar = await rttSession("Multigrade teaching in Drass", at(-6, "11:00"), "held");
+    await db.query(
+      `INSERT INTO rtt_attendance (rtt_session_id, teacher_id, status, marked_by_user_id, marked_at, minutes_attended) VALUES ($1, $2, 'present', $3, $4, 60)`,
+      [drassWebinar, teacher.fatima, ids.progadmin, at(-6, "12:15")],
+    );
 
     // ── certification, programme roles, session duties ─────────────────────
     const certification = await one(
@@ -215,19 +243,27 @@ export async function main(): Promise<void> {
        VALUES ($1, $2, 'indigenous_trainer', $3, $4, 'GML-IT-2026-001', 'Demo certification') RETURNING id`,
       [ids.rinchen, teacher.rinchen, day(-30), ids.superadmin],
     );
-    const role = (user: string, programme: string, cohortId: string | null, staffRole: string, engagement = "staff", cert: string | null = null) =>
+    const role = (user: string, programme: string, cohortId: string | null, staffRole: string, engagement = "staff", cert: string | null = null, reviews = false) =>
       one(
-        `INSERT INTO programme_staff (user_id, programme_id, cohort_id, staff_role, engagement, certification_id, valid_from, assigned_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [user, programme, cohortId, staffRole, engagement, cert, day(-25), ids.progadmin],
+        `INSERT INTO programme_staff (user_id, programme_id, cohort_id, staff_role, engagement, certification_id, reviews_submissions, valid_from, assigned_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [user, programme, cohortId, staffRole, engagement, cert, reviews, day(-25), ids.progadmin],
       );
+    // Only stanzin reviews ASCEND submissions (AP-E); iqbal and rinchen stay false, so the demo shows the flag decides.
     const staff = {
-      stanzin: await role(ids.stanzin, ASCEND, cohort, "trainer"),
+      stanzin: await role(ids.stanzin, ASCEND, cohort, "trainer", "staff", null, true),
       deachen: await role(ids.deachen, ASCEND, cohort, "assistant_trainer"),
       rinchen: await role(ids.rinchen, RTT, null, "indigenous_trainer", "staff", certification),
       karma: await role(ids.karma, RTT, null, "training_observer", "volunteer"),
       iqbal: await role(ids.iqbal, RTT, null, "trainer"),
+      dawa: await role(ids.dawa, RTT, null, "trainer"),
     };
+    // nawang held a role and an administrator revoked it: with no other role, her login is locked (BQ-20).
+    const nawangRole = await role(ids.nawang, ASCEND, cohort, "support");
+    await db.query(
+      `UPDATE programme_staff SET revoked_at = now(), revoked_by_user_id = $2, revoke_reason = 'Left the training team', updated_at = now() WHERE id = $1`,
+      [nawangRole, ids.progadmin],
+    );
     const duty = (session: string, key: keyof typeof staff, responsibility: string) =>
       db.query(
         `INSERT INTO session_staff (rtt_session_id, programme_staff_id, user_id, responsibility, assigned_by_user_id) VALUES ($1, $2, $3, $4, $5)`,
@@ -241,6 +277,7 @@ export async function main(): Promise<void> {
     await duty(readingWebinar, "rinchen", "trainer");
     await duty(readingWebinar, "karma", "training_observer");
     await duty(cpaWebinar, "iqbal", "trainer");
+    await duty(evsWebinar, "dawa", "trainer");
 
     // ── assignments ────────────────────────────────────────────────────────
     await db.query(
@@ -253,6 +290,65 @@ export async function main(): Promise<void> {
         day(14), ids.progadmin,
         "In a few lines: what will you try in your school or zone after Webinar 1?",
         day(7),
+      ],
+    );
+
+    // ── completion rules (AP-J) ────────────────────────────────────────────
+    // Closing rules at 80%, left INACTIVE: nothing completes until an administrator turns one on
+    // (the E2E does). Each rule is its cohort's, and lists only what is in that cohort.
+    const closingRule = (cohortId: string, label: string) =>
+      one(
+        `INSERT INTO completion_rules (programme_id, cohort_id, label, closes_enrolment, min_attendance_pct, active, created_by_user_id)
+         VALUES ($1, $2, $3, true, 80, false, $4) RETURNING id`,
+        [ASCEND, cohortId, label, ids.progadmin],
+      );
+    const requires = (ruleId: string, column: "phase_id" | "rtt_session_id" | "assignment_id", item: string) =>
+      db.query(`INSERT INTO completion_rule_items (rule_id, programme_id, ${column}) VALUES ($1, $2, $3)`, [ruleId, ASCEND, item]);
+
+    const ascendRule = await closingRule(cohort, "ASCEND 0.1 completion");
+    await requires(ascendRule, "phase_id", ascendPhase1);
+    await requires(ascendRule, "rtt_session_id", webinar1);
+    await requires(ascendRule, "rtt_session_id", webinar2);
+    await requires(ascendRule, "rtt_session_id", visitDay);
+    await requires(ascendRule, "assignment_id", await idOf("assignments", "title", "School improvement plan"));
+
+    // ── cohort "ASCEND 0.1 demo B": automatic completion, live ─────────────
+    // Sonam Dolkar (no login) has Phase 1 completed and was present at one of two held sessions (1 of 2,
+    // below 80%). Marking her at the other, with "Demo B completion" on, completes her automatically.
+    const cohortB = await one(
+      `INSERT INTO cohorts (programme_id, code, label, starts_on, ends_on, status) VALUES ($1, 'ASCEND-0.1-B', 'ASCEND 0.1 demo B', $2, $3, 'running') RETURNING id`,
+      [ASCEND, day(-30), day(60)],
+    );
+    const sonamEnrolment = await enrol(ASCEND, cohortB, "ascend_participant_id", participant.sonam, day(-30));
+    await db.query(
+      `INSERT INTO enrolment_phases (enrolment_id, programme_id, phase_id, status, completed_on, recorded_by_user_id) VALUES ($1, $2, $3, 'completed', $4, $5)`,
+      [sonamEnrolment, ASCEND, ascendPhase1, day(-3), ids.progadmin],
+    );
+    const demoB1 = await ascendSession(cohortB, 1, "Demo B session 1: Leading learning", at(-10, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-b1", status: "held" });
+    const demoB2 = await ascendSession(cohortB, 2, "Demo B session 2: Using data for school improvement", at(-4, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-b2", status: "held" });
+    await db.query(
+      `INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status, marked_by_user_id, marked_at, minutes_attended) VALUES ($1, $2, 'present', $3, $4, 60)`,
+      [demoB1, sonamEnrolment, ids.progadmin, at(-10, "11:15")],
+    );
+    const demoBRule = await closingRule(cohortB, "Demo B completion");
+    await requires(demoBRule, "phase_id", ascendPhase1);
+    await requires(demoBRule, "rtt_session_id", demoB1);
+    await requires(demoBRule, "rtt_session_id", demoB2);
+
+    // ── tsering's draft plan: hers alone until she sends it (AP-M) ─────────
+    const draftPlan = await one(
+      `INSERT INTO course_outlines (subject_id, grade, term, name, weeks, sessions_count, owner_teacher_id, status, approval_status)
+       VALUES ((SELECT id FROM subjects WHERE code = 'MAT'), 4, 2, 'Fractions, Grade 4, Term 2', 4, 1, $1, 'planned', 'draft') RETURNING id`,
+      [teacher.tsering],
+    );
+    await db.query(
+      `INSERT INTO outline_lessons (outline_id, sequence, title, week, objectives, activities, materials) VALUES ($1, 1, $2, 1, $3, $4, $5)`,
+      [
+        draftPlan,
+        "Halves and quarters with folded paper",
+        "Pupils name and compare halves and quarters of a whole.",
+        "Fold paper strips into halves and quarters; match each part to its fraction card; compare in pairs.",
+        "Paper strips, fraction cards, chart paper.",
       ],
     );
 

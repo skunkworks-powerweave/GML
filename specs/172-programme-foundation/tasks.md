@@ -181,7 +181,7 @@ The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026")
 | 4 | J2 Completion configuration grid | J | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
 | 4 | J3 Completion in the app: status, reasons, revoke, recheck, CSV | J | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
 | 4 | I Bulk participant onboarding (CSV) | I | DONE (merged 9ecc86e; lead follow-ups L-18..L-21) |
-| 5 | F1 Session material for RTT trainers; Training links | F | PLANNED |
-| 5 | J4 Completion displays; consent wording in English | J, K | PLANNED |
-| 5 | SD Demo seed for the new rules | all | PLANNED |
+| 5 | F1 Session material for RTT trainers; Training links | F | DONE (merged 0a44953; L-23..L-26) |
+| 5 | J4 Completion displays; consent wording in English | J, K | DONE (merged 0a44953; L-23..L-26) |
+| 5 | SD Demo seed for the new rules | all | DONE (merged 0a44953; L-23..L-26) |
 | 6-9 | Integration ports, L (Home figures), E2E, documents, final verification | L, all | PLANNED |

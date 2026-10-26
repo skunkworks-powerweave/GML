@@ -2,17 +2,21 @@
 // (spec 172, RT-18/RT-19/RT-20) -- through the real pages and server action.
 //
 // /training lists only the login's own live duties, with what each lets her
-// do. The observation form is the staffed observer's alone; a draft can be
-// saved again, a submission is final, and each write is audited in its
-// transaction. The menu gains Training only with a live programme role, and is
-// otherwise exactly what it was.
+// do: a trainer on an RTT session also reads its material (RT-21). The
+// observation form is the staffed observer's alone; a draft can be saved
+// again, a submission is final, and each write is audited in its transaction.
+// A reviewer sees how many attempts wait for her review (AP-E); nobody else
+// sees a count. The menu gains Training only with a live programme role, and
+// is otherwise exactly what it was.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { signIn, outcome, form, closeAppDb, type TestUser } from "./_server-actions.js";
 import { render, withAppRouter, decodeEntities, openingTags, attr } from "./_ui.js";
-import { needsDatabase } from "./_harness.js";
+import { needsDatabase, withClient, tag } from "./_harness.js";
+import { fixture } from "./_admin-fixture.js";
 import { rttWorld, type RttWorld } from "./_rtt-world.js";
+import { reviewWorld, type Who } from "./_review-world.js";
 
 const skip = needsDatabase();
 after(async () => {
@@ -175,5 +179,81 @@ test("only the staffed observer writes an observation; a draft saves again, a su
     assert.deepEqual(audit, ["training.observation.saved", "training.observation.submitted"]);
     assert.deepEqual(await post(observer, { observedId: trainerDuty, deliveryFeedback: "Changed", intent: "save" }), { kind: "redirect", location: `${back}?error=submitted` });
     assert.match(text(html(await open(observer))), /Submitted .*More pair work/, "shown read-only once submitted");
+  });
+});
+
+test("the material link appears for a trainer on an RTT session whose subject is active, and for no other duty (RT-21)", { skip }, async () => {
+  await withWorld(async (w, rec) => {
+    const f = fixture(w.c, w.T);
+    try {
+      const soon = new Date(Date.now() + 86_400_000);
+      const s = await w.session(await w.subject(), { sequence: 1, title: `Webinar ${w.T}`, scheduledAt: soon });
+      const retired = await w.session(await w.subject({ active: false }), { sequence: 1, title: `Retired ${w.T}`, scheduledAt: soon });
+      const trainer = await w.user("Trainer", "member");
+      await staff(w, rec, trainer, "trainer", "trainer", s);
+      await staff(w, rec, trainer, "trainer", "trainer", retired);
+      // A cohort session of a tracking programme: a trainer duty, and no RTT material.
+      const programme = await f.row("programmes", { code: `W${w.T.slice(-22)}`, name: `Tracking ${w.T}`, workflow: "tracking" });
+      const cohort = await f.row("cohorts", { programme_id: programme, code: "C1", label: `C1 ${w.T}` });
+      const cohortSession = await f.row("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `Cohort ${w.T}`, scheduled_at: soon });
+      const role = await f.row("programme_staff", { user_id: trainer.id, programme_id: programme, staff_role: "trainer" });
+      await f.row("session_staff", { rtt_session_id: cohortSession, programme_staff_id: role, user_id: trainer.id, responsibility: "trainer" });
+      const workspaceOf = async (who: TestUser) => html(await page(who, async () => (await workspace()).default()));
+
+      const mine = await workspaceOf(trainer);
+      assert.deepEqual(openingTags(mine, "li").map((t) => attr(t, "data-session-id")).filter(Boolean).sort(), [s, retired, cohortSession].sort(), "all three duties are listed");
+      assert.deepEqual(
+        openingTags(mine, "a").map((t) => attr(t, "href")).filter((h) => h?.startsWith("/training/material/")),
+        [`/training/material/${s}`],
+        "the material of the RTT session only: not a retired subject's, not a cohort session's",
+      );
+      assert.match(text(mine), /Session material/);
+      for (const [role, duty] of [["assistant_trainer", "assistant_trainer"], ["training_observer", "training_observer"], ["support", "support"]] as const) {
+        const who = await w.user(role.replace(/_/g, ""), "member");
+        await staff(w, rec, who, role, duty, s);
+        assert.ok(!(await workspaceOf(who)).includes("/training/material/"), `${duty}: no material link`);
+      }
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("a reviewer sees how many attempts wait for her review, linked to her queue; nobody else sees a count (AP-E)", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await reviewWorld(c, tag("trainrv"));
+    try {
+      const plain: Who = { id: await w.f.user("member", "plain"), role: "member" };
+      await w.role(plain.id, w.c1, { reviews_submissions: false });
+      const second: Who = { id: await w.f.user("member", "second"), role: "member" };
+      await w.enrol(second.id, w.c1, "Second");
+      const queue = `href="/approvals?type=assignment_submission"`;
+      const workspaceOf = async (who: Who) => html(await page(who, async () => (await workspace()).default()));
+
+      await w.attempt(w.dolma);
+      const mine = await workspaceOf(w.trainer);
+      assert.ok(mine.includes(queue), "her queue of attempts");
+      assert.match(text(mine), /1 submission waits for your review/);
+      await w.attempt(second);
+      assert.match(text(await workspaceOf(w.trainer)), /2 submissions wait for your review/, "read on each request");
+      const c2 = await workspaceOf(w.c2Trainer);
+      assert.ok(c2.includes(queue), "a reviewer with nothing waiting keeps the link");
+      assert.match(text(c2), /No submissions wait for your review/, "C1's attempts are not counted for C2's reviewer");
+
+      for (const [who, label] of [
+        [plain, "a trainer whose role does not review"],
+        [w.admin, "an administrator (her queue is the Approvals item)"],
+        [w.dolma, "the participant who sent one"],
+      ] as const) {
+        const ws = await workspaceOf(who);
+        assert.ok(!ws.includes("/approvals"), `${label}: no link`);
+        assert.doesNotMatch(text(ws), /for your review/, `${label}: no count`);
+      }
+      await c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1`, [w.trainerRole]);
+      assert.doesNotMatch(text(await workspaceOf(w.trainer)), /for your review/, "a revoked reviewer: no count on the next request");
+    } finally {
+      signIn(null);
+      await w.cleanup();
+    }
   });
 });

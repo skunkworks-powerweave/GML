@@ -1,7 +1,8 @@
 // A teacher's part in the programmes (spec 172, R7: AR-03), for her profile:
-// her enrolments (RTT, ASCEND), the programme roles her login holds (trainer,
-// indigenous trainer, ...) and her certifications. Her mentoring pairings
-// have their own card on the profile already.
+// her enrolments (RTT, ASCEND) with the completions recorded under them (an
+// RTT cycle's, beside the enrolment that stays open), the programme roles her
+// login holds (trainer, indigenous trainer, ...) and her certifications. Her
+// mentoring pairings have their own card on the profile already.
 //
 // Read only where the profile itself may be opened (mayOpenTeacher).
 // db is a parameter so the behaviour suite runs this directly.
@@ -9,6 +10,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { certifications, cohorts, programmeEnrolments, programmeStaff, programmes } from "@gml/db/schema";
 import type { Db } from "../visibility";
+import { completionStatus } from "./completion";
 
 export async function teacherParticipation(db: Db, teacherId: string, userId: string | null) {
   const [enrolments, roles, certs] = await Promise.all([
@@ -58,5 +60,16 @@ export async function teacherParticipation(db: Db, teacherId: string, userId: st
           .orderBy(asc(certifications.certifiedOn))
       : [],
   ]);
-  return { enrolments, roles, certifications: certs };
+  // The completions that stand (not revoked), newest first, as completionStatus reads them.
+  const status = await completionStatus(db, enrolments.map((e) => e.id));
+  return {
+    enrolments: enrolments.map((e) => ({
+      ...e,
+      completions: (status.get(e.id)?.rules ?? [])
+        .flatMap((r) => (r.completion ? [{ ruleId: r.ruleId, rule: r.label, completedOn: r.completion.completedOn }] : []))
+        .sort((a, b) => b.completedOn.localeCompare(a.completedOn) || a.rule.localeCompare(b.rule)),
+    })),
+    roles,
+    certifications: certs,
+  };
 }
