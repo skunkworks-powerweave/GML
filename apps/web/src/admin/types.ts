@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SQL } from "drizzle-orm";
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { RoleName } from "@gml/shared/auth/roles";
@@ -79,6 +80,15 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    */
   slug: string;
   table: TTable;
+  /**
+   * The rows this table shows and changes; any other row does not exist for
+   * it (a teacher's unsent lesson plan and its lessons, spec 172 AP-M). The
+   * grid page lists, opens and re-asks a guard only within it, the row actions
+   * update and delete only within it, and a CSV exports, matches and updates
+   * only within it (admin/access.ts inScope). A link to such a row from another
+   * table is never named either (admin/references.ts LabelSource.secret).
+   */
+  rowScope?: SQL;
   /** Roles that may read; mutate requires `mutateRoles` (defaults to read roles). */
   readRoles: RoleName[];
   mutateRoles?: RoleName[];

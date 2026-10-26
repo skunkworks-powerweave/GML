@@ -74,3 +74,21 @@ test("the shared rule hides a teacher's unsent draft from staff", () => {
     "staff open shared outlines only",
   );
 });
+
+// The admin grid (RG2): both lesson-plan entities declare a rowScope, which
+// every grid and CSV read of their rows applies, and the labels of both tables
+// keep the same rows secret. Executed in tests/behaviour/admin-draft-plans-grid.test.ts.
+test("the data grid shows staff the shared outlines and lessons only", () => {
+  assert.match(read("apps/web/src/admin/entities/course-outlines.ts"), /\n\s*rowScope: sharedOutline,/, "course-outlines declares its rowScope");
+  const lessons = read("apps/web/src/admin/entities/outline-lessons.ts");
+  assert.match(lessons, /export const sharedLessons = sql`[^`]*\$\{sharedOutline\}[^`]*`;/, "a lesson is shared when its outline is");
+  assert.match(lessons, /\n\s*rowScope: sharedLessons,/, "outline-lessons declares its rowScope");
+  const refs = read("apps/web/src/admin/references.ts");
+  assert.match(refs, /\n  course_outlines: \{(?:(?!\n  \},)[\s\S])*\n    secret: s\.sharedOutline,/, "outlines are named only when shared");
+  assert.match(refs, /\n  outline_lessons: \{(?:(?!\n  \},)[\s\S])*\n    secret: sharedLessons,/, "lessons are named only when shared");
+  const grid = "apps/web/src/app/(authenticated)/admin/data/[entity]";
+  for (const [file, uses] of [[`${grid}/page.tsx`, 2], [`${grid}/actions.ts`, 3], [`${grid}/csv.ts`, 4]]) {
+    const n = (read(file).match(/\binScope\(\s*entity\b/g) ?? []).length;
+    assert.ok(n >= uses, `${file} reads its entity's rows ${uses} times within its scope, found ${n}`);
+  }
+});

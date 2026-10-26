@@ -38,6 +38,7 @@ import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import type { GateSlug } from "@/lib/gates";
 import type { Translate } from "./labels";
 import { ADMIN_ENTITIES } from "./registry";
+import { sharedLessons } from "./entities/outline-lessons";
 import type { AdminEntity } from "./types";
 
 type Db = NodePgDatabase<Record<string, unknown>>;
@@ -70,6 +71,13 @@ type LabelSource = {
   join?: Join | Join[];
   /** Rows the picker leaves out (soft-deleted accounts). */
   hide?: SQL;
+  /**
+   * The rows that may be named at all; any other row is secret (a teacher's
+   * unsent plan and its lessons, spec 172 AP-M): never offered, never matched
+   * by a CSV cell, never named in a cell or as the edit form's current value,
+   * which then shows the id. Unlike `hide`, also for a link already stored.
+   */
+  secret?: SQL;
   /**
    * Other spellings that name a row in a CSV cell, besides its label: a school's name or
    * code alone, an account's address. Used only by resolveReferenceNames.
@@ -131,11 +139,18 @@ const LABELS: Record<string, LabelSource> = {
     // The English wording as well, whatever the viewer's language: CSV templates are written in it.
     keys: [sql<string>`${s.schools.name} || ' · Grade ' || ${s.classes.grade}`],
   },
-  course_outlines: { table: s.courseOutlines, id: s.courseOutlines.id, label: sql<string>`${s.courseOutlines.name}` },
+  // The rows the course-outlines and outline-lessons grids show (their rowScope).
+  course_outlines: {
+    table: s.courseOutlines,
+    id: s.courseOutlines.id,
+    label: sql<string>`${s.courseOutlines.name}`,
+    secret: s.sharedOutline,
+  },
   outline_lessons: {
     table: s.outlineLessons,
     id: s.outlineLessons.id,
     label: sql<string>`'#' || ${s.outlineLessons.sequence} || ' ' || ${s.outlineLessons.title}`,
+    secret: sharedLessons,
   },
   resources: { table: s.resources, id: s.resources.id, label: sql<string>`${s.resources.name}` },
   observation_cycles: {
@@ -339,8 +354,11 @@ function joined<Q>(q: Q, src: LabelSource): Q {
   return [src.join ?? []].flat().reduce((acc, j) => acc.innerJoin(j.table as never, j.on), q as unknown as Joinable) as unknown as Q;
 }
 
-function labelQuery(db: Db, src: LabelSource, t: Translate) {
-  return joined(db.select({ id: src.id, label: labelOf(src, t) }).from(src.table as never).$dynamic(), src);
+/** The rows of `src` matching `where`, named; never a secret one (LabelSource.secret). */
+function labelQuery(db: Db, src: LabelSource, t: Translate, where?: SQL) {
+  return joined(db.select({ id: src.id, label: labelOf(src, t) }).from(src.table as never).$dynamic(), src).where(
+    and(where, src.secret),
+  );
 }
 
 /**
@@ -415,8 +433,7 @@ export async function referenceOptions(
     // An account picker can be narrowed to the roles that make sense for the
     // link (an observation cycle's observer is an observer account).
     const filters = pickFilters(entity, field, target, src);
-    const q = labelQuery(db, src, t!);
-    const rows = (await (filters.length ? q.where(and(...filters)) : q)
+    const rows = (await labelQuery(db, src, t!, and(...filters))
       .orderBy(asc(labelOf(src, t!)))
       .limit(REF_OPTION_LIMIT + 1)) as Array<{ id: unknown; label: unknown }>;
     out[field] =
@@ -452,7 +469,7 @@ export async function withCurrentValues(
     if (!Array.isArray(list) || typeof id !== "string" || !id || list.some((o) => o.id === id)) continue;
     t ??= await translator();
     const src = LABELS[fields[field]!]!;
-    const [named] = (await labelQuery(db, src, t).where(eq(src.id, id)).limit(1)) as Array<{ label: unknown }>;
+    const [named] = (await labelQuery(db, src, t, eq(src.id, id)).limit(1)) as Array<{ label: unknown }>;
     const label = String(named?.label ?? id);
     let shown = t("references.currentValue", { label });
     if (fields[field] === "users") {
@@ -502,7 +519,7 @@ export async function referenceLabels(
   const t = idsByTarget.size ? await translator() : null;
   for (const [target, ids] of idsByTarget) {
     const src = LABELS[target]!;
-    const found = (await labelQuery(db, src, t!).where(inArray(src.id, [...ids]))) as Array<{
+    const found = (await labelQuery(db, src, t!, inArray(src.id, [...ids]))) as Array<{
       id: unknown;
       label: unknown;
     }>;
@@ -582,7 +599,7 @@ export async function resolveReferenceNames(
         ...Object.fromEntries(exprs.map((e, i) => [`k${i}`, e])),
       };
       const base = joined(db.select(columns as never).from(src.table as never).$dynamic(), src);
-      const filters = [...pickFilters(entity, field, target, src), or(...exprs.map((e) => inArray(folded(e), chunk)))].filter(
+      const filters = [...pickFilters(entity, field, target, src), src.secret, or(...exprs.map((e) => inArray(folded(e), chunk)))].filter(
         (f): f is SQL => Boolean(f),
       );
       const rows = (await base.where(and(...filters))) as unknown as Array<Record<string, unknown>>;

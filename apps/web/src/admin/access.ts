@@ -16,7 +16,7 @@
 // mentor; `validate` runs that rule (and any like it) after zod.
 
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, type SQL } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { users } from "@gml/db/schema";
@@ -41,6 +41,15 @@ import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
  */
 export function exportRolesFor(entity: AdminEntity): RoleName[] {
   return entity.readRoles.filter((r) => (ADMIN_ROLES as readonly string[]).includes(r));
+}
+
+/**
+ * `where`, narrowed to the rows the entity shows and changes
+ * (AdminEntity.rowScope): what every grid and CSV read of its own rows filters
+ * on, so a row outside it is not there to list, open, update, delete or export.
+ */
+export function inScope(entity: AdminEntity, where?: SQL): SQL | undefined {
+  return entity.rowScope ? and(where, entity.rowScope) : where;
 }
 
 /** True when `entity` has no gate, or `userId` holds an active grant for it. */

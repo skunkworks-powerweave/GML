@@ -8,6 +8,7 @@ import {
   enrolmentPhases,
   programmeEnrolments,
   programmes,
+  RTT_PROGRAMME_ID,
   teachers,
 } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "../types";
@@ -37,7 +38,9 @@ import { touches } from "../rules";
 // teacher in RTT and an ASCEND participant in a tracking programme (plan
 // D.5), and an inactive teacher has no open RTT
 // enrolment (spec 172 A.9: her record's deactivation closed it, and its
-// reactivation reopens it).
+// reactivation reopens it). An active teacher always has an RTT enrolment
+// (_post/024 makes it; the catalog check's first invariant): one stays in RTT
+// and with its teacher, and an active teacher's is not deleted (PLAN L-9).
 //
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
 // Tests: tests/behaviour/admin-programme-enrolments.test.ts, and
@@ -73,6 +76,13 @@ async function enrolmentRules(
 ): Promise<Record<string, AdminMessage> | null> {
   const { programmeId, cohortId, teacherId, ascendParticipantId, status } = row;
   const problems: Record<string, AdminMessage> = {};
+  // An RTT enrolment is not taken to another programme or person, which would
+  // leave its teacher without one (L-9): it is withdrawn instead, and a new one
+  // added. Its person is fixed anyway once it is closed (_post/022), and only
+  // an active teacher has an open one.
+  if (before?.programmeId === RTT_PROGRAMME_ID && touches(["programmeId", "teacherId"], row, before)) {
+    problems[touches(["programmeId"], row, before) ? "programmeId" : "teacherId"] = { key: "validation.enrolmentRttStays" };
+  }
   const moves = !before || before.status !== status;
   // A closed enrolment taken to another programme or cohort is an outcome
   // recorded there.
@@ -174,7 +184,10 @@ async function enrolmentRules(
  * cascades), and those would leave no audit row of their own: delete them
  * first, from enrolment-phases, so each removal is recorded. A closed
  * enrolment of her own is not hers to delete (AP-J): that would erase the
- * outcome another administrator recorded.
+ * outcome another administrator recorded. An active teacher's RTT enrolment is
+ * not deleted, in any status (L-9): she would be left without one. The teacher
+ * row is read FOR SHARE, so a deactivation or reactivation under way commits
+ * first and is seen.
  */
 async function deleteRules(
   op: "update" | "delete",
@@ -186,6 +199,15 @@ async function deleteRules(
   if (op !== "delete") return null;
   if (actor && !OPEN.includes(String(before.status)) && (await personLogins(db, [before])).includes(actor.id)) {
     return { key: "validation.enrolmentOwnStatus" };
+  }
+  if (before.programmeId === RTT_PROGRAMME_ID && typeof before.teacherId === "string") {
+    const [teacher] = await db
+      .select({ active: teachers.active })
+      .from(teachers)
+      .where(eq(teachers.id, before.teacherId))
+      .limit(1)
+      .for("share");
+    if (teacher?.active) return { key: "guard.enrolmentRttActiveTeacher" };
   }
   const [found] = await db
     .select({ n: count() })
