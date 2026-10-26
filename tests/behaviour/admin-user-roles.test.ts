@@ -72,6 +72,9 @@ test("every entity that declares userRoles refuses another role's account and a 
     const f = fixture(c, t);
     try {
       const admin = await f.user("programme_admin", "pa");
+      // The administrator is the writer (entityRowProblems requires one).
+      const rowProblems = (entity: Parameters<typeof entityRowProblems>[0], row: Record<string, unknown>, before?: Record<string, unknown>) =>
+        entityRowProblems(entity, row, before, undefined, undefined, admin);
       const deleted = new Map<string, string>();
       for (const { entity, field, roles } of declared()) {
         const where = `${entity.slug}.${field}`;
@@ -81,31 +84,31 @@ test("every entity that declares userRoles refuses another role's account and a 
         await c.query(`UPDATE users SET deleted_at = now() WHERE id = $1`, [gone]);
         deleted.set(where, gone);
 
-        const wrong = await entityRowProblems(entity, { [field]: admin });
+        const wrong = await rowProblems(entity, { [field]: admin });
         assert.equal(wrong?.[field]?.key === "validation.accountRole" || wrong?.[field]?.key === "validation.activeObserver", true, `${where}: ${JSON.stringify(wrong)}`);
         const names = roles.map((r) => bundle("en").adminData.references.roleNoun[r]);
         if (wrong![field]!.key === "validation.accountRole") {
           assert.equal(wrong![field]!.values?.roles, new Intl.ListFormat("en", { type: "disjunction" }).format(names), where);
         }
 
-        assert.equal((await entityRowProblems(entity, { [field]: right }))?.[field], undefined, `${where}: an account of its role is accepted`);
-        assert.ok((await entityRowProblems(entity, { [field]: gone }))?.[field], `${where}: a deleted account is refused`);
-        assert.equal((await entityRowProblems(entity, { [field]: null }))?.[field], undefined, `${where}: a blank link is the form's to judge`);
+        assert.equal((await rowProblems(entity, { [field]: right }))?.[field], undefined, `${where}: an account of its role is accepted`);
+        assert.ok((await rowProblems(entity, { [field]: gone }))?.[field], `${where}: a deleted account is refused`);
+        assert.equal((await rowProblems(entity, { [field]: null }))?.[field], undefined, `${where}: a blank link is the form's to judge`);
         // (An entity's own rule may still speak: a cycle's observer must be a live one.)
         assert.doesNotMatch(
-          (await entityRowProblems(entity, { [field]: MISSING }))?.[field]?.key ?? "",
+          (await rowProblems(entity, { [field]: MISSING }))?.[field]?.key ?? "",
           /^validation\.account/,
           `${where}: an account that is not there is the foreign key's to report`,
         );
 
         // An update that leaves the link as stored is not blocked, whoever the account has become.
         assert.equal(
-          (await entityRowProblems(entity, { [field]: admin }, { [field]: admin }))?.[field],
+          (await rowProblems(entity, { [field]: admin }, { [field]: admin }))?.[field],
           undefined,
           `${where}: a stored link is left alone`,
         );
         // Changing it to another unfit account is refused again.
-        assert.ok((await entityRowProblems(entity, { [field]: admin }, { [field]: right }))?.[field], `${where}: a changed link is judged`);
+        assert.ok((await rowProblems(entity, { [field]: admin }, { [field]: right }))?.[field], `${where}: a changed link is judged`);
       }
     } finally {
       await f.cleanup();
