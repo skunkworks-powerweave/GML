@@ -489,7 +489,8 @@
         "email": "Email",
         "outcome": "Outcome",
         "message": "Message"
-      }
+      },
+      "failed": "The file could not be sent. Check the connection and try again."
     }
   },
   "teacherPostings": {
@@ -895,7 +896,8 @@
       "example": "Example",
       "yes": "Yes",
       "no": "No",
-      "emailOrPhone": "Email or phone"
+      "emailOrPhone": "Email or phone",
+      "placeExample": "A name or code as the participants table shows it"
     },
     "sample": "A sample file",
     "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
@@ -917,7 +919,10 @@
       "tooManyRows": "The file has more than {max} rows. Split it into smaller files.",
       "noRows": "The file has no rows.",
       "unknownColumn": "Unknown column {column}",
-      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants."
+      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants.",
+      "forbidden": "Only programme admins and super admins can onboard participants.",
+      "twoProfiles": "Two profiles have this name and phone. Link her login by hand on her profile page.",
+      "rowFailed": "This row could not be saved. {outcome}"
     }
   },
   "programmeStaffRevoke": {
