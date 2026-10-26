@@ -385,8 +385,8 @@ test("her attempt through the library and the queue: submitted with its audit ro
       const submit = () => approvals.submitForApproval(db, { itemType: "assignment_submission", itemId: id, actor: me });
       assert.deepEqual(await submit(), { ok: false, error: "not_allowed" }, "an empty draft");
       assert.deepEqual(await lib.saveDraft(db, me, id, { body: "My leadership plan", linkUrl: "https://example.org/plan" }), { ok: true });
-      await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'approval.submitted'`, async () => {
-        await assert.rejects(submit());
+      await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'approval.submitted' AND NEW.entity_id = '${id}'`, async () => {
+        await assert.rejects(submit(), (err: Error & { cause?: Error }) => /fault injected by a test/.test(`${err.message} ${err.cause?.message ?? ""}`));
       });
       assert.equal((await c.query(`SELECT status FROM assignment_submissions WHERE id = $1`, [id])).rows[0].status, "draft", "no audit row, no submission");
 

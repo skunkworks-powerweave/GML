@@ -245,7 +245,8 @@ test("reading the grid is audited, an update names the changed fields and not th
       assert.doesNotMatch(JSON.stringify(upd[0].metadata), /9811111111|9876543210|Principal/, "no phone number or designation in the log");
 
       // A failed audit write undoes the create.
-      const fault = await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'admin.row.create' AND NEW.entity_type = 'ascend-participants'`, () =>
+      // The new row has no id yet and the log keeps no name: the audit row is found by its actor, this test's own administrator.
+      const fault = await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'admin.row.create' AND NEW.entity_type = 'ascend-participants' AND NEW.user_id = '${w.admin}'`, () =>
         create("ascend-participants", { fullName: `Faulty ${t}`, institutionKind: "na" }),
       );
       assert.equal(fault.ok, false);

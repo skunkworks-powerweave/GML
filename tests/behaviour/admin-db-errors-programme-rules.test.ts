@@ -13,10 +13,12 @@
 //     is the rule's own sentence in English, Hindi and Bhoti (not the
 //     generic one, not the English one in another language) with no
 //     constraint name in it;
-//   - the three foreign keys of a completion rule's requirements say the same
-//     sentence on a wrong-programme insert and on deleting a listed parent
-//     (describeWriteError does; the grid's delete does not call it yet and shows
-//     the generic "still referenced" sentence: actions.ts, not this task's file);
+//   - the foreign keys of a completion rule's requirements say the same
+//     sentence on a wrong-programme insert, on deleting a listed phase, task or
+//     session, and (the rule's own key) on moving a rule that lists requirements
+//     to another programme (describeWriteError does; the grid's delete does not
+//     call it yet and shows the generic "still referenced" sentence: actions.ts,
+//     not this task's file);
 //   - every check, composite key and partial or multi-column unique key that
 //     0051 creates is mapped or is on the short list of rules only code
 //     writes, so a new rule added without its sentence fails here.
@@ -71,6 +73,7 @@ const TABLE: ReadonlyArray<readonly [constraint: string, key: string]> = [
   ["completion_rule_items_phase_fk", "dbError.completionItemLink"],
   ["completion_rule_items_assignment_fk", "dbError.completionItemLink"],
   ["completion_rule_items_session_fk", "dbError.completionItemLink"],
+  ["completion_rule_items_rule_fk", "dbError.completionItemLink"],
   ["enrolment_completions_enrolment_fk", "dbError.enrolmentHasCompletion"],
 ];
 
@@ -85,8 +88,6 @@ const CODE_ONLY = new Set([
   "enrolment_completions_live_uq",
   // The key that makes the composite foreign keys possible: it cannot be broken.
   "completion_rules_id_programme_uq",
-  // An item's programme is the rule's, and a rule's items go with it (ON DELETE cascade).
-  "completion_rule_items_rule_fk",
   // Written by the importer and the backfill, never typed into a grid.
   "programme_enrolments_source_check",
 ]);
@@ -154,7 +155,9 @@ test("every constraint PLAN 2.2 names is raised by the database and said in Engl
         completion_rule_items_phase_fk: item("phase_id", otherPhase),
         completion_rule_items_assignment_fk: item("assignment_id", otherTask),
         completion_rule_items_session_fk: item("rtt_session_id", otherSession),
-        // ...and the parent of a listed requirement being deleted (below).
+        // ...and a rule that lists requirements moved to another programme (the grid always gives an item its rule's programme, so only this raises the rule's key).
+        completion_rule_items_rule_fk: [`UPDATE completion_rules SET programme_id = $2 WHERE id = $1`, [rule, w.other]],
+        // A completion record's enrolment deleted.
         enrolment_completions_enrolment_fk: [`DELETE FROM programme_enrolments WHERE id = $1`, [w.enrolment]],
       };
       await c.query(`INSERT INTO enrolment_completions (enrolment_id, programme_id, method, closed_enrolment, reason) VALUES ($1, $2, 'admin', false, 'test')`, [w.enrolment, w.programme]);
