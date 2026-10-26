@@ -6,6 +6,7 @@ import { webLink } from "../../lib/rtt/links";
 import { isBlank } from "../../lib/learner-placement";
 import { touches } from "../rules";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+import { cohortHeldByOnRule } from "./completion-rule-items";
 
 // RTT sessions — the webinars, live quizzes and asynchronous units that make up
 // a training subject, and (spec 172, migration 0047) the training sessions of
@@ -25,7 +26,8 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 // shape is the database's rtt_sessions_programme_shape, said in words
 // (validate): an RTT session names its subject; a session of any other
 // programme has no subject and belongs to a cohort of that programme, and its
-// phase, if any, is that programme's.
+// phase, if any, is that programme's. While an ON completion rule lists a
+// session, its cohort is fixed (completion-rule-items.ts).
 //
 // A session is CANCELLED, not deleted: set the status to cancelled, with a
 // reason, on an existing session. The server stamps when and by whom
@@ -73,6 +75,20 @@ async function sessionRules(
     }
   }
   return Object.keys(problems).length ? problems : null;
+}
+
+/**
+ * A session an ON completion rule lists keeps its cohort, judged here in the write's transaction,
+ * so a CSV line meets a rule turned on since the file was read. A delete is not this guard's: a
+ * session a rule lists is kept by the database (completion_rule_items_session_fk).
+ */
+async function heldSession(
+  op: "update" | "delete",
+  before: Record<string, unknown>,
+  next: Record<string, unknown> | undefined,
+  db: AdminDb,
+): Promise<AdminMessage | null> {
+  return op === "update" ? cohortHeldByOnRule(db, "rttSessionId", before, next!) : null;
 }
 
 export const rttSessionsEntity: AdminEntity = {
@@ -150,6 +166,7 @@ export const rttSessionsEntity: AdminEntity = {
   ],
   fillIn: async (_db, row) => (isBlank(row.programmeId) ? { programmeId: RTT_PROGRAMME_ID } : {}),
   validate: sessionRules,
+  guardMutation: heldSession,
   // The cancellation, as the database wants it (cancelled_at exactly when cancelled): stamped on the
   // update that cancels, cleared on the update that does not. A new session is never cancelled (validate).
   writeStamp: ({ userId, op, before, after }) => {

@@ -20,13 +20,20 @@
 //   - a rule's programme is not changed while it lists requirements (the key
 //     that ties them, said in words); nor is it given, or turned on with, a
 //     cohort that a task or session it lists is not for;
-//   - turning a rule on needs a requirement, and a session needs an attendance
-//     above 0; no two ON rules that close enrolments overlap (same programme,
+//   - turning a rule on needs a requirement, a session needs an attendance
+//     above 0, and an attendance above 0 needs a session that is not
+//     cancelled; no two ON rules that close enrolments overlap (same programme,
 //     and either's cohort empty or both the same), while a cycle rule may, and
-//     of two turned on at the same moment only one goes on;
+//     of two turned on at the same moment, or by two lines of one CSV, only one
+//     goes on;
 //   - while a rule is ON only its On switch and its name change, its
 //     requirements are not added, moved, changed or deleted, and it is not
-//     deleted; turned off, all of that is allowed again;
+//     deleted; turned off, all of that is allowed again; a task or session it
+//     lists keeps its cohort, in the grid and a CSV; a requirement removed as
+//     the rule is turned on waits for it, and is refused;
+//   - a CSV line that turns a rule on, or moves a task or session, is judged
+//     again as it is written, so another admin's write landing after the file
+//     was first read is seen;
 //   - a task or session a rule lists is not deleted, and a rule with
 //     completions is kept: the grid says so in English, Hindi and Bhoti;
 //   - a CSV names the rule, phase, task, session, programme and cohort, and the
@@ -41,7 +48,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { getTableName } from "drizzle-orm";
 import type { Client } from "pg";
-import { needsDatabase, withClient, tag } from "./_harness.js";
+import { connect, needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { render, request, withAppRouter, decodeEntities } from "./_ui.js";
@@ -69,7 +76,7 @@ const msg = (locale: Locale, key: string): string => {
 };
 const NO_NAMES = /violates|constraint|completion_rule|_fk\b|_uq\b|_check\b/i;
 
-type State = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
+type State = { ok?: boolean; error?: string; fields?: Record<string, string>; fieldErrors?: Record<string, string> };
 const create = async (slug: string, values: Record<string, string>): Promise<State> =>
   (await (await actions()).createRowAction(undefined, form({ entitySlug: slug, ...values }))) as State;
 const update = async (slug: string, rowId: string, values: Record<string, string>): Promise<State> =>
@@ -178,6 +185,38 @@ async function editItem(c: Client, id: string, change: Record<string, string>): 
   });
 }
 
+/** A task as the grid's edit form posts it back, with `change` applied. */
+async function editTask(c: Client, id: string, change: Record<string, string>): Promise<State> {
+  const r = (await c.query(`SELECT programme_id, cohort_id, phase_id, kind, title, requires_review, required_for_completion, active FROM assignments WHERE id = $1`, [id])).rows[0];
+  return update("assignments", id, {
+    programmeId: r.programme_id,
+    cohortId: r.cohort_id ?? "",
+    phaseId: r.phase_id ?? "",
+    kind: r.kind,
+    title: r.title,
+    requiresReview: String(r.requires_review),
+    requiredForCompletion: String(r.required_for_completion),
+    active: String(r.active),
+    ...change,
+  });
+}
+
+/** A session as the grid's edit form posts it back, with `change` applied. */
+async function editSession(c: Client, id: string, change: Record<string, string>): Promise<State> {
+  const r = (await c.query(`SELECT programme_id, cohort_id, phase_id, sequence, title, type, scheduled_at, status FROM rtt_sessions WHERE id = $1`, [id])).rows[0];
+  return update("rtt-sessions", id, {
+    programmeId: r.programme_id,
+    cohortId: r.cohort_id ?? "",
+    phaseId: r.phase_id ?? "",
+    sequence: String(r.sequence),
+    title: r.title,
+    type: r.type ?? "in_person",
+    scheduledAt: (r.scheduled_at as Date).toISOString(),
+    status: r.status,
+    ...change,
+  });
+}
+
 /** A rule made through the grid; fails the test when the grid refuses it. */
 async function makeRule(c: Client, w: Scene, label: string, values: Record<string, string> = {}): Promise<string> {
   const made = await create("completion-rules", { programmeId: w.programme, label, closesEnrolment: "true", ...values });
@@ -198,6 +237,41 @@ const auditOf = async (c: Client, entityType: string, entityId: string): Promise
   (await c.query(`SELECT action, user_id, metadata FROM audit_log WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at, id`, [entityType, entityId])).rows;
 
 const count = async (c: Client, sql: string, params: unknown[]): Promise<number> => (await c.query(sql, params)).rows[0].n as number;
+
+/**
+ * A CSV import with `between` run once, after its first reading has judged the file's first line and
+ * before its write pass: another admin's write landing in that gap.
+ */
+async function importWithWriteBetween(slug: string, file: string, between: () => Promise<void>) {
+  const { importCsv } = await csv();
+  const entity = ADMIN_ENTITIES[slug]!;
+  const validate = entity.validate!;
+  let done = false;
+  entity.validate = async (...args) => {
+    const judged = await validate(...args);
+    if (!done) {
+      done = true;
+      await between();
+    }
+    return judged;
+  };
+  try {
+    return await importCsv(slug, file);
+  } finally {
+    entity.validate = validate;
+  }
+}
+
+/** Resolves once a statement reading a completion rule FOR SHARE waits for a lock, or after five seconds. */
+async function waitingForRuleRow(c: Client): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const { rows } = await c.query(
+      `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%from "completion_rules"%for share%' LIMIT 1`,
+    );
+    if (rows.length) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
 // ── The registry and who may write ───────────────────────────────────────────
 
@@ -427,13 +501,14 @@ test("a requirement is one phase, task or session; its programme is its rule's o
       const narrowed = await editRule(c, whole, { cohortId: w.cohort });
       assert.equal(narrowed.fieldErrors?.cohortId, validation.completionItemCohort, `every cohort to one: ${JSON.stringify(narrowed)}`);
       assert.equal((await ruleRow(c, whole))!.cohort_id, null);
-      const movable = await makeRule(c, w, `Movable ${t}`, { cohortId: w.cohort });
+      const movable = await makeRule(c, w, `Movable ${t}`, { cohortId: w.cohort, minAttendancePct: "0" });
       await makeItem(c, movable, "assignmentId", w.taskAll);
       assert.equal((await editRule(c, movable, { cohortId: w.otherCohort })).ok, true, "a task of every cohort moves with it");
       await c.query(`UPDATE assignments SET cohort_id = $2 WHERE id = $1`, [w.taskAll, w.cohort]);
       try {
+        // Turning on is judged again by the guard, in the write's transaction, so the form says it as its error.
         const stranded = await editRule(c, movable, { active: "true" });
-        assert.equal(stranded.fieldErrors?.cohortId, validation.completionItemCohort, `turned on: ${JSON.stringify(stranded)}`);
+        assert.equal(stranded.error, validation.completionItemCohort, `turned on: ${JSON.stringify(stranded)}`);
         assert.equal((await ruleRow(c, movable))!.active, false);
       } finally {
         await c.query(`UPDATE assignments SET cohort_id = NULL WHERE id = $1`, [w.taskAll]);
@@ -495,14 +570,15 @@ test("a rule is turned on with a requirement and attendance for its sessions; tw
       const on = async (id: string, change: Record<string, string> = {}) => editRule(c, id, { active: "true", ...change });
       const isOn = async (id: string) => (await ruleRow(c, id))!.active as boolean;
 
-      // Nothing to meet: refused on the switch. A session with attendance 0: refused on the percentage.
+      // Nothing to meet: refused. A session with attendance 0: refused. Each is judged by the guard, in the write's
+      // transaction (what the rule lists may have changed since a CSV first read it), so the form says it as its error.
       const bare = await makeRule(c, w, `Bare ${t}`, { minAttendancePct: "0" });
       const nothing = await on(bare);
-      assert.equal(nothing.fieldErrors?.active, validation.completionRuleNoItems, JSON.stringify(nothing));
+      assert.equal(nothing.error, validation.completionRuleNoItems, JSON.stringify(nothing));
       assert.equal(await isOn(bare), false);
       await makeItem(c, bare, "rttSessionId", w.sessionC1);
       const noAttendance = await on(bare);
-      assert.equal(noAttendance.fieldErrors?.minAttendancePct, validation.completionRuleSessionsNeedAttendance, JSON.stringify(noAttendance));
+      assert.equal(noAttendance.error, validation.completionRuleSessionsNeedAttendance, JSON.stringify(noAttendance));
       assert.equal(await isOn(bare), false);
       // With attendance above 0 it is turned on, audited in the write as an update of the switch.
       const turned = await on(bare, { minAttendancePct: "80" });
@@ -514,16 +590,17 @@ test("a rule is turned on with a requirement and attendance for its sessions; tw
       assert.deepEqual((log.find((a) => a.action === "admin.row.update")!.metadata.changes as Record<string, unknown>).active, { from: false, to: true });
 
       // Overlap: `Bare` closes and covers every cohort, so another closing rule cannot be turned on beside it,
-      // for every cohort or for one. The refusal names the rule in the way.
+      // for every cohort or for one. The refusal names the rule in the way. It is the guard's, judged inside the
+      // write's transaction (before the field rules), so the form says it as its error.
       const everyCohort = await makeRule(c, w, `Second ${t}`, { minAttendancePct: "0" });
       await makeItem(c, everyCohort, "phaseId", w.phase1);
       const clash = await on(everyCohort);
       assert.equal(clash.ok, false, JSON.stringify(clash));
-      assert.equal(clash.fieldErrors?.active, validation.completionRuleOverlap!.replace("{rule}", `Bare ${t}`), JSON.stringify(clash));
+      assert.equal(clash.error, validation.completionRuleOverlap!.replace("{rule}", `Bare ${t}`), JSON.stringify(clash));
       assert.equal(await isOn(everyCohort), false);
       const oneCohort = await makeRule(c, w, `Third ${t}`, { cohortId: w.cohort, minAttendancePct: "0" });
       await makeItem(c, oneCohort, "phaseId", w.phase1);
-      assert.equal((await on(oneCohort)).fieldErrors?.active, validation.completionRuleOverlap!.replace("{rule}", `Bare ${t}`));
+      assert.equal((await on(oneCohort)).error, validation.completionRuleOverlap!.replace("{rule}", `Bare ${t}`));
       // A cycle rule (it closes nothing) is no clash.
       const cycle = await makeRule(c, w, `Cycle ${t}`, { closesEnrolment: "false", minAttendancePct: "0" });
       await makeItem(c, cycle, "phaseId", w.phase2);
@@ -532,7 +609,7 @@ test("a rule is turned on with a requirement and attendance for its sessions; tw
       // `Bare` off: the rule for one cohort goes on, and the one for every cohort now clashes with it.
       assert.equal((await editRule(c, bare, { active: "false" })).ok, true, "turned off");
       assert.equal((await on(oneCohort)).ok, true, "one cohort, nothing else on");
-      assert.equal((await on(everyCohort)).fieldErrors?.active, validation.completionRuleOverlap!.replace("{rule}", `Third ${t}`));
+      assert.equal((await on(everyCohort)).error, validation.completionRuleOverlap!.replace("{rule}", `Third ${t}`));
       // Another cohort's rule sits beside it; a rule is no clash with itself.
       const otherCohort = await makeRule(c, w, `Fourth ${t}`, { cohortId: w.otherCohort, minAttendancePct: "0" });
       await makeItem(c, otherCohort, "phaseId", w.phase1);
@@ -546,9 +623,214 @@ test("a rule is turned on with a requirement and attendance for its sessions; tw
       const [a, b] = await Promise.all([on(everyCohort), on(bare)]);
       assert.deepEqual([a.ok === true, b.ok === true].sort(), [false, true], `exactly one: ${JSON.stringify([a, b])}`);
       const refused = a.ok ? b : a;
-      assert.equal(refused.fieldErrors?.active, validation.completionRuleOverlap!.replace("{rule}", a.ok ? `Second ${t}` : `Bare ${t}`));
+      assert.equal(refused.error, validation.completionRuleOverlap!.replace("{rule}", a.ok ? `Second ${t}` : `Bare ${t}`));
       assert.equal((await isOn(everyCohort)) !== (await isOn(bare)), true, "and exactly one is on");
     } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("one CSV that turns on two overlapping closing rules turns on one: each line is judged when it is written, after the lines before it", { skip }, async () => {
+  const { importCsv } = await csv();
+  const validation = (loadMessages("en").adminData as unknown as { validation: Record<string, string> }).validation;
+  await withClient(async (c) => {
+    const t = tag("cr-csv-on");
+    const f = fixture(c, t);
+    try {
+      const w = await scene(f, t);
+      as(w.admin, "programme_admin");
+      const every = await makeRule(c, w, `Every ${t}`, { minAttendancePct: "0" });
+      const one = await makeRule(c, w, `One ${t}`, { cohortId: w.cohort, minAttendancePct: "0" });
+      for (const id of [every, one]) await makeItem(c, id, "phaseId", w.phase1);
+
+      // The file's first reading finds neither on, so both lines pass it; the second is refused as it is written.
+      const both = await importCsv("completion-rules", ["id,active", `${every},true`, `${one},true`].join("\n"));
+      assert.equal(both.updated, 1, JSON.stringify(both));
+      assert.deepEqual(both.errors.map((e) => e.row), [3], JSON.stringify(both));
+      assert.ok(both.errors[0]!.message.includes(validation.completionRuleOverlap!.replace("{rule}", `Every ${t}`)), both.errors[0]!.message);
+      assert.doesNotMatch(both.errors[0]!.message, NO_NAMES);
+      assert.deepEqual([(await ruleRow(c, every))!.active, (await ruleRow(c, one))!.active], [true, false], "exactly one is on");
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a rule that asks for attendance lists a session to be turned on (with none it is never met), in the grid and a CSV; while on, its session stays", { skip }, async () => {
+  const { importCsv } = await csv();
+  const validation = (loadMessages("en").adminData as unknown as { validation: Record<string, string> }).validation;
+  await withClient(async (c) => {
+    const t = tag("cr-nosess");
+    const f = fixture(c, t);
+    try {
+      const w = await scene(f, t);
+      as(w.admin, "programme_admin");
+      // The default 80, and a phase only.
+      const rule = await makeRule(c, w, `Phases ${t}`);
+      await makeItem(c, rule, "phaseId", w.phase1);
+      const isOn = async () => (await ruleRow(c, rule))!.active as boolean;
+
+      const refused = await editRule(c, rule, { active: "true", label: `Renamed ${t}` });
+      assert.equal(refused.error, validation.completionRuleNoSessions, JSON.stringify(refused));
+      // A refused turn-on keeps what she typed, so the form does not fall back to the stored row.
+      assert.equal(refused.fields?.label, `Renamed ${t}`);
+      assert.equal(refused.fields?.active, "true");
+      assert.equal(await isOn(), false);
+      const viaCsv = await importCsv("completion-rules", ["id,active", `${rule},true`].join("\n"));
+      assert.equal(viaCsv.updated, 0, JSON.stringify(viaCsv));
+      assert.ok(viaCsv.errors[0]?.message.includes(validation.completionRuleNoSessions!), JSON.stringify(viaCsv));
+      assert.equal(await isOn(), false);
+
+      // Attendance 0: the phase is the whole rule, and it goes on.
+      assert.equal((await editRule(c, rule, { active: "true", minAttendancePct: "0" })).ok, true, "attendance 0");
+      assert.equal((await editRule(c, rule, { active: "false" })).ok, true);
+      // A cancelled session is none to attend (the completion SQL leaves it out): listed alone, 80 is refused the
+      // same way, and 0 is still a listed session with no attendance.
+      assert.equal((await editSession(c, w.sessionC2, { status: "cancelled", cancelReason: `Snow ${t}` })).ok, true, "cancelled");
+      await makeItem(c, rule, "rttSessionId", w.sessionC2);
+      const cancelledOnly = await editRule(c, rule, { active: "true", minAttendancePct: "80" });
+      assert.equal(cancelledOnly.error, validation.completionRuleNoSessions, `a cancelled session only: ${JSON.stringify(cancelledOnly)}`);
+      assert.equal((await editRule(c, rule, { active: "true" })).error, validation.completionRuleSessionsNeedAttendance, "a cancelled session at 0");
+      assert.equal(await isOn(), false);
+      // With a session to attend, 80 goes on; and the session is not taken out of the rule while it is on.
+      const session = await makeItem(c, rule, "rttSessionId", w.sessionC1);
+      assert.equal((await editRule(c, rule, { active: "true", minAttendancePct: "80" })).ok, true, "a session listed");
+      assert.equal((await deleted("completion-rule-items", [session]))?.get("error"), "locked");
+      assert.equal(await count(c, `SELECT count(*)::int AS n FROM completion_rule_items WHERE rule_id = $1 AND rtt_session_id = $2`, [rule, w.sessionC1]), 1, "its session stays");
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a task or session an ON rule lists keeps its cohort, in the grid and a CSV (moved, the completion SQL would leave it out); off, it moves", { skip }, async () => {
+  const { importCsv } = await csv();
+  const validation = (loadMessages("en").adminData as unknown as { validation: Record<string, string> }).validation;
+  await withClient(async (c) => {
+    const t = tag("cr-move");
+    const f = fixture(c, t);
+    try {
+      const w = await scene(f, t);
+      as(w.admin, "programme_admin");
+      const rule = await makeRule(c, w, `Cohort 1 ${t}`, { cohortId: w.cohort, closesEnrolment: "false" });
+      await makeItem(c, rule, "assignmentId", w.taskC1);
+      await makeItem(c, rule, "rttSessionId", w.sessionC1);
+      assert.equal((await editRule(c, rule, { active: "true" })).ok, true);
+      const cohortOf = async (table: string, id: string) => (await c.query(`SELECT cohort_id FROM ${table} WHERE id = $1`, [id])).rows[0].cohort_id as string | null;
+
+      for (const [entity, table, id, edit] of [
+        ["assignments", "assignments", w.taskC1, editTask],
+        ["rtt-sessions", "rtt_sessions", w.sessionC1, editSession],
+      ] as const) {
+        // Only the cohort is held: its title changes (and the fixture's session is given the type a CSV line needs).
+        assert.equal((await edit(c, id, { title: `Renamed ${entity} ${t}` })).ok, true, `${entity}: another field`);
+        // The guard's, judged in the write's transaction, so the form says it as its error.
+        const grid = await edit(c, id, { cohortId: w.otherCohort });
+        assert.equal(grid.error, validation.completionItemRuleActive, `${entity}, grid: ${JSON.stringify(grid)}`);
+        assert.equal(await cohortOf(table, id), w.cohort, `${entity}, grid: unchanged`);
+        const file = await importCsv(entity, ["id,cohortId", `${id},${w.otherCohort}`].join("\n"));
+        assert.equal(file.updated, 0, `${entity}, CSV: ${JSON.stringify(file)}`);
+        assert.ok(file.errors[0]?.message.includes(validation.completionItemRuleActive!), `${entity}, CSV: ${JSON.stringify(file)}`);
+        assert.equal(await cohortOf(table, id), w.cohort, `${entity}, CSV: unchanged`);
+      }
+
+      // Off, both move (and the rule is then not turned on again for its cohort: completionItemCohort).
+      assert.equal((await editRule(c, rule, { active: "false" })).ok, true);
+      assert.equal((await editTask(c, w.taskC1, { cohortId: w.otherCohort })).ok, true, "the task, rule off");
+      const moved = await importCsv("rtt-sessions", ["id,cohortId", `${w.sessionC1},${w.otherCohort}`].join("\n"));
+      assert.equal(moved.updated, 1, `the session, rule off: ${JSON.stringify(moved)}`);
+      assert.deepEqual([await cohortOf("assignments", w.taskC1), await cohortOf("rtt_sessions", w.sessionC1)], [w.otherCohort, w.otherCohort]);
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a CSV line is judged again as it is written: a move after a rule listing it went on, and a rule turned on after what it lists moved, are refused", { skip }, async () => {
+  const validation = (loadMessages("en").adminData as unknown as { validation: Record<string, string> }).validation;
+  await withClient(async (c) => {
+    const t = tag("cr-csv-race");
+    const f = fixture(c, t);
+    try {
+      const w = await scene(f, t);
+      as(w.admin, "programme_admin");
+      const cohortOf = async (table: string, id: string) => (await c.query(`SELECT cohort_id FROM ${table} WHERE id = $1`, [id])).rows[0].cohort_id as string | null;
+      // The default 80, over its cohort's task and session (the fixture's session is given the type a CSV line needs).
+      const rule = await makeRule(c, w, `Cohort 1 ${t}`, { cohortId: w.cohort, closesEnrolment: "false" });
+      await makeItem(c, rule, "assignmentId", w.taskC1);
+      await makeItem(c, rule, "rttSessionId", w.sessionC1);
+      assert.equal((await editSession(c, w.sessionC1, {})).ok, true);
+
+      // The file is read while the rule is off; another admin turns it on before the line is written.
+      for (const [entity, table, id] of [
+        ["assignments", "assignments", w.taskC1],
+        ["rtt-sessions", "rtt_sessions", w.sessionC1],
+      ] as const) {
+        let turnedOn: State | undefined;
+        const file = await importWithWriteBetween(entity, ["id,cohortId", `${id},${w.otherCohort}`].join("\n"), async () => {
+          turnedOn = await editRule(c, rule, { active: "true" });
+        });
+        assert.equal(turnedOn?.ok, true, `${entity}: ${JSON.stringify(turnedOn)}`);
+        assert.equal(file.updated, 0, `${entity}: ${JSON.stringify(file)}`);
+        assert.ok(file.errors[0]?.message.includes(validation.completionItemRuleActive!), `${entity}: ${JSON.stringify(file)}`);
+        assert.equal(await cohortOf(table, id), w.cohort, `${entity}: unchanged`);
+        assert.equal((await editRule(c, rule, { active: "false" })).ok, true);
+      }
+
+      // The other order: the file turns a rule on, and another admin moves what it lists before the line is written.
+      const taskRule = await makeRule(c, w, `Task ${t}`, { cohortId: w.cohort, closesEnrolment: "false", minAttendancePct: "0" });
+      await makeItem(c, taskRule, "assignmentId", w.taskC1);
+      const sessionRule = await makeRule(c, w, `Session ${t}`, { cohortId: w.cohort, closesEnrolment: "false" });
+      await makeItem(c, sessionRule, "rttSessionId", w.sessionC1);
+      for (const [what, id, move] of [
+        ["task", taskRule, () => editTask(c, w.taskC1, { cohortId: w.otherCohort })],
+        ["session", sessionRule, () => editSession(c, w.sessionC1, { cohortId: w.otherCohort })],
+      ] as const) {
+        let moved: State | undefined;
+        const file = await importWithWriteBetween("completion-rules", ["id,active", `${id},true`].join("\n"), async () => {
+          moved = await move();
+        });
+        assert.equal(moved?.ok, true, `${what}: ${JSON.stringify(moved)}`);
+        assert.equal(file.updated, 0, `${what}: ${JSON.stringify(file)}`);
+        assert.ok(file.errors[0]?.message.includes(validation.completionItemCohort!), `${what}: ${JSON.stringify(file)}`);
+        assert.equal((await ruleRow(c, id))!.active, false, `${what}: the rule stays off`);
+      }
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a requirement removed while its rule is being turned on waits for the turn-on, and is then refused", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("cr-item-race");
+    const f = fixture(c, t);
+    const other = await connect();
+    try {
+      const w = await scene(f, t);
+      as(w.admin, "programme_admin");
+      const rule = await makeRule(c, w, `Turning ${t}`, { closesEnrolment: "false", minAttendancePct: "0" });
+      await makeItem(c, rule, "phaseId", w.phase1);
+      const item = await makeItem(c, rule, "phaseId", w.phase2);
+      // Another admin's turn-on, holding the rule's row as the grid's edit does, not yet committed.
+      await other.query("BEGIN");
+      await other.query(`SELECT id FROM completion_rules WHERE id = $1 FOR UPDATE`, [rule]);
+      await other.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [rule]);
+      const removing = deleted("completion-rule-items", [item]);
+      // Committed once the delete waits for the rule's row (or has finished without waiting, the fault).
+      await Promise.race([removing, waitingForRuleRow(c)]);
+      await other.query("COMMIT");
+      assert.equal((await removing)?.get("error"), "locked", "refused once the rule is on");
+      assert.equal(await count(c, `SELECT count(*)::int AS n FROM completion_rule_items WHERE rule_id = $1`, [rule]), 2, "it lists what it was turned on with");
+    } finally {
+      await other.query("ROLLBACK").catch(() => undefined);
+      await other.end().catch(() => undefined);
       signIn(null);
       await f.cleanup();
     }
@@ -811,6 +1093,9 @@ test("every refusal of the two tables is a sentence in English, Hindi and Bhoti,
       const draft = await makeRule(c, w, `Draft ${t}`, { minAttendancePct: "0" });
       const bare = await makeRule(c, w, `Bare ${t}`, { minAttendancePct: "0", closesEnrolment: "false" });
       const cohortRule = await makeRule(c, w, `Cohort ${t}`, { cohortId: w.cohort, closesEnrolment: "false" });
+      // The default 80 and a phase only (a cycle rule, so `Taken` is no overlap).
+      const asks = await makeRule(c, w, `Asks ${t}`, { closesEnrolment: "false" });
+      await makeItem(c, asks, "phaseId", w.phase1);
       assert.equal((await create("completion-rules", { programmeId: RTT, label: `Cycle ${t}`, closesEnrolment: "false" })).ok, true);
       const cycle = await ruleId(c, RTT, `Cycle ${t}`);
       const listed = await makeItem(c, draft, "phaseId", w.phase1);
@@ -820,7 +1105,8 @@ test("every refusal of the two tables is a sentence in English, Hindi and Bhoti,
         const said = (state: State, field?: string) => (field ? state.fieldErrors?.[field] : state.error);
         const cases: Array<[string, string, string | undefined, () => Promise<State>]> = [
           ["completionRttCycle", "dbError", "closesEnrolment", () => create("completion-rules", { programmeId: RTT, label: `RTT ${t}`, closesEnrolment: "true" })],
-          ["completionRuleNoItems", "validation", "active", () => editRule(c, bare, { active: "true" })],
+          ["completionRuleNoItems", "validation", undefined, () => editRule(c, bare, { active: "true" })],
+          ["completionRuleNoSessions", "validation", undefined, () => editRule(c, asks, { active: "true" })],
           ["completionRuleLocked", "validation", undefined, () => editRule(c, taken, { minAttendancePct: "50" })],
           ["completionItemRuleActive", "validation", "ruleId", () => editItem(c, listed, { ruleId: taken })],
           ["completionItemOneKind", "validation", "phaseId", () => create("completion-rule-items", { ruleId: draft })],
@@ -840,7 +1126,7 @@ test("every refusal of the two tables is a sentence in English, Hindi and Bhoti,
         const second = await makeRule(c, w, `Second ${locale} ${t}`, { minAttendancePct: "0" });
         await makeItem(c, second, "phaseId", w.phase2);
         const clash = await editRule(c, second, { active: "true" });
-        assert.equal(clash.fieldErrors?.active, msg(locale, "validation.completionRuleOverlap").replace("{rule}", `Taken ${t}`), `${locale}: overlap`);
+        assert.equal(clash.error, msg(locale, "validation.completionRuleOverlap").replace("{rule}", `Taken ${t}`), `${locale}: overlap`);
         assert.ok(msg(locale, "validation.completionRuleOverlap").includes("{rule}"), `${locale}: the argument is kept`);
         await c.query(`DELETE FROM completion_rules WHERE id = $1`, [second]);
 

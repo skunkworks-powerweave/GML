@@ -63,6 +63,30 @@ async function cohortOf(db: AdminDb, field: "assignmentId" | "rttSessionId", id:
   return found ? found.cohortId : undefined;
 }
 
+/**
+ * A task or session an ON rule lists keeps its cohort (the guards of assignments.ts and
+ * rtt-sessions.ts, so a CSV line is judged as it is written): the completion SQL (_post/025)
+ * leaves out one of another cohort than the person's, and would complete people without it.
+ * Every rule that lists it is read FOR SHARE, and then whether it is on, so a rule being turned
+ * on commits first and is seen, and one turned on after waits and sees the move.
+ */
+export async function cohortHeldByOnRule(
+  db: AdminDb,
+  field: "assignmentId" | "rttSessionId",
+  before: Record<string, unknown>,
+  next: Record<string, unknown>,
+): Promise<AdminMessage | null> {
+  // The same cohort however it was typed (a CSV may not use the database's case).
+  if (String(next.cohortId ?? "").toLowerCase() === String(before.cohortId ?? "").toLowerCase()) return null;
+  const rules = await db
+    .select({ active: completionRules.active })
+    .from(completionRuleItems)
+    .innerJoin(completionRules, eq(completionRules.id, completionRuleItems.ruleId))
+    .where(eq(completionRuleItems[field], String(before.id)))
+    .for("share", { of: completionRules });
+  return rules.some((r) => r.active) ? { key: "validation.completionItemRuleActive" } : null;
+}
+
 async function itemRules(
   db: AdminDb,
   row: Record<string, unknown>,
@@ -94,14 +118,22 @@ async function itemRules(
   return Object.keys(problems).length ? problems : null;
 }
 
-/** No item is changed or removed while the rule it is in is on. */
+/**
+ * No item is changed or removed while the rule it is in is on. The rule is read FOR SHARE, so a
+ * turn-on (its row FOR UPDATE) that came first is seen, and one that comes after waits for this
+ * write and counts what it leaves (completion-rules.ts).
+ */
 async function ruleIsOff(
   _op: "update" | "delete",
   before: Record<string, unknown>,
   _next: Record<string, unknown> | undefined,
   db: AdminDb,
 ): Promise<AdminMessage | null> {
-  const rule = await ruleOf(db, String(before.ruleId));
+  const [rule] = await db
+    .select({ active: completionRules.active })
+    .from(completionRules)
+    .where(eq(completionRules.id, String(before.ruleId)))
+    .for("share");
   return rule?.active ? { key: "validation.completionItemRuleActive" } : null;
 }
 

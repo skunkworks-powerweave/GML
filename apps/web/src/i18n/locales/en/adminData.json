@@ -1173,6 +1173,7 @@
     "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme",
     "completionRuleNoItems": "Add at least one requirement before turning the rule on.",
     "completionRuleSessionsNeedAttendance": "The rule lists sessions but its minimum attendance is 0. Set a percentage above 0, or remove the sessions.",
+    "completionRuleNoSessions": "This rule asks for attendance but lists no session. List a session, or set the minimum attendance to 0.",
     "completionRuleOverlap": "Another active rule already completes these enrolments: {rule}",
     "completionRuleLocked": "Turn the rule off to change its requirements",
     "completionItemRuleActive": "The rule is on. Turn it off before changing its requirements.",
