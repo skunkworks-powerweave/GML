@@ -109,21 +109,24 @@ export default async function ProgrammesPage() {
 
   /**
    * Where she stands on the rule that applies to an enrolment, and when it was
-   * completed. Only a rule that is on is shown (one that is off decides nothing,
-   * and its figures would promise what it does not), or one that holds her
-   * record. As on the cohort page and in its CSV, the first rule leads and her
-   * record under no rule stands in for its own; her other rules' completions
-   * follow, named. A withdrawn enrolment has none. "All requirements met" is
+   * completed. The rule the cohort page and its CSV lead with (completionStatus's
+   * first) leads here too, but its figures are shown only while it is on (one
+   * that is off decides nothing, and its figures would promise what it does
+   * not) or holds her record. "Completed on D" is said only of the record that
+   * closed the enrolment: that rule's, else hers under no rule. A completion
+   * under a rule that does not close it (a cycle, a milestone) is named, as the
+   * CSV names it. A withdrawn enrolment has none. "All requirements met" is
    * said only while the enrolment is open and the rule can still complete it
    * (not after a revocation, nor for an administrator's own).
    */
   const completionBlock = (e: (typeof enrolments)[number]) => {
     const status = completion.get(e.enrolmentId);
     if (!status || e.status === "withdrawn") return null;
-    const shown = status.rules.filter((r) => r.active || r.completion);
-    const [rule, ...others] = shown;
-    const record = rule?.completion ?? status.noRule;
-    if (!rule && !record) return null;
+    const [lead] = status.rules;
+    const rule = lead?.active || lead?.completion ? lead : undefined;
+    const closed = (lead?.closesEnrolment ? lead.completion : null) ?? status.noRule;
+    const named = status.rules.filter((r) => r.completion && r.completion !== closed);
+    if (!rule && !closed && !named.length) return null;
     const open = e.status === "active" || e.status === "paused";
     const pending = rule ? rule.sessions.required - rule.sessions.held : 0;
     const missing = rule ? [...rule.phases.missing, ...rule.tasks.missing] : [];
@@ -145,9 +148,11 @@ export default async function ProgrammesPage() {
           {rule?.phases.required ? <div>{t("completion.phases", { done: rule.phases.done, required: rule.phases.required })}</div> : null}
           {rule?.tasks.required ? <div>{t("completion.tasks", { done: rule.tasks.done, required: rule.tasks.required })}</div> : null}
           {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("completion.outstanding", { items: missing.join(", ") })}</div> : null}
-          {rule?.met && !record && open && !rule.ownAdmin && !rule.revokedBefore ? <div>{t("completion.met")}</div> : null}
-          {record ? <div style={{ color: "var(--lichen)" }}>{t("completion.completedOn", { date: day(record.completedOn) })}</div> : null}
-          {others.flatMap((r) => (r.completion ? [<div key={r.ruleId}>{t("completion.cycle", { rule: r.label, date: day(r.completion.completedOn) })}</div>] : []))}
+          {rule?.met && !rule.completion && !closed && open && !rule.ownAdmin && !rule.revokedBefore ? <div>{t("completion.met")}</div> : null}
+          {closed ? <div style={{ color: "var(--lichen)" }}>{t("completion.completedOn", { date: day(closed.completedOn) })}</div> : null}
+          {named.map((r) => (
+            <div key={r.ruleId}>{t("completion.cycle", { rule: r.label, date: day(r.completion!.completedOn) })}</div>
+          ))}
         </div>
       </div>
     );

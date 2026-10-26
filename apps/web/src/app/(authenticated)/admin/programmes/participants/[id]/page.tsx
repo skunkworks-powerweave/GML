@@ -170,12 +170,12 @@ export default async function AscendParticipantPage({
     ];
     return records.map((r) => (
       <div key={r.id} data-completion-id={r.id} data-method={r.method} style={{ fontSize: 12 }}>
+        {/* A rule that does not close the enrolment (a cycle) is named first, as the cohort page heads its record. */}
+        {r.cycle !== null ? <div style={{ fontWeight: 500 }}>{t("cohort.rule.heading", { rule: r.cycle })}</div> : null}
         <div style={{ color: "var(--lichen)" }}>
-          {r.cycle !== null
-            ? t("cohort.completion.cycle", { rule: r.cycle, date: day(r.completedOn) })
-            : r.method === "auto"
-              ? t("cohort.completion.auto", { date: day(r.completedOn) })
-              : t("cohort.completion.admin", { date: day(r.completedOn), reason: r.reason ?? "" })}
+          {r.method === "auto"
+            ? t("cohort.completion.auto", { date: day(r.completedOn) })
+            : t("cohort.completion.admin", { date: day(r.completedOn), reason: r.reason ?? "" })}
         </div>
         {r.lapsedAt ? (
           <div role="alert" style={{ color: "var(--rust)" }}>

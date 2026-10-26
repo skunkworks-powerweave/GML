@@ -568,9 +568,10 @@ function ruleBlock(cohortHtml: string, enrolment: string, rule: string): string 
 }
 
 /**
- * Her page, the cohort page and the cohort CSV say the same of one enrolment under the rule:
- * the figures, what is still needed and the date it was completed -- and the admin's two
- * the method, which hers does not. Returns the words of her block.
+ * Her page, the cohort page and the cohort CSV say the same of one enrolment under the rule
+ * the CSV leads with: the figures (on her page only while the rule is on or holds her record),
+ * what is still needed, the date it was completed and each other rule's completion, named --
+ * and the admin's two the method, which hers does not. Returns the words of her block.
  */
 async function agree(w: World, who: TestUser, person: string, enrolment: string, name: string, locale: Locale3, rule: { rule: string; cohort: string }) {
   const [tp, ta] = [await sayIn(locale, "programmes"), await sayIn(locale, "admin")];
@@ -581,7 +582,9 @@ async function agree(w: World, who: TestUser, person: string, enrolment: string,
   const at = card.inner.indexOf("data-completion");
   assert.ok(at >= 0, `${name}: her page has the completion block`);
   const hers = flat(text(card.inner.slice(card.inner.lastIndexOf("<div", at))));
-  const theirs = flat(text(ruleBlock(await cohortPageIn(w, rule.cohort, locale), enrolment, rule.rule)));
+  const block = ruleBlock(await cohortPageIn(w, rule.cohort, locale), enrolment, rule.rule);
+  const theirs = flat(text(block));
+  const shown = /data-active="true"/.test(block.slice(0, block.indexOf(">"))) || block.includes("data-completion-id");
 
   const figures = {
     attended: Number(csv.required_sessions_attended),
@@ -593,10 +596,17 @@ async function agree(w: World, who: TestUser, person: string, enrolment: string,
     ...(Number(csv.required_phases) ? [say(`${ns}.phases`, { done: Number(csv.required_phases_done), required: Number(csv.required_phases) })] : []),
     ...(csv.outstanding ? [say(`${ns}.outstanding`, { items: csv.outstanding.split("; ").join(", ") })] : []),
   ];
-  for (const s of lines(tp, "completion")) assert.ok(hers.includes(flat(s)), `${locale} ${name}: her page says "${s}"\n${hers}`);
+  for (const s of lines(tp, "completion")) assert.equal(hers.includes(flat(s)), shown, `${locale} ${name}: her page ${shown ? "says" : "does not say"} "${s}"\n${hers}`);
   for (const s of lines(ta, "cohort.rule")) assert.ok(theirs.includes(flat(s)), `${locale} ${name}: the cohort page says "${s}"\n${theirs}`);
 
-  const date = csv.completed_on!.split("; ")[0]!;
+  // completed_on: the record's date, then each other rule's completion as "label: date".
+  const entries = csv.completed_on ? csv.completed_on.split("; ") : [];
+  const date = entries.find((e) => /^\d{4}-\d{2}-\d{2}$/.test(e)) ?? "";
+  for (const e of entries.filter((e) => e !== date)) {
+    const [, label, on] = /^(.*): (\d{4}-\d{2}-\d{2})$/.exec(e)!;
+    const s = tp("completion.cycle", { rule: label, date: dayIn(on!, locale) });
+    assert.ok(hers.includes(flat(s)), `${locale} ${name}: her page names the other rule's completion "${s}"\n${hers}`);
+  }
   if (date) {
     assert.ok(hers.includes(flat(tp("completion.completedOn", { date: dayIn(date, locale) }))), `${locale} ${name}: her page has the CSV's date`);
     const method = csv.completion_method === "auto" ? ta("cohort.completion.auto", { date: dayIn(date, locale) }) : ta("cohort.completion.admin", { date: dayIn(date, locale), reason: "@@" }).split("@@")[0]!;
@@ -696,6 +706,52 @@ test("her completion block, the cohort page and the cohort CSV give one enrolmen
 
     const gone = elements(await pageIn("en", w.p1, home), "section").find((s) => attr(s.open, "data-enrolment-id") === w.enrol.p1Left)!;
     assert.ok(!gone.inner.includes("data-completion"), "the enrolment she withdrew from has no block");
+  });
+});
+
+test("her block leads with the CSV's rule even while it is off: a completion under a rule that does not close her enrolment is named, never 'Completed on', and the admin's page says how it was recorded", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { c } = w.f;
+    // The cohort's closing rule, off; and a milestone on the webinar alone that never closes the enrolment (allowed outside RTT).
+    const r = await completionRule(w);
+    const label = `Milestone ${w.t}`;
+    const milestone = await w.f.row("completion_rules", { programme_id: ASCEND, cohort_id: r.cohort, label, closes_enrolment: false, min_attendance_pct: 100, active: false });
+    await c.query(`INSERT INTO completion_rule_items (rule_id, programme_id, rtt_session_id) VALUES ($1, $2, $3)`, [milestone, ASCEND, w.s.webinar]);
+    // Its records go before it (the fixture runs in reverse).
+    w.f.defer(`DELETE FROM enrolment_completions WHERE enrolment_id = ANY($1::uuid[])`, [[w.enrol.p1, w.enrol.p2]]);
+
+    // On, the milestone records Dolma (she was at the webinar) and leaves her enrolment open.
+    await c.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [milestone]);
+    const today = istToday();
+    assert.deepEqual(
+      (await c.query(`SELECT rule_id, method, closed_enrolment, completed_on::text FROM enrolment_completions WHERE enrolment_id = $1`, [w.enrol.p1])).rows,
+      [{ rule_id: milestone, method: "auto", closed_enrolment: false, completed_on: today }],
+    );
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const { csv } = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, locale, r);
+      assert.deepEqual(
+        [csv.status, csv.completion_rule, csv.completed_on, csv.completion_method],
+        ["active", `Completion ${w.t}`, `${label}: ${today}`, ""],
+        `${locale}: the CSV leads with the closing rule and names the milestone`,
+      );
+    }
+    const off = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, "en", r);
+    assert.ok(off.hers.includes(`${label}: completed on ${dayIn(today, "en")}`), off.hers);
+    assert.ok(!off.hers.includes("Required sessions attended") && !off.hers.includes("Completed on"), `the off rule's figures are not hers, nor a closure: ${off.hers}`);
+
+    // The admin's page for her names the milestone and says how it was recorded, as the cohort page does under its heading.
+    const ta = await sayIn("en", "admin");
+    const how = flat(ta("cohort.completion.auto", { date: dayIn(today, "en") }));
+    const row = flat(text(elements(await personPageIn(w, w.person.p1, "en"), "li").find((l) => attr(l.open, "data-enrolment-id") === w.enrol.p1)!.inner));
+    assert.ok(row.includes(flat(ta("cohort.rule.heading", { rule: label }))) && row.includes(how), row);
+    assert.ok(flat(text(ruleBlock(await cohortPageIn(w, r.cohort, "en"), w.enrol.p1, milestone))).includes(how));
+
+    // The closing rule turned on leads her block with its figures, the CSV's; the milestone stays named and the enrolment open.
+    await c.query(`UPDATE completion_rules SET active = true WHERE id = $1`, [r.rule]);
+    const on = await agree(w, w.p1, w.person.p1, w.enrol.p1, `Dolma ${w.t}`, "en", r);
+    assert.ok(on.hers.includes("Required sessions attended: 1 of 2 (50%), at least 80% needed") && on.hers.includes(`${label}: completed on ${dayIn(today, "en")}`), on.hers);
+    assert.equal(on.csv.status, "active");
+    assert.ok(!on.hers.includes("Completed on"), on.hers);
   });
 });
 
