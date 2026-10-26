@@ -9,10 +9,11 @@
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { signIn as signInAs, outcome, closeAppDb, type TestUser } from "./_server-actions.js";
+import { signIn as signInAs, outcome, form as posted, closeAppDb, type TestUser } from "./_server-actions.js";
 import { render, withAppRouter, decodeEntities, openingTags, attr, elements, mount, hostElements, textOf, request, resetRequest } from "./_ui.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
+import { withRowFault } from "./_fake_gotrue.ts";
 import { loadMessages } from "../../apps/web/src/i18n/config.ts";
 
 const skip = needsDatabase();
@@ -30,7 +31,9 @@ const DAY = 86_400_000;
 const homeModule = () => import("../../apps/web/src/app/(authenticated)/programmes/page.tsx");
 const profileModule = () => import("../../apps/web/src/app/(authenticated)/programmes/profile/page.tsx");
 const home = async () => (await homeModule()).default();
-const profile = async () => (await profileModule()).default();
+const profileWith = (searchParams: Record<string, string> = {}) => async () => (await profileModule()).default({ searchParams: Promise.resolve(searchParams) });
+const profile = profileWith();
+const designationModule = () => import("../../apps/web/src/app/(authenticated)/programmes/profile/actions.ts");
 const upload = () => import("../../apps/web/src/app/(authenticated)/programmes/consent-upload.tsx");
 const text = (html: string) => decodeEntities(html.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
 
@@ -42,6 +45,9 @@ const html = (r: Awaited<ReturnType<typeof page>>) => {
   assert.equal(r.kind, "returned", JSON.stringify(r));
   return decodeEntities(String((r as { value: unknown }).value));
 };
+/** The words of the designation form in `locale`: label, save, saved, invalid. */
+const designationForm = (locale: "en" | "hi" | "bo") =>
+  (loadMessages(locale).programmes as unknown as { profile: { designationForm: Record<"label" | "save" | "saved" | "invalid", string> } }).profile.designationForm;
 /** The page body as `locale` renders it (the fake request's language). */
 async function pageIn(locale: "en" | "hi" | "bo", who: TestUser, load: () => Promise<unknown>) {
   request.locale = locale;
@@ -68,7 +74,6 @@ async function world(f: Fixture, t: string): Promise<World> {
   const state = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
   const district = await f.row("districts", { name: `District ${t}`, code: t.slice(-12), state_id: state });
   const zone = await f.row("zones", { district_id: district, name: `Zone ${t}` });
-  const designation = await f.row("designations", { label: `Principal ${t}` });
   const person = {
     p1: await f.row("ascend_participants", {
       user_id: p1.id,
@@ -80,7 +85,7 @@ async function world(f: Fixture, t: string): Promise<World> {
       zone_id: zone,
       district_id: district,
       state_id: state,
-      designation_id: designation,
+      designation: `Principal ${t}`,
       designation_detail: "Senior",
       role_joined_year: 2015,
       expected_retirement_year: 2031,
@@ -205,7 +210,10 @@ test("a login with no participant row gets the 404 page; a signed-out visitor is
     const { default: Home } = await homeModule();
     const { default: Profile } = await profileModule();
     assert.equal(Home.length, 0, "no parameters: the page cannot be pointed at another participant");
-    assert.equal(Profile.length, 0);
+    assert.equal(Profile.length, 1, "only the search parameters, which carry the result of a save");
+    const pointed = html(await page(w.p1, profileWith({ id: w.person.p2, participantId: w.person.p2, userId: w.p2.id })));
+    assert.match(text(pointed), new RegExp(`Dolma ${w.t}`));
+    assert.ok(!pointed.includes(`Rival ${w.t}`), "an id in the URL points at nobody else");
   });
 });
 
@@ -271,7 +279,7 @@ test("the consent upload form is offered only for a programme she is enrolled in
   });
 });
 
-test("/programmes/profile is her own profile, read-only, and nobody else's", { skip }, async () => {
+test("/programmes/profile is her own profile, read-only but for her designation, and nobody else's", { skip }, async () => {
   await withWorld(async (w) => {
     const out = await pageIn("en", w.p1, profile);
     // (elements() does not nest, and these divs sit inside others.)
@@ -289,7 +297,14 @@ test("/programmes/profile is her own profile, read-only, and nobody else's", { s
     assert.match(field("expectedRetirementYear"), /2031/);
     assert.match(field("leadershipYears"), /11/);
     assert.match(field("trainingLanguage"), /Hindi/);
-    assert.ok(!/<(input|textarea|select|button)\b/.test(out.slice(out.indexOf("<dl"), out.indexOf("</dl>"))), "read-only: nothing to edit");
+    assert.ok(!/<(input|textarea|select|button)\b/.test(out.slice(out.indexOf("<dl"), out.indexOf("</dl>"))), "read-only: nothing to edit in the profile itself");
+    // The one thing she may change: a single text box under it, holding what is on record.
+    const forms = openingTags(out, "form");
+    assert.equal(forms.length, 1);
+    assert.ok(forms[0]!.includes("data-designation-form"));
+    const box = openingTags(out, "input");
+    assert.equal(box.length, 1, "nothing else is editable");
+    assert.deepEqual([attr(box[0]!, "name"), attr(box[0]!, "value"), attr(box[0]!, "maxLength")], ["designation", `Principal ${w.t}`, "120"]);
     assert.ok(!out.includes(`Rival ${w.t}`) && !out.includes("9999900002"));
 
     const rival = await pageIn("en", w.p2, profile);
@@ -297,6 +312,90 @@ test("/programmes/profile is her own profile, read-only, and nobody else's", { s
     assert.ok(!rival.includes(`Dolma ${w.t}`) && !rival.includes("9419000001"), "the rival's page has none of hers");
     assert.match(fieldIn(rival, "institution"), /Not applicable/);
     assert.match(fieldIn(rival, "zone"), /Not given/);
+  });
+});
+
+test("she edits her own designation: saved as written and audited without its value, nobody else's touched, 1 to 120 characters", { skip }, async () => {
+  const { saveMyDesignationAction } = await designationModule();
+  await withWorld(async (w) => {
+    const { c } = w.f;
+    const save = (who: TestUser | null, fields: Record<string, string>) => {
+      signInAs(who);
+      return outcome(() => saveMyDesignationAction(posted(fields)));
+    };
+    const stored = async (id: string) =>
+      (await c.query(`SELECT designation, designation_id, designation_detail, updated_at FROM ascend_participants WHERE id = $1`, [id])).rows[0] as {
+        designation: string | null; designation_id: string | null; designation_detail: string | null; updated_at: Date;
+      };
+    const audits = async () =>
+      (await c.query(`SELECT user_id, entity_type, entity_id, metadata FROM audit_log WHERE action = 'ascend_participant.designation_changed' AND entity_id = ANY($1)`, [Object.values(w.person)])).rows;
+    const rival = await stored(w.person.p2);
+    const stranger = await stored(w.person.p3);
+
+    // Saved trimmed, in the same transaction as one audit row that says only that she did it.
+    assert.deepEqual(await save(w.p1, { designation: "  Headmaster  " }), { kind: "redirect", location: "/programmes/profile?done=saved" });
+    const mine = await stored(w.person.p1);
+    assert.deepEqual([mine.designation, mine.designation_detail], ["Headmaster", "Senior"], "the text, not the detail beside it");
+    assert.deepEqual(await audits(), [{ user_id: w.p1.id, entity_type: "ascend_participant", entity_id: w.person.p1, metadata: { by: "self" } }]);
+    assert.doesNotMatch(JSON.stringify(await audits()), /Headmaster/, "no value in the log");
+    assert.deepEqual([await stored(w.person.p2), await stored(w.person.p3)], [rival, stranger], "nobody else's row");
+
+    // The page shows it after a reload, in her words, and says it was saved.
+    for (const locale of ["en", "hi", "bo"] as const) {
+      const out = await pageIn(locale, w.p1, profileWith({ done: "saved" }));
+      assert.match(text(out.match(/data-field="designation"[^>]*>([\s\S]*?)<\/div>/)![1]!), /Headmaster · Senior/, locale);
+      assert.ok(text(out).includes(designationForm(locale).saved), `${locale}: saved`);
+      assert.equal(attr(openingTags(out, "input")[0]!, "value"), "Headmaster", `${locale}: the box holds it`);
+    }
+    assert.ok(!text(await pageIn("en", w.p1, profile)).includes(designationForm("en").saved), "the notice is for the redirect only");
+
+    // The old list's pointer goes with a save, so a profile never keeps a listed designation and no text.
+    const listed = await w.f.row("designations", { label: `Listed ${w.t}` });
+    w.f.defer(`UPDATE ascend_participants SET designation_id = NULL WHERE id = $1`, [w.person.p1]);
+    await c.query(`UPDATE ascend_participants SET designation_id = $2 WHERE id = $1`, [w.person.p1, listed]);
+    assert.equal((await save(w.p1, { designation: "ZEO" })).kind, "redirect");
+    assert.deepEqual([(await stored(w.person.p1)).designation, (await stored(w.person.p1)).designation_id], ["ZEO", null]);
+
+    // One character and 120 are fine; empty, or only spaces, clears it. All of them are audited.
+    for (const [typed, expected] of [["Z", "Z"], ["D".repeat(120), "D".repeat(120)], ["", null], ["   ", null]] as const) {
+      assert.deepEqual(await save(w.p1, { designation: typed }), { kind: "redirect", location: "/programmes/profile?done=saved" }, JSON.stringify(typed));
+      assert.equal((await stored(w.person.p1)).designation, expected, JSON.stringify(typed));
+    }
+    assert.equal((await audits()).length, 6, "one audit row per save");
+
+    // Too long, or no value at all: refused with a fixed code, the row and the log untouched.
+    await save(w.p1, { designation: "Kept" });
+    const kept = await stored(w.person.p1);
+    for (const fields of [{ designation: "D".repeat(121) }, {}]) {
+      assert.deepEqual(await save(w.p1, fields), { kind: "redirect", location: "/programmes/profile?error=invalid" }, JSON.stringify(fields).slice(0, 40));
+    }
+    assert.deepEqual(await stored(w.person.p1), kept);
+    assert.equal((await audits()).length, 7);
+    for (const locale of ["en", "hi", "bo"] as const) {
+      assert.ok(text(await pageIn(locale, w.p1, profileWith({ error: "invalid" }))).includes(designationForm(locale).invalid), `${locale}: invalid`);
+    }
+    const unknown = text(await pageIn("en", w.p1, profileWith({ error: "<b>Gotcha</b>", done: "yes" })));
+    assert.ok(!unknown.includes("Gotcha") && !unknown.includes(designationForm("en").saved), "any other code is ignored, and never shown");
+
+    // Whose row: hers by login. An id in the form is not read; a login without an active profile, or none, has nothing to edit.
+    assert.equal((await save(w.p1, { designation: "Mine", participantId: w.person.p2, userId: w.p2.id })).kind, "redirect");
+    assert.deepEqual([await stored(w.person.p2), await stored(w.person.p3)], [rival, stranger], "an id in the form points at nobody else");
+    assert.equal((await stored(w.person.p1)).designation, "Mine");
+    assert.deepEqual(await save(w.nobody, { designation: "Nobody" }), { kind: "notFound" });
+    assert.deepEqual(await save(w.admin, { designation: "Admin" }), { kind: "notFound" }, "an admin is not thereby a participant");
+    assert.deepEqual(await save(null, { designation: "Anonymous" }), { kind: "redirect", location: "/login" });
+    await c.query(`UPDATE ascend_participants SET active = false WHERE id = $1`, [w.person.p2]);
+    const before = await stored(w.person.p2);
+    assert.deepEqual(await save(w.p2, { designation: "Deactivated" }), { kind: "notFound" }, "a deactivated profile has no participant view");
+    assert.deepEqual(await stored(w.person.p2), before);
+    assert.equal((await audits()).length, 8, "the refusals wrote nothing");
+
+    // The change and its audit row stand or fall together.
+    const fault = await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'ascend_participant.designation_changed' AND NEW.entity_id = '${w.person.p1}'`, () =>
+      save(w.p1, { designation: "Never saved" }),
+    ).catch((err: unknown) => err);
+    assert.match(String(fault), /fault injected by a test/);
+    assert.equal((await stored(w.person.p1)).designation, "Mine", "no audit row, no change");
   });
 });
 
@@ -310,7 +409,7 @@ test("both pages render in English, Hindi and Bhoti, with the upload form's labe
         assert.ok(t.includes(s as unknown as string), `${locale}: the home page reads "${s}"`);
       }
       const prof = text(await pageIn(locale, w.p1, profile));
-      for (const s of [m.profile.title, m.profile.intro, m.profile.back, (m.profile as unknown as { fields: Record<string, string> }).fields.designation, (m.profile as unknown as { language: Record<string, string> }).language.hi]) {
+      for (const s of [m.profile.title, m.profile.intro, m.profile.back, (m.profile as unknown as { fields: Record<string, string> }).fields.designation, (m.profile as unknown as { language: Record<string, string> }).language.hi, designationForm(locale).label, designationForm(locale).save]) {
         assert.ok(prof.includes(s), `${locale}: the profile reads "${s}"`);
       }
     }

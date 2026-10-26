@@ -103,7 +103,6 @@ test("a cohort's sheet shows a trainer and an assistant exactly their fields; th
       const state = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
       await c.query(`UPDATE districts SET state_id = $2 WHERE id = $1`, [w.district, state]);
       f.defer(`UPDATE districts SET state_id = NULL WHERE id = $1`, [w.district]);
-      const designation = await f.row("designations", { label: `Principal ${t}`, sequence: 1 });
 
       // Everyone's phone, email and years: none of it may be shown.
       const secrets = {
@@ -126,7 +125,7 @@ test("a cohort's sheet shows a trainer and an assistant exactly their fields; th
         zone_id: w.zone,
         district_id: w.district,
         state_id: state,
-        designation_id: designation,
+        designation: `Principal ${t}`,
         designation_detail: `Charge ${t}`,
         role_joined_year: Number(secrets.joined),
         expected_retirement_year: Number(secrets.retires),

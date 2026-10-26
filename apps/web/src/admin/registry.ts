@@ -54,7 +54,6 @@ import { programmeStaffEntity } from "./entities/programme-staff";
 import { sessionStaffEntity } from "./entities/session-staff";
 import { trainingObservationsEntity } from "./entities/training-observations";
 import { statesEntity } from "./entities/states";
-import { designationsEntity } from "./entities/designations";
 import { ascendParticipantsEntity } from "./entities/ascend-participants";
 
 export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
@@ -129,10 +128,8 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   "programme-staff": programmeStaffEntity,
   "session-staff": sessionStaffEntity,
   "training-observations": trainingObservationsEntity,
-  // ASCEND (migration 0048; spec 172 AS-01, AS-04): where its leaders come from, what they hold, and
-  // who they are. Test: tests/behaviour/admin-ascend-participants.test.ts.
+  // ASCEND (migration 0048; spec 172 AS-01, AS-04): where its leaders come from and who they are. Test: tests/behaviour/admin-ascend-participants.test.ts.
   states: statesEntity,
-  designations: designationsEntity,
   "ascend-participants": ascendParticipantsEntity, // SM-9 piiAudited:true
 };
 

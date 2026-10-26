@@ -96,9 +96,8 @@ async function world(f: Fixture, t: string) {
   const state = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
   await f.c.query(`UPDATE districts SET state_id = $2 WHERE id = $1`, [w.district, state]);
   f.defer(`UPDATE districts SET state_id = NULL WHERE id = $1`, [w.district]);
-  const designation = await f.row("designations", { label: `Principal ${t}`, sequence: 1 });
   const login = (role: string, label: string, extra = "") => f.user(role, label).then(async (id) => (extra && (await f.c.query(`UPDATE users SET ${extra} WHERE id = $1`, [id])), id));
-  return { ...w, state, designation, login };
+  return { ...w, state, login };
 }
 
 test("an admin sees the profile, login, enrolments and consent; every other role is refused; opening it is an audited read", { skip }, async () => {
@@ -118,7 +117,7 @@ test("an admin sees the profile, login, enrolments and consent; every other role
         zone_id: w.zone,
         district_id: w.district,
         state_id: w.state,
-        designation_id: w.designation,
+        designation: `Principal ${t}`,
         designation_detail: "Govt High School",
         role_joined_year: 2015,
         expected_retirement_year: 2040,
