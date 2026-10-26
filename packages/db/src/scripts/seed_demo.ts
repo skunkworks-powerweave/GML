@@ -322,7 +322,7 @@ export async function main(): Promise<void> {
     const sonamEnrolment = await enrol(ASCEND, cohortB, "ascend_participant_id", participant.sonam, day(-30));
     await db.query(
       `INSERT INTO enrolment_phases (enrolment_id, programme_id, phase_id, status, completed_on, recorded_by_user_id) VALUES ($1, $2, $3, 'completed', $4, $5)`,
-      [sonamEnrolment, ASCEND, ascendPhase1, day(-8), ids.progadmin],
+      [sonamEnrolment, ASCEND, ascendPhase1, day(-3), ids.progadmin],
     );
     const demoB1 = await ascendSession(cohortB, 1, "Demo B session 1: Leading learning", at(-10, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-b1", status: "held" });
     const demoB2 = await ascendSession(cohortB, 2, "Demo B session 2: Using data for school improvement", at(-4, "10:00"), "webinar", { minutes: 60, link: "https://meet.google.com/demo-ascend-b2", status: "held" });
