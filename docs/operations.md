@@ -247,7 +247,32 @@ Two copies can outlive that, and both need a person:
 1. **The object, if its removal failed.** The app logs `consent <id> erased but its object was not removed`. Remove it by hand: in the Supabase dashboard, Storage → `documents` → the key in `files.object_key` for that consent's `file_id`.
 2. **The disaster-recovery mirror.** `scripts/backup.sh` mirrors every bucket with `rclone copy`, which never deletes, so the DR bucket still holds the form under `storage/documents/<key>`. Delete that object from the DR bucket as well, and note the date in the request that asked for the erasure. Database dumps keep the consent row (which holds no form content), not the file.
 
-How long consent forms are kept, and whether withdrawal must lead to erasure, are not decided yet (BQ-24: needs legal review under the DPDP Act 2023). Until then nothing is erased automatically.
+Whether withdrawal must lead to erasure is not decided yet (BQ-24: needs legal review under the DPDP Act 2023). Nothing is erased automatically. How long an original is kept is the retention target below, which stays switched off until it is approved.
+
+## Consent form retention (spec 172, AP-G)
+
+**The policy.** GML's approved target (AP-G): an original consent form is deleted 90 days after the participant's participation ends, and only essential administrative information is kept. Participation ends when her last enrolment in the form's scope is closed (completed, not completed or withdrawn): her enrolments in the form's programme, or all of them for a general form. While any of those is active or paused the original is kept, and a re-enrolment restarts the clock. A form whose participant was never enrolled in its scope is never due; a person decides. The date is computed whenever it is read, never stored.
+
+**What deletion removes and keeps.** It removes the stored file, its original filename and the review note. It keeps the consent row with its status and who verified it and when, the profile, the enrolments, and the file's checksum, size and type. A verified form therefore still counts as verified on the cohort pages, the reports and Home; `/api/documents/<file id>` answers 410 for it, as for an erased form.
+
+**The legal gate is off.** Deleting originals is switched off in every shipped configuration: `CONSENT_ORIGINAL_DELETION` is commented out in `.env.example`, and `docker-compose.yml` passes it to the app with an empty default, which is off. Nothing but the exact value `enabled` turns it on (`true` or `1` do not). It is not an admin setting on purpose: no administrator can switch it on in the UI. IT sets `CONSENT_ORIGINAL_DELETION=enabled` in `.env` and runs `scripts/deploy.sh` **only** after GML's formal retention policy and a privacy and legal review approve deletion in writing, and names that approval in the change request. Removing the line and redeploying switches it off again.
+
+**The dry run.** `/admin/programmes/consent/retention` (the "Retention" link on the consent queue) lists every original still stored, with when participation ended, the date after which the original goes, and its state: due, due on a later date, still taking part, or not enrolled. Programme admins and super admins can read it, and with the gate off it shows "Deleting originals is switched off" and no button, for everyone. Viewing it deletes nothing and writes nothing.
+
+**Deleting, once the gate is on.** A super admin ticks "Delete these originals for good" and presses "Delete N originals". The page sends the due forms it showed, at most 100; press again for the next 100. Each form is checked again under lock, and one that is no longer due (she was re-enrolled meanwhile, or it was erased) is skipped. In one transaction each original is marked deleted and `consent.original_deleted` is audited with its `objectKey`, beside one `consent.retention_run` row with the counts; then the objects are removed from the `documents` bucket. If that removal fails, the app logs `originals deleted but their objects were not removed`: remove them by hand as for an erasure (step 1 above), using the `objectKey` of each audit row.
+
+**Nothing runs on a schedule.** No worker job, cron or script deletes originals, even with the gate on (`tests/governance/test_189_consent_deletion_gated.test.mjs` keeps them away from it). Running it automatically would be a code change, reviewed as one, not a setting.
+
+**The disaster-recovery copy.** `scripts/backup.sh` mirrors buckets with `rclone copy`, which never deletes, so after every deletion run delete the same objects from the DR bucket, under `storage/documents/<key>`. The keys of a run:
+
+```sql
+SELECT metadata->>'objectKey' FROM audit_log
+ WHERE action = 'consent.original_deleted' AND created_at > '<date of the run>';
+```
+
+**Downloads are not exempt.** Exporting participants' data to CSV or opening it in Excel does not end the duties that come with it: a downloaded file is still personal data under the DPDP Act 2023, and the retention deletion does not reach it. Keep downloads only for as long as the task needs them, never keep copies of consent forms outside the LMS, and delete local copies when done.
+
+**Not built.** Minimising the rest of the profile (phone, Hindi name, years, training language) after the 90 days is a legal question for GML, not part of this mechanism.
 
 ## What is NOT monitored
 

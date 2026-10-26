@@ -120,6 +120,12 @@ export async function storeConsent(input: {
   try {
     const same = input.programmeId ? eq(consentDocuments.programmeId, input.programmeId) : isNull(consentDocuments.programmeId);
     const stored = await db.transaction(async (tx) => {
+      // Her row, then the form: a retention run's order (lib/consent-retention.ts), so a replacement waits for a run, never deadlocks with it.
+      await tx
+        .select({ id: ascendParticipants.id })
+        .from(ascendParticipants)
+        .where(eq(ascendParticipants.id, input.participantId))
+        .for("key share"); // i18n-ignore: a Postgres lock strength, never shown
       const [current] = await tx
         .select({ id: consentDocuments.id })
         .from(consentDocuments)
@@ -197,7 +203,14 @@ type Resolved = { entityType: string; entityId: string; key: string; type: strin
 /** What `fileId` is -- a consent form or an attempt's evidence -- if `actor` may see it. */
 async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved | null> {
   const [consent] = await db
-    .select({ id: consentDocuments.id, participantId: consentDocuments.participantId, status: consentDocuments.status, key: files.objectKey, type: files.mimeType })
+    .select({
+      id: consentDocuments.id,
+      participantId: consentDocuments.participantId,
+      status: consentDocuments.status,
+      originalDeletedAt: consentDocuments.originalDeletedAt,
+      key: files.objectKey,
+      type: files.mimeType,
+    })
     .from(consentDocuments)
     .innerJoin(files, eq(files.id, consentDocuments.fileId))
     .where(and(eq(consentDocuments.fileId, fileId), eq(files.bucket, BUCKETS.documents)))
@@ -209,7 +222,8 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
       entityId: consent.id,
       key: consent.key,
       type: consent.type,
-      erased: consent.status === "erased",
+      // Erased, or its original deleted after retention (lib/consent-retention.ts): the row and its status stay.
+      erased: consent.status === "erased" || consent.originalDeletedAt !== null,
       name: "consent",
       metadata: { fileId, participantId: consent.participantId },
     };
@@ -245,7 +259,8 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
 /**
  * Serve the document `fileId` to `actor`, or say why not. A consent form or
  * an attempt's evidence; anything else, and anything `actor` may not see, is
- * 404. An erased consent is 410 to those who could see it.
+ * 404. An erased consent, or one whose original was deleted after retention,
+ * is 410 to those who could see it.
  */
 export async function openDocument(actor: Actor, fileId: string): Promise<OpenResult> {
   const doc = await resolveDocument(actor, fileId);
@@ -337,9 +352,10 @@ const FROM: Record<ConsentChange, readonly string[]> = {
 
 /**
  * An administrator's decision on a consent (AS-05): verify or reject one that
- * was received (a rejection says why), record that it was withdrawn, or -- a
- * super admin only -- erase it: the stored form is deleted and the row stays
- * as the record that a consent existed and was erased. Each change and its
+ * was received while its original is still kept (a rejection says why),
+ * record that it was withdrawn, or -- a super admin only -- erase it: the
+ * stored form is deleted and the row stays as the record that a consent
+ * existed and was erased. Each change and its
  * audit row commit together; the object is removed after the commit (a failure
  * there is logged for the erasure runbook in docs/operations.md, and the
  * document already answers 410).
@@ -358,6 +374,7 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
     const [c] = await tx
       .select({
         status: consentDocuments.status,
+        originalDeletedAt: consentDocuments.originalDeletedAt,
         fileId: consentDocuments.fileId,
         participantId: consentDocuments.participantId,
         participantUserId: ascendParticipants.userId,
@@ -367,11 +384,10 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
       .where(eq(consentDocuments.id, consentId))
       .for("update", { of: consentDocuments });
     if (!c) return { ok: false as const, error: "not_found" as const };
-    if ((change === "verified" || change === "rejected") && c.participantUserId === actor.id) {
-      return { ok: false as const, error: "own_request" as const };
-    }
-    if (!FROM[change].includes(c.status)) return { ok: false as const, error: "state" as const };
     const reviewed = change === "verified" || change === "rejected";
+    if (reviewed && c.participantUserId === actor.id) return { ok: false as const, error: "own_request" as const };
+    // A review needs the form: none once retention deleted its original (lib/consent-retention.ts).
+    if (!FROM[change].includes(c.status) || (reviewed && c.originalDeletedAt)) return { ok: false as const, error: "state" as const };
     await tx
       .update(consentDocuments)
       .set({

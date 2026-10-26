@@ -2,7 +2,10 @@
 // (spec 172, AS-05). Received forms wait for review at the top; the reviewed
 // ones follow. Each form opens through /api/documents/[id], which audits the
 // view. Verify, reject (with a reason) and record a withdrawal are for
-// programme admins; erasing a form is a super admin's, after confirming.
+// programme admins; erasing a form is a super admin's, after confirming. A
+// form whose original was deleted after retention (./retention, AP-G) keeps
+// its row and status, and says when instead of offering to open it -- or, if
+// nobody had reviewed it, to verify or reject it.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -34,6 +37,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
   const t = await getTranslations("admin");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
+  const day = (d: Date) => d.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
 
   const base = () =>
     db
@@ -43,6 +47,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         status: consentDocuments.status,
         createdAt: consentDocuments.createdAt,
         reviewNote: consentDocuments.reviewNote,
+        originalDeletedAt: consentDocuments.originalDeletedAt,
         participant: ascendParticipants.fullName,
         programme: programmes.name,
         uploadedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
@@ -64,18 +69,19 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         <span style={{ fontWeight: 500, fontSize: 13 }}>{c.participant}</span>
         <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{c.programme ?? t("consent.general")}</span>
         <span className="chip">{t(`consent.status.${c.status}`)}</span>
+        {c.originalDeletedAt ? <span className="chip">{t("consent.originalDeleted", { date: day(c.originalDeletedAt) })}</span> : null}
       </div>
       <div style={{ fontSize: 11, color: "var(--ink-3)" }}>
         {t("consent.handedIn", { when: when(c.createdAt), by: c.uploadedBy ?? t("consent.someone") })}
         {c.reviewNote ? ` · ${c.reviewNote}` : null}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-        {c.status !== "erased" ? (
+        {c.status !== "erased" && !c.originalDeletedAt ? (
           <a href={`/api/documents/${c.fileId}`} target="_blank" rel="noopener" className="btn btn-sm">
             {t("consent.open")}
           </a>
         ) : null}
-        {c.status === "received" ? (
+        {c.status === "received" && !c.originalDeletedAt ? (
           <>
             <form action={consentAction}>
               <input type="hidden" name="consentId" value={c.id} />
@@ -114,6 +120,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         <Link href="/admin" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>{t("consent.back")}</Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("consent.title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("consent.intro")}</p>
+        <Link href="/admin/programmes/consent/retention" className="btn btn-sm" style={{ marginTop: 8 }}>{t("consent.retention.link")}</Link>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`consent.done.${done}`)}</p> : null}
