@@ -796,12 +796,14 @@
       "label": "Completion requirements",
       "columns": {
         "ruleId": "Rule",
+        "programmeId": "Programme",
         "phaseId": "Phase",
         "assignmentId": "Task",
         "rttSessionId": "Session"
       },
       "help": {
         "ruleId": "The completion rule this requirement belongs to. The rule must be off to add, change or remove requirements.",
+        "programmeId": "Leave blank: it is always the rule's programme.",
         "phaseId": "A phase of the rule's programme. Fill in exactly one of Phase, Task or Session.",
         "assignmentId": "A task of the rule's programme, for the rule's cohort or for every cohort.",
         "rttSessionId": "A session the participant must attend. The rule's attendance percentage must be above 0."
