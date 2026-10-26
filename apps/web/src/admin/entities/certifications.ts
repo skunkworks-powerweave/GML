@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { CERTIFICATION_KINDS, certifications, teachers } from "@gml/db/schema";
+import { CERTIFICATION_KINDS, certifications, districts, schools, states, teachers, zones } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
 
@@ -22,8 +22,13 @@ import { touches } from "../rules";
 //
 // An indigenous-trainer certification is earned as a teacher: it names that
 // teacher record, which must be the one linked to the certified login
-// (certification_teacher_matches, said in words here). Test:
-// tests/behaviour/admin-certifications.test.ts.
+// (certification_teacher_matches, said in words here).
+//
+// Who may be certified is a WARNING, never a refusal (AP-F): the programme is
+// for active government-school teachers in Ladakh, and a certification for
+// anyone else is saved with a notice under the form (`notices`), because the
+// school type and place are filled in by admins over time and the decision is
+// theirs. Test: tests/behaviour/admin-certifications.test.ts.
 
 const isoDate = z.string().trim().date("validation.isoDate");
 
@@ -39,6 +44,22 @@ async function teacherIsTheLogins(
   const [teacher] = await db.select({ userId: teachers.userId }).from(teachers).where(eq(teachers.id, teacherId)).limit(1);
   // A teacher that is not there is the foreign key's to report.
   return !teacher || teacher.userId === userId ? null : { teacherId: { key: "validation.certificationTeacherNotLogin" } };
+}
+
+/** AP-F: the teacher is not recorded as an active government-school teacher in Ladakh (school type, place or status). */
+async function eligibilityNotice(db: AdminDb, row: Record<string, unknown>): Promise<AdminMessage[]> {
+  if (row.kind !== "indigenous_trainer" || typeof row.teacherId !== "string") return [];
+  const [teacher] = await db
+    .select({ name: teachers.fullName, active: teachers.active, management: schools.management, state: states.code })
+    .from(teachers)
+    .innerJoin(schools, eq(schools.id, teachers.schoolId))
+    .innerJoin(zones, eq(zones.id, schools.zoneId))
+    .innerJoin(districts, eq(districts.id, zones.districtId))
+    .leftJoin(states, eq(states.id, districts.stateId))
+    .where(eq(teachers.id, row.teacherId))
+    .limit(1);
+  const eligible = teacher?.active && teacher.management === "government" && teacher.state === "LA";
+  return !teacher || eligible ? [] : [{ key: "notice.certificationEligibility", values: { teacher: teacher.name } }];
 }
 
 function evidenceStays(op: "update" | "delete", before: Record<string, unknown>): AdminMessage | null {
@@ -84,6 +105,7 @@ export const certificationsEntity: AdminEntity = {
   formFields: ["userId", "teacherId", "kind", "certifiedOn", "validUntil", "certificateNumber", "notes"],
   writeStamp: ({ userId, op }) => (op === "create" ? { certifiedByUserId: userId } : { updatedAt: new Date() }),
   validate: teacherIsTheLogins,
+  notices: eligibilityNotice,
   guardMutation: evidenceStays,
   rowLinks: [
     {

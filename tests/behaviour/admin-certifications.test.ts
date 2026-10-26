@@ -15,12 +15,17 @@
 //     the certification and removes those people's session duties from today on,
 //     keeping past ones;
 //   - a revoked certification is history: not edited, not revoked twice;
+//   - who may be certified is a WARNING, never a refusal (AP-F): a certification
+//     for a teacher not recorded as an active government-school teacher in
+//     Ladakh (private or unrecorded school type, another or unrecorded State,
+//     inactive) is saved and answers one notice, a government Ladakh teacher
+//     none, and a notice that cannot be read never fails the save;
 //   - the grid and the revoke page speak English, Hindi and Bhoti.
 //
 // Executed: the registry as it is; the real server actions, pages and CSV
 // import as a signed-in user, against Postgres.
 
-import { test, after } from "node:test";
+import { test, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -45,12 +50,13 @@ const revokeActions = () => import("../../apps/web/src/app/(authenticated)/admin
 const revokePage = () => import("../../apps/web/src/app/(authenticated)/admin/certifications/[id]/revoke/page.tsx");
 const gridPage = () => import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
 
-type State = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
+type State = { ok?: boolean; error?: string; fieldErrors?: Record<string, string>; notices?: string[] };
 const create = async (values: Record<string, string>): Promise<State> =>
   (await (await gridActions()).createRowAction(undefined, form({ entitySlug: "certifications", ...values }))) as State;
 const update = async (rowId: string, values: Record<string, string>): Promise<State> =>
   (await (await gridActions()).updateRowAction(undefined, form({ entitySlug: "certifications", rowId, ...values }))) as State;
 
+const LOCALES = ["en", "hi", "bo"] as const;
 const as = (id: string, role: string) => signIn({ id, role });
 const text = (html: string) => decodeEntities(html.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
 const msg = (locale: "en" | "hi" | "bo", path: string): string => {
@@ -82,6 +88,7 @@ test("certifications are an admin-only data table audited inside the write: no i
   assert.deepEqual([...(e.mutateRoles ?? e.readRoles)].sort(), ["programme_admin", "super_admin"]);
   assert.equal(e.auditInTransaction, true);
   assert.equal(e.noImport, true);
+  assert.equal(typeof e.notices, "function", "the eligibility warning is the entity's notice");
   // The revoke columns are the revoke page's, not form fields; the certifier is stamped.
   for (const f of ["revokedAt", "revokedByUserId", "revokeReason", "certifiedByUserId"]) assert.ok(!e.formFields.includes(f), `${f} is a form field`);
   assert.deepEqual(e.writeStamp!({ userId: "u1", op: "create" }), { certifiedByUserId: "u1" });
@@ -139,6 +146,91 @@ test("a certification is made in the grid: certified_by is the server's, the tea
       as(w.teacherUser, "teacher");
       await assert.rejects(create({ ...base, userId: stanzin.user, teacherId: stanzin.teacher }), (e: unknown) => String((e as { digest?: string }).digest).includes("/forbidden"));
     } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("AP-F: a certification for a teacher not recorded as an active government-school teacher in Ladakh is saved with one notice, in words; an eligible one with none", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("cert-warn");
+    const f = fixture(c, t);
+    const entity = ADMIN_ENTITIES.certifications!;
+    const real = entity.notices!;
+    try {
+      const w = await trainingWorld(f, t);
+      const dolkar = await w.teacherOf("Dolkar");
+      cleanUp(f, [dolkar.user]);
+      const ladakh = (await c.query(`SELECT id FROM states WHERE code = 'LA'`)).rows[0]?.id as string;
+      assert.ok(ladakh, "Ladakh is a State (migration 0048)");
+      const elsewhere = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
+      // Registered after the State, so it runs before the State is deleted.
+      f.defer(`UPDATE districts SET state_id = NULL WHERE id = $1`, [w.district]);
+      /** Where Dolkar works: her school's type and the State of its district (null = not recorded). */
+      const place = async (management: string | null, state: string | null) => {
+        await c.query(`UPDATE schools SET management = $2 WHERE id = $1`, [w.school, management]);
+        await c.query(`UPDATE districts SET state_id = $2 WHERE id = $1`, [w.district, state]);
+      };
+      const warning = (locale: (typeof LOCALES)[number]) => msg(locale, "adminData.notice.certificationEligibility").replace("{teacher}", dolkar.name);
+      as(w.admin, "programme_admin");
+
+      // A private school in Ladakh: the certification is made and audited, with the notice.
+      await place("private", ladakh);
+      const made = await create({ userId: dolkar.user, teacherId: dolkar.teacher, kind: "indigenous_trainer", certifiedOn: day(-30) });
+      assert.equal(made.ok, true, JSON.stringify(made));
+      assert.deepEqual(made.notices, [warning("en")]);
+      const cert = (await c.query(`SELECT id FROM certifications WHERE user_id = $1`, [dolkar.user])).rows[0].id as string;
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM audit_log WHERE entity_type = 'certifications' AND entity_id = $1 AND action = 'admin.row.create'`, [cert])).rows[0].n, 1);
+
+      // Saved again, wherever she works and whatever the language: one notice, her name in it, nothing refused.
+      const resave = (note: string) =>
+        update(cert, { userId: dolkar.user, teacherId: dolkar.teacher, kind: "indigenous_trainer", certifiedOn: day(-30), notes: note });
+      const unfit: Array<[string, string | null, string | null]> = [
+        ["a private school in Ladakh", "private", ladakh],
+        ["a school whose type is not recorded", null, ladakh],
+        ["a government school outside Ladakh", "government", elsewhere],
+        ["a government school in a district with no State", "government", null],
+      ];
+      for (const [where, management, state] of unfit) {
+        await place(management, state);
+        for (const locale of LOCALES) {
+          request.locale = locale;
+          const saved = await resave(`${where} ${locale}`);
+          assert.deepEqual(saved, { ok: true, notices: [warning(locale)] }, `${where}, ${locale}: ${JSON.stringify(saved)}`);
+          assert.equal((await c.query(`SELECT notes FROM certifications WHERE id = $1`, [cert])).rows[0].notes, `${where} ${locale}`, "the save stands");
+        }
+      }
+      assert.match(warning("en"), /not recorded as a government-school teacher in Ladakh/);
+      for (const locale of ["hi", "bo"] as const) assert.notEqual(warning(locale), warning("en"), `${locale}: not English`);
+      request.locale = "en";
+
+      // A government school in Ladakh and an active teacher: nothing to warn about.
+      await place("government", ladakh);
+      assert.deepEqual(await resave("eligible"), { ok: true });
+
+      // A notice that cannot be read is logged and dropped; the save stands.
+      const logged = mock.method(console, "error", () => {});
+      try {
+        await place("private", ladakh);
+        entity.notices = async (db, row) => {
+          await real(db, row);
+          throw new Error("notice read failed");
+        };
+        assert.deepEqual(await resave("unreadable"), { ok: true });
+        assert.ok(logged.mock.calls.some((call) => String(call.arguments[0]).includes("[admin.row.notices] certifications failed")), "the failure is logged");
+      } finally {
+        logged.mock.restore();
+        entity.notices = real;
+      }
+      assert.equal((await c.query(`SELECT notes FROM certifications WHERE id = $1`, [cert])).rows[0].notes, "unreadable", "the save stands");
+
+      // A teacher no longer active, at a government school in Ladakh: warned (her RTT enrolment closes with her).
+      await place("government", ladakh);
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [dolkar.teacher]);
+      assert.deepEqual(await resave("inactive"), { ok: true, notices: [warning("en")] });
+    } finally {
+      entity.notices = real;
+      request.locale = "en";
       await f.cleanup();
     }
   });
