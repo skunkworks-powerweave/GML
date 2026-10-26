@@ -39,19 +39,21 @@ async function assignmentRules(
     const [phase] = await db.select({ programmeId: phases.programmeId }).from(phases).where(eq(phases.id, row.phaseId)).limit(1);
     if (phase && phase.programmeId !== programmeId) problems.phaseId = { key: "validation.assignmentPhaseOfOtherProgramme" };
   }
-  const held = await cohortHeldByOnRule(db, "assignmentId", row, before);
-  if (held) problems.cohortId ??= held;
   return Object.keys(problems).length ? problems : null;
 }
 
-/** A task someone has attempted keeps its record: close it (active off) instead. */
-async function noAttempts(
+/**
+ * A task someone has attempted keeps its record: close it (active off) instead. One an ON
+ * completion rule lists keeps its cohort, judged here in the write's transaction, so a CSV line
+ * meets a rule turned on since the file was read.
+ */
+async function heldTask(
   op: "update" | "delete",
   before: Record<string, unknown>,
-  _next: Record<string, unknown> | undefined,
+  next: Record<string, unknown> | undefined,
   db: AdminDb,
 ): Promise<AdminMessage | null> {
-  if (op !== "delete") return null;
+  if (op !== "delete") return cohortHeldByOnRule(db, "assignmentId", before, next!);
   const [found] = await db.select({ n: count() }).from(assignmentSubmissions).where(eq(assignmentSubmissions.assignmentId, String(before.id)));
   return found && found.n > 0 ? { key: "guard.assignmentHasAttempts", values: { count: found.n } } : null;
 }
@@ -87,6 +89,6 @@ export const assignmentsEntity: AdminEntity = {
   formFields: ["programmeId", "cohortId", "phaseId", "kind", "title", "instructions", "dueOn", "requiresReview", "requiredForCompletion", "active"],
   writeStamp: ({ userId, op }) => (op === "create" ? { createdByUserId: userId } : { updatedAt: new Date() }),
   validate: assignmentRules,
-  guardMutation: noAttempts,
+  guardMutation: heldTask,
   describeRow: (r) => `assignment:${r.title ?? r.id}`,
 };

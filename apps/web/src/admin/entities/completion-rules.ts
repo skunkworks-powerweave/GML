@@ -26,15 +26,17 @@ import { touches } from "../rules";
 //     complete people without it;
 //   - to turn a rule on it lists a requirement, a session needs an attendance
 //     above 0 (the percentage is the one test a session is held to), and an
-//     attendance above 0 needs a session (_post/025 counts it over the listed
-//     sessions only, so with none the rule is never met);
+//     attendance above 0 needs a session that is not cancelled (_post/025
+//     counts it over those only, so with none the rule is never met);
 //   - no other ON rule that closes enrolments overlaps it (the same programme,
 //     and either's cohort is empty or both name the same one), because two
 //     would each complete the same enrolment. The guard judges it, since it
 //     runs inside the write's transaction on every path (the grid's edit, and
 //     each CSV line as it is written, after the lines before it), under a lock
 //     for its programme held to the commit: of two turned on at once the
-//     second waits and sees the first;
+//     second waits and sees the first. The guard judges the rules above again
+//     there too when a rule is turned on, for what the rule lists may have
+//     changed since a CSV was first read;
 //   - while a rule is ON only its On switch and its name change, and it is not
 //     deleted: its requirements are what people were completed under, so
 //     changing them is done with the rule off (a task or session it lists also
@@ -87,14 +89,20 @@ async function ruleRules(
   if (turnedOn) {
     const [items] = before
       ? await db
-          .select({ total: count(), sessions: count(completionRuleItems.rttSessionId) })
+          .select({
+            total: count(),
+            sessions: count(completionRuleItems.rttSessionId),
+            // The ones _post/025 counts: a cancelled session is none to attend.
+            live: sql<number>`count(*) FILTER (WHERE ${rttSessions.status} <> 'cancelled')`.mapWith(Number),
+          })
           .from(completionRuleItems)
+          .leftJoin(rttSessions, eq(rttSessions.id, completionRuleItems.rttSessionId))
           .where(eq(completionRuleItems.ruleId, String(before.id)))
-      : [{ total: 0, sessions: 0 }];
+      : [{ total: 0, sessions: 0, live: 0 }];
     if (!items || items.total === 0) problems.active = { key: "validation.completionRuleNoItems" };
     else if (items.sessions > 0 && Number(minAttendancePct) === 0) {
       problems.minAttendancePct = { key: "validation.completionRuleSessionsNeedAttendance" };
-    } else if (items.sessions === 0 && Number(minAttendancePct) > 0) {
+    } else if (items.live === 0 && Number(minAttendancePct) > 0) {
       problems.minAttendancePct = { key: "validation.completionRuleNoSessions" };
     }
   }
@@ -103,10 +111,14 @@ async function ruleRules(
 
 /**
  * An ON rule is neither deleted nor changed but for its On switch and its name;
- * and one turned on that closes enrolments overlaps no other ON one. Not a field
- * rule (validate): a CSV judges its lines before its transaction opens, and
- * judges them again when written only if the row itself has changed since, so
- * two lines of one file each found the other off and both went on.
+ * one turned on meets the rules for turning it on (ruleRules) and, if it closes
+ * enrolments, overlaps no other ON one. Judged here, inside the write's
+ * transaction with the rule's row locked, and not only as a field rule
+ * (validate): a CSV judges its lines before its transaction opens, and judges
+ * them again when written only if the row itself has changed since. So two
+ * lines of one file each found the other off and both went on, and a line
+ * turned a rule on whose task another admin had moved to another cohort since
+ * the file was read.
  */
 async function lockWhileOn(
   op: "update" | "delete",
@@ -118,8 +130,13 @@ async function lockWhileOn(
     const changes = op === "delete" || ["programmeId", "cohortId", "closesEnrolment", "minAttendancePct"].some((f) => !sameId(before[f], next?.[f]));
     return changes ? { key: "validation.completionRuleLocked" } : null;
   }
-  const { programmeId, cohortId } = next ?? {};
-  if (next?.active !== true || next.closesEnrolment !== true || typeof programmeId !== "string") return null;
+  if (next?.active !== true) return null;
+  // What it lists as this write sees it: a requirement changed or removed, and a task or session moved,
+  // read this row FOR SHARE first (completion-rule-items.ts), so each commits before this or waits for it.
+  const problems = await ruleRules(db, next, before);
+  if (problems) return Object.values(problems)[0]!;
+  const { programmeId, cohortId } = next;
+  if (next.closesEnrolment !== true || typeof programmeId !== "string") return null;
   // Held to the commit of the write's transaction (a CSV line's, through its savepoint, to the file's).
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`completion_rule_on:${programmeId.toLowerCase()}`}))`);
   const [other] = await db

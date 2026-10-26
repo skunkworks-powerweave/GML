@@ -74,9 +74,21 @@ async function sessionRules(
       problems.phaseId = { key: "validation.sessionPhaseOfOtherProgramme", values: { programme: own?.code ?? "" } };
     }
   }
-  const held = await cohortHeldByOnRule(db, "rttSessionId", row, before);
-  if (held) problems.cohortId ??= held;
   return Object.keys(problems).length ? problems : null;
+}
+
+/**
+ * A session an ON completion rule lists keeps its cohort, judged here in the write's transaction,
+ * so a CSV line meets a rule turned on since the file was read. A delete is not this guard's: a
+ * session a rule lists is kept by the database (completion_rule_items_session_fk).
+ */
+async function heldSession(
+  op: "update" | "delete",
+  before: Record<string, unknown>,
+  next: Record<string, unknown> | undefined,
+  db: AdminDb,
+): Promise<AdminMessage | null> {
+  return op === "update" ? cohortHeldByOnRule(db, "rttSessionId", before, next!) : null;
 }
 
 export const rttSessionsEntity: AdminEntity = {
@@ -154,6 +166,7 @@ export const rttSessionsEntity: AdminEntity = {
   ],
   fillIn: async (_db, row) => (isBlank(row.programmeId) ? { programmeId: RTT_PROGRAMME_ID } : {}),
   validate: sessionRules,
+  guardMutation: heldSession,
   // The cancellation, as the database wants it (cancelled_at exactly when cancelled): stamped on the
   // update that cancels, cleared on the update that does not. A new session is never cancelled (validate).
   writeStamp: ({ userId, op, before, after }) => {
