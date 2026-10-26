@@ -1,10 +1,20 @@
 import { z } from "zod";
-import { outlineLessons } from "@gml/db/schema";
+import { sql } from "drizzle-orm";
+import { courseOutlines, outlineLessons, sharedOutline } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
+
+/**
+ * Lessons anyone but their plan's author may read: those of a shared outline
+ * (sharedOutline). A subquery, not a join, so it can narrow any read of this
+ * table, and not the db client, which this client-bundled file cannot import.
+ */
+export const sharedLessons = sql`${outlineLessons.outlineId} IN (SELECT ${courseOutlines.id} FROM ${courseOutlines} WHERE ${sharedOutline})`;
 
 export const outlineLessonsEntity: AdminEntity = {
   slug: "outline-lessons",
   table: outlineLessons,
+  // The lessons of a teacher's unsent plan are hers alone, as the plan is (spec 172 AP-M).
+  rowScope: sharedLessons,
   readRoles: ["teacher", "observer", "mentor", "programme_admin", "super_admin"],
   mutateRoles: ["programme_admin", "super_admin"],
   displayColumns: [

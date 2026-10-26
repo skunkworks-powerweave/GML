@@ -570,9 +570,15 @@ test("an enrolment's phase row takes the enrolment's programme, must be a phase 
       assert.ok(await enrolmentIn(f, w.t1, RTT_ALL), "the enrolment is still there");
       const phaseRows = (await c.query(`SELECT id FROM enrolment_phases WHERE enrolment_id = $1`, [enrolment])).rows;
       for (const p of phaseRows) assert.equal(await remove("enrolment-phases", p.id), null);
+      // An active teacher keeps her RTT enrolment (L-9): it goes once she is inactive.
+      assert.match((await remove("programme-enrolments", enrolment)) ?? "", /error=locked/, "an active teacher's RTT enrolment is deleted");
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [w.t1]);
       assert.equal(await remove("programme-enrolments", enrolment), null, "with its phase rows removed (and audited), it can go");
-      // The refused attempt is logged as a failure; the delete itself is audited in its transaction.
-      assert.deepEqual((await auditOf(f, "programme-enrolments", enrolment)).map((a) => a.action), ["admin.row.delete.failed", "admin.row.delete"]);
+      // The refused attempts are logged as failures; the delete itself is audited in its transaction.
+      assert.deepEqual(
+        (await auditOf(f, "programme-enrolments", enrolment)).map((a) => a.action),
+        ["admin.row.delete.failed", "admin.row.delete.failed", "admin.row.delete"],
+      );
     } finally {
       await f.cleanup();
     }
@@ -598,7 +604,8 @@ test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or 
       const withAttempt = await enrol(dolma);
       const withMark = await enrol(tashi);
       const bare = await enrol(pema);
-      // Her automatic RTT-ALL enrolment (_post/024); Dolma's is closed, so repointing Tenzin's to her meets only SEC-6.
+      // Her automatic RTT-ALL enrolment (_post/024); Dolma's is closed, so repointing Tenzin's to her meets only SEC-6
+      // in SQL. The grid refuses it first, as it refuses moving any RTT enrolment to another person (L-9).
       const rttWithPhase = await enrolmentIn(f, w.t1, RTT_ALL);
       await c.query(`UPDATE programme_enrolments SET status = 'withdrawn', ended_on = '2026-01-01' WHERE teacher_id = $1`, [w.t2]);
 
@@ -619,13 +626,16 @@ test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or 
       for (const [why, id, values, before] of [
         ["an attempt", withAttempt, { ...base, ascendParticipantId: anna }, { teacher_id: null, ascend_participant_id: dolma }],
         ["an attendance mark", withMark, { ...base, ascendParticipantId: anna }, { teacher_id: null, ascend_participant_id: tashi }],
-        ["a phase record", rttWithPhase, { ...rttBase, teacherId: w.t2 }, { teacher_id: w.t1, ascend_participant_id: null }],
       ] as const) {
         const refused = await update("programme-enrolments", id, values);
         assert.equal(refused.ok, false, `${why}: ${JSON.stringify(refused)}`);
         assert.equal(refused.error, words, `${why}: in words, no constraint name`);
         assert.deepEqual(await personOf(id), before, `${why}: the refused change changed nothing`);
       }
+      // A phase record: the grid refuses an RTT enrolment's new teacher on its own rule (L-9).
+      const rttMoved = await update("programme-enrolments", rttWithPhase, { ...rttBase, teacherId: w.t2 });
+      assert.equal(rttMoved.fieldErrors?.teacherId, (loadMessages("en") as any).adminData.validation.enrolmentRttStays, JSON.stringify(rttMoved));
+      assert.deepEqual(await personOf(rttWithPhase), { teacher_id: w.t1, ascend_participant_id: null }, "a phase record: nothing changed");
       // The same sentence in Hindi and Bhoti.
       try {
         for (const locale of ["hi", "bo"] as const) {

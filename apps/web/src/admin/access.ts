@@ -16,13 +16,14 @@
 // mentor; `validate` runs that rule (and any like it) after zod.
 
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, type SQL } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { users } from "@gml/db/schema";
 import { ADMIN_ROLES, type RoleName } from "@gml/shared/auth/roles";
 import { getActiveGrant } from "@/lib/gates";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { secretLinks } from "./references";
 import { touches } from "./rules";
 import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
 
@@ -41,6 +42,15 @@ import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
  */
 export function exportRolesFor(entity: AdminEntity): RoleName[] {
   return entity.readRoles.filter((r) => (ADMIN_ROLES as readonly string[]).includes(r));
+}
+
+/**
+ * `where`, narrowed to the rows the entity shows and changes
+ * (AdminEntity.rowScope): what every grid and CSV read of its own rows filters
+ * on, so a row outside it is not there to list, open, update, delete or export.
+ */
+export function inScope(entity: AdminEntity, where?: SQL): SQL | undefined {
+  return entity.rowScope ? and(where, entity.rowScope) : where;
 }
 
 /** True when `entity` has no gate, or `userId` holds an active grant for it. */
@@ -120,8 +130,11 @@ export async function entityRowProblems(
   actorId: string,
 ): Promise<Record<string, AdminMessage> | null> {
   const accounts = await wrongAccounts(entity, row, before, conn);
-  const rules = (await entity.validate?.(conn, row, before, memo, { id: actorId })) ?? {};
+  // A link to a row its readers may not see (a teacher's unsent plan) is to a
+  // row that does not exist, and no rule of the entity judges it.
+  const hidden = await secretLinks(conn, entity, row, before, memo);
+  const rules = hidden.length ? {} : ((await entity.validate?.(conn, row, before, memo, { id: actorId })) ?? {});
   // The entity's own message for a field wins (a cycle's observer must also be active).
-  const problems = { ...accounts, ...rules };
+  const problems = { ...accounts, ...rules, ...Object.fromEntries(hidden.map((f) => [f, { key: "dbError.missingRef" }])) };
   return Object.keys(problems).length ? problems : null;
 }

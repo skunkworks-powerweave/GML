@@ -15,7 +15,7 @@ import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
 import type { AdminDb, AdminEntity, RowLookups } from "@/admin/types";
 import { exportColumnKeys } from "@/admin/export-columns";
-import { entityFilledColumns, entityRowProblems, exportRolesFor } from "@/admin/access";
+import { entityFilledColumns, entityRowProblems, exportRolesFor, inScope } from "@/admin/access";
 import { CSV_EXPORT_OPTIONS, unescapeFormulaCell } from "@/admin/csv-safety";
 import { eq, getTableColumns, inArray, sql, type AnyColumn } from "drizzle-orm";
 import { describeWriteError } from "@/admin/db-errors";
@@ -144,9 +144,13 @@ async function likelyDuplicates(
       .select(Object.fromEntries(["id", ...key].map((f) => [f, columns[f]!])) as never)
       .from(entity.table as never)
       .where(
-        inArray(
-          sql`lower(regexp_replace(btrim(${columns[firstField]!}::text), '\\s+', ' ', 'g'))`,
-          wanted.slice(start, start + ID_LOOKUP_CHUNK),
+        // A row outside the entity's scope is no record to match (nor to name by its id).
+        inScope(
+          entity,
+          inArray(
+            sql`lower(regexp_replace(btrim(${columns[firstField]!}::text), '\\s+', ' ', 'g'))`,
+            wanted.slice(start, start + ID_LOOKUP_CHUNK),
+          ),
         ),
       )) as Array<Record<string, unknown>>;
     for (const r of found) {
@@ -215,9 +219,11 @@ export async function exportCsv(slug: string): Promise<Response> {
   // export is dangerous in a different way -- someone analyses it believing it
   // is complete -- so the response says so explicitly in a header AND in a
   // final CSV row, because whoever opens the file in Excel will not see headers.
+  // The rows the grid shows (AdminEntity.rowScope): a teacher's unsent plan is not exported.
   const rows = (await db
     .select()
     .from(entity.table as never)
+    .where(inScope(entity))
     .limit(EXPORT_ROW_LIMIT + 1)) as Record<string, unknown>[];
 
   const truncated = rows.length > EXPORT_ROW_LIMIT;
@@ -349,7 +355,8 @@ export async function importCsv(slug: string, csv: string): Promise<{
   // in place; a row with an unknown id is inserted under that id, so
   // importing the same file twice does not duplicate it either. The rows the
   // file names are read first: an update is checked against the row it
-  // changes (below).
+  // changes (below). A row outside the entity's scope (a teacher's unsent
+  // plan) is not found, so its id is refused as a new row's taken key.
   const idOf = (raw: Record<string, string>) =>
     hasIdColumn ? raw.id?.trim().toLowerCase() || undefined : undefined;
   const named = [...new Set(parsed.data.map(idOf).filter((id): id is string => Boolean(id && UUID_RE.test(id))))];
@@ -358,7 +365,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
     const found = (await db
       .select()
       .from(entity.table as never)
-      .where(inArray(idCol as never, named.slice(start, start + ID_LOOKUP_CHUNK) as never[]))) as Array<
+      .where(inScope(entity, inArray(idCol as never, named.slice(start, start + ID_LOOKUP_CHUNK) as never[])))) as Array<
       Record<string, unknown>
     >;
     for (const r of found) existing.set(String(r.id), r);
@@ -564,7 +571,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   const [before] = (await sp
                     .select()
                     .from(entity.table as never)
-                    .where(eq(idCol as never, row.id!))
+                    .where(inScope(entity, eq(idCol as never, row.id!)))
                     .for("update")) as Record<string, unknown>[];
                   // Checked above as a new row or as a change to this one; a row
                   // that appeared or vanished since is refused, not guessed at.

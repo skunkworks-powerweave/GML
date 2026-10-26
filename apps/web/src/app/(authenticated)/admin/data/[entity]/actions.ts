@@ -23,7 +23,7 @@ import { redirect } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
-import { entityFilledColumns, entityRowProblems } from "@/admin/access";
+import { entityFilledColumns, entityRowProblems, inScope } from "@/admin/access";
 import type { AdminDb, AdminEntity, AdminMessage } from "@/admin/types";
 import { auditRowLabel, deleteImage, MutationRefused, updateAudit } from "@/admin/audit-image";
 import { describeWriteError } from "@/admin/db-errors";
@@ -359,10 +359,11 @@ export async function updateRowAction(
     async () =>
       actorTransaction(session.user.id, async (tx) => {
         const idCol = (entity.table as unknown as { id: unknown }).id;
+        // A row outside the entity's scope (a teacher's unsent plan) is not there.
         const [before] = (await tx
           .select()
           .from(entity.table as never)
-          .where(eq(idCol as never, rowId))
+          .where(inScope(entity, eq(idCol as never, rowId)))
           .for("update")) as Record<string, unknown>[];
         if (!before) throw new MutationRefused(t("write.rowGone"));
         // A blank the entity fills from another row (a student's school and
@@ -443,7 +444,7 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
         const [before] = (await tx
           .select()
           .from(entity.table as never)
-          .where(eq(idCol as never, rowId))
+          .where(inScope(entity, eq(idCol as never, rowId)))
           .for("update")) as Record<string, unknown>[];
         if (!before) return null;
         const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb, { id: session.user.id });
@@ -504,6 +505,21 @@ function describeDbError(err: unknown): string {
 }
 
 /**
+ * The foreign keys whose refusal of a delete has a sentence of its own in
+ * admin/db-errors.ts (PLAN 2.2): a phase, task or session a completion rule
+ * lists, and an enrolment with a completion record, where "still referenced by
+ * <table>" said neither why nor what to do instead. Every other foreign key
+ * keeps that line: the older composite keys' sentences are about a wrong link
+ * written (a cohort of another programme), not about deleting the row it names.
+ */
+const DELETE_SENTENCES: ReadonlySet<string> = new Set([
+  "completion_rule_items_phase_fk",
+  "completion_rule_items_assignment_fk",
+  "completion_rule_items_session_fk",
+  "enrolment_completions_enrolment_fk",
+]);
+
+/**
  * The grid's `?error=` query for a failed delete, plus `&ref=<table>` naming
  * WHAT still references the row when the database says so.
  *
@@ -512,6 +528,8 @@ function describeDbError(err: unknown): string {
  * a common answer -- and "other records" gives the operator nothing to go and
  * look for. Postgres reports the referencing table on a 23503; only a bare
  * identifier is passed on, and the page shows the matching entity's label.
+ * A key in DELETE_SENTENCES is passed on instead, as `?error=refused&constraint=`,
+ * and the page says its own sentence.
  */
 function gridErrorQuery(err: unknown): string {
   // A guard's refusal: the ROW, not its sentence. The page used to print
@@ -523,8 +541,13 @@ function gridErrorQuery(err: unknown): string {
     if (err.rowId) params.set("row", err.rowId);
     return params.toString();
   }
+  const { code, table, constraint } = (err ?? {}) as { code?: string; table?: string; constraint?: string };
+  // A refusal with a sentence of its own: the constraint, which the page says
+  // through admin/db-errors.ts.
+  if (code === "23503" && constraint && DELETE_SENTENCES.has(constraint)) {
+    return new URLSearchParams({ error: "refused", constraint }).toString();
+  }
   const params = new URLSearchParams({ error: describeDbError(err) });
-  const { code, table } = (err ?? {}) as { code?: string; table?: string };
   if (code === "23503" && table && /^[a-z_]+$/.test(table)) params.set("ref", table);
   return params.toString();
 }
@@ -564,14 +587,17 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
 
   try {
     await actorTransaction(session.user.id, async (tx) => {
-      // The same guard as the single-row delete, for EVERY selected row, and
-      // the whole batch is refused if any one is refused -- otherwise the bulk
-      // toolbar would be the way round it.
+      // The selected rows within the entity's scope: an id outside it (a
+      // teacher's unsent plan) is read, judged and deleted by nothing here.
+      const selected = inScope(entity, inArray(idCol as never, rowIds as never[]));
       befores = (await tx
         .select()
         .from(entity.table as never)
-        .where(inArray(idCol as never, rowIds as never[]))
+        .where(selected)
         .for("update")) as Record<string, unknown>[];
+      // The same guard as the single-row delete, for EVERY selected row, and
+      // the whole batch is refused if any one is refused -- otherwise the bulk
+      // toolbar would be the way round it.
       for (const before of befores) {
         const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb, { id: session.user.id });
         if (reason) throw new MutationRefused(reason.key, String(before.id));
@@ -581,7 +607,7 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
       await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, befores, () =>
         tx
           .delete(entity.table as never)
-          .where(inArray(idCol as never, rowIds as never[])),
+          .where(selected),
       );
       if (entity.auditInTransaction) {
         for (const before of befores) {

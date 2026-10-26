@@ -63,7 +63,8 @@ import { lookupOwn } from "@/lib/lookup";
 import { getDeviceType } from "@/lib/device";
 import { MobileEntityCardList } from "@/admin/components/MobileEntityCardList";
 import { importLinkFields, referenceLabels, referenceOptions, withCurrentValues, type RefContext } from "@/admin/references";
-import { exportRolesFor } from "@/admin/access";
+import { exportRolesFor, inScope } from "@/admin/access";
+import { CONSTRAINT_MESSAGES } from "@/admin/db-errors";
 import { istDayRange, toIstDate, toIstDateTime } from "@/admin/dates";
 import { dateInputType, enumOptions } from "@/admin/zod-shape";
 import { adminMessage, columnLabel, entityLabel, enumLabel, fieldLabel, rowFormText, type Translate } from "@/admin/labels";
@@ -378,6 +379,8 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     appliedFilters[key] = value;
     whereClauses.push(clause);
   }
+  // Only the rows this table shows (AdminEntity.rowScope): a teacher's unsent plan is not listed.
+  if (entity.rowScope) whereClauses.push(entity.rowScope);
 
   // Spec 114: edit mode — `?edit=<rowId>` opens the inline edit form.
   const editRowId = typeof sp.edit === "string" ? sp.edit : Array.isArray(sp.edit) ? sp.edit[0] : undefined;
@@ -387,7 +390,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     const editRows = (await db
       .select()
       .from(entity.table as never)
-      .where(eq(idCol as never, editRowId))
+      .where(inScope(entity, eq(idCol as never, editRowId)))
       .limit(1)) as Record<string, unknown>[];
     editRow = editRows[0];
   }
@@ -579,6 +582,11 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
   const refEntity = rawRef
     ? Object.values(ADMIN_ENTITIES).find((e) => getTableName(e.table) === rawRef)
     : undefined;
+  // `refused` names the constraint that refused a delete with a sentence of its
+  // own (actions.ts gridErrorQuery): a phase a completion rule lists, an
+  // enrolment with a completion record. The sentence is admin/db-errors.ts's,
+  // so only a constraint mapped there says anything.
+  const refusedKey = rawError === "refused" ? lookupOwn(CONSTRAINT_MESSAGES, sp.constraint) : undefined;
   // `locked` names the row a guard refused to delete (actions.ts
   // gridErrorQuery); the sentence -- why a signed-off cycle cannot be deleted
   // -- is the entity guard's own, asked again here. Nothing typed into the
@@ -590,14 +598,19 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     const [locked] = (await db
       .select()
       .from(entity.table as never)
-      .where(eq(idCol as never, lockedRowId))
+      .where(inScope(entity, eq(idCol as never, lockedRowId)))
       .limit(1)) as Record<string, unknown>[];
-    const reason = locked ? await entity.guardMutation("delete", locked, undefined, db as unknown as AdminDb) : null;
+    // As the delete asked it: for this administrator (her own closed enrolment, AP-J).
+    const reason = locked
+      ? await entity.guardMutation("delete", locked, undefined, db as unknown as AdminDb, { id: session.user.id })
+      : null;
     lockedReason = reason ? adminMessage(tl, reason) : null;
   }
   const gridError = rawError
     ? rawError === "locked"
       ? (lockedReason ?? t("grid.errors.locked"))
+      : refusedKey
+      ? tl(refusedKey)
       : rawError === "still_referenced" && refEntity
       ? t("grid.errors.stillReferencedBy", { entity: entityLabel(tl, refEntity) })
       : knownError
