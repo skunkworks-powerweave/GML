@@ -18,10 +18,11 @@
 //     and a CSV line are refused on the teacher, also when her deactivation
 //     commits while the edit is judged;
 //   - an active teacher always has an RTT enrolment (the catalog check's first
-//     invariant): hers is not deleted, one row or in bulk, in any status, and
-//     no RTT enrolment is moved to another programme or person by the grid or
-//     a CSV; a move between RTT's cohorts stays allowed, and once she is
-//     inactive her enrolment may be deleted;
+//     invariant): her open one is not deleted, one row or in bulk, a closed one
+//     only while she has an open one (so no batch takes them all), and no RTT
+//     enrolment is moved to another programme or person by the grid or a CSV;
+//     a move between RTT's cohorts stays allowed, and once she is inactive her
+//     enrolment may be deleted;
 //   - a grid delete the database refuses for a completion record, or for a
 //     phase a completion rule lists, shows that rule's own sentence (one row or
 //     in bulk); another table still referencing the row is still named; and
@@ -563,11 +564,38 @@ test("L-9: an active teacher keeps her RTT enrolment: it is not deleted, nor mov
       request.locale = "en";
       assert.deepEqual(await where(), { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: padma, ascend_participant_id: null, status: "active" }, "nothing moved");
 
-      // Withdrawn, it is still hers and still not deleted; moving between RTT's cohorts stays allowed.
+      // Withdrawn, beside no open one, it is still not deleted, and the page does not say to
+      // withdraw it; moving between RTT's cohorts stays allowed.
       assert.equal((await edit(f, own, { status: "withdrawn", endedOn: "2026-10-20" })).ok, true);
-      assert.equal((await deleted("programme-enrolments", [own]))?.get("error"), "locked", "withdrawn, still refused");
+      for (const locale of LOCALES) {
+        request.locale = locale;
+        const closed = msg(locale, "guard.enrolmentRttClosedKept");
+        const query = await deleted("programme-enrolments", [own]);
+        assert.equal(query?.get("error"), "locked", `${locale}: withdrawn, still refused`);
+        assert.equal(await banner("programme-enrolments", query!), closed, `${locale}: withdrawn`);
+        if (locale !== "en") assert.notEqual(closed, msg("en", "guard.enrolmentRttClosedKept"), `${locale}: English leaked`);
+      }
+      request.locale = "en";
       const moved = await edit(f, own, { cohortId: intake });
       assert.equal(moved.ok, true, JSON.stringify(moved));
+      // A second RTT enrolment, added by mistake and closed. Beside no open one neither goes, one
+      // row or both in bulk: each guard would see the other, and the batch would take both.
+      const mistaken = (
+        await c.query(
+          `INSERT INTO programme_enrolments (programme_id, cohort_id, teacher_id, status, ended_on)
+           VALUES ($1, $2, $3, 'withdrawn', '2026-10-01') RETURNING id`,
+          [RTT, RTT_ALL, padma],
+        )
+      ).rows[0].id as string;
+      assert.equal((await deleted("programme-enrolments", [mistaken]))?.get("error"), "locked", "the mistaken one, beside no open one");
+      assert.equal((await deleted("programme-enrolments", [own, mistaken], true))?.get("error"), "locked", "both closed, in bulk");
+      // Her own reopened, the mistaken one goes; the open one never, even in bulk beside it.
+      assert.equal((await edit(f, own, { status: "active", endedOn: "" })).ok, true);
+      const both = await deleted("programme-enrolments", [own, mistaken], true);
+      assert.deepEqual([both?.get("error"), both?.get("row")], ["locked", own], "in bulk, the open one is refused");
+      assert.equal(await deleted("programme-enrolments", [mistaken]), null, "the mistaken one, beside her open one");
+      const left = (await c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND programme_id = $2`, [padma, RTT])).rows;
+      assert.deepEqual(left.map((r) => r.id), [own], "only the mistaken one went");
       // Once she is inactive, it may go.
       await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [padma]);
       assert.equal(await deleted("programme-enrolments", [own]), null, "an inactive teacher's RTT enrolment is deleted");

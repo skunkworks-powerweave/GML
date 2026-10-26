@@ -39,6 +39,7 @@ import type { GateSlug } from "@/lib/gates";
 import type { Translate } from "./labels";
 import { ADMIN_ENTITIES } from "./registry";
 import { sharedLessons } from "./entities/outline-lessons";
+import { touches } from "./rules";
 import type { AdminEntity } from "./types";
 
 type Db = NodePgDatabase<Record<string, unknown>>;
@@ -75,7 +76,8 @@ type LabelSource = {
    * The rows that may be named at all; any other row is secret (a teacher's
    * unsent plan and its lessons, spec 172 AP-M): never offered, never matched
    * by a CSV cell, never named in a cell or as the edit form's current value,
-   * which then shows the id. Unlike `hide`, also for a link already stored.
+   * which then shows the id, and never linked to by a write (secretLinks).
+   * Unlike `hide`, also for a link already stored.
    */
   secret?: SQL;
   /**
@@ -352,6 +354,38 @@ function labelOf(src: LabelSource, t: Translate): SQL<string> {
 function joined<Q>(q: Q, src: LabelSource): Q {
   type Joinable = { innerJoin: (table: never, on: SQL) => Joinable };
   return [src.join ?? []].flat().reduce((acc, j) => acc.innerJoin(j.table as never, j.on), q as unknown as Joinable) as unknown as Q;
+}
+
+/**
+ * The link fields a write sets or changes to a secret row (LabelSource.secret):
+ * for the writer it does not exist, so the link is refused as one to a missing
+ * row, before anything is written into a teacher's unsent plan or learnt from
+ * it (a duplicate lesson number would say which lessons it has). A link stored
+ * earlier is not judged, so an unrelated edit still saves. `memo` as for
+ * AdminEntity.validate.
+ */
+export async function secretLinks(
+  db: Db,
+  entity: AdminEntity,
+  row: Record<string, unknown>,
+  before: Record<string, unknown> | undefined,
+  memo?: Map<string, unknown>,
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const [field, target] of Object.entries(referenceFields(entity))) {
+    const src = LABELS[target]!;
+    const id = row[field];
+    if (!src.secret || typeof id !== "string" || !id || !touches([field], row, before)) continue;
+    const key = `named-row:${target}:${id.toLowerCase()}`;
+    if (!memo?.has(key)) {
+      const [found] = await db.select({ id: src.id }).from(src.table as never).where(and(eq(src.id, id), src.secret)).limit(1);
+      memo?.set(key, Boolean(found));
+      if (!found) out.push(field);
+    } else if (!memo.get(key)) {
+      out.push(field);
+    }
+  }
+  return out;
 }
 
 /** The rows of `src` matching `where`, named; never a secret one (LabelSource.secret). */

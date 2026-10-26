@@ -8,8 +8,10 @@
 // edited, deleted and exported it and its lessons, a CSV could update it by id,
 // and every picker and link cell named it. Now both entities declare a
 // rowScope (the shared outlines, and their lessons), and the labels a secret:
-// for the grid, its row actions and the CSV, the draft does not exist. Once
-// she sends it, everything shows as before.
+// for the grid, its row actions and the CSV, the draft does not exist, so a
+// write naming it by id is refused as a link to a missing row (a lesson added
+// to it, a lesson or session pointed at it). Once she sends it, everything
+// shows as before.
 //
 // Executed: the real grid page, its create/update/delete actions, the CSV
 // import and the export route, signed in as a programme administrator,
@@ -93,7 +95,7 @@ async function world(f: Fixture, T: string) {
     scheduled_date: new Date().toISOString().slice(0, 10),
     topic: `Topic ${T}`,
   });
-  return { admin, subject, draft, empty, programme, spare, lesson, programmeLesson, spareLesson, session, names };
+  return { admin, school, klass, teacher, subject, draft, empty, programme, spare, lesson, programmeLesson, spareLesson, session, names };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -203,6 +205,77 @@ test("an unsent plan and its lessons are not in the data grid, its CSV or its pi
       assert.equal(await nameOf(w.draft), n.draft);
       assert.equal(await redirectOf(deleteRowAction(form({ entitySlug: "course-outlines", rowId: w.empty }))), null);
       assert.equal(await nameOf(w.empty), undefined, "a delete by id, sent");
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a grid or CSV write cannot link to an unsent plan or its lessons by id, nor learn what they hold; a link stored earlier still saves", { skip }, async () => {
+  const { createRowAction, updateRowAction } = await actions();
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const T = tag("dplink");
+    const f = fixture(c, T);
+    try {
+      const w = await world(f, T);
+      const n = w.names;
+      signIn({ id: w.admin, role: "programme_admin" });
+      const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+      const missing = (loadMessages("en") as any).adminData.dbError.missingRef as string;
+      const lessonsOf = async (id: string) =>
+        (await c.query(`SELECT sequence FROM outline_lessons WHERE outline_id = $1 ORDER BY sequence`, [id])).rows.map((r) => r.sequence as number);
+
+      // A lesson added to PD by its id: #1, which it has, and #2, which it has not, answer alike.
+      for (const sequence of ["1", "2"]) {
+        const added = await createRowAction(undefined, form({ entitySlug: "outline-lessons", outlineId: w.draft, sequence, title: `Probe ${T}` }));
+        assert.equal(added.ok, false, `#${sequence}: ${JSON.stringify(added)}`);
+        assert.deepEqual(added.fieldErrors, { outlineId: missing }, `#${sequence}: ${JSON.stringify(added)}`);
+      }
+      // A shared lesson moved into PD.
+      const moved = await updateRowAction(
+        undefined,
+        form({ entitySlug: "outline-lessons", rowId: w.spareLesson, outlineId: w.draft, sequence: "2", title: n.spareLesson }),
+      );
+      assert.deepEqual(moved.fieldErrors, { outlineId: missing }, JSON.stringify(moved));
+      // A CSV line naming PD by its id: a new lesson, and a shared one moved there.
+      const file = ["id,outlineId,sequence,title", `,${w.draft},2,Added ${T}`, `${w.spareLesson},${w.draft},3,${n.spareLesson}`].join("\n");
+      const r = await importCsv("outline-lessons", file);
+      assert.equal(r.inserted + r.updated, 0, JSON.stringify(r));
+      assert.deepEqual(r.errors.map((e) => [e.row, e.message]), [[2, `outlineId: ${missing}`], [3, `outlineId: ${missing}`]], JSON.stringify(r));
+      assert.deepEqual(await lessonsOf(w.draft), [1], "PD's lessons");
+      assert.deepEqual(await lessonsOf(w.programme), [1, 2], "PO's lessons");
+
+      // A session linked to L by its id is refused; S, linked to it already, still saves.
+      const session = (values: Record<string, string>) =>
+        form({
+          entitySlug: "sessions",
+          schoolId: w.school,
+          classId: w.klass,
+          subjectId: w.subject,
+          teacherId: w.teacher,
+          outlineLessonId: w.lesson,
+          scheduledDate: new Date().toISOString().slice(0, 10),
+          status: "planned",
+          attendedCount: "0",
+          totalCount: "0",
+          ...values,
+        });
+      const linked = await createRowAction(undefined, session({ topic: `Linked ${T}` }));
+      assert.deepEqual(linked.fieldErrors, { outlineLessonId: missing }, JSON.stringify(linked));
+      const sessions = (await c.query(`SELECT count(*)::int AS n FROM sessions WHERE outline_lesson_id = $1`, [w.lesson])).rows[0].n;
+      assert.equal(sessions, 1, "only S links to L");
+      const kept = await updateRowAction(undefined, session({ rowId: w.session, topic: `Renamed ${T}` }));
+      assert.equal(kept.ok, true, JSON.stringify(kept));
+      const s = (await c.query(`SELECT topic, outline_lesson_id FROM sessions WHERE id = $1`, [w.session])).rows[0];
+      assert.deepEqual(s, { topic: `Renamed ${T}`, outline_lesson_id: w.lesson }, "S saved, still linked to L");
+
+      // Once she sends PD, the same writes link to it.
+      await c.query(`UPDATE course_outlines SET approval_status = 'pending' WHERE id = $1`, [w.draft]);
+      const sent = await createRowAction(undefined, form({ entitySlug: "outline-lessons", outlineId: w.draft, sequence: "2", title: `Added ${T}` }));
+      assert.equal(sent.ok, true, JSON.stringify(sent));
+      assert.deepEqual(await lessonsOf(w.draft), [1, 2], "PD's lessons, sent");
     } finally {
       signIn(null);
       await f.cleanup();

@@ -86,7 +86,8 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * grid page lists, opens and re-asks a guard only within it, the row actions
    * update and delete only within it, and a CSV exports, matches and updates
    * only within it (admin/access.ts inScope). A link to such a row from another
-   * table is never named either (admin/references.ts LabelSource.secret).
+   * table is never named, nor set by a write (admin/references.ts
+   * LabelSource.secret).
    */
   rowScope?: SQL;
   /** Roles that may read; mutate requires `mutateRoles` (defaults to read roles). */

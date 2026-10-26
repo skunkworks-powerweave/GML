@@ -40,7 +40,8 @@ import { touches } from "../rules";
 // enrolment (spec 172 A.9: her record's deactivation closed it, and its
 // reactivation reopens it). An active teacher always has an RTT enrolment
 // (_post/024 makes it; the catalog check's first invariant): one stays in RTT
-// and with its teacher, and an active teacher's is not deleted (PLAN L-9).
+// and with its teacher, and an active teacher's open one is not deleted, nor a
+// closed one unless she has an open one (PLAN L-9).
 //
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
 // Tests: tests/behaviour/admin-programme-enrolments.test.ts, and
@@ -184,10 +185,13 @@ async function enrolmentRules(
  * cascades), and those would leave no audit row of their own: delete them
  * first, from enrolment-phases, so each removal is recorded. A closed
  * enrolment of her own is not hers to delete (AP-J): that would erase the
- * outcome another administrator recorded. An active teacher's RTT enrolment is
- * not deleted, in any status (L-9): she would be left without one. The teacher
- * row is read FOR SHARE, so a deactivation or reactivation under way commits
- * first and is seen.
+ * outcome another administrator recorded. An active teacher keeps an RTT
+ * enrolment (L-9): her open one is not deleted (it is withdrawn instead), and a
+ * closed one only while she has an open one. That one stays, so not even a bulk
+ * delete, which judges every row before deleting any, takes all of hers (a
+ * rule "while she has another" would pass two closed ones together). The
+ * teacher row is read FOR SHARE, so a deactivation or reactivation under way
+ * commits first and is seen.
  */
 async function deleteRules(
   op: "update" | "delete",
@@ -207,7 +211,21 @@ async function deleteRules(
       .where(eq(teachers.id, before.teacherId))
       .limit(1)
       .for("share");
-    if (teacher?.active) return { key: "guard.enrolmentRttActiveTeacher" };
+    if (teacher?.active) {
+      if (OPEN.includes(String(before.status))) return { key: "guard.enrolmentRttActiveTeacher" };
+      const [open] = await db
+        .select({ id: programmeEnrolments.id })
+        .from(programmeEnrolments)
+        .where(
+          and(
+            eq(programmeEnrolments.teacherId, before.teacherId),
+            eq(programmeEnrolments.programmeId, RTT_PROGRAMME_ID),
+            inArray(programmeEnrolments.status, [...OPEN]),
+          ),
+        )
+        .limit(1);
+      if (!open) return { key: "guard.enrolmentRttClosedKept" };
+    }
   }
   const [found] = await db
     .select({ n: count() })
