@@ -136,7 +136,8 @@ test("a transfer (Nyoma 2022, Leh 2023) keeps both postings, moves her school, r
       assert.equal(row.entity_type, "teacher");
       assert.deepEqual(
         { ...row.metadata, closedPostingId: typeof row.metadata.closedPostingId, openedPostingId: typeof row.metadata.openedPostingId },
-        { fromSchoolId: w.nyoma, toSchoolId: w.leh, leftYear: 2023, startYear: 2023, closedPostingId: "string", openedPostingId: "string", removedClassLinks: 1 },
+        // keptSubjectIds: she had started no RTT subject (tests/behaviour/rtt-transfer-continuity.test.ts).
+        { fromSchoolId: w.nyoma, toSchoolId: w.leh, leftYear: 2023, startYear: 2023, closedPostingId: "string", openedPostingId: "string", removedClassLinks: 1, keptSubjectIds: [] },
       );
 
       // A super_admin may too; the same school again is refused with a code, not an error page.
