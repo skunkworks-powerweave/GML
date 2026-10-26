@@ -56,6 +56,7 @@ import {
   type ReapedJob,
 } from "@gml/db/queue";
 import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits } from "@gml/db/scripts/retention";
+import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
 import { repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
@@ -162,6 +163,17 @@ async function handle(job: ClaimedJob): Promise<void> {
       // removed an expired one unless the gate was rotated. Idempotent too.
       const g = await pruneExpiredGateGrants(undefined, db);
       log.info("retention: expired gate grants purged", { count: g });
+      // Programme completion (spec 172, AP-J): what no write announces, such
+      // as a required session's time passing. Last and in its own try, so a
+      // failure here neither undoes nor retries the purges above: it is
+      // logged, and tomorrow's run (or "Check completion now") catches up.
+      // Idempotent too: an enrolment completes once per rule.
+      try {
+        const c = await sweepProgrammeCompletion(db);
+        log.info("completion: sweep", { recorded: c });
+      } catch (err) {
+        log.error("completion: sweep failed", { err: boundedError(String(err), 500) });
+      }
       break;
     }
     default:

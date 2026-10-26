@@ -25,7 +25,8 @@
     "021_assignment_rules.sql",
     "022_integrity_follow_ups.sql",
     "023_designation_text.sql",
-    "024_rtt_enrolment.sql"
+    "024_rtt_enrolment.sql",
+    "025_completion_rules.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
