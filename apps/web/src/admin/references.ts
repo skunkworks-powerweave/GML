@@ -224,6 +224,21 @@ const LABELS: Record<string, LabelSource> = {
       { table: s.cohorts, on: eq(s.cohorts.id, s.programmeEnrolments.cohortId) },
     ],
   },
+  // A task is named with its programme: "School improvement plan" is set in more than one. A CSV may still use the title alone.
+  assignments: {
+    table: s.assignments,
+    id: s.assignments.id,
+    label: sql<string>`${s.assignments.title} || ' · ' || ${s.programmes.code}`,
+    join: { table: s.programmes, on: eq(s.programmes.id, s.assignments.programmeId) },
+    keys: [sql<string>`${s.assignments.title}`],
+  },
+  // A rule is named with its programme: "Completion" is a likely name in every one.
+  completion_rules: {
+    table: s.completionRules,
+    id: s.completionRules.id,
+    label: sql<string>`${s.programmes.name} || ' · ' || ${s.completionRules.label}`,
+    join: { table: s.programmes, on: eq(s.programmes.id, s.completionRules.programmeId) },
+  },
   // Training delivery (migration 0047): a person is named with the role and
   // programme, since one person holds several, and a certification with its kind
   // and date. Revoked certifications and roles are not offered for new links.
@@ -301,6 +316,14 @@ const COMPOSITE_LINKS: Record<string, Record<string, string>> = {
   // Training delivery: each key is half of a composite foreign key, so Drizzle sees no single-column link.
   rtt_sessions: { cohortId: "cohorts", phaseId: "phases" },
   assignments: { cohortId: "cohorts", phaseId: "phases" },
+  // A rule's cohort is half of a composite key with its programme; an item's links are halves of keys with its programme.
+  completion_rules: { cohortId: "cohorts" },
+  completion_rule_items: {
+    ruleId: "completion_rules",
+    phaseId: "phases",
+    assignmentId: "assignments",
+    rttSessionId: "rtt_sessions",
+  },
   programme_staff: { cohortId: "cohorts", certificationId: "certifications" },
   session_staff: { programmeStaffId: "programme_staff", userId: "users" },
   training_observations: {

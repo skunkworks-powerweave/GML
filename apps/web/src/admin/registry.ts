@@ -48,6 +48,8 @@ import { cohortsEntity } from "./entities/cohorts";
 import { assignmentsEntity } from "./entities/assignments";
 import { programmeEnrolmentsEntity } from "./entities/programme-enrolments";
 import { enrolmentPhasesEntity } from "./entities/enrolment-phases";
+import { completionRulesEntity } from "./entities/completion-rules";
+import { completionRuleItemsEntity } from "./entities/completion-rule-items";
 import { teacherPostingsEntity } from "./entities/teacher-postings";
 import { certificationsEntity } from "./entities/certifications";
 import { programmeStaffEntity } from "./entities/programme-staff";
@@ -115,6 +117,11 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   assignments: assignmentsEntity,
   "programme-enrolments": programmeEnrolmentsEntity,
   "enrolment-phases": enrolmentPhasesEntity,
+  // What completing a programme means (migration 0051; spec 172 AP-J): the rule, and the phases, tasks and
+  // sessions it lists. Off until turned on; locked while on; audited inside the write.
+  // Test: tests/behaviour/admin-completion-rules.test.ts.
+  "completion-rules": completionRulesEntity,
+  "completion-rule-items": completionRuleItemsEntity,
   // A teacher's postings over time (migration 0046; spec 172 RT-05): closed postings only here,
   // the current one is moved on /admin/teachers/[id]/postings. Audited inside the write.
   // Test: tests/behaviour/admin-teacher-postings.test.ts.
