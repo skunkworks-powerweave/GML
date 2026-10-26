@@ -43,6 +43,15 @@ const retentionActions = () => import("../../apps/web/src/app/(authenticated)/ad
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const todayIst = async () => (await import("../../apps/web/src/lib/teaching/records.ts")).todayInProgramme();
 
+/** Poll until `check` is true (10 s at most). */
+async function until(what: string, check: () => Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail(`timed out waiting: ${what}`);
+}
+
 /** Run `body` with the gate set to `value` (undefined: unset), and put it back. */
 async function withGate<T>(value: string | undefined, body: () => Promise<T>): Promise<T> {
   const before = process.env[GATE];
@@ -415,14 +424,6 @@ test("the race: a re-enrolment that arrives while a run holds her lock waits for
     const db = (webRequire("@gml/db") as { db: import("../../apps/web/src/lib/visibility.ts").Db }).db;
     let holder: Client | null = null;
     let enroller: Client | null = null;
-    /** Poll until `check` is true (10 s at most). */
-    const until = async (what: string, check: () => Promise<boolean>) => {
-      for (let i = 0; i < 200; i += 1) {
-        if (await check()) return;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      assert.fail(`timed out waiting: ${what}`);
-    };
     try {
       request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
       const sa = { id: await f.user("super_admin", "sa"), role: "super_admin" };
@@ -474,6 +475,122 @@ test("the race: a re-enrolment that arrives while a run holds her lock waits for
       await (holder as Client | null)?.query("ROLLBACK").catch(() => undefined);
       await (holder as Client | null)?.end().catch(() => undefined);
       await (enroller as Client | null)?.end().catch(() => undefined);
+      signIn(null);
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await f.cleanup();
+    }
+  });
+});
+
+test("a form still waiting for review whose original was deleted is not verified or rejected any more, and the queue offers neither", { skip }, async () => {
+  const { deleteDueOriginals } = await lib();
+  const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  const queue = await import("../../apps/web/src/app/(authenticated)/admin/programmes/consent/page.tsx");
+  await withClient(async (c) => {
+    const t = tag("retain-review");
+    const f = fixture(c, t);
+    const w = world(f, t);
+    const storage = await startFakeStorage();
+    const db = (webRequire("@gml/db") as { db: import("../../apps/web/src/lib/visibility.ts").Db }).db;
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const sa = { id: await f.user("super_admin", "sa"), role: "super_admin" };
+      const pa = { id: await f.user("programme_admin", "pa"), role: "programme_admin" };
+      const today = await todayIst();
+      const her = await w.person("Unreviewed");
+      await w.enrol(her, await w.cohort("u"), "completed", addDays(today, -200));
+      const x = await w.consent(her, ASCEND, "received");
+      storage.put("documents", x.key, PDF, "application/pdf");
+      await withGate("enabled", async () => {
+        assert.deepEqual(await deleteDueOriginals(db, sa, [x.id], today), { ok: true, deleted: [x.id], skipped: [] });
+      });
+
+      // Nobody saw it and nobody can now: no verification without the form, and no new note where the note went.
+      assert.deepEqual(await changeConsent(pa, x.id, "verified", null), { ok: false, error: "state" });
+      assert.deepEqual(await changeConsent(pa, x.id, "rejected", "Unsigned"), { ok: false, error: "state" });
+      const row = (await c.query(`SELECT status, reviewed_at, reviewed_by_user_id, review_note FROM consent_documents WHERE id = $1`, [x.id])).rows[0];
+      assert.deepEqual(row, { status: "received", reviewed_at: null, reviewed_by_user_id: null, review_note: null });
+      const reviews = await c.query(`SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action IN ('consent.verified', 'consent.rejected')`, [x.id]);
+      assert.equal(Number(reviews.rows[0].count), 0);
+
+      signIn(pa);
+      const q = String(((await outcome(async () => render(withAppRouter(await queue.default({ searchParams: Promise.resolve({}) }))))) as { value: unknown }).value);
+      const at = q.indexOf(`data-consent-id="${x.id}"`);
+      assert.ok(at >= 0, "the row stays on the queue");
+      const li = q.slice(at, q.indexOf("</li>", at));
+      assert.doesNotMatch(li, /value="(verified|rejected)"/, "no Verify or Reject for it");
+      assert.match(li, /value="withdrawn"/, "a withdrawal can still be recorded");
+    } finally {
+      signIn(null);
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await f.cleanup();
+    }
+  });
+});
+
+test("an admin's replacement upload during a run takes her row first, as the run does, so one waits for the other instead of deadlocking", { skip }, async () => {
+  const { deleteDueOriginals } = await lib();
+  const { storeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  await withClient(async (c) => {
+    const t = tag("retain-upload");
+    const f = fixture(c, t);
+    const w = world(f, t);
+    const storage = await startFakeStorage();
+    const db = (webRequire("@gml/db") as { db: import("../../apps/web/src/lib/visibility.ts").Db }).db;
+    let holder: Client | null = null;
+    /** The backends waiting on `pid`. */
+    const blockedBy = async (pid: number) =>
+      (await c.query(`SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, [pid])).rows.map((r) => r.pid as number);
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const sa = { id: await f.user("super_admin", "sa"), role: "super_admin" };
+      const pa = { id: await f.user("programme_admin", "pa"), role: "programme_admin" };
+      const today = await todayIst();
+      const her = await w.person("Replaced");
+      await w.enrol(her, await w.cohort("p"), "completed", addDays(today, -200));
+      const x = await w.consent(her, ASCEND);
+      storage.put("documents", x.key, PDF, "application/pdf");
+      // The replacement storeConsent makes: its row goes first, then its file.
+      f.defer(`DELETE FROM files WHERE object_key LIKE $1`, [`consent/${her}/%`]);
+      f.defer(`DELETE FROM consent_documents WHERE participant_id = $1 AND supersedes_id IS NOT NULL`, [her]);
+
+      await withGate("enabled", async () => {
+        // Hold her form, so the upload queues on it first and the run starts behind it.
+        holder = await connect();
+        await holder.query("BEGIN");
+        await holder.query(`SELECT id FROM consent_documents WHERE id = $1 FOR UPDATE`, [x.id]);
+        const holderPid = (await holder.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid as number;
+        const upload = storeConsent({ actor: pa, participantId: her, programmeId: ASCEND, bytes: PDF, filename: "replacement.pdf" });
+        let uploadPid = 0;
+        await until("the upload waits on her form", async () => {
+          uploadPid = (await blockedBy(holderPid))[0] ?? 0;
+          return uploadPid > 0;
+        });
+        const run = deleteDueOriginals(db, sa, [x.id], today);
+        await until("the run waits too", async () => [...(await blockedBy(holderPid)), ...(await blockedBy(uploadPid))].some((pid) => pid !== uploadPid));
+
+        // Both finish: the upload replaces her form, then the run deletes the replaced original.
+        await holder.query("COMMIT");
+        const [stored, deleted] = await Promise.allSettled([upload, run]);
+        assert.equal(stored.status, "fulfilled", `the upload: ${stored.status === "rejected" ? String(stored.reason) : ""}`);
+        assert.equal(deleted.status, "fulfilled", `the run: ${deleted.status === "rejected" ? String(deleted.reason) : ""}`);
+        const fresh = (stored as PromiseFulfilledResult<Awaited<typeof upload>>).value;
+        assert.equal(fresh.ok, true);
+        assert.deepEqual((deleted as PromiseFulfilledResult<Awaited<typeof run>>).value, { ok: true, deleted: [x.id], skipped: [] });
+        const rows = (await c.query(`SELECT id, status, original_deleted_at FROM consent_documents WHERE participant_id = $1 ORDER BY created_at`, [her])).rows;
+        assert.deepEqual(
+          rows.map((r) => [r.id, r.status, r.original_deleted_at !== null]),
+          [
+            [x.id, "superseded", true],
+            [fresh.ok ? fresh.consentId : "", "received", false],
+          ],
+        );
+      });
+    } finally {
+      await (holder as Client | null)?.query("ROLLBACK").catch(() => undefined);
+      await (holder as Client | null)?.end().catch(() => undefined);
       signIn(null);
       request.supabaseAdmin = undefined;
       await storage.close();

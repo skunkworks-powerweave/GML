@@ -4,7 +4,8 @@
 // view. Verify, reject (with a reason) and record a withdrawal are for
 // programme admins; erasing a form is a super admin's, after confirming. A
 // form whose original was deleted after retention (./retention, AP-G) keeps
-// its row and status, and says when instead of offering to open it.
+// its row and status, and says when instead of offering to open it -- or, if
+// nobody had reviewed it, to verify or reject it.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -80,7 +81,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
             {t("consent.open")}
           </a>
         ) : null}
-        {c.status === "received" ? (
+        {c.status === "received" && !c.originalDeletedAt ? (
           <>
             <form action={consentAction}>
               <input type="hidden" name="consentId" value={c.id} />

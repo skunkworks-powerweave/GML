@@ -7,8 +7,11 @@
 //              it, and a later re-enrolment stops the clock until that one
 //              closes too. A form whose participant was never enrolled in its
 //              scope is never due: a person decides. Superseded, rejected and
-//              withdrawn forms are originals too; erased and deleted ones are
-//              gone already. The date is computed on read, never stored.
+//              withdrawn forms are originals too, and so is one still waiting
+//              for review, which nobody verifies or rejects once its original
+//              is gone (lib/documents.ts changeConsent); erased and deleted
+//              ones are gone already. The date is computed on read, never
+//              stored.
 //   kept       the consent row with its status and verification, the profile
 //              and the enrolments, and the file's checksum, size and type. So
 //              a verified form still counts as verified everywhere (progress.ts
@@ -108,7 +111,9 @@ export type DeletionResult =
  * a super admin's, behind the legal gate, at most DELETION_BATCH_MAX at a
  * time. Under lock -- the participants first, then the forms, so an enrolment
  * inserted meanwhile (it takes KEY SHARE on her row through its FK) waits for
- * this run -- each form is checked again, and one no longer due is skipped.
+ * this run, as does an admin's replacement upload (lib/documents.ts
+ * storeConsent, which takes her row first too) -- each form is checked again,
+ * and one no longer due is skipped.
  * Each deletion is audited with the object key for the DR runbook, beside one
  * row for the run, in the transaction; the objects go after the commit (a
  * failure there is logged for the retention runbook in docs/operations.md, and

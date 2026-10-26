@@ -7,7 +7,8 @@
 // accepts only "enabled"; it ships unset in .env.example and empty in
 // docker-compose.yml; the one deleting function checks the super admin and the
 // gate before it opens a transaction; only the retention page's action calls
-// it; nothing else writes original_deleted_at; and no worker job or script
+// it; nothing else writes original_deleted_at; no admin grid entity (so no
+// grid edit or CSV import) reaches consent forms; and no worker job or script
 // goes near consent forms, so nothing runs on a schedule. Pinned by source
 // text; executed in tests/behaviour/consent-retention.test.ts.
 
@@ -91,6 +92,14 @@ test("nothing but deleteDueOriginals marks an original deleted", () => {
     .filter((p) => WRITES.test(strip(readFileSync(p, "utf8"))))
     .map(rel);
   assert.deepEqual(writers, [LIB]);
+});
+
+test("consent forms have no admin grid entity, so no grid edit or CSV import reaches them (area 3 §1.3)", () => {
+  const admin = [...sources(resolve(root, "apps/web/src/admin"))].map(rel);
+  const naming = admin.filter((p) => /\b(consent_documents|consentDocuments)\b/.test(strip(read(p))));
+  assert.deepEqual(naming, [], "nothing there names the table (db-errors.ts names its constraints only)");
+  const onFiles = admin.filter((p) => /\btable:\s*files\b/.test(strip(read(p))));
+  assert.deepEqual(onFiles, [], "and no entity edits the files a form is stored in");
 });
 
 test("no worker job or script goes near consent forms: nothing runs on a schedule", () => {
