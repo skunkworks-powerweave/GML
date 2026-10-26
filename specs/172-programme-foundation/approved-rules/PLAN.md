@@ -602,3 +602,14 @@ These amend the task rows above. Where they differ, this section wins.
 | L-20 | Revoking an administrator's completion filed under no rule reopens the enrolment, and if she meets an active closing rule the reopen's recheck completes her again automatically | Stands: completion is automatic whenever a configured rule is met (AP-J). Only the revoked record's own rule never records it again. J3 corrected the comments | J3 |
 | L-21 | Test isolation: `assignments.test.ts` and `documents-api.test.ts` injected audit_log faults matching other files' rows (one parallel failure on integration); `admin-db-errors-programme-rules.test.ts` still listed `completion_rule_items_rule_fk` as code-only; `docs/audit-actions.md` lacked the completion-rule CSV rows | The lead's follow-up **LB** scopes every fault to its own rows, moves the constraint to the mapped table with a raising case, and adds the four audit rows | lead (LB) |
 | L-22 | `tests/e2e/05-admin.spec.ts:182` on integration still selects `select[name=designationId]`; H made the designation free text | **E2E** (W7) fills the text field instead | E2E |
+
+## 16. Lead decisions after wave 5 (27 Oct 2026)
+
+These amend the task rows above. Where they differ, this section wins.
+
+| # | Finding (W5 review) | Decision | Owner |
+|---|---|---|---|
+| L-23 | Two Sonnet-built commits (J4 `a531fb9`, SD `5771f12`) carry a Sonnet co-author line where the brief asked for the Opus line | Stands: the line names the model that wrote the commit, so it is accurate. History is not rewritten | lead |
+| L-24 | The admin hub has no onboarding link | Stands: onboarding is linked from `/admin/programmes` beside consent and reports (PLAN section 1); the hub lists neither reports nor onboarding on either branch | lead |
+| L-25 | `tests/e2e/03-ascend.spec.ts:385` (integration) records a completion without a reason, which J3 now refuses | **E2E** (W7) gives the reason | E2E |
+| L-26 | L-12 follow-up: SD restored the `gml-demo` stack with the cached Supabase CLI 2.117.0 and seeded the section 4.8 data twice cleanly; both completion rules are off and no completion exists, so E2E can turn one on live | Done; the stack stays up for W7 | SD |
