@@ -26,11 +26,16 @@ import type { RoleName } from "@gml/shared/auth/roles";
 import { transcodeQueueDepth } from "@/lib/queue";
 import { notificationKindFilter } from "./notification-kinds";
 import { navCounts, type NavCounts as NavCountsShape } from "./nav-counts";
-import { decidableTypes, pendingApprovalCount } from "./approvals";
+import { decidableTypes, decidesByRole, pendingApprovalCount } from "./approvals";
 
 export type NavCounts = NavCountsShape & {
   /** Anyone who decides approvals: requests waiting on them (the /approvals badge). */
   approvals?: number;
+  /**
+   * A trainer who reviews submissions by her programme role alone (spec 172,
+   * AP-E): the attempts waiting on her, on the Training item she always has.
+   */
+  reviews?: number;
 };
 
 // "Awaiting reviewer attention" is now derived, not a status value.
@@ -70,26 +75,28 @@ export const loadNavCounts = cache(async function loadNavCounts(
     })(),
     loadApprovalsWaiting(userId, role),
   ]);
-  return approvals === undefined ? counts : { ...counts, approvals };
+  return { ...counts, ...approvals };
 });
 
 /**
  * Requests waiting on this user in the approvals queue: exactly what
  * /approvals lists as pending for them (lib/approvals pendingApprovalCount --
- * the kinds their role decides, and within those what they may decide).
- * Undefined -- no badge -- for a role that decides nothing, and when the count
- * cannot be taken. Not in lib/nav-counts.ts: lib/approvals is server-only and
+ * the kinds they decide, and within those what they may decide). As
+ * `approvals` for a role that decides something, else as `reviews` for a
+ * reviewer through her programme role. Nothing -- no badge -- for someone who
+ * decides nothing, and when the count cannot be taken. Not in lib/nav-counts.ts: lib/approvals is server-only and
  * reaches the notification and audit modules, which that file's callers
  * (and its behaviour test) do not load.
  */
-async function loadApprovalsWaiting(userId: string, role: RoleName): Promise<number | undefined> {
+async function loadApprovalsWaiting(userId: string, role: RoleName): Promise<Pick<NavCounts, "approvals" | "reviews">> {
   const actor = { id: userId, role };
-  if (decidableTypes(actor).length === 0) return undefined;
   try {
-    return await pendingApprovalCount(db, actor);
+    if ((await decidableTypes(db, actor)).length === 0) return {};
+    const count = await pendingApprovalCount(db, actor);
+    return decidesByRole(actor) ? { approvals: count } : { reviews: count };
   } catch (err) {
     console.error("[chrome-counts] the approvals count failed", err);
-    return undefined;
+    return {};
   }
 }
 
@@ -234,4 +241,5 @@ const NAV_BADGE_MAP: Record<string, (c: NavCounts) => number | undefined> = {
   uploads: (c) => c.myUploads,
   forms: (c) => c.pendingForms,
   approvals: (c) => c.approvals,
+  training: (c) => c.reviews,
 };

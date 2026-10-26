@@ -6,8 +6,12 @@
 //             draft becomes submitted INSIDE the approval's transaction
 //             (onSubmit), so an attempt is never submitted without its review
 //             request, and a second tab's submit finds no draft.
-//   decide    programme admins and super admins (who else reviews -- the
-//             cohort's trainers -- waits on BQ-17, AS-13)
+//   decide    programme admins and super admins; and a trainer or indigenous
+//             trainer whose live role in the attempt's programme (or cohort)
+//             has "Reviews submissions" ticked (spec 172, AP-E;
+//             lib/programmes/review.ts). She approves or requests changes;
+//             rejecting stays an administrator's. Never her own attempt.
+//   notify    the active admins and the attempt's reviewers
 //   decision  approved, changes requested (she starts the next attempt) or
 //             rejected; the attempt is closed with the reviewer and the
 //             comment as its feedback, and never changes again (_post/021)
@@ -15,14 +19,29 @@
 //             (a compliance record)
 
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { approvals, ascendParticipants, assignmentSubmissions, assignments, programmeEnrolments, teachers } from "@gml/db/schema";
+import { approvals, ascendParticipants, assignmentSubmissions, assignments, programmeEnrolments, teachers, users } from "@gml/db/schema";
 import { ownAttempt } from "@/lib/assignments";
+import { isReviewer, reviewableSubmissionIds, reviewersOf } from "@/lib/programmes/review";
 import type { ApprovalHandler, ItemSummary } from "../types";
 
 export const assignmentSubmissionHandler: ApprovalHandler = {
   type: "assignment_submission",
   deciderRoles: ["programme_admin", "super_admin"],
+  scopedDecisions: ["approved", "changes_requested"],
   auditInTransaction: true,
+
+  async scopeFor(db, actor, opts) {
+    return (await isReviewer(db, actor.id, opts)) ? inArray(approvals.itemId, reviewableSubmissionIds(db, actor.id)) : null;
+  },
+
+  async approverUserIds(db, itemId) {
+    // The engine's default approvers (lib/approvals/index.ts), inlined: importing it here would be a cycle.
+    const admins = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.active, true), inArray(users.role, ["programme_admin", "super_admin"])));
+    return [...new Set([...admins.map((r) => r.id), ...(await reviewersOf(db, itemId))])];
+  },
 
   async canSubmit(db, actor, itemId) {
     const attempt = await ownAttempt(db as never, actor.id, itemId);

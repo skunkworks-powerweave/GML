@@ -14,6 +14,11 @@ import "server-only";
 //   latestApprovals     each item's most recent request: its state and the
 //                       approver's comment, shown to the owner
 //
+// Who decides: a system role in the handler's deciderRoles, or the handler's
+// own scope (scopeFor; spec 172 AP-E, a trainer who reviews her cohort's
+// attempts). A scope is applied in SQL, before the queue's limit, and read
+// again under lock inside the decision's transaction.
+//
 // Both writes run in one transaction with the handler's own change, so an
 // item is never "approved" in the queue and still "pending" on its page. A
 // decision is taken only while the row is still pending (compare-and-set), so
@@ -21,14 +26,14 @@ import "server-only";
 // decision is audited. Handlers: ./registry.ts. Design:
 // docs/superpowers/specs/2026-09-28-teaching-records-design.md.
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { APPROVAL_DECISIONS, approvals, users, type ApprovalDecision, type ApprovalItemType } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
 import { recordAudit, recordAuditTx } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
 import type { Actor, Db } from "@/lib/visibility";
 import { APPROVAL_HANDLERS } from "./registry";
-import type { ItemSummary } from "./types";
+import type { ApprovalHandler, DbOrTx, ItemSummary } from "./types";
 
 export { isEditable } from "./handlers/records";
 export type { ItemSummary } from "./types";
@@ -46,6 +51,19 @@ async function defaultApprovers(db: Db, roles: readonly string[]): Promise<strin
     .from(users)
     .where(and(eq(users.active, true), inArray(users.role, roles as never)));
   return rows.map((r) => r.id);
+}
+
+/** How `actor` may decide items of this kind: by her role, within the handler's scope (AP-E), or not at all. */
+async function grantOf(db: DbOrTx, handler: ApprovalHandler, actor: Actor, opts?: { lock?: boolean }): Promise<"role" | SQL | null> {
+  if (hasAnyRole(actor.role, handler.deciderRoles)) return "role";
+  return (await handler.scopeFor?.(db, actor, opts)) ?? null;
+}
+
+/** Every kind of item `actor` may decide, with how. */
+async function grantsOf(db: DbOrTx, actor: Actor): Promise<Map<ApprovalItemType, "role" | SQL>> {
+  const types = Object.keys(APPROVAL_HANDLERS) as ApprovalItemType[];
+  const grants = await Promise.all(types.map((t) => grantOf(db, APPROVAL_HANDLERS[t], actor)));
+  return new Map(types.flatMap((t, i) => (grants[i] ? [[t, grants[i]] as const] : [])));
 }
 
 /** Send `itemId` of `itemType` for approval, as `actor`, with an optional note. */
@@ -124,12 +142,17 @@ export async function decideApproval(
   if (!row) return { ok: false, error: "not_found" };
   if (row.status !== "pending") return { ok: false, error: "not_pending" };
   const handler = APPROVAL_HANDLERS[row.itemType];
-  if (!hasAnyRole(input.actor.role, handler.deciderRoles)) return { ok: false, error: "not_allowed" };
+  const grant = await grantOf(db, handler, input.actor);
+  if (!grant) return { ok: false, error: "not_allowed" };
   // No self-review (plan E.8), for every item type: a login can both submit and
   // decide (a teacher made an admin after she enrolled; a mentor's own clip).
   if (row.submittedByUserId === input.actor.id) return { ok: false, error: "own_request" };
-  if (handler.canDecide && !(await handler.canDecide(db, input.actor, row.itemId))) return { ok: false, error: "not_allowed" };
-  if (!decisionsFor(row.itemType).includes(input.decision)) return { ok: false, error: "decision_not_allowed" };
+  if (grant === "role" && handler.canDecide && !(await handler.canDecide(db, input.actor, row.itemId))) {
+    return { ok: false, error: "not_allowed" };
+  }
+  if (!decisionsFor(row.itemType, grant === "role" ? "role" : "scope").includes(input.decision)) {
+    return { ok: false, error: "decision_not_allowed" };
+  }
 
   const decidedAudit = () => ({
     action: "approval.decided",
@@ -138,18 +161,27 @@ export async function decideApproval(
     userId: input.actor.id,
     metadata: { approvalId: row.id, decision: input.decision },
   });
-  const decided = await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx): Promise<"not_allowed" | "not_pending" | null> => {
+    if (grant !== "role") {
+      // Her scope again, her reviewing roles held FOR SHARE until this commits:
+      // a revoke that came first is seen here, one that comes later waits.
+      const again = await handler.scopeFor!(tx, input.actor, { lock: true });
+      const [inScope] = again
+        ? await tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.id, row.id), again)).limit(1)
+        : [];
+      if (!inScope) return "not_allowed";
+    }
     const [updated] = await tx
       .update(approvals)
       .set({ status: input.decision, decidedByUserId: input.actor.id, decidedAt: new Date(), comment })
       .where(and(eq(approvals.id, row.id), eq(approvals.status, "pending")))
       .returning({ id: approvals.id });
-    if (!updated) return false;
+    if (!updated) return "not_pending";
     await handler.onDecision(tx, row.itemId, input.decision, { actor: input.actor, comment });
     if (handler.auditInTransaction) await recordAuditTx(tx, decidedAudit());
-    return true;
+    return null;
   });
-  if (!decided) return { ok: false, error: "not_pending" };
+  if (refused) return { ok: false, error: refused };
 
   if (!handler.auditInTransaction) await recordAudit(decidedAudit());
 
@@ -171,16 +203,23 @@ export async function decideApproval(
   return { ok: true, approvalId: row.id };
 }
 
-/** The decisions an item of this type takes (all three unless its handler narrows them). */
-export function decisionsFor(type: ApprovalItemType): readonly ApprovalDecision[] {
-  return APPROVAL_HANDLERS[type].decisions ?? APPROVAL_DECISIONS;
+/**
+ * The decisions an item of this type takes (all three unless its handler
+ * narrows them); for a decider through the handler's scope, its scopedDecisions.
+ */
+export function decisionsFor(type: ApprovalItemType, grant: "role" | "scope" = "role"): readonly ApprovalDecision[] {
+  const handler = APPROVAL_HANDLERS[type];
+  return (grant === "scope" && handler.scopedDecisions) || handler.decisions || APPROVAL_DECISIONS;
 }
 
-/** The item types `actor` may decide. */
-export function decidableTypes(actor: Actor): ApprovalItemType[] {
-  return (Object.keys(APPROVAL_HANDLERS) as ApprovalItemType[]).filter((t) =>
-    hasAnyRole(actor.role, APPROVAL_HANDLERS[t].deciderRoles),
-  );
+/** The item types `actor` may decide, by her role or within a handler's scope. */
+export async function decidableTypes(db: DbOrTx, actor: Actor): Promise<ApprovalItemType[]> {
+  return [...(await grantsOf(db, actor)).keys()];
+}
+
+/** Does `actor`'s system role decide some kind of item? A reviewer through a scope alone does not. */
+export function decidesByRole(actor: Actor): boolean {
+  return Object.values(APPROVAL_HANDLERS).some((h) => hasAnyRole(actor.role, h.deciderRoles));
 }
 
 export type QueueEntry = {
@@ -203,18 +242,23 @@ export type QueueEntry = {
  * status (default pending), newest first. Items a handler's canDecide refuses
  * (another mentor's mentee) are left out, and so are the pending requests the
  * viewer sent herself: she may not decide them (own_request), so they are not
- * waiting on her, in the list or in the menu badge that counts it.
+ * waiting on her, in the list or in the menu badge that counts it. A kind she
+ * decides within a handler's scope is narrowed in SQL, before the limit, and
+ * its people are named by name only, never by e-mail (SEC-5).
  */
 export async function listApprovals(
   db: Db,
   actor: Actor,
   opts: { status?: string; itemType?: ApprovalItemType; limit?: number } = {},
 ): Promise<QueueEntry[]> {
-  const types = decidableTypes(actor).filter((t) => !opts.itemType || t === opts.itemType);
+  const grants = await grantsOf(db, actor);
+  const types = [...grants.keys()].filter((t) => !opts.itemType || t === opts.itemType);
   if (types.length === 0) return [];
   const status = opts.status ?? "pending";
   const submitter = sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.submittedByUserId})`;
   const decider = sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.decidedByUserId})`;
+  const submitterName = sql<string | null>`(select nullif(btrim(u.name), '') from users u where u.id = ${approvals.submittedByUserId})`;
+  const deciderName = sql<string | null>`(select nullif(btrim(u.name), '') from users u where u.id = ${approvals.decidedByUserId})`;
   const rows = await db
     .select({
       id: approvals.id,
@@ -228,11 +272,13 @@ export async function listApprovals(
       decidedAt: approvals.decidedAt,
       decidedBy: decider,
       comment: approvals.comment,
+      submitterName,
+      deciderName,
     })
     .from(approvals)
     .where(
       and(
-        inArray(approvals.itemType, types),
+        or(...types.map((t) => (grants.get(t) === "role" ? eq(approvals.itemType, t) : and(eq(approvals.itemType, t), grants.get(t) as SQL)))),
         eq(approvals.status, status),
         // Null-safe: a request nobody submitted (a form, a legacy row) is everyone's to decide.
         status === "pending" ? sql`${approvals.submittedByUserId} is distinct from ${actor.id}` : undefined,
@@ -246,10 +292,16 @@ export async function listApprovals(
     const mine = rows.filter((r) => r.itemType === type);
     if (mine.length === 0) continue;
     const handler = APPROVAL_HANDLERS[type];
+    const byRole = grants.get(type) === "role";
     const summaries = await handler.describe(db, mine.map((r) => r.itemId));
-    for (const r of mine) {
-      if (handler.canDecide && !(await handler.canDecide(db, actor, r.itemId))) continue;
-      out.push({ ...r, itemType: type, summary: summaries.get(r.itemId) ?? null });
+    for (const { submitterName, deciderName, ...r } of mine) {
+      if (byRole && handler.canDecide && !(await handler.canDecide(db, actor, r.itemId))) continue;
+      out.push({
+        ...r,
+        ...(byRole ? {} : { submittedBy: submitterName, decidedBy: deciderName }),
+        itemType: type,
+        summary: summaries.get(r.itemId) ?? null,
+      });
     }
   }
   return out.sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
