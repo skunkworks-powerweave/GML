@@ -64,7 +64,8 @@ const DATA_GROUPS: ReadonlyArray<{ id: DataGroupId; slugs: readonly string[] }> 
     id: "training",
     slugs: ["phases", "terms", "rtt-attendance", "rtt-sessions", "rtt-subjects", "rtt-modules", "rtt-lessons", "rtt-readings"],
   },
-  // Spec 172: who takes part (RTT or ASCEND), who delivers it, and the tasks set.
+  // Spec 172: who takes part (RTT or ASCEND), who delivers it, the tasks set,
+  // and what completing it means.
   {
     id: "programmes",
     slugs: [
@@ -72,6 +73,8 @@ const DATA_GROUPS: ReadonlyArray<{ id: DataGroupId; slugs: readonly string[] }> 
       "cohorts",
       "programme-enrolments",
       "enrolment-phases",
+      "completion-rules",
+      "completion-rule-items",
       "ascend-participants",
       "assignments",
       "programme-staff",
