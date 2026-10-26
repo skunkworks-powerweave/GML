@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { and, count, eq, isNull, ne, or } from "drizzle-orm";
-import { cohorts, completionRuleItems, completionRules, programmes, RTT_PROGRAMME_ID } from "@gml/db/schema";
+import { and, count, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { assignments, cohorts, completionRuleItems, completionRules, programmes, rttSessions, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
 
@@ -18,11 +18,19 @@ import { touches } from "../rules";
 // programme's (completion_rules_cohort_fk), and RTT's rules never close the
 // enrolment (completion_rules_rtt_cycle_check: RTT is continuing development).
 // Rules that are this entity's alone:
+//   - a rule for one cohort lists no task or session of another: an item is
+//     judged against its rule's cohort when it is added (completion-rule-items.ts),
+//     and the rule's cohort against the items it lists when the cohort changes
+//     and when the rule is turned on (a task may have been given a cohort
+//     since), because the completion SQL leaves such an item out and would
+//     complete people without it;
 //   - to turn a rule on it lists a requirement, and a session needs an
 //     attendance above 0 (the percentage is the one test a session is held to);
 //   - no other ON rule that closes enrolments overlaps it (the same programme,
 //     and either's cohort is empty or both name the same one), because two
-//     would each complete the same enrolment;
+//     would each complete the same enrolment. Turning one on takes a lock for
+//     its programme, held to the commit, so of two turned on at once the second
+//     waits and sees the first;
 //   - while a rule is ON only its On switch and its name change, and it is not
 //     deleted: its requirements are what people were completed under, so
 //     changing them is done with the rule off. A rule with completion records
@@ -53,12 +61,25 @@ async function ruleRules(
     }
   }
 
+  const turnedOn = row.active === true && !before?.active;
+  if (before && typeof cohortId === "string" && (turnedOn || touches(["cohortId"], row, before))) {
+    // NULL is every cohort's, so a task or session for every cohort never matches.
+    const [stranded] = await db
+      .select({ id: completionRuleItems.id })
+      .from(completionRuleItems)
+      .leftJoin(assignments, eq(assignments.id, completionRuleItems.assignmentId))
+      .leftJoin(rttSessions, eq(rttSessions.id, completionRuleItems.rttSessionId))
+      .where(and(eq(completionRuleItems.ruleId, String(before.id)), or(ne(assignments.cohortId, cohortId), ne(rttSessions.cohortId, cohortId))))
+      .limit(1);
+    if (stranded) problems.cohortId ??= { key: "validation.completionItemCohort" };
+  }
+
   if (typeof programmeId === "string" && programmeId.toLowerCase() === RTT_PROGRAMME_ID && closesEnrolment === true) {
     problems.closesEnrolment = { key: "dbError.completionRttCycle" };
   }
 
   // Turning it on (a new rule has no requirement to list, so it is never created on).
-  if (row.active === true && !before?.active) {
+  if (turnedOn) {
     const [items] = before
       ? await db
           .select({ total: count(), sessions: count(completionRuleItems.rttSessionId) })
@@ -71,6 +92,9 @@ async function ruleRules(
     }
 
     if (closesEnrolment === true && typeof programmeId === "string") {
+      // Held to the commit of the write's transaction: the grid's edit, and a CSV's write pass (its first
+      // reading of the file, outside one, lets it go at once). A rule is only turned on by an edit.
+      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`completion_rule_on:${programmeId.toLowerCase()}`}))`);
       const [other] = await db
         .select({ label: completionRules.label })
         .from(completionRules)

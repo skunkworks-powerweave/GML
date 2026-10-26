@@ -18,10 +18,12 @@
 //     another cohort than the rule's is refused; no phase on an RTT rule; the
 //     same requirement twice is refused;
 //   - a rule's programme is not changed while it lists requirements (the key
-//     that ties them, said in words);
+//     that ties them, said in words); nor is it given, or turned on with, a
+//     cohort that a task or session it lists is not for;
 //   - turning a rule on needs a requirement, and a session needs an attendance
 //     above 0; no two ON rules that close enrolments overlap (same programme,
-//     and either's cohort empty or both the same), while a cycle rule may;
+//     and either's cohort empty or both the same), while a cycle rule may, and
+//     of two turned on at the same moment only one goes on;
 //   - while a rule is ON only its On switch and its name change, its
 //     requirements are not added, moved, changed or deleted, and it is not
 //     deleted; turned off, all of that is allowed again;
@@ -416,6 +418,29 @@ test("a requirement is one phase, task or session; its programme is its rule's o
       // A rule for every cohort takes any cohort's.
       assert.equal((await create("completion-rule-items", { ruleId: whole, assignmentId: w.taskC2 })).ok, true);
 
+      // The other side: a rule is not given a cohort that a task or session it already lists is not for (the
+      // completion SQL would leave that one out, and complete people without it), and the check is made again
+      // when it is turned on, since a task may have been given a cohort since. Nothing changes.
+      const toC2 = await editRule(c, c1, { cohortId: w.otherCohort });
+      assert.equal(toC2.fieldErrors?.cohortId, validation.completionItemCohort, `its cohort's task and session: ${JSON.stringify(toC2)}`);
+      assert.equal((await ruleRow(c, c1))!.cohort_id, w.cohort, "the rule keeps its cohort");
+      const narrowed = await editRule(c, whole, { cohortId: w.cohort });
+      assert.equal(narrowed.fieldErrors?.cohortId, validation.completionItemCohort, `every cohort to one: ${JSON.stringify(narrowed)}`);
+      assert.equal((await ruleRow(c, whole))!.cohort_id, null);
+      const movable = await makeRule(c, w, `Movable ${t}`, { cohortId: w.cohort });
+      await makeItem(c, movable, "assignmentId", w.taskAll);
+      assert.equal((await editRule(c, movable, { cohortId: w.otherCohort })).ok, true, "a task of every cohort moves with it");
+      await c.query(`UPDATE assignments SET cohort_id = $2 WHERE id = $1`, [w.taskAll, w.cohort]);
+      try {
+        const stranded = await editRule(c, movable, { active: "true" });
+        assert.equal(stranded.fieldErrors?.cohortId, validation.completionItemCohort, `turned on: ${JSON.stringify(stranded)}`);
+        assert.equal((await ruleRow(c, movable))!.active, false);
+      } finally {
+        await c.query(`UPDATE assignments SET cohort_id = NULL WHERE id = $1`, [w.taskAll]);
+      }
+      assert.equal((await editRule(c, movable, { active: "true" })).ok, true, "and with the task for every cohort again, it goes on");
+      assert.equal((await editRule(c, movable, { active: "false" })).ok, true);
+
       // A missing rule is a field error, not a crash.
       const nobody = await create("completion-rule-items", { ruleId: "00000000-0000-4000-8000-0000000000ff", phaseId: w.phase1 });
       assert.equal(nobody.fieldErrors?.ruleId, dbError.missingRef, JSON.stringify(nobody));
@@ -515,6 +540,14 @@ test("a rule is turned on with a requirement and attendance for its sessions; tw
       assert.equal((await editRule(c, oneCohort, { active: "false" })).ok, true);
       assert.equal((await on(oneCohort)).ok, true, "turned off and on again");
       assert.deepEqual([await isOn(oneCohort), await isOn(otherCohort), await isOn(everyCohort), await isOn(bare)], [true, true, false, false]);
+
+      // Two overlapping rules turned on at the same moment: the second waits for the first and sees it, so one goes on.
+      for (const id of [oneCohort, otherCohort]) assert.equal((await editRule(c, id, { active: "false" })).ok, true);
+      const [a, b] = await Promise.all([on(everyCohort), on(bare)]);
+      assert.deepEqual([a.ok === true, b.ok === true].sort(), [false, true], `exactly one: ${JSON.stringify([a, b])}`);
+      const refused = a.ok ? b : a;
+      assert.equal(refused.fieldErrors?.active, validation.completionRuleOverlap!.replace("{rule}", a.ok ? `Second ${t}` : `Bare ${t}`));
+      assert.equal((await isOn(everyCohort)) !== (await isOn(bare)), true, "and exactly one is on");
     } finally {
       signIn(null);
       await f.cleanup();
