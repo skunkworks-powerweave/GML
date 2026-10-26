@@ -4,26 +4,29 @@
 // decision form.
 //
 // Visible on the same terms as the queue (./../data.ts openApproval): only to
-// someone who may decide it. Anyone else -- a teacher, a mentor opening an
-// account request, a malformed id -- gets the 404 page.
+// someone who may decide it. Anyone else -- a mentor opening an account
+// request, a trainer opening another cohort's attempt, a malformed id -- gets
+// the 404 page; whoever decides nothing at all, /forbidden.
 //
 // An account request has no page of its own, so its details are shown here:
 // the name, address, phone, school and role asked for, the message, and a
 // warning when the address already has a login (approving would be refused).
+// An assignment attempt is shown here too (components/programmes/SubmissionDetail),
+// because the trainer who reviews it cannot open its /admin page (spec 172, AP-E).
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { requireRole } from "@/lib/guards";
-import { actorFrom } from "@/lib/visibility";
 import { decisionsFor } from "@/lib/approvals";
 import { uuidOrNotFound } from "@/lib/ids";
 import { getDeviceType } from "@/lib/device";
+import { submissionForReview } from "@/lib/programmes/submission";
 import { MobileDetailFrame } from "@/components/shells";
+import { SubmissionDetail } from "@/components/programmes/SubmissionDetail";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
-import { DECIDER_ROLES, STATUS_CHIP, openApproval } from "../data";
+import { STATUS_CHIP, openApproval, recordLink, requireDecider } from "../data";
 import { DecisionForm } from "../decision-form";
 
 export const dynamic = "force-dynamic";
@@ -33,12 +36,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ApprovalRequestPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireRole(DECIDER_ROLES);
-  const actor = actorFrom(session)!;
+  const { actor } = await requireDecider();
   const id = uuidOrNotFound((await params).id);
   const opened = await openApproval(db as never, actor, id);
   if (!opened) notFound();
-  const { approval, summary, history, account } = opened;
+  const { approval, grant, summary, history, account } = opened;
+  const attempt = approval.itemType === "assignment_submission" ? await submissionForReview(db as never, approval.itemId) : null;
 
   const t = await getTranslations("approvals");
   const tRole = await getTranslations("role");
@@ -47,7 +50,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
     d.toLocaleString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
   const kind = t(`kinds.${approval.itemType}`);
   const openHref = `/approvals/${approval.id}`;
-  const recordHref = summary?.href && summary.href !== openHref ? summary.href : null;
+  const recordHref = recordLink(actor, summary, openHref);
   const device = await getDeviceType();
   const current = history.find((h) => h.id === approval.id);
   // An account request comes from the public form, with no sender; anything
@@ -121,6 +124,15 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           ) : null}
         </section>
 
+        {attempt ? (
+          <section aria-labelledby="approval-attempt" style={{ display: "grid", gap: 8 }} data-testid="approval-attempt">
+            <h2 id="approval-attempt" style={{ fontSize: 16, fontWeight: 600 }}>
+              {t("detail.attempt")}
+            </h2>
+            <SubmissionDetail submission={attempt} />
+          </section>
+        ) : null}
+
         <section className="card" style={section} aria-labelledby="approval-decision">
           <h2 id="approval-decision" style={{ fontSize: 16, fontWeight: 600 }}>
             {t("detail.decision")}
@@ -130,7 +142,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
               {t("actions.own_request")}
             </p>
           ) : approval.status === "pending" ? (
-            <DecisionForm key={approval.id} approvalId={approval.id} decisions={decisionsFor(approval.itemType)} />
+            <DecisionForm key={approval.id} approvalId={approval.id} decisions={decisionsFor(approval.itemType, grant)} />
           ) : (
             <>
               <dl style={{ display: "grid", gap: 10, margin: 0 }}>

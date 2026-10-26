@@ -3,20 +3,52 @@
 //
 // WHO SEES WHAT is lib/approvals' decision, not this file's: the queue is
 // listApprovals (the item types the viewer may decide, and within them only
-// the items a handler's canDecide admits -- a mentor's own mentees), and one
-// request is visible on exactly the same terms. A request the viewer could
-// not decide answers 404, whatever its id.
+// the items a handler's canDecide admits -- a mentor's own mentees -- or, for
+// a reviewer through a handler's scope, the items that scope holds: a
+// trainer's own cohort's attempts, spec 172 AP-E), and one request is visible
+// on exactly the same terms. A request the viewer could not decide answers
+// 404, whatever its id. Whoever decides nothing at all is sent to /forbidden
+// (requireDecider): her system role is not the test, because a member or a
+// teacher reviews through her programme role.
 
-import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db as appDb } from "@gml/db";
 import { approvals, APPROVAL_ITEM_TYPES, type ApprovalItemType } from "@gml/db/schema";
-import { hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
+import { auth } from "@/auth";
 import { decidableTypes, type ItemSummary } from "@/lib/approvals";
 import { APPROVAL_HANDLERS } from "@/lib/approvals/registry";
 import { accountRequestDetails, approvalHistory, type AccountRequestDetails } from "@/lib/approvals/account-requests";
-import type { Actor, Db } from "@/lib/visibility";
+import { actorFrom, type Actor, type Db } from "@/lib/visibility";
 
-/** Every role that decides some kind of item (the handlers' deciderRoles). */
-export const DECIDER_ROLES: RoleName[] = ["mentor", "observer", "programme_admin", "super_admin"];
+/**
+ * The signed-in login and the item types she decides, by her role or within a
+ * handler's scope. Without a session: /login. Deciding nothing: /forbidden.
+ */
+export async function requireDecider() {
+  const actor = actorFrom(await auth());
+  if (!actor) redirect("/login");
+  const types = await decidableTypes(appDb as never, actor);
+  if (types.length === 0) redirect("/forbidden");
+  return { actor, types };
+}
+
+/** How `actor` decides the items of `type` she may decide: by her system role, or within the handler's scope (AP-E). */
+export function grantKind(actor: Actor, type: ApprovalItemType): "role" | "scope" {
+  return hasAnyRole(actor.role, APPROVAL_HANDLERS[type].deciderRoles) ? "role" : "scope";
+}
+
+/**
+ * The item's own page, when it is not the request page itself and the viewer
+ * may open it: an administrator's page (an attempt's /admin page) is no link
+ * for the trainer who reviews the attempt here.
+ */
+export function recordLink(actor: Actor, summary: ItemSummary | null | undefined, openHref: string): string | null {
+  const href = summary?.href;
+  if (!href || href === openHref) return null;
+  return href.startsWith("/admin/") && !hasAnyRole(actor.role, ADMIN_ROLES) ? null : href;
+}
 
 /** The queue's status tabs, in order. */
 export const APPROVAL_STATUSES = ["pending", "approved", "changes_requested", "rejected"] as const;
@@ -43,6 +75,8 @@ export function parseType(raw: unknown, allowed: ApprovalItemType[]): ApprovalIt
 
 export type OpenedApproval = {
   approval: typeof approvals.$inferSelect;
+  /** How the viewer decides it (decisionsFor). */
+  grant: "role" | "scope";
   summary: ItemSummary | null;
   history: Awaited<ReturnType<typeof approvalHistory>>;
   account: AccountRequestDetails | null;
@@ -52,18 +86,25 @@ export type OpenedApproval = {
 export async function openApproval(db: Db, actor: Actor, approvalId: string): Promise<OpenedApproval | null> {
   const [approval] = await db.select().from(approvals).where(eq(approvals.id, approvalId)).limit(1);
   if (!approval) return null;
-  if (!(await decidableTypes(db, actor)).includes(approval.itemType)) return null;
   const handler = APPROVAL_HANDLERS[approval.itemType];
-  // A reviewer through a handler's scope (AP-E) opens nothing here until this page checks that scope (spec 172 E2).
-  if (!hasAnyRole(actor.role, handler.deciderRoles)) return null;
-  if (handler.canDecide && !(await handler.canDecide(db, actor, approval.itemId))) return null;
+  const grant = grantKind(actor, approval.itemType);
+  if (grant === "role") {
+    if (handler.canDecide && !(await handler.canDecide(db, actor, approval.itemId))) return null;
+  } else {
+    // Her scope, as her queue applies it: the same SQL, on this one request.
+    const scope = await handler.scopeFor?.(db, actor);
+    if (!scope) return null;
+    const [inScope] = await db.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.id, approval.id), scope)).limit(1);
+    if (!inScope) return null;
+  }
 
   const [summaries, history, account] = await Promise.all([
     handler.describe(db, [approval.itemId]),
-    approvalHistory(db, approval.itemType, approval.itemId),
+    // Names only, never an e-mail, for a reviewer through a scope (SEC-5), as in her queue.
+    approvalHistory(db, approval.itemType, approval.itemId, grant === "role" ? "nameOrEmail" : "name"),
     approval.itemType === "account_request"
       ? accountRequestDetails(db, [approval.itemId]).then((m) => m.get(approval.itemId) ?? null)
       : Promise.resolve(null),
   ]);
-  return { approval, summary: summaries.get(approval.itemId) ?? null, history, account };
+  return { approval, grant, summary: summaries.get(approval.itemId) ?? null, history, account };
 }

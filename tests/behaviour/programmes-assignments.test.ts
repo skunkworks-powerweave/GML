@@ -198,7 +198,7 @@ test("/programmes/assignments lists the tasks open to her, from her own enrolmen
     const reviewed = text(li(0, w.tasks.reviewed)!.inner);
     assert.match(reviewed, new RegExp(`Plan ${w.t} Assignment`));
     assert.match(reviewed, /Due 1 Nov 2026/);
-    assert.match(reviewed, /A programme administrator reviews it/);
+    assert.match(reviewed, /An administrator or your cohort's trainer reviews it/);
     assert.match(reviewed, /Not started/);
     const start1 = openingTags(li(0, w.tasks.reviewed)!.inner, "input").map((i) => [attr(i, "name"), attr(i, "value")]);
     assert.deepEqual(start1, [["assignmentId", w.tasks.reviewed]], "a button to start it");
