@@ -358,20 +358,24 @@ test("RTT: a cycle rule counts teacher-keyed marks, records beside the open enro
   });
 });
 
-test("with no rule active anywhere, a mark costs the trigger's one probe and evaluates nothing", { skip, timeout: 30_000 }, async () => {
+test("with no rule active anywhere, a mark costs the trigger's one probe and evaluates nothing", { skip, timeout: 30_000 }, async (t) => {
   await withClient(async (c) => {
     const calls = async () => {
       const { rows } = await c.query(`SELECT pg_stat_get_xact_function_calls('public.completion_recheck()'::regprocedure) AS recheck,
                                              pg_stat_get_xact_function_calls('public.apply_programme_completion(uuid, boolean)'::regprocedure) AS apply`);
       return { recheck: Number(rows[0].recheck ?? 0), apply: Number(rows[0].apply ?? 0) };
     };
-    // Another file may have a rule on for a moment: this needs a snapshot (REPEATABLE READ) in which none is.
+    // Another file may have a rule on: this needs a snapshot (REPEATABLE READ) in which none is.
+    // One that keeps a rule on throughout (in a parallel run) leaves nothing to measure.
     for (let attempt = 0; ; attempt++) {
       await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
       try {
         await c.query("SET LOCAL track_functions = 'all'");
         if ((await c.query(`SELECT EXISTS (SELECT 1 FROM completion_rules WHERE active) AS busy`)).rows[0].busy) {
-          assert.ok(attempt < 80, "some other file kept a completion rule on for 20 seconds");
+          if (attempt >= 80) {
+            t.skip("another file kept a completion rule on for 20 seconds: the probe's cost was not measured");
+            return;
+          }
           await sleep(250);
           continue;
         }
@@ -627,6 +631,47 @@ test("lapses: a correction flags an automatic completion and never undoes it; me
   });
 });
 
+test("lapses: a correction is flagged while another transaction holds the enrolment, a sweep or another writer's open mark", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-lapse-held"));
+    const s = await connect();
+    try {
+      // A cycle rule keeps her open, so the sweep holds her. A phase row locks no enrolment for
+      // the sweep to make it wait (KEY SHARE at most): the correction commits while the sweep is open.
+      const p1 = await w.phase();
+      await w.rule({ closes: false, pct: 0, cohort: w.c1, items: [{ phase: p1 }], active: true });
+      const e = await w.enrol();
+      await w.phaseAs(e, p1, "completed");
+      assert.equal((await w.completions(e)).length, 1);
+      await s.query("BEGIN");
+      await s.query(`SELECT public.programme_completion_sweep($1, NULL)`, [w.c1]);
+      await within(w.phaseAs(e, p1, "in_progress"), "the correction");
+      assert.ok((await w.completions(e))[0].lapsed_at instanceof Date, "flagged though the sweep holds her");
+      assert.equal((await w.audits(e, "programme_enrolment.completion_lapsed")).length, 1);
+      await s.query("COMMIT");
+      assert.ok((await w.completions(e))[0].lapsed_at instanceof Date, "and the sweep's commit leaves the flag");
+
+      // A closing rule: the completed enrolment is held FOR SHARE by another sheet's open mark (_post/022).
+      const [s1, other] = [await w.session({ cohort: w.c2 }), await w.session({ cohort: w.c2 })];
+      await w.rule({ pct: 100, cohort: w.c2, items: [{ session: s1 }], active: true });
+      const x = await w.enrol({ cohort: w.c2 });
+      await w.mark(s1, x);
+      assert.equal((await w.enrolment(x)).status, "completed");
+      await s.query("BEGIN");
+      await w.mark(other, x, "present", s);
+      await within(w.mark(s1, x, "absent"), "the correction");
+      assert.ok((await w.completions(x))[0].lapsed_at instanceof Date, "flagged though another writer holds her");
+      await within(w.mark(s1, x, "present"), "the correction back");
+      assert.equal((await w.completions(x))[0].lapsed_at, null, "and cleared");
+      assert.equal((await w.audits(x, "programme_enrolment.completion_restored")).length, 1);
+      await s.query("ROLLBACK");
+    } finally {
+      await s.end().catch(() => undefined);
+      await w.cleanup();
+    }
+  });
+});
+
 test("reopening a completed enrolment from the grid revokes the record that closed it, and automatic completion never records that rule again", { skip }, async () => {
   await withClient(async (c) => {
     const w = await world(c, tag("cr-reopen"));
@@ -660,13 +705,17 @@ test("reopening a completed enrolment from the grid revokes the record that clos
       assert.equal((await w.completions(e)).length, 1);
       assert.equal((await w.enrolment(e)).status, "active");
 
-      // Moved out of completed without a reason or a stamp (raw SQL), the record says so, and names nobody.
+      // Moved out of completed to another closed status without a reason or a stamp (raw SQL): the
+      // record says so, names nobody, and says she was not reopened.
       const other = await w.enrol();
       await w.mark(s1, other);
       await c.query(`UPDATE programme_enrolments SET status = 'withdrawn', status_reason = '  ', updated_at = now() WHERE id = $1`, [other]);
       const [unstamped] = await w.completions(other);
       assert.deepEqual([unstamped.revoke_reason, unstamped.revoked_by_user_id], ["status changed from completed", null]);
-      assert.equal((await w.audits(other, "programme_enrolment.completion_revoked"))[0].user_id, null);
+      const [withdrawn] = await w.audits(other, "programme_enrolment.completion_revoked");
+      assert.equal(withdrawn.user_id, null);
+      assert.deepEqual(withdrawn.metadata, { completionId: unstamped.id, ruleId: rule, reopened: false });
+      assertDocumented("programme_enrolment.completion_revoked", withdrawn);
     } finally {
       await w.cleanup();
     }

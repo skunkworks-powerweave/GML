@@ -4,9 +4,10 @@
 // Its constraint triggers run at the writer's commit, so they must be
 // DEFERRABLE INITIALLY DEFERRED; none of its functions may be run by PUBLIC
 // (the data API roles would otherwise complete or sweep anyone); the automatic
-// writer never waits for a lock and never fails a writer's save; and it counts
-// only evidence a person other than the learner recorded or reviewed. The
-// worker's nightly job runs the sweep, isolated from the purges beside it.
+// writer never waits for the enrolment and never fails a writer's save; and it
+// counts marks, phase records and attempts (her own submission only where the
+// task needs no review), never progress a learner ticks herself. The worker's
+// nightly job runs the sweep, isolated from the purges beside it.
 // The behaviour is executed in tests/behaviour/completion-rules-sql.test.ts
 // and worker-completion-sweep.test.ts.
 
@@ -72,7 +73,7 @@ test("its constraint triggers run at commit: DEFERRABLE INITIALLY DEFERRED, on t
   }
 });
 
-test("the automatic writer never waits, never fails the writer, and never completes an administrator's own enrolment", () => {
+test("the automatic writer never waits for the enrolment, never fails the writer, and never completes an administrator's own enrolment", () => {
   const apply = POST.slice(POST.indexOf("FUNCTION public.apply_programme_completion("), POST.indexOf("FUNCTION public.completion_recheck("));
   assert.match(apply, /FOR NO KEY UPDATE OF pe SKIP LOCKED;/);
   assert.match(apply, /u\.role IN \('programme_admin', 'super_admin'\)/);

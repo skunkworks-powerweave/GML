@@ -47,11 +47,18 @@
 --                       old one.
 --
 -- Locks: apply takes the enrolment FOR NO KEY UPDATE SKIP LOCKED and never
--- waits. A mark or an attempt share-locks its enrolment (_post/022) until its
--- own commit, where its own trigger evaluates it, so a writer holding the
--- enrolment is skipped, not waited for: no deadlock with it. Two writers
--- committing on one enrolment at the same instant can both skip it; the
--- nightly sweep completes it then.
+-- waits for it. A mark or an attempt share-locks its enrolment (_post/022)
+-- until its own commit, where its own trigger evaluates it, so a writer
+-- holding the enrolment is skipped, not waited for: no deadlock with it. Two
+-- writers committing on one enrolment at the same instant can both skip
+-- recording it; the nightly sweep completes it then. A lapse has no such
+-- backstop, so it is checked without the enrolment: a correction committed
+-- while a sweep or another writer holds her is still flagged.
+-- Apply can wait on a completion row another transaction wrote and has not
+-- committed: the record it would insert, or the one it would flag. A deadlock
+-- there fails only that evaluation (the WARNING below). So that the writer's
+-- own statements are never in one, every other writer of enrolment_completions
+-- locks the enrolment row before it writes a completion row.
 --
 -- While no rule is active (the release state) a write costs one probe of
 -- completion_rules. Idempotent: CREATE OR REPLACE and DROP TRIGGER IF EXISTS.
@@ -121,6 +128,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
   v_e record;
+  v_locked boolean;
   v_st record;
   v_status text;
   v_own_admin boolean;
@@ -128,21 +136,25 @@ DECLARE
   v_completion uuid;
   v_recorded int := 0;
 BEGIN
-  -- Never waits (see the header). Not found: gone, or another writer holds it and
-  -- comes back to it at its own commit; the nightly sweep catches the rest.
+  -- Never waits for the enrolment (see the header). Not locked: gone, or another writer
+  -- holds it and comes back to it at its own commit; the nightly sweep catches the rest.
+  -- Nothing comes back for a lapse, so that is still checked below.
   SELECT pe.id, pe.programme_id, pe.status, pe.enrolled_on, coalesce(ap.user_id, t.user_id) AS person_user INTO v_e
     FROM public.programme_enrolments pe
     LEFT JOIN public.ascend_participants ap ON ap.id = pe.ascend_participant_id
     LEFT JOIN public.teachers t ON t.id = pe.teacher_id
    WHERE pe.id = p_enrolment
      FOR NO KEY UPDATE OF pe SKIP LOCKED;
-  IF NOT FOUND THEN
+  v_locked := FOUND;
+  IF NOT v_locked AND NOT p_check_lapse THEN
     RETURN 0;
   END IF;
-  v_status := v_e.status;
-  -- An administrator's own enrolment is completed by another administrator.
-  v_own_admin := EXISTS (SELECT 1 FROM public.users u
-                          WHERE u.id = v_e.person_user AND u.role IN ('programme_admin', 'super_admin'));
+  IF v_locked THEN
+    v_status := v_e.status;
+    -- An administrator's own enrolment is completed by another administrator.
+    v_own_admin := EXISTS (SELECT 1 FROM public.users u
+                            WHERE u.id = v_e.person_user AND u.role IN ('programme_admin', 'super_admin'));
+  END IF;
 
   -- Cycle rules first; a closing rule that completes the enrolment ends recording.
   FOR v_st IN
@@ -161,6 +173,7 @@ BEGIN
       'minAttendancePct', v_st.min_attendance_pct);
 
     -- A correction after an automatic completion flags it, and only flags it; met again clears it.
+    -- Unlocked, the record's own row lock and the guard below serialise two commits flagging it.
     IF p_check_lapse THEN
       UPDATE public.enrolment_completions c
          SET lapsed_at = CASE WHEN v_st.met THEN NULL ELSE now() END, updated_at = now()
@@ -173,7 +186,7 @@ BEGIN
       END IF;
     END IF;
 
-    CONTINUE WHEN NOT v_st.met OR v_status <> 'active' OR v_own_admin;
+    CONTINUE WHEN NOT v_locked OR NOT v_st.met OR v_status <> 'active' OR v_own_admin;
     -- Once per rule: a record of any kind, live or revoked, means it is never recorded automatically again.
     CONTINUE WHEN EXISTS (SELECT 1 FROM public.enrolment_completions c
                            WHERE c.enrolment_id = p_enrolment AND c.rule_id = v_st.rule_id);
@@ -268,7 +281,7 @@ BEGIN
   )
   INSERT INTO public.audit_log (user_id, action, entity_type, entity_id, metadata)
   SELECT v_by, 'programme_enrolment.completion_revoked', 'programme_enrolment', NEW.id::text,
-         jsonb_build_object('completionId', revoked.id, 'ruleId', revoked.rule_id, 'reopened', true)
+         jsonb_build_object('completionId', revoked.id, 'ruleId', revoked.rule_id, 'reopened', NEW.status IN ('active', 'paused'))
     FROM revoked;
   RETURN NULL;
 END
