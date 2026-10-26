@@ -505,6 +505,11 @@ export default async function RepoTeacherDetailPage({
                   <li key={e.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
                     {t("teacher.enrolledIn", { programme: e.programme, cohort: e.cohort })}{" "}
                     <span className="chip">{t(`teacher.enrolmentStatus.${e.status}`)}</span>
+                    {e.completions.map((c) => (
+                      <div key={c.ruleId} data-testid="cycle-completion" style={{ marginTop: 2, color: "var(--ink-3)" }}>
+                        {t("teacher.cycleCompleted", { rule: c.rule, date: c.completedOn })}
+                      </div>
+                    ))}
                   </li>
                 ))}
                 {participation.roles.map((r) => (

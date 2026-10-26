@@ -31,6 +31,7 @@ import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { recordAudit } from "@/lib/audit";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { completionStatus } from "@/lib/programmes/completion";
 import { consents } from "@/lib/programmes/progress";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { linkLoginAction } from "./actions";
@@ -159,6 +160,32 @@ export default async function AscendParticipantPage({
           .limit(REF_OPTION_LIMIT + 1),
   ]);
 
+  // Each enrolment's completion records, as the cohort page reads them (the database's rules: completion.ts).
+  const completion = await completionStatus(db, enrolments.map((e) => e.id));
+  const completionLines = (enrolmentId: string) => {
+    const c = completion.get(enrolmentId);
+    const records = [
+      ...(c?.rules.flatMap((r) => (r.completion ? [{ ...r.completion, cycle: r.closesEnrolment ? null : r.label }] : [])) ?? []),
+      ...(c?.noRule ? [{ ...c.noRule, cycle: null }] : []),
+    ];
+    return records.map((r) => (
+      <div key={r.id} data-completion-id={r.id} data-method={r.method} style={{ fontSize: 12 }}>
+        <div style={{ color: "var(--lichen)" }}>
+          {r.cycle !== null
+            ? t("cohort.completion.cycle", { rule: r.cycle, date: day(r.completedOn) })
+            : r.method === "auto"
+              ? t("cohort.completion.auto", { date: day(r.completedOn) })
+              : t("cohort.completion.admin", { date: day(r.completedOn), reason: r.reason ?? "" })}
+        </div>
+        {r.lapsedAt ? (
+          <div role="alert" style={{ color: "var(--rust)" }}>
+            {t("cohort.completion.lapsed", { date: r.lapsedAt.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }) })}
+          </div>
+        ) : null}
+      </div>
+    ));
+  };
+
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const tCol = (key: string) => tl(`entities.ascend-participants.columns.${key}`);
@@ -278,6 +305,7 @@ export default async function AscendParticipantPage({
                     {t("ascendParticipant.enrolments.enrolledOn", { date: day(e.enrolledOn) })}
                     {e.endedOn ? ` · ${t("ascendParticipant.enrolments.endedOn", { date: day(e.endedOn) })}` : null}
                   </div>
+                  {completionLines(e.id)}
                 </li>
               ))}
             </ul>
