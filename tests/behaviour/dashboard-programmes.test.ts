@@ -61,10 +61,21 @@ async function withFixture(prefix: string, body: (f: Fixture, tg: string) => Pro
   await withClient(async (c) => {
     const tg = tag(prefix);
     const f = fixture(c, tg);
+    const teachers: string[] = [];
+    const row = f.row;
+    f.row = async (table, values) => {
+      const id = await row(table, values);
+      if (table === "teachers") teachers.push(id);
+      return id;
+    };
     try {
       await body(f, tg);
     } finally {
       signIn(null);
+      // Deactivating a teacher withdraws her RTT enrolment in the same statement
+      // only while triggers fire (_post/024), so that is done first: no other
+      // file's catalog check sees an inactive teacher with an open one.
+      await c.query(`UPDATE teachers SET active = false WHERE id = ANY($1::uuid[])`, [teachers]);
       // Submitted attempts and marks are kept by design; the cleanup bypasses the triggers.
       await c.query(`SET session_replication_role = replica`);
       try {
@@ -502,7 +513,16 @@ test("Home still renders when the programme rows cannot be read (a member's, and
     assert.ok(todo(await home(tashi), /consent form/i), "the rows are there when the read works");
 
     // Her consent form's table cannot be read: the one read both roles' participant rows make.
-    await f.c.query(`ALTER TABLE consent_documents RENAME TO consent_documents_down`);
+    // Only through this process's app pool, so files running beside this one still read it.
+    const pool = (webRequire("@gml/db") as { getPool: () => { query: (...args: unknown[]) => unknown } }).getPool();
+    const query = pool.query;
+    pool.query = function (this: unknown, ...args: unknown[]) {
+      const q = args[0] as string | { text?: string };
+      if (/\bconsent_documents\b/.test(typeof q === "string" ? q : (q?.text ?? ""))) {
+        return Promise.reject(new Error(`relation "consent_documents" does not exist`));
+      }
+      return query.apply(this, args);
+    };
     try {
       const member = await home(tashi);
       assert.deepEqual(rows(member), []);
@@ -511,7 +531,7 @@ test("Home still renders when the programme rows cannot be read (a member's, and
       assert.ok(todo(teacher, /Unlock Observation/), "her own rows are there");
       assert.ok(!todo(teacher, /your task/), "and not the programme's");
     } finally {
-      await f.c.query(`ALTER TABLE consent_documents_down RENAME TO consent_documents`);
+      pool.query = query;
     }
   });
 });
