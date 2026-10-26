@@ -218,6 +218,24 @@ test("each refused line is said in the admin's language, by the grid's own rules
   assert.notDeepEqual(seen.en, seen.bo);
 });
 
+test("a file of one column, or with a column that has no name, is refused in the admin's language", { skip }, async () => {
+  const { checkOnboardingFile } = await lib();
+  for (const locale of ["en", "hi", "bo"] as const) {
+    resetRequest();
+    request.locale = locale;
+    // Papa cannot tell the delimiter of a file with one column; the grid's import says so from the bundle.
+    const one = await checkOnboardingFile(await deps(), admin, "fullName\nPema\nDolma\n");
+    assert.deepEqual(one, {
+      error: null,
+      valid: 0,
+      errors: [{ line: 1, fullName: "", email: null, outcome: "error", message: msg(locale, "adminData.import.parse.UndetectableDelimiter", { delimiter: "','" }) }],
+    });
+    // A trailing comma, or a blank column a spreadsheet kept: named by its place, since it has no name.
+    const unnamed = await checkOnboardingFile(await deps(), admin, csvOf([["Pema", "", phone(), "na", ""]], "fullName,email,phone,institutionKind,"));
+    assert.deepEqual(unnamed, { error: msg(locale, "admin.onboarding.error.unnamedColumn", { position: "5" }), valid: 0, errors: [] });
+  }
+});
+
 test("a column named like a password, an unknown column, no rows or too many refuse the whole file, and nothing is written", { skip }, async () => {
   const w = await world("onb-file");
   const { ONBOARDING_MAX_ROWS } = await lib();
@@ -368,6 +386,20 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
   assert.deepEqual(audit.find((a) => a.action === "ascend_onboarding.bulk_import")!.metadata, { rows: 13, ...r.counts });
 });
 
+test("matching: two profiles with her name and phone are refused, and neither is linked or enrolled", { skip }, async () => {
+  const w = await world("onb-two");
+  const ph = phone();
+  const both = [await w.profile("Norbu", { phone: ph }), await w.profile("Norbu", { phone: ph })];
+  const creates = authCreates().length;
+  const r = await onboard(w.cohort, csvOf([[`Norbu ${w.t}`, w.email("norbu"), ph, "na", "", "", ""]]));
+  assert.deepEqual(r.rows.map((x) => [x.outcome, x.message]), [["error", msg("en", "admin.onboarding.error.twoProfiles")]]);
+  assert.equal(authCreates().length, creates, "refused before any login is made for her");
+  const { rows } = await pg.query("SELECT user_id FROM ascend_participants WHERE id = ANY($1)", [both]);
+  assert.deepEqual(rows, [{ user_id: null }, { user_id: null }]);
+  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE ascend_participant_id = ANY($1)", [both]), 0);
+  assert.equal(await count("SELECT count(*) AS n FROM users WHERE email = $1", [w.email("norbu")]), 0);
+});
+
 test("enrolment: open in another cohort is refused by name; withdrawn in this cohort stays withdrawn", { skip }, async () => {
   const w = await world("onb-enrol");
   const ph = [phone(), phone()];
@@ -404,6 +436,48 @@ test("enrolment: open in another cohort is refused by name; withdrawn in this co
   });
   const { rows } = await pg.query("SELECT ascend_participant_id AS p, status FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]);
   assert.deepEqual(rows, [{ p: withdrawn, status: "withdrawn" }]);
+});
+
+test("enrolment: reopened in another cohort while her row is applied, it is refused by name and her new login removed", { skip }, async () => {
+  const w = await world("onb-reopen");
+  const ph = phone();
+  const email = w.email("tsering");
+  const her = await w.profile("Tsering", { phone: ph });
+  const {
+    rows: [{ id: elsewhere }],
+  } = await pg.query(
+    "INSERT INTO programme_enrolments (programme_id, cohort_id, ascend_participant_id, status, ended_on) VALUES ($1, $2, $3, 'withdrawn', CURRENT_DATE) RETURNING id",
+    [w.programme, w.otherCohort, her],
+  );
+  const creates = authCreates().length;
+  // Someone reopens it in the enrolments grid and has not committed: the check before her INSERT cannot see it.
+  const other = new Client({ connectionString: DATABASE_URL });
+  await other.connect();
+  try {
+    const { rows: [{ pid }] } = await other.query("SELECT pg_backend_pid() AS pid");
+    await other.query("BEGIN");
+    await other.query("UPDATE programme_enrolments SET status = 'active', ended_on = NULL WHERE id = $1", [elsewhere]);
+    const running = captureConsole(() => onboard(w.cohort, csvOf([[`Tsering ${w.t}`, email, ph, "na", "", "", ""]])));
+    // Her INSERT waits on the reopening, past her row's own check; then the reopening commits.
+    for (const deadline = Date.now() + 15_000; !(await count("SELECT count(*) AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])); ) {
+      assert.ok(Date.now() < deadline, "her row never waited on the reopening");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await other.query("COMMIT");
+    const { value: r, printed } = await running;
+    assert.deepEqual(r.rows.map((x) => [x.outcome, x.message]), [["error", msg("en", "admin.onboarding.error.otherOpenEnrolment", { cohort: `C2 ${w.t}` })]]);
+    assert.ok(!printed.includes("[onboarding]"), "a refusal, not a failure");
+  } finally {
+    await other.query("ROLLBACK").catch(() => undefined);
+    await other.end();
+  }
+  assert.equal(authCreates().length - creates, 1, "her login was made before the INSERT");
+  assert.equal([...fake.users.values()].some((u) => u.email === email), false, "and removed again");
+  assert.equal(await count("SELECT count(*) AS n FROM users WHERE email = $1", [email]), 0);
+  const { rows: [profile] } = await pg.query("SELECT user_id FROM ascend_participants WHERE id = $1", [her]);
+  assert.equal(profile.user_id, null);
+  const { rows } = await pg.query("SELECT cohort_id, status FROM programme_enrolments WHERE ascend_participant_id = $1", [her]);
+  assert.deepEqual(rows, [{ cohort_id: w.otherCohort, status: "active" }]);
 });
 
 test("the same file again changes nothing", { skip }, async () => {
@@ -500,6 +574,26 @@ test("a row is all or nothing: a failure after its login was made removes the lo
   fake.addUser({ email: w.email("orphan"), password: `pw-${randomUUID()}` });
   const orphan = await onboard(w.cohort, csvOf([[`Orphan ${w.t}`, w.email("orphan"), phone(), "na", "", "", ""]]));
   assert.ok(String(orphan.rows[0]!.message).startsWith(msg("en", "admin.onboarding.error.authOrphan")), String(orphan.rows[0]!.message));
+  // The rollback cannot remove her account's row in the user list (GoTrue's trigger wrote it, inactive, outside
+  // the row's transaction; the fake has no such trigger, so the delete itself is refused): the admin is sent to IT.
+  const stuck = w.email("stuck");
+  const { onboardParticipants } = await lib();
+  const real = await deps();
+  const refusing = new Proxy(real.db, {
+    get(target, prop, receiver) {
+      if (prop !== "execute") return Reflect.get(target, prop, receiver);
+      return (q: { queryChunks?: unknown }) =>
+        /DELETE FROM public\.users/.test(JSON.stringify(q.queryChunks)) ? Promise.reject(new Error("fault injected by a test")) : (target.execute as (q: unknown) => unknown)(q);
+    },
+  });
+  resetRequest({ "x-real-ip": IP });
+  request.locale = "en";
+  const { value: left } = await captureConsole(() =>
+    withRowFault(pg, "programme_enrolments", "INSERT", `NEW.cohort_id = '${w.cohort}'::uuid`, () =>
+      onboardParticipants({ db: refusing, admin: real.admin }, admin, { cohortId: w.cohort, csv: csvOf([[`Stuck ${w.t}`, stuck, phone(), "na", "", "", ""]]) }),
+    ),
+  );
+  assert.equal(left.rows[0]!.message, msg("en", "admin.onboarding.error.rowFailed", { outcome: msg("en", "admin.onboarding.error.profileLeftBehind", { email: stuck }) }));
   assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name LIKE $1", [`%${w.t}`]), 0);
   assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 0);
 });

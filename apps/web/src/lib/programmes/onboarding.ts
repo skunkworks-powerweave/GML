@@ -110,6 +110,7 @@ export type OnboardingResult = {
 };
 
 type Deps = { db: Db; admin: SupabaseClient };
+type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Line = { line: number; cells: Record<string, string> };
 type ValidRow = { line: number; fullName: string; email: string | null; name: string; phone: string | null; data: Record<string, unknown> };
 
@@ -138,6 +139,7 @@ function parseErrorText(tData: Translate, e: { code?: string; message: string })
   const m = /expected (\d+) fields but parsed (\d+)/.exec(e.message);
   if ((e.code === "TooFewFields" || e.code === "TooManyFields") && m) return tData(`import.parse.${e.code}`, { expected: m[1]!, parsed: m[2]! });
   if (e.code === "MissingQuotes" || e.code === "InvalidQuotes") return tData(`import.parse.${e.code}`);
+  if (e.code === "UndetectableDelimiter") return tData("import.parse.UndetectableDelimiter", { delimiter: `'${Papa.DefaultDelimiter}'` });
   return e.message;
 }
 
@@ -150,6 +152,9 @@ function readFile(t: Translate, tData: Translate, csv: string): { lines: Line[] 
   });
   const header = parsed.meta.fields ?? [];
   if (header.some((h) => PASSWORD_HEADER.test(h))) return { error: t("onboarding.error.passwordColumn"), rows: [] };
+  // A trailing comma, or a blank column a spreadsheet kept: said by its place, since it has no name.
+  const unnamed = header.indexOf("");
+  if (unnamed >= 0) return { error: t("onboarding.error.unnamedColumn", { position: String(unnamed + 1) }), rows: [] };
   const unknown = header.find((h) => !(ONBOARDING_COLUMNS as readonly string[]).includes(h));
   if (unknown !== undefined) return { error: t("onboarding.error.unknownColumn", { column: unknown }), rows: [] };
   if (parsed.data.length === 0) return { error: t("onboarding.error.noRows"), rows: [] };
@@ -269,6 +274,31 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
   return { valid, errors };
 }
 
+/** Her open enrolment in another cohort of the programme: that cohort's label, or null. */
+async function openElsewhere(conn: DbOrTx, cohort: { id: string; programmeId: string }, profileId: string): Promise<string | null> {
+  const [other] = await conn
+    .select({ cohort: cohorts.label })
+    .from(programmeEnrolments)
+    .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
+    .where(
+      and(
+        eq(programmeEnrolments.programmeId, cohort.programmeId),
+        eq(programmeEnrolments.ascendParticipantId, profileId),
+        inArray(programmeEnrolments.status, ["active", "paused"]),
+        ne(programmeEnrolments.cohortId, cohort.id),
+      ),
+    )
+    .limit(1);
+  return other?.cohort ?? null;
+}
+
+/** The unique index a failed write broke, or null when it failed for another reason. */
+function brokenUnique(err: unknown): string | null {
+  const e = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+  const pg = e.code ? e : e.cause;
+  return pg?.code === "23505" ? (pg.constraint ?? null) : null;
+}
+
 /** One valid row, applied in its own transaction: all of it, or nothing. */
 async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programmeId: string }, row: ValidRow, t: Translate): Promise<RowReport> {
   const report = (outcome: RowOutcome, message: string | null = null): RowReport => ({
@@ -280,6 +310,8 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
   });
   /** The login this row made, to remove again if the row fails after it. */
   let newLogin: string | null = null;
+  /** Her stored profile, once found: another write can still open an enrolment of hers elsewhere. */
+  let foundId: string | null = null;
   try {
     return await deps.db.transaction(async (tx) => {
       // Two uploads of one person wait for each other. Sorted, so two rows that
@@ -324,21 +356,10 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
         if (near) throw new RowRefused("ambiguousName");
       }
       if (found) {
-        // Said before any login is made for her; the unique index is the backstop.
-        const [other] = await tx
-          .select({ cohort: cohorts.label })
-          .from(programmeEnrolments)
-          .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
-          .where(
-            and(
-              eq(programmeEnrolments.programmeId, cohort.programmeId),
-              eq(programmeEnrolments.ascendParticipantId, found.id),
-              inArray(programmeEnrolments.status, ["active", "paused"]),
-              ne(programmeEnrolments.cohortId, cohort.id),
-            ),
-          )
-          .limit(1);
-        if (other) throw new RowRefused("otherOpenEnrolment", { cohort: other.cohort });
+        foundId = found.id;
+        // Said before any login is made for her; the unique index is the backstop (see the catch).
+        const other = await openElsewhere(tx, cohort, found.id);
+        if (other) throw new RowRefused("otherOpenEnrolment", { cohort: other });
       }
 
       // Her profile: the one found, never changed, or a new one from the row.
@@ -417,12 +438,19 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
                 : "unchanged";
       return report(outcome, existing ? t("onboarding.error.alreadyInCohort", { status: t(`cohort.status.${existing.status}`) }) : null);
     });
-  } catch (err) {
+  } catch (caught) {
     const left = newLogin ? await rollbackNewAccount(deps.admin, deps.db, newLogin) : "ok";
+    let err = caught;
+    if (foundId && brokenUnique(caught) === "programme_enrolments_open_participant_uq") {
+      // Someone opened an enrolment of hers in another cohort after the check above
+      // (the enrolments grid reopening one, say): said as that check says it.
+      const other = await openElsewhere(deps.db, cohort, foundId).catch(() => null);
+      if (other) err = new RowRefused("otherOpenEnrolment", { cohort: other });
+    }
     const email = row.email ?? "";
     const leftText =
       left === "profile_left"
-        ? t("users.actions.profileLeftBehind", { email })
+        ? t("onboarding.error.profileLeftBehind", { email })
         : left === "login_left"
           ? t("users.actions.loginLeftBehind", { email })
           : null;
