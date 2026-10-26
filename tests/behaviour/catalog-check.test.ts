@@ -70,6 +70,12 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
         await c.query(`SET session_replication_role = replica`);
         const teacher = await one(`INSERT INTO teachers (school_id, full_name) VALUES ($1, $2) RETURNING id`, [s, `T ${t}`]);
         await c.query(`SET session_replication_role = origin`);
+        // A listed designation with no text, as a _post/023 that did not run would leave it.
+        const listed = await one(`INSERT INTO designations (label) VALUES ($1) RETURNING id`, [`Listed ${t}`]);
+        const leader = await one(
+          `INSERT INTO ascend_participants (full_name, institution_kind, designation_id) VALUES ($1, 'na', $2) RETURNING id`,
+          [`D ${t}`, listed],
+        );
         // An inactive teacher left with an open RTT enrolment, as one written by hand before _post/024 would be.
         const leaver = await one(`INSERT INTO teachers (school_id, full_name, active) VALUES ($1, $2, false) RETURNING id`, [s, `L ${t}`]);
         const open = await one(
@@ -88,7 +94,10 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
           // The replica-mode teacher also missed her RTT enrolment.
           assert.match(run.stderr, /INVARIANT activeTeachersWithoutRttEnrolment: 1/);
           assert.match(run.stderr, /INVARIANT inactiveTeachersWithOpenRttEnrolment: 1/);
+          assert.match(run.stderr, /INVARIANT designationsNotCarriedOver: 1/);
         } finally {
+          await c.query(`DELETE FROM ascend_participants WHERE id = $1`, [leader]);
+          await c.query(`DELETE FROM designations WHERE id = $1`, [listed]);
           await c.query(`DELETE FROM programme_enrolments WHERE id = $1`, [open]);
           await c.query(`DELETE FROM teachers WHERE id IN ($1, $2)`, [teacher, leaver]);
           await c.query(`DELETE FROM schools WHERE id = $1`, [s]);

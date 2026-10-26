@@ -961,25 +961,11 @@
         "code": "A short code, e.g. LA for Ladakh."
       }
     },
-    "designations": {
-      "label": "Designations",
-      "columns": {
-        "label": "Designation",
-        "sequence": "Order",
-        "active": "Active",
-        "createdAt": "Created"
-      },
-      "help": {
-        "sequence": "Lowest first in the lists.",
-        "active": "Set to No to stop offering it; profiles that hold it keep it."
-      }
-    },
     "ascend-participants": {
       "label": "ASCEND participants",
       "columns": {
         "fullName": "Name",
         "phone": "Phone",
-        "designationId": "Designation",
         "designation": "Designation",
         "institutionKind": "Works at",
         "schoolId": "School",
@@ -1007,7 +993,6 @@
         "zoneId": "Filled in from the school. Without a school, pick a zone to fill in its district and State.",
         "districtId": "Filled in from the zone. Without a zone, pick a district to fill in its State.",
         "stateId": "Filled in from the district.",
-        "designationId": "A description of her position. It never gives or limits access.",
         "designation": "Her position in her own words (Headmaster, ZEO, ZRP, Principal, DIET Coordinator ...). It never gives or limits access.",
         "roleJoinedYear": "Not later than this year.",
         "expectedRetirementYear": "Not before the year she joined the role.",

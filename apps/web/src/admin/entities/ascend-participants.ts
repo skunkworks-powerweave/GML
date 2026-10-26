@@ -13,8 +13,11 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 //
 // A login is optional: a profile can be imported and enrolled before its person
 // has an email (BQ-22). The designation and the language are descriptions, shown
-// and never consulted to decide what a person may do (D.2; the designation list
-// is /admin/data/designations).
+// and never consulted to decide what a person may do (D.2). The designation is
+// FREE TEXT, 1 to 120 characters as written (AP-H; the participant edits her own
+// on /programmes/profile); `designation_id`, the old list's pointer, is cleared by
+// every save (writeStamp), so a profile never keeps a listed designation and no
+// text (catalog invariant designationsNotCarriedOver).
 //
 // WHERE SHE WORKS is one of three shapes, said in words (zod, below; the
 // database holds them as ascend_participants_institution_shape): a school on
@@ -23,9 +26,10 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 // the zone's, else the district's (fillIn) -- so picking a school or a zone
 // fills the rest, and the composite foreign keys can never disagree.
 //
-// CSV import names the school, zone, district, State, designation and login
-// (admin/references.ts); a re-uploaded roster is reported per line by name and
-// phone (duplicateKey). Test: tests/behaviour/admin-ascend-participants.test.ts.
+// CSV import names the school, zone, district, State and login
+// (admin/references.ts); its `designation` column is the text itself. A
+// re-uploaded roster is reported per line by name and phone (duplicateKey).
+// Test: tests/behaviour/admin-ascend-participants.test.ts.
 
 /**
  * A phone number as the programme writes it: E.164, "+" and 8-15 digits; a bare
@@ -102,7 +106,7 @@ export const ascendParticipantsEntity: AdminEntity = {
   displayColumns: [
     { key: "fullName" },
     { key: "phone" },
-    { key: "designationId" },
+    { key: "designation" },
     { key: "institutionKind" },
     { key: "schoolId" },
     { key: "institutionName" },
@@ -131,7 +135,8 @@ export const ascendParticipantsEntity: AdminEntity = {
       zoneId: z.string().uuid().optional().nullable(),
       districtId: z.string().uuid().optional().nullable(),
       stateId: z.string().uuid().optional().nullable(),
-      designationId: z.string().uuid().optional().nullable(),
+      // Also a CHECK (ascend_participants_designation_check); the text is trimmed by the form and the CSV.
+      designation: z.string().trim().min(1).max(120).optional().nullable(),
       designationDetail: z.string().trim().max(120).optional().nullable(),
       roleJoinedYear: year.optional().nullable(),
       expectedRetirementYear: year.optional().nullable(),
@@ -165,7 +170,7 @@ export const ascendParticipantsEntity: AdminEntity = {
     "zoneId",
     "districtId",
     "stateId",
-    "designationId",
+    "designation",
     "designationDetail",
     "roleJoinedYear",
     "expectedRetirementYear",
@@ -173,7 +178,8 @@ export const ascendParticipantsEntity: AdminEntity = {
     "preferredTrainingLanguage",
     "active",
   ],
-  writeStamp: ({ op }) => (op === "update" ? { updatedAt: new Date() } : {}),
+  // Every save also drops the old list's pointer (AP-H, PLAN L-1).
+  writeStamp: ({ op }) => (op === "update" ? { updatedAt: new Date(), designationId: null } : {}),
   fillIn: placeFromMostSpecific,
   validate: placeIsComplete,
   // A roster re-uploaded after a partial import (csv.ts); the phone tells two leaders of one name apart.
