@@ -6,6 +6,7 @@
 // complete an observation cycle, create a login from an account request -- is
 // the item's own handler (./handlers/*.ts), registered in ./registry.ts.
 
+import type { SQL } from "drizzle-orm";
 import type { ApprovalDecision, ApprovalItemType } from "@gml/db/schema";
 import type { RoleName } from "@gml/shared/auth/roles";
 import type { Actor, Db } from "@/lib/visibility";
@@ -45,6 +46,16 @@ export type ApprovalHandler = {
    * only her own mentees' teach-backs.) Defaults to true.
    */
   canDecide?(db: DbOrTx, actor: Actor, itemId: string): Promise<boolean>;
+  /**
+   * Deciders beyond deciderRoles (spec 172, AP-E: a trainer who reviews her
+   * cohort's attempts): null when `actor` has no grant of her own for this
+   * kind of item, else the items she may decide, as SQL on approvals.item_id.
+   * The queue applies it in SQL before its limit; a decision re-reads it inside
+   * its transaction with `lock`, so a revoke and the decision serialise.
+   */
+  scopeFor?(db: DbOrTx, actor: Actor, opts?: { lock?: boolean }): Promise<SQL | null>;
+  /** What a decider through scopeFor may decide, when narrower than `decisions`. */
+  scopedDecisions?: readonly ApprovalDecision[];
   /** Called inside the submission's transaction, e.g. to mark the record pending. */
   onSubmit?(tx: Tx, itemId: string): Promise<void>;
   /** Called inside the decision's transaction: apply it to the item. */

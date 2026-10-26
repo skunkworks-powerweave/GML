@@ -468,7 +468,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
     // (a cycle's observer must be a live observer account). An update is
     // judged against the row it changes, so a stored value the file does not
     // change (an observer deactivated since) does not refuse it.
-    const problems = await entityRowProblems(entity, valid, before, undefined, lookups);
+    const problems = await entityRowProblems(entity, valid, before, undefined, lookups, session.user.id);
     if (problems) {
       errors.push({ row: line, message: problemsText(t, problems).summary });
       continue;
@@ -578,10 +578,26 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   if (!row.update) {
                     throw new MutationRefused(t("import.addedMeanwhile"));
                   }
+                  // Judged above against the row as read before this
+                  // transaction. A row another write has changed since is
+                  // judged again as it now is, so the file does not overwrite
+                  // that change unseen (her own outcome, recorded meanwhile: AP-J).
+                  if (JSON.stringify(before) !== JSON.stringify(existing.get(row.id!))) {
+                    const again = entity.formSchema.safeParse({ ...storedFormValues(entity.formFields, shape, before, carried), ...row.data });
+                    if (!again.success) {
+                      const issue = again.error.issues[0];
+                      throw new MutationRefused(issue ? issueLine(t, issue) : t("import.invalidRow"));
+                    }
+                    const whole = { ...(again.data as Record<string, unknown>), ...row.data };
+                    const problems = await entityRowProblems(entity, whole, before, sp as unknown as AdminDb, lookups, session.user.id);
+                    if (problems) throw new MutationRefused(problemsText(t, problems).summary);
+                  }
                   // As the grid's edit: a hand-typed minute equal to the stored
                   // time keeps its seconds.
                   const next = keepStoredPrecision(before, row.data);
-                  const reason = await entity.guardMutation?.("update", before, { ...before, ...next }, sp as unknown as AdminDb);
+                  const reason = await entity.guardMutation?.("update", before, { ...before, ...next }, sp as unknown as AdminDb, {
+                    id: session.user.id,
+                  });
                   if (reason) throw new MutationRefused(adminMessage(t, reason));
                   // A file of ids alone changes nothing, and UPDATE needs a column.
                   if (Object.keys(next).length > 0) {

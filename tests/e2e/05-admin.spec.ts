@@ -235,7 +235,8 @@ test.describe.serial("Administrator journeys", () => {
     await expect(page).toHaveURL(new RegExp(`programme=${RTT_ID}`));
     await expect(panel.getByLabel("Programme")).toHaveValue(RTT_ID);
     const rtt = { enrolments: await figure(page, "activeEnrolments") };
-    expect(rtt.enrolments).toBe(4);
+    // Every active seeded teacher is enrolled in RTT-ALL (_post/024).
+    expect(rtt.enrolments).toBe(10);
     // RTT sessions are not held per cohort: no figures, and it says why.
     await expect(panel.locator('[data-figure="sessionsHeld"]')).toContainText("—");
     await expect(panel.locator('[data-figure="attendance"]')).toContainText("—");

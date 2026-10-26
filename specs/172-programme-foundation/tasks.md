@@ -165,12 +165,12 @@ The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026")
 | 1 | L0 Every new locale key (en, hi and bo drafts) and audit-action row | all | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
 | 1 | C One login, many responsibilities (BQ-20 rebased, then kept and locked logins) | C | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
 | 1 | M Draft lesson plans private to their author (pages) | M | DONE (merged 67ea404; W1 gate rerun after the 23 Oct Docker crash) |
-| 2 | A RTT auto-enrolment, enrol-on-insert and the idempotent backfill (`_post/024`) | A | PLANNED |
-| 2 | D Attendance recorded and corrected by administrators only; trainers and assistants read | D | PLANNED |
-| 2 | E1 Trainer review engine (approvals scope, badge, evidence) | E | PLANNED |
-| 2 | RG1 Grid: rules that know the acting admin; no self-completion through Status | J | PLANNED |
-| 2 | DE Database sentences for the new constraints; the reviewer flag; programme roles revoked, not deleted (L-3) | E, J | PLANNED |
-| 2 | RS Repository subject counts and resource subject lists (L-4) | M | PLANNED |
+| 2 | A RTT auto-enrolment, enrol-on-insert and the idempotent backfill (`_post/024`) | A | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
+| 2 | D Attendance recorded and corrected by administrators only; trainers and assistants read | D | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
+| 2 | E1 Trainer review engine (approvals scope, badge, evidence) | E | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
+| 2 | RG1 Grid: rules that know the acting admin; no self-completion through Status | J | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
+| 2 | DE Database sentences for the new constraints; the reviewer flag; programme roles revoked, not deleted (L-3) | E, J | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
+| 2 | RS Repository subject counts and resource subject lists (L-4) | M | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
 | 3 | J1 Completion rules in SQL (`_post/025`), nightly sweep | J | PLANNED |
 | 3 | RG2 Grid row scope: draft plans hidden from the admin grids | M | PLANNED |
 | 3 | B Learning already started stays open after a transfer | B | PLANNED |

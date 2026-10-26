@@ -6,29 +6,33 @@
 // present / late / absent / excused) and one of two buttons: Save, or Mark
 // all present, which also marks everyone left unmarked present. A webinar's
 // sheet adds minutes:<enrolmentId>, whole minutes or empty for none. Who may, and
-// what is written, is decided here, not by the form: programme admins, or a
-// trainer staffed on this session (requireAttendanceMarker), teachers on the session's roster only, and
-// each changed mark stamped with who took it and when (lib/rtt/attendance.ts
-// markAttendance). A plain <form> posts here, so it works with no client
-// JavaScript on a slow link; the redirect says how many marks changed.
+// what is written, is decided here, not by the form: GML administrators only
+// (spec 172, AP-D; a trainer or an assistant reads the sheet, never saves it),
+// teachers on the session's roster only, and each changed mark stamped with who
+// took it and when (lib/rtt/attendance.ts markAttendance). The marks and their
+// audit row commit together. A plain <form> posts here, so it works with no
+// client JavaScript on a slow link; the redirect says how many marks changed.
 
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@gml/db";
-import { recordAudit } from "@/lib/audit";
-import { requireAttendanceMarker } from "@/lib/guards";
+import { ADMIN_ROLES } from "@gml/shared/auth/roles";
+import { recordAuditTx } from "@/lib/audit";
+import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { isAttendanceStatus, markAttendance } from "@/lib/rtt/attendance";
 import { cohortSession, markCohortAttendance } from "@/lib/training/attendance";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
+import type { Db } from "@/lib/visibility";
 
 const FIELD = "status:";
 const MINUTES_FIELD = "minutes:";
 
 export async function saveAttendanceAction(formData: FormData): Promise<void> {
+  // Before anything of the post is read: anyone else, staffed or not, gets /forbidden.
+  const session = await requireRole([...ADMIN_ROLES]);
   const sessionId = formData.get("rttSessionId");
   if (!isUuid(sessionId)) notFound();
-  const { session } = await requireAttendanceMarker(sessionId);
   const back = `/attendance/${sessionId}`;
 
   const marks = new Map<string, AttendanceStatus>();
@@ -53,20 +57,24 @@ export async function saveAttendanceAction(formData: FormData): Promise<void> {
   // Nobody marks herself, an admin included: her own row is off her roster (lib/rtt/attendance.ts sessionRoster).
   // The rtt-attendance data table stays the admin's way to correct any row, her own too.
   const input = { sessionId, marks, minutes, fillPresent: allPresent, actorId: session.user.id, exceptUserId: session.user.id };
-  const result = (await cohortSession(db, sessionId)) ? await markCohortAttendance(db, input) : await markAttendance(db, input);
+  const result = await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const r = (await cohortSession(t, sessionId)) ? await markCohortAttendance(t, input) : await markAttendance(t, input);
+    if (r.ok && r.changed > 0) {
+      await recordAuditTx(tx, {
+        action: "rtt.attendance.marked",
+        entityType: "rtt_session",
+        entityId: sessionId,
+        userId: session.user.id,
+        metadata: { changed: r.changed, counts: r.counts, allPresent, changes: r.changes },
+      });
+    }
+    return r;
+  });
+  // After the transaction: notFound() and redirect() throw.
   if (!result.ok) {
     if (result.error === "not_found") notFound();
     redirect(`${back}?error=${result.error}`);
-  }
-
-  if (result.changed > 0) {
-    await recordAudit({
-      action: "rtt.attendance.marked",
-      entityType: "rtt_session",
-      entityId: sessionId,
-      userId: session.user.id,
-      metadata: { changed: result.changed, counts: result.counts, allPresent },
-    });
   }
 
   revalidatePath(back);

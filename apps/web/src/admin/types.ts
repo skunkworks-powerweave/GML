@@ -141,14 +141,23 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * Run by the create and update actions and by CSV import, after zod. On an
    * update `before` is the stored row the write replaces, so a rule can judge
    * only what changes: a value stored long ago may no longer pass (an account
-   * since deactivated) and must not block an unrelated edit.
+   * since deactivated) and must not block an unrelated edit. `actor` is the
+   * signed-in writer, for a rule about her own records (her own enrolment's
+   * status, AP-J); every grid and CSV write passes it.
    */
   validate?: (
     db: AdminDb,
     row: Record<string, unknown>,
     before?: Record<string, unknown>,
     memo?: RowLookups,
+    actor?: { id: string },
   ) => Promise<Record<string, AdminMessage> | null>;
+  /**
+   * After a successful grid save: sentences that warn without refusing (AP-F
+   * eligibility), shown under the form's success line. A failed read is logged
+   * and dropped, never a failed save. Not run by CSV.
+   */
+  notices?: (db: AdminDb, row: Record<string, unknown>) => Promise<AdminMessage[]>;
   /**
    * Audit every grid and CSV write of this entity INSIDE the write's
    * transaction (lib/audit.ts recordAuditTx), one row per changed record, so the
@@ -165,13 +174,15 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
    * shown to the operator to refuse the write, or null to allow it. A rule that
    * needs another table (a session with videos attached) is async and reads
    * through `db`: the write's own transaction, so it judges what the write
-   * would leave behind. Every caller awaits it.
+   * would leave behind. Every caller awaits it. `actor` is the signed-in
+   * writer (her own closed enrolment, AP-J); the grid and CSV writes pass it.
    */
   guardMutation?: (
     op: "update" | "delete",
     before: Record<string, unknown>,
     next: Record<string, unknown> | undefined,
     db: AdminDb,
+    actor?: { id: string },
   ) => AdminMessage | null | Promise<AdminMessage | null>;
   /**
    * CSV import only: the form fields that together say "this record is

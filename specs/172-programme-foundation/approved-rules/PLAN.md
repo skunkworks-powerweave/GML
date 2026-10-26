@@ -566,3 +566,16 @@ These amend the task rows above. Where they differ, this section wins.
 | L-5 | `admin.cohort.reason` ("Reason (needed for not completed)") is false once J3 requires a reason for both outcomes | **J3** (W4) changes that value too, beside `cohort.error.reason_required` | J3 |
 | L-6 | The wave gate runs behaviour files one at a time; CI runs them in parallel | From W2 on, the wave gate also runs `pnpm test:behaviour` (parallel) once, and A's three-in-a-row acceptance uses the parallel run. A failure is classified with evidence as caused by the wave or pre-existing | lead, A |
 | L-7 | Merge-time fixes done by the lead | `dashboard.viewed` documents `recordInactive`; the stale "every other role" comments in `repo/outlines/page.tsx` and `repo/page.tsx` now describe draft privacy (commit 67ea404) | lead |
+
+## 13. Lead decisions after wave 2 (26 Oct 2026)
+
+These amend the task rows above. Where they differ, this section wins.
+
+| # | Finding (W2 review) | Decision | Owner |
+|---|---|---|---|
+| L-8 | A grid delete refused by a foreign key or a 0051 constraint shows the generic "still referenced by <table>", never the section 2.2 sentence; and `page.tsx` re-asks `guardMutation` for a refused delete without the actor, so her own closed enrolment gets the generic "locked" sentence | **RG2** (W3) maps 23503 and the 0051 names through `db-errors.ts` in `deleteRowAction`, `bulkDeleteAction` and `gridErrorQuery`, and passes the actor from `page.tsx` | RG2 |
+| L-9 | Nothing holds invariant 1 (`activeTeachersWithoutRttEnrolment`) against the grid: an admin can delete an active teacher's RTT enrolment or move it to another programme, and the catalog check then fails for good | **RG2** (W3): the `programme-enrolments` entity refuses both, in en, hi and bo; the admin withdraws the enrolment or deactivates the teacher instead | RG2 |
+| L-10 | `completion_rule_items_rule_fk` has no sentence and stays on the code-only list | **J2** (W4) confirms that an item takes its `programme_id` from its rule; otherwise it maps the constraint to `dbError.completionItemLink` | J2 |
+| L-11 | Documents left behind by W2: `release-readiness.md` ("her own included"), `docs/audit-actions.md` (programme staff are never deleted from the grid), `decisions.md:53` (the grid refuses delete, L-3), `docs/demo/DEMO-SCRIPT.md` (about lines 73 and 106: trainers no longer take attendance) with a release note, and the area 1 A.5 runbook items (the manual undo SQL, freezing CSV imports, running `rttBackfillPreview` on production first, `SET lock_timeout` before re-running `rtt_enrolment_backfill()` by hand) | **DOC-F** (W8) | DOC-F |
+| L-12 | A's `up.sh --reset` removed the corrupted `gml-demo` stack and could not start a new one: `npx --no-install supabase` wants CLI 2.122.0, which is not installed. A also followed the plan over the computed brief: backfill rows use source `backfill`, and an inactive teacher with RTT records gets one withdrawn row with assumed dates (PLAN 7.1 items 2 and 6) | The lead restores the demo stack before W7 (E2E). The backfill behaviour stands as built | lead |
+| L-13 | `ui-rtt-quiz-a11y` picked any subject pill; with auto-enrolment a parallel file's subject can appear and vanish between the test's two renders | The lead made the test use its own world's subject | lead |

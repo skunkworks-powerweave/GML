@@ -11,7 +11,11 @@
 //   - the cohort is one of the programme's, and the end is not before the start;
 //   - ending a role (Valid to) removes the person's later session duties, and an
 //     edit that would leave a scheduled duty invalid is refused with a sentence;
-//   - a revoked role is history: not edited;
+//   - a revoked role is history: not edited; and no role is ever deleted, one by
+//     one or in a batch (it is revoked instead: spec 172 PLAN L-3);
+//   - a trainer or indigenous trainer may be given the right to review
+//     submissions (grid and CSV, audited in the write); any other role is refused
+//     it in words, and by the CHECK for a writer that skips the words;
 //   - a CSV names the person, programme and cohort, reports an indigenous
 //     trainer without a certification by line, and a repeated line by its line;
 //   - the grid names people, roles and programmes in English, Hindi and Bhoti.
@@ -23,7 +27,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { getTableName } from "drizzle-orm";
 import { needsDatabase, withClient, tag } from "./_harness.js";
-import { fixture, form, type Fixture } from "./_admin-fixture.js";
+import { fixture, form, redirectOf, type Fixture } from "./_admin-fixture.js";
 import { closeAppDb, signIn } from "./_server-actions.js";
 import { render, withAppRouter, request, decodeEntities } from "./_ui.js";
 import { day, RTT_ALL, trainingWorld } from "./_training-admin-world.js";
@@ -60,7 +64,7 @@ function cleanUp(f: Fixture, users: string[]) {
   f.defer(`DELETE FROM session_staff WHERE user_id = ANY($1)`, [users]);
 }
 
-test("programme staff are an admin-only data table audited inside the write; the revoke columns are not form fields", () => {
+test("programme staff are an admin-only data table audited inside the write; the revoke columns are not form fields", async () => {
   const e = ADMIN_ENTITIES["programme-staff"];
   assert.ok(e, "programme-staff is not registered");
   assert.equal(getTableName(e.table), "programme_staff");
@@ -71,6 +75,16 @@ test("programme staff are an admin-only data table audited inside the write; the
   for (const f of ["revokedAt", "revokedByUserId", "revokeReason", "assignedByUserId"]) assert.ok(!e.formFields.includes(f), `${f} is a form field`);
   assert.deepEqual(e.writeStamp!({ userId: "u1", op: "create" }), { assignedByUserId: "u1" });
   assert.ok(e.formFields.includes("engagement"), "engagement is recorded, and only shown (tests/governance/test_184)");
+  assert.ok(e.formFields.includes("reviewsSubmissions") && e.displayColumns.some((c) => c.key === "reviewsSubmissions"), "the reviewer flag is a field and a column");
+
+  // A role is revoked, never deleted; a revoked one is not edited either.
+  const db = undefined as never;
+  assert.equal((await e.guardMutation!("delete", { id: "r1", revokedAt: null }, undefined, db))?.key, "guard.staffRoleUndeletable");
+  // A revoked role has no Revoke link, so its refusal says it has already ended.
+  assert.equal((await e.guardMutation!("delete", { id: "r1", revokedAt: new Date() }, undefined, db))?.key, "guard.staffRoleRevoked");
+  assert.equal(await e.guardMutation!("update", { id: "r1", revokedAt: null }, { id: "r1" }, db), null);
+  assert.equal((await e.guardMutation!("update", { id: "r1", revokedAt: new Date() }, { id: "r1" }, db))?.key, "guard.staffRoleRevoked");
+  for (const locale of ["en", "hi", "bo"] as const) assert.ok(msg(locale, "adminData.guard.staffRoleUndeletable").length > 0, locale);
 });
 
 test("a role is made in the grid; an indigenous trainer needs her own live certification, refused in words", { skip }, async () => {
@@ -167,6 +181,150 @@ test("ending a role removes later duties; an edit that strands a scheduled duty 
       assert.equal(history.ok, false);
       assert.ok(history.error?.includes(msg("en", "adminData.guard.staffRoleRevoked")), JSON.stringify(history));
     } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("the reviewer flag saves on a trainer and an indigenous trainer, is refused on any other role in words and by the CHECK, and is audited", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("ps-review");
+    const f = fixture(c, t);
+    try {
+      const w = await trainingWorld(f, t);
+      const dolkar = await w.teacherOf("Dolkar");
+      // Made before cleanUp's deletes are registered, so the roles resting on it go first.
+      const cert = await w.certify(dolkar);
+      cleanUp(f, [dolkar.user, w.member, w.teacherUser]);
+      as(w.admin, "programme_admin");
+      const flagOf = async (id: string) => (await c.query(`SELECT reviews_submissions AS flag FROM programme_staff WHERE id = $1`, [id])).rows[0].flag as boolean;
+      const idOf = async (userId: string) => (await c.query(`SELECT id FROM programme_staff WHERE user_id = $1`, [userId])).rows[0].id as string;
+      const sentence = msg("en", "adminData.validation.staffReviewsRole");
+      const trainer = { userId: w.member, programmeId: w.programme, staffRole: "trainer", engagement: "staff", validFrom: day(0) };
+
+      // Off unless ticked; ticked on a trainer.
+      assert.equal((await create(trainer)).ok, true);
+      const role = await idOf(w.member);
+      assert.equal(await flagOf(role), false, "no role gains the right by default");
+      const ticked = await update(role, { ...trainer, reviewsSubmissions: "true" });
+      assert.equal(ticked.ok, true, JSON.stringify(ticked));
+      assert.equal(await flagOf(role), true);
+      const log = await c.query(`SELECT action, metadata FROM audit_log WHERE entity_type = 'programme-staff' AND entity_id = $1 ORDER BY created_at`, [role]);
+      assert.deepEqual(log.rows.map((r) => r.action), ["admin.row.create", "admin.row.update"]);
+      assert.deepEqual(log.rows[1].metadata.changes.reviewsSubmissions, { from: false, to: true }, "the audit row says what changed");
+
+      // An indigenous trainer too (on her own live certification), set when the role is made.
+      const indigenous = await create({ userId: dolkar.user, programmeId: w.programme, staffRole: "indigenous_trainer", engagement: "staff", validFrom: day(-3), certificationId: cert, reviewsSubmissions: "true" });
+      assert.equal(indigenous.ok, true, JSON.stringify(indigenous));
+      assert.equal(await flagOf(await idOf(dolkar.user)), true);
+
+      // Any other role is refused it, in words on the field, when it is made...
+      const assistant = { userId: w.teacherUser, programmeId: w.programme, staffRole: "assistant_trainer", engagement: "staff", validFrom: day(0) };
+      for (const staffRole of ["assistant_trainer", "training_observer", "support"]) {
+        const refused = await create({ ...assistant, staffRole, reviewsSubmissions: "true" });
+        assert.equal(refused.ok, false, staffRole);
+        assert.equal(refused.fieldErrors?.reviewsSubmissions, sentence, `${staffRole}: ${JSON.stringify(refused)}`);
+        assert.doesNotMatch(JSON.stringify(refused), NO_NAMES);
+      }
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM programme_staff WHERE user_id = $1`, [w.teacherUser])).rows[0].n, 0, "refusals added nothing");
+      // ...and when it is already there, whether the flag or the role is what changes.
+      assert.equal((await create(assistant)).ok, true);
+      const aide = await idOf(w.teacherUser);
+      const ticksAide = await update(aide, { ...assistant, reviewsSubmissions: "true" });
+      assert.equal(ticksAide.fieldErrors?.reviewsSubmissions, sentence, JSON.stringify(ticksAide));
+      const demotes = await update(role, { ...trainer, staffRole: "assistant_trainer", reviewsSubmissions: "true" });
+      assert.equal(demotes.fieldErrors?.reviewsSubmissions, sentence, JSON.stringify(demotes));
+      assert.deepEqual([await flagOf(aide), await flagOf(role)], [false, true], "nothing changed");
+      assert.equal((await c.query(`SELECT staff_role FROM programme_staff WHERE id = $1`, [role])).rows[0].staff_role, "trainer");
+      // Un-ticking while changing the role is how a trainer becomes an assistant.
+      const moved = await update(role, { ...trainer, staffRole: "assistant_trainer", reviewsSubmissions: "false" });
+      assert.equal(moved.ok, true, JSON.stringify(moved));
+      assert.equal(await flagOf(role), false);
+
+      // The database holds the same rule for a writer that skips the words.
+      await assert.rejects(
+        c.query(`UPDATE programme_staff SET reviews_submissions = true WHERE id = $1`, [aide]),
+        (e: { constraint?: string }) => e.constraint === "programme_staff_reviews_check",
+      );
+      assert.equal(await flagOf(aide), false);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("a role is revoked, never deleted: the grid refuses delete, one by one and in a batch, for a live and a revoked role", { skip }, async () => {
+  const { deleteRowAction, bulkDeleteAction } = await gridActions();
+  await withClient(async (c) => {
+    const t = tag("ps-delete");
+    const f = fixture(c, t);
+    try {
+      const w = await trainingWorld(f, t);
+      cleanUp(f, [w.member, w.teacherUser]);
+      const live = await w.staff(w.member, "trainer");
+      const revoked = await w.staff(w.teacherUser, "support", { revoked_at: new Date().toISOString(), revoke_reason: "test" });
+      as(w.admin, "programme_admin");
+      for (const id of [live, revoked]) {
+        assert.match((await redirectOf(deleteRowAction(form({ entitySlug: "programme-staff", rowId: id })))) ?? "", /error=locked/);
+        assert.match((await redirectOf(bulkDeleteAction(form({ entitySlug: "programme-staff", rowIds: [id] })))) ?? "", /error=locked/);
+      }
+      // One refused row refuses the whole batch.
+      assert.match((await redirectOf(bulkDeleteAction(form({ entitySlug: "programme-staff", rowIds: [live, revoked] })))) ?? "", /error=locked/);
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM programme_staff WHERE id = ANY($1)`, [[live, revoked]])).rows[0].n, 2, "both rows stay");
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM audit_log WHERE entity_type = 'programme-staff' AND entity_id = ANY($1) AND action = 'admin.row.delete'`, [[live, revoked]])).rows[0].n, 0, "nothing was deleted, so nothing says it was");
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+test("a CSV sets the reviewer flag on a trainer and refuses it on any other role by line, in the user's language", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("ps-csv-review");
+    const f = fixture(c, t);
+    try {
+      const w = await trainingWorld(f, t);
+      cleanUp(f, [w.member, w.teacherUser]);
+      as(w.admin, "programme_admin");
+      const programmeCode = `T${t.slice(-22)}`;
+      const email = (await c.query(`SELECT email FROM users WHERE id = $1`, [w.member])).rows[0].email as string;
+      const aideEmail = (await c.query(`SELECT email FROM users WHERE id = $1`, [w.teacherUser])).rows[0].email as string;
+      for (const locale of ["en", "hi", "bo"] as const) {
+        await c.query(`DELETE FROM programme_staff WHERE user_id = ANY($1)`, [[w.member, w.teacherUser]]);
+        request.locale = locale;
+        const file = [
+          "user,programme,staffRole,engagement,reviewsSubmissions,validFrom",
+          `${email},${programmeCode},trainer,staff,true,${day(-20)}`,
+          `${aideEmail},${programmeCode},assistant_trainer,staff,true,${day(-20)}`,
+          // left blank: off
+          `${aideEmail},${programmeCode},support,staff,,${day(-20)}`,
+        ].join("\n");
+        const r = await importCsv("programme-staff", file);
+        assert.equal(r.inserted, 2, `${locale}: ${JSON.stringify(r)}`);
+        assert.deepEqual(r.errors.map((e) => e.row), [3], `${locale}: only the assistant's line is refused: ${JSON.stringify(r.errors)}`);
+        assert.ok(r.errors[0]!.message.includes(msg(locale, "adminData.validation.staffReviewsRole")), `${locale}: ${r.errors[0]!.message}`);
+        assert.doesNotMatch(JSON.stringify(r.errors), NO_NAMES);
+        const rows = (await c.query(`SELECT staff_role, reviews_submissions FROM programme_staff WHERE user_id = ANY($1) ORDER BY staff_role`, [[w.member, w.teacherUser]])).rows;
+        assert.deepEqual(rows, [
+          { staff_role: "support", reviews_submissions: false },
+          { staff_role: "trainer", reviews_submissions: true },
+        ], locale);
+      }
+
+      // A file of id and the flag changes only the flag; a role change the file carries is judged with the stored flag.
+      request.locale = "en";
+      const trainer = (await c.query(`SELECT id FROM programme_staff WHERE user_id = $1`, [w.member])).rows[0].id as string;
+      const off = await importCsv("programme-staff", ["id,reviewsSubmissions", `${trainer},false`].join("\n"));
+      assert.equal(off.errors.length, 0, JSON.stringify(off));
+      assert.equal((await c.query(`SELECT reviews_submissions AS flag FROM programme_staff WHERE id = $1`, [trainer])).rows[0].flag, false);
+      await c.query(`UPDATE programme_staff SET reviews_submissions = true WHERE id = $1`, [trainer]);
+      const demote = await importCsv("programme-staff", ["id,staffRole", `${trainer},support`].join("\n"));
+      assert.equal(demote.inserted, 0);
+      assert.ok(demote.errors[0]?.message.includes(msg("en", "adminData.validation.staffReviewsRole")), JSON.stringify(demote));
+      assert.equal((await c.query(`SELECT staff_role FROM programme_staff WHERE id = $1`, [trainer])).rows[0].staff_role, "trainer", "the refused line changed nothing");
+    } finally {
+      request.locale = "en";
       await f.cleanup();
     }
   });

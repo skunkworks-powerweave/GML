@@ -67,6 +67,14 @@ async function quickfindOutlines(q: string): Promise<string[]> {
   return results.filter((r) => r.kind === "outline").map((r) => r.id).sort();
 }
 
+/** The Course outlines figure of this world's subject on /repo/subjects, for the signed-in viewer. */
+async function subjectOutlines(T: string): Promise<string> {
+  const { html } = await page("repo/subjects/page.tsx", "", { q: T });
+  const row = html.split("<tr").find((tr) => text(tr.split("</td>")[0] ?? "").trim().endsWith(`Subject ${T}`));
+  assert.ok(row, `/repo/subjects lists no row for Subject ${T}`);
+  return text([...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)][2]![1]!).trim();
+}
+
 /** /repo shows its Course outlines tile with a figure. */
 function homeOutlines(out: string): void {
   assert.match(out, /Course outlines \d+/, `no outlines figure on /repo: ${out.slice(0, 1500)}`);
@@ -167,9 +175,8 @@ async function staffSee(w: World, T: string, sent: boolean): Promise<void> {
       [w.programmeDraft, ...(sent ? [w.draft] : [])].sort(),
       `${where} /repo outlines figure`,
     );
-    // Not /repo/subjects: its correlated counts render an unqualified "id"
-    // (course_outlines.id, not subjects.id) and read 0 for every role and
-    // every subject, drafts or not -- a defect outside this task.
+    // The programme draft, and PD once it has been sent.
+    assert.equal(await subjectOutlines(T), sent ? "2" : "1", `${where} /repo/subjects outlines`);
     shows(
       (await page("repo/subject/[id]/page.tsx", w.subject)).text,
       [`Course outlines (${sent ? 2 : 1})`, n.programmeDraft, ...shown],
@@ -216,6 +223,8 @@ test("a draft lesson plan is its author's alone, administrators included, until 
       shows((await page("repo/outlines/page.tsx", "", { q: T })).text, [n.draft], [], "her /repo/outlines");
       shows((await page("repo/outline/[id]/page.tsx", w.draft)).text, [n.draft, n.lesson], [], "her /repo/outline/PD");
       assert.deepEqual(await quickfindOutlines(T), [w.draft], "her quick find");
+      // Her own plan; the programme draft is not an approved outline.
+      assert.equal(await subjectOutlines(T), "1", "her /repo/subjects outlines");
       shows((await page("repo/session/[id]/page.tsx", w.session)).html, [n.lesson, `/repo/outline/${w.draft}"`], [], "her /repo/session/S");
       // A programme outline's lesson is not a teacher's plan: never the private sentence.
       shows((await page("repo/session/[id]/page.tsx", w.programmeSession)).text, [n.programmeLesson], [PRIVATE], "her session on a programme draft's lesson");

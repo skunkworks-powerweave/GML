@@ -21,6 +21,11 @@ test("lib/training/access.ts never reads engagement or designation", () => {
   assert.doesNotMatch(src, /engagement|designation/i);
 });
 
+test("lib/programmes/review.ts never reads engagement or designation (AP-E: only the role decides who reviews)", () => {
+  const src = code("apps/web/src/lib/programmes/review.ts");
+  assert.doesNotMatch(src, /engagement|designation/i);
+});
+
 test("requireCapability answers notFound and is not widened to admins", () => {
   const src = code("apps/web/src/lib/guards.tsx");
   const body = src.slice(src.indexOf("export async function requireCapability"));

@@ -107,17 +107,20 @@ async function wrongAccounts(
  * `before` is the stored row an update replaces (absent on create); `conn` is
  * the transaction when the caller holds that row locked, so the check does not
  * wait on a second pool connection. `memo` is what an import has already read
- * (AdminEntity.validate); only the import passes one.
+ * (AdminEntity.validate); only the import passes one. `actorId` is the
+ * signed-in writer's login, required so that no caller forgets it (a rule may
+ * refuse her own records: AP-J).
  */
 export async function entityRowProblems(
   entity: AdminEntity,
   row: Record<string, unknown>,
-  before?: Record<string, unknown>,
+  before: Record<string, unknown> | undefined,
   conn: AdminDb = db as unknown as AdminDb,
-  memo?: RowLookups,
+  memo: RowLookups | undefined,
+  actorId: string,
 ): Promise<Record<string, AdminMessage> | null> {
   const accounts = await wrongAccounts(entity, row, before, conn);
-  const rules = (await entity.validate?.(conn, row, before, memo)) ?? {};
+  const rules = (await entity.validate?.(conn, row, before, memo, { id: actorId })) ?? {};
   // The entity's own message for a field wins (a cycle's observer must also be active).
   const problems = { ...accounts, ...rules };
   return Object.keys(problems).length ? problems : null;

@@ -111,7 +111,6 @@
       "taskStart": "अपना कार्य शुरू करें: {title}",
       "taskDraft": "अपना कार्य पूरा करके भेजें: {title}",
       "taskChanges": "आपके कार्य में बदलाव माँगे गए हैं: {title}",
-      "markAttendance": "{title} ({date}) की उपस्थिति दर्ज करें: {count, plural, one {# व्यक्ति} other {# व्यक्ति}} चिह्नित नहीं",
       "nextSession": "अगला सत्र: {title}, {date}"
     },
     "programmes": {

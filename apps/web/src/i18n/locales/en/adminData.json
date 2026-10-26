@@ -1327,6 +1327,7 @@
     "certificationUndeletable": "A certification is evidence and is not deleted. To end it, use Revoke beside it, with a reason.",
     "certificationRevoked": "This certification was revoked, so it is history and is not edited. Record a new certification if the person is certified again.",
     "staffRoleRevoked": "This role was revoked, so it is history and is not edited. Add a new role if the person serves again.",
+    "staffRoleUndeletable": "A programme role is a record of who served and is not deleted. To end it, use Revoke beside it, with a reason.",
     "dutyUndeletable": "A session duty is never deleted. To remove it, edit the row and give the removal reason: the duty stays as history.",
     "dutyRemoved": "This duty was removed, so it is history and is not edited. Add a new duty if the person serves at the session again.",
     "dutyKeepsPlace": "A duty keeps its session, role and responsibility. To change one, remove this duty (give a removal reason) and add another.",

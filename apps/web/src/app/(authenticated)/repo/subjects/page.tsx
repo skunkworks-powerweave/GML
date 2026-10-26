@@ -11,7 +11,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { and, asc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@gml/db";
 import {
   subjects,
@@ -21,7 +21,7 @@ import {
 } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { actorFrom } from "@/lib/authz";
-import { andAlso, outlinesWhere, repoScope, sessionsWhere } from "@/lib/teaching/visibility";
+import { outlinesWhere, repoScope, sessionsWhere } from "@/lib/teaching/visibility";
 // Spec 138 — mobile card-list fallback (desktop keeps the table).
 import { getDeviceType } from "@/lib/device";
 import { MobileRepoCardList } from "@/components/repo/MobileRepoCardList";
@@ -98,9 +98,11 @@ export default async function RepoSubjectsIndexPage({
   // Spec 158 — combine the new name search filter via and(...).
   if (qFilter) conds.push(ilike(subjects.name, `%${escapeIlike(qFilter)}%`));
 
-  // One round-trip: subjects + grouped counts via correlated subqueries.
-  // Aggregates are evaluated per-row in Postgres; ~9 subjects so cost is O(1).
-  const rows = await db
+  // The subjects, then one grouped count per kind over the listed subjects,
+  // merged here. Not correlated subqueries in the select list: Drizzle drops the
+  // table name from columns in a single-table select, so they rendered
+  // WHERE "subject_id" = "id" and counted nothing.
+  const listed = await db
     .select({
       id: subjects.id,
       name: subjects.name,
@@ -109,22 +111,40 @@ export default async function RepoSubjectsIndexPage({
       gradesMin: subjects.gradesMin,
       gradesMax: subjects.gradesMax,
       displayOrder: subjects.displayOrder,
-      outlines: sql<number>`(
-        SELECT COUNT(*)::int FROM ${courseOutlines}
-        WHERE ${courseOutlines.subjectId} = ${subjects.id}${andAlso(outlinesWhere(scope))}
-      )`.as("outlines"),
-      sessions: sql<number>`(
-        SELECT COUNT(*)::int FROM ${classroomSessions}
-        WHERE ${classroomSessions.subjectId} = ${subjects.id}${andAlso(sessionsWhere(scope))}
-      )`.as("sessions"),
-      readings: sql<number>`(
-        SELECT COUNT(*)::int FROM ${resourceSubjects}
-        WHERE ${resourceSubjects.subjectId} = ${subjects.id}
-      )`.as("readings"),
     })
     .from(subjects)
     .where(and(...conds))
     .orderBy(asc(subjects.displayOrder), asc(subjects.name));
+  const ids = listed.map((s) => s.id);
+  const [outlineCounts, sessionCounts, readingCounts] = ids.length
+    ? await Promise.all([
+        db
+          .select({ subjectId: courseOutlines.subjectId, n: sql<number>`COUNT(*)::int` })
+          .from(courseOutlines)
+          .where(and(inArray(courseOutlines.subjectId, ids), outlinesWhere(scope)))
+          .groupBy(courseOutlines.subjectId),
+        db
+          .select({ subjectId: classroomSessions.subjectId, n: sql<number>`COUNT(*)::int` })
+          .from(classroomSessions)
+          .where(and(inArray(classroomSessions.subjectId, ids), sessionsWhere(scope)))
+          .groupBy(classroomSessions.subjectId),
+        db
+          .select({ subjectId: resourceSubjects.subjectId, n: sql<number>`COUNT(*)::int` })
+          .from(resourceSubjects)
+          .where(inArray(resourceSubjects.subjectId, ids))
+          .groupBy(resourceSubjects.subjectId),
+      ])
+    : [[], [], []];
+  const nBySubject = (counted: Array<{ subjectId: string; n: number }>) => new Map(counted.map((c) => [c.subjectId, c.n]));
+  const outlineBy = nBySubject(outlineCounts);
+  const sessionBy = nBySubject(sessionCounts);
+  const readingBy = nBySubject(readingCounts);
+  const rows = listed.map((s) => ({
+    ...s,
+    outlines: outlineBy.get(s.id) ?? 0,
+    sessions: sessionBy.get(s.id) ?? 0,
+    readings: readingBy.get(s.id) ?? 0,
+  }));
 
   // Spec 138 — device-aware card/table fork.
   const device = await getDeviceType();

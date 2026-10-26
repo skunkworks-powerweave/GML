@@ -111,7 +111,6 @@
       "taskStart": "Start your task: {title}",
       "taskDraft": "Finish and send your task: {title}",
       "taskChanges": "Changes were requested on your task: {title}",
-      "markAttendance": "Mark attendance for {title} ({date}): {count, plural, one {# person} other {# people}} not marked",
       "nextSession": "Next session: {title}, {date}"
     },
     "programmes": {

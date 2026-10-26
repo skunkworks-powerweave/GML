@@ -414,9 +414,12 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
   const ph = await r.add("phases", { label: `PR ${id}`, sequence: 902 });
   // The idle demo teacher's programme enrolment and its phase row (migration 0045): the
   // enrolment RESTRICTs its teacher, so the purge has to take both, phase row first.
+  // Closed, as _post/024 keeps an inactive teacher's: an open one would show in
+  // catalog-check's inactiveTeachersWithOpenRttEnrolment while this world lives.
   const RTT = "00000000-0000-0000-0000-000000000101";
   const enrolment = await r.add("programme_enrolments", {
     programme_id: RTT, cohort_id: "00000000-0000-0000-0000-000000000201", teacher_id: dIdle,
+    status: "withdrawn", enrolled_on: "2026-06-01", ended_on: "2026-09-01",
   });
   const enrolmentPhase = await r.add("enrolment_phases", {
     enrolment_id: enrolment, programme_id: RTT, phase_id: ph, status: "in_progress",

@@ -5,8 +5,11 @@
 //
 //   who        a consent is handed in and seen by the participant's own login
 //              and by programme admins; nobody else (BQ-24's proposed viewers --
-//              a trainer sees at most that one exists). Anyone else gets the
-//              same answer as for a document that does not exist.
+//              a trainer sees at most that one exists); she hands one in only
+//              while her profile is active. An attempt's evidence is seen by
+//              its participant, the admins and the trainers who review it
+//              (spec 172, AP-E; lib/programmes/review.ts). Anyone else gets
+//              the same answer as for a document that does not exist.
 //   what       the type is SNIFFED from the bytes (PDF, JPEG, PNG) and stored
 //              as sniffed; a body cut short by the proxy's 10 MiB buffer is
 //              caught by each format's end marker. An HTML page renamed .pdf
@@ -23,6 +26,7 @@ import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files,
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
 import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
+import { mayReviewSubmission } from "@/lib/programmes/review";
 import { BUCKETS, storage } from "@/lib/video/storage";
 
 /** The largest document: the proxy buffers 10 MiB of a body (admin/pdf-upload.ts). */
@@ -58,7 +62,7 @@ export type Actor = { id: string; role: RoleName };
 /** The participant, if `actor` may hand in or see her consent: an admin, or her own login. */
 async function consentSubject(actor: Actor, participantId: string) {
   const [p] = await db
-    .select({ id: ascendParticipants.id, userId: ascendParticipants.userId })
+    .select({ id: ascendParticipants.id, userId: ascendParticipants.userId, active: ascendParticipants.active })
     .from(ascendParticipants)
     .where(eq(ascendParticipants.id, participantId))
     .limit(1);
@@ -80,7 +84,8 @@ export type StoreResult =
  * names a programme she is in (else 400/404) and only when no valid form
  * counts there -- the programme's own or a general one (programme NULL), as
  * progress.ts consents() reads them -- so she cannot undo a verification.
- * The refusal is 409.
+ * The refusal is 409. A deactivated profile hands in nothing (404, spec 172
+ * L-2); an admin may still file for it.
  */
 export async function storeConsent(input: {
   actor: Actor;
@@ -89,9 +94,11 @@ export async function storeConsent(input: {
   bytes: Uint8Array;
   filename: string | null;
 }): Promise<StoreResult> {
-  if (!(await consentSubject(input.actor, input.participantId))) return { ok: false, error: "not_found" };
+  const subject = await consentSubject(input.actor, input.participantId);
+  if (!subject) return { ok: false, error: "not_found" };
   const admin = hasAnyRole(input.actor.role, ADMIN_ROLES);
   if (!admin) {
+    if (!subject.active) return { ok: false, error: "not_found" };
     if (!input.programmeId) return { ok: false, error: "programme_required" };
     const [enrolled] = await db
       .select({ id: programmeEnrolments.id })
@@ -213,8 +220,17 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
     .innerJoin(files, eq(files.id, assignmentSubmissionFiles.fileId))
     .where(and(eq(assignmentSubmissionFiles.fileId, fileId), eq(files.bucket, BUCKETS.documents), isNull(files.deletedAt)))
     .limit(1);
-  // An attempt's evidence: its participant, and the admins who review it (BQ-17 may add a cohort's trainers).
-  if (!evidence || !(hasAnyRole(actor.role, ADMIN_ROLES) || (await ownAttempt(db, actor.id, evidence.submissionId)))) return null;
+  // An attempt's evidence: its participant, the admins, and the trainers who may review it (AP-E).
+  if (
+    !evidence ||
+    !(
+      hasAnyRole(actor.role, ADMIN_ROLES) ||
+      (await ownAttempt(db, actor.id, evidence.submissionId)) ||
+      (await mayReviewSubmission(db, actor.id, evidence.submissionId))
+    )
+  ) {
+    return null;
+  }
   return {
     entityType: "assignment_submission",
     entityId: evidence.submissionId,

@@ -205,7 +205,8 @@ test("attendance keys: RTT marks by teacher (upsert unchanged), others by an enr
       await c.query(upsert, [rttSession, teacher, "late"]);
       assert.equal((await c.query("SELECT status FROM rtt_attendance WHERE id = $1", [rows[0].id])).rows[0].status, "late");
 
-      const rttEnrolment = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: teacher });
+      // Her automatic RTT-ALL enrolment (_post/024).
+      const rttEnrolment = (await c.query("SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2", [teacher, RTT_ALL])).rows[0].id as string;
       const mark = (session: string, key: Record<string, string>) => f.row("rtt_attendance", { rtt_session_id: session, status: "present", ...key });
       await assert.rejects(mark(rttSession, { enrolment_id: rttEnrolment }), violates("rtt_attendance_consistent"), "an RTT mark by enrolment");
 

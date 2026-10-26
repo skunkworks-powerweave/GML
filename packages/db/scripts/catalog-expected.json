@@ -24,7 +24,8 @@
     "020_documents_bucket.sql",
     "021_assignment_rules.sql",
     "022_integrity_follow_ups.sql",
-    "023_designation_text.sql"
+    "023_designation_text.sql",
+    "024_rtt_enrolment.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",

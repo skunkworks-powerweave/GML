@@ -45,7 +45,7 @@ export default async function ApprovalsPage({
   const session = await requireRole(DECIDER_ROLES);
   const actor = actorFrom(session)!;
   const sp = searchParams ? await searchParams : {};
-  const types = decidableTypes(actor);
+  const types = await decidableTypes(db as never, actor);
   const status = parseStatus(sp.status);
   const type = parseType(sp.type, types);
 

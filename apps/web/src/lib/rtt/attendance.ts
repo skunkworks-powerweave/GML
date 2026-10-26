@@ -31,7 +31,7 @@
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   attendanceStatusEnum,
@@ -321,8 +321,17 @@ export async function sessionRoster(
 
 // ── marking ──────────────────────────────────────────────────────────────────
 
+/**
+ * One mark a save wrote, for its audit row: whose (a teacher at an RTT session,
+ * an enrolment at a cohort's), what it was before (null: no mark) and what it is
+ * now, and a webinar's minutes before and after.
+ */
+export type AttendanceChange =
+  | { teacherId: string; from: AttendanceStatus | null; to: AttendanceStatus }
+  | { enrolmentId: string; from: AttendanceStatus | null; to: AttendanceStatus; minutesFrom?: number | null; minutesTo?: number | null };
+
 export type MarkResult =
-  | { ok: true; changed: number; counts: Record<AttendanceStatus, number> }
+  | { ok: true; changed: number; counts: Record<AttendanceStatus, number>; changes: AttendanceChange[] }
   | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" | "invalid" | "minutes_not_attended" };
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
@@ -332,7 +341,9 @@ const emptyCounts = (): Record<AttendanceStatus, number> =>
  * Save marks for a session as `actorId`. `marks` maps a teacher to the status
  * chosen for her; with `fillPresent`, every roster teacher left out of it is
  * marked present ("Mark all present"). Only rows whose status changes are
- * written; `changed` counts them, and `counts` what they were changed to.
+ * written; `changed` counts them, `counts` what they were changed to, and
+ * `changes` lists each. Pass the transaction the audit row is written in: the
+ * marks it may change are locked until it ends.
  */
 export async function markAttendance(
   db: Db,
@@ -359,13 +370,26 @@ export async function markAttendance(
   if (input.fillPresent) {
     for (const r of roster) if (r.onRoster && !wanted.has(r.teacherId)) wanted.set(r.teacherId, "present");
   }
-  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts() };
+  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
+  // Existing rows are locked by id and new ones inserted by key, so two admins saving one sheet wait on each other
+  // rather than deadlock.
+  // shortcut: a mark first written by a concurrent save after this read says `from: null` in this save's audit.
+  const before = new Map(
+    (
+      await db
+        .select({ teacherId: rttAttendance.teacherId, status: rttAttendance.status })
+        .from(rttAttendance)
+        .where(and(eq(rttAttendance.rttSessionId, session.id), inArray(rttAttendance.teacherId, [...wanted.keys()])))
+        .orderBy(rttAttendance.id)
+        .for("update")
+    ).map((r) => [r.teacherId, r.status]),
+  );
   const markedAt = new Date();
   const written = await db
     .insert(rttAttendance)
     .values(
-      [...wanted].map(([teacherId, status]) => ({
+      [...wanted].sort(([a], [b]) => a.localeCompare(b)).map(([teacherId, status]) => ({
         rttSessionId: session.id,
         teacherId,
         status,
@@ -383,10 +407,11 @@ export async function markAttendance(
       // An unchanged mark keeps who took it and when.
       setWhere: sql`${rttAttendance.status} IS DISTINCT FROM excluded.status`,
     })
-    .returning({ status: rttAttendance.status });
+    .returning({ teacherId: rttAttendance.teacherId, status: rttAttendance.status });
 
   const counts = emptyCounts();
   for (const w of written) counts[w.status] += 1;
-  return { ok: true, changed: written.length, counts };
+  const changes = written.map((w) => ({ teacherId: w.teacherId!, from: before.get(w.teacherId) ?? null, to: w.status }));
+  return { ok: true, changed: written.length, counts, changes };
 }
 

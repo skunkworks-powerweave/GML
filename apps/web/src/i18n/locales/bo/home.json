@@ -111,7 +111,6 @@
       "taskStart": "ཁྱེད་ཀྱི་ལས་འགན་འགོ་འཛུགས། {title}",
       "taskDraft": "ཁྱེད་ཀྱི་ལས་འགན་མཇུག་བསྒྲིལ་ནས་གཏོང་། {title}",
       "taskChanges": "ཁྱེད་ཀྱི་ལས་འགན་ལ་བཟོ་བཅོས་དགོས། {title}",
-      "markAttendance": "{title} ({date}) ཡོད་མེད་ཐོ་འགོད། རྟགས་མ་བཀོད། {count, plural, other {#}}",
       "nextSession": "ཤུལ་མའི་དུས་ཚོད། {title}, {date}"
     },
     "programmes": {

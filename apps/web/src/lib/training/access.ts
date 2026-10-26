@@ -36,16 +36,17 @@ export const DUTY_FITS_ROLE: Record<SessionDuty, readonly ProgrammeStaffRole[]> 
   support: ["trainer", "assistant_trainer", "indigenous_trainer", "training_observer", "support"],
 };
 
-export type Capability = "session.view" | "roster.view" | "attendance.mark" | "observation.write";
+export type Capability = "session.view" | "roster.view" | "attendance.view" | "observation.write";
 
 /**
  * What each duty allows on ITS session. Exhaustive: a new duty does not compile
- * until it is given its capabilities. Assistants do not mark attendance until
- * BQ-16 is answered; nothing here reaches another session.
+ * until it is given its capabilities. No duty writes attendance: GML
+ * administrators record and correct it (AP-D); a trainer or an assistant reads
+ * her session's sheet. Nothing here reaches another session.
  */
 export const DUTY_CAPABILITIES: Record<SessionDuty, readonly Capability[]> = {
-  trainer: ["session.view", "roster.view", "attendance.mark"],
-  assistant_trainer: ["session.view", "roster.view"],
+  trainer: ["session.view", "roster.view", "attendance.view"],
+  assistant_trainer: ["session.view", "roster.view", "attendance.view"],
   training_observer: ["session.view", "observation.write"],
   support: ["session.view"],
 };

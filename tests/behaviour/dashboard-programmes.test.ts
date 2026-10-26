@@ -4,12 +4,14 @@
 //   - a member's Home has no empty stat strip, and an ASCEND participant's
 //     Today lists what she owes -- her consent form, her tasks -- each row
 //     linking to the page that settles it, until she has done it;
-//   - staff see the sessions they are staffed on, the past ones of their own
-//     where someone is still unmarked (linking to the sheet), and the next one;
+//   - staff see the sessions they are staffed on and the next one; no row asks
+//     them to mark attendance, which GML administrators record (AP-D);
 //   - a teacher who is also an indigenous trainer or an ASCEND participant sees
 //     those items after her own; a plain teacher sees none of them;
 //   - an administrator's Programmes panel: every figure equals a count taken
-//     straight from the tables, for a programme, RTT and all of them.
+//     straight from the tables, for a programme, RTT and all of them (the last
+//     two between the counts taken just before and just after it, as files
+//     running beside this one write teachers, each with an RTT enrolment).
 
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -150,25 +152,19 @@ async function staffed(f: Fixture, w: TrainingWorld, trainer: TestUser) {
   return { role, past, coming, a, b };
 }
 
-test("staff Home: sessions staffed on, past ones of their own with people unmarked (linking to the sheet), and the next one", { skip }, async () => {
+test("staff Home: sessions staffed on and the next one; no row asks to mark attendance (AP-D)", { skip }, async () => {
   await withFixture("dashstaff", async (f, tg) => {
     const w = await trainingWorld(f, tg);
     const trainer: TestUser = { id: await f.user("member", "trainer"), role: "member" };
     const helper: TestUser = { id: await f.user("member", "helper"), role: "member" };
     const s = await staffed(f, w, trainer);
-    f.defer(`DELETE FROM rtt_attendance WHERE rtt_session_id = ANY($1)`, [[s.past, s.coming]]);
-    // An assistant is staffed on the same past session but takes no attendance.
+    // An assistant is staffed on the same past session.
     await w.duty(s.past, await w.staff(helper.id, "assistant_trainer", { valid_from: day(-30) }), helper.id, "assistant_trainer");
-    const { markCohortAttendance } = await attendanceLib();
-    const mark = (...enrolments: string[]) =>
-      markCohortAttendance(appDb(), { sessionId: s.past, marks: new Map(enrolments.map((e) => [e, "present" as const])), actorId: w.admin });
 
+    // Two people are unmarked at her past session; recording them is an administrator's work, not hers.
     const home1 = await home(trainer);
     assert.deepEqual(todo(home1, /staffed on/), { text: "2 training sessions you are staffed on", href: "/training" });
-    const unmarked = todo(home1, /Mark attendance/);
-    assert.match(unmarked!.text, new RegExp(`Mark attendance for S\\d+ ${tg}`));
-    assert.match(unmarked!.text, /2 people not marked/);
-    assert.equal(unmarked!.href, `/attendance/${s.past}`);
+    assert.ok(!rows(home1).some((r) => r.href.startsWith("/attendance/")), `no row links to a sheet: ${JSON.stringify(rows(home1))}`);
     const next = todo(home1, /Next session/);
     assert.match(next!.text, new RegExp(`^Next session: S\\d+ ${tg}, `));
     assert.equal(next!.href, "/training");
@@ -177,27 +173,15 @@ test("staff Home: sessions staffed on, past ones of their own with people unmark
     for (const locale of ["hi", "bo"] as const) {
       request.locale = locale;
       const local = rows(await home(trainer));
-      const sheet = local.find((r) => r.href === `/attendance/${s.past}`);
-      assert.ok(sheet && /S\d+/.test(sheet.text) && !/[{}]|Mark attendance/.test(sheet.text), `${locale}: ${sheet?.text}`);
       assert.ok(local.some((r) => r.href === "/training" && !/[{}]|Next session/.test(r.text) && /S\d+/.test(r.text)), `${locale}: next session`);
     }
     request.locale = "en";
 
-    // One marked: one left. Everyone marked: the row goes, the next session stays.
-    assert.equal((await mark(s.a)).ok, true);
-    assert.match(todo(await home(trainer), /Mark attendance/)!.text, /1 person not marked/);
-    assert.equal((await mark(s.b)).ok, true);
-    const marked = await home(trainer);
-    assert.equal(todo(marked, /Mark attendance/), undefined);
-    assert.ok(todo(marked, /Next session/));
-
-    // The assistant has the session but no sheet to mark.
     const assistant = await home(helper);
     assert.deepEqual(todo(assistant, /staffed on/), { text: "1 training session you are staffed on", href: "/training" });
-    assert.equal(todo(assistant, /Mark attendance/), undefined);
     assert.equal(todo(assistant, /Next session/), undefined, "her only session is past");
 
-    // A cancelled session takes no marks and is not coming up.
+    // A cancelled session is not coming up.
     await f.c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [s.coming]);
     assert.equal(todo(await home(trainer), /Next session/), undefined);
   });
@@ -217,9 +201,9 @@ test("a teacher who is also a trainer or an ASCEND participant sees those items 
     const past = await w.session(-2);
     await w.duty(past, role, rinchen.user, "trainer");
     await w.duty(await w.session(4), role, rinchen.user, "trainer");
+    // Someone unmarked at her past session: still no row for it (AP-D).
     const person = await f.row("ascend_participants", { full_name: `Pupil ${tg}`, institution_kind: "na" });
     await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, ascend_participant_id: person });
-    f.defer(`DELETE FROM rtt_attendance WHERE rtt_session_id = $1`, [past]);
 
     // Padma: a headmistress with an ASCEND participant record and an open task.
     await participant(f, tg, { id: padma.user, role: "teacher" }, "Padma");
@@ -228,7 +212,7 @@ test("a teacher who is also a trainer or an ASCEND participant sees those items 
     const hers = rows(await home(asTeacher(rinchen)));
     assert.deepEqual(
       hers.filter((r) => programmeRow.test(r.text)).map((r) => r.href),
-      ["/training", `/attendance/${past}`, "/training"],
+      ["/training", "/training"],
     );
     const padmas = rows(await home(asTeacher(padma)));
     assert.deepEqual(padmas.filter((r) => programmeRow.test(r.text)).map((r) => r.href), ["/programmes", "/programmes/assignments"]);
@@ -348,6 +332,29 @@ async function counted(f: Fixture, programme: string | null) {
   };
 }
 
+const FIGURES = ["activeEnrolments", "cohortsRunning", "sessionsHeld", "attended", "possible", "consentWaiting", "attemptsWaiting", "completions"] as const;
+type Figure = (typeof FIGURES)[number];
+const pick = (panel: Record<Figure, number | null>, keys: readonly Figure[]) => Object.fromEntries(keys.map((k) => [k, panel[k]]));
+
+/**
+ * Each of `keys` that `read` gives lies between the tables' counts for `programme` taken just before
+ * and just after it. A count can also fall and rise again in between (a file's cleanup), so a miss is
+ * read again; a figure that is wrong misses every time.
+ */
+async function between(f: Fixture, programme: string | null, keys: readonly Figure[], read: () => Promise<Record<Figure, number | null>>) {
+  let misses: string[] = [];
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const before = await counted(f, programme);
+    const got = await read();
+    const after = await counted(f, programme);
+    misses = keys
+      .filter((k) => got[k] === null || got[k]! < Math.min(before[k], after[k]) || got[k]! > Math.max(before[k], after[k]))
+      .map((k) => `${k}: ${got[k]} not within ${before[k]}..${after[k]}`);
+    if (!misses.length) return;
+  }
+  assert.fail(`${programme ?? "all programmes"}: ${misses.join("; ")}`);
+}
+
 const figure = (html: string, key: string) => {
   const li = elements(html, "li").find((l) => attr(l.open, "data-figure") === key);
   assert.ok(li, `no figure ${key}`);
@@ -366,33 +373,24 @@ test("the Programmes panel: every figure equals a count from the tables, for a p
     const mine = await counted(f, w.programme);
     assert.deepEqual(mine, { activeEnrolments: 3, cohortsRunning: 1, sessionsHeld: 3, attended: 4, possible: 14, consentWaiting: 2, attemptsWaiting: 2, completions: 2 });
 
-    for (const [name, id] of [["the programme", w.programme], ["all programmes", null]] as const) {
-      const expected = await counted(f, id);
-      const panel = await programmePanel(db, id ?? "all");
-      assert.equal(panel.selectedId, id, name);
-      assert.deepEqual(
-        {
-          activeEnrolments: panel.activeEnrolments,
-          cohortsRunning: panel.cohortsRunning,
-          sessionsHeld: panel.sessionsHeld,
-          attended: panel.attended,
-          possible: panel.possible,
-          consentWaiting: panel.consentWaiting,
-          attemptsWaiting: panel.attemptsWaiting,
-          completions: panel.completions,
-        },
-        expected,
-        name,
-      );
-    }
+    const own = await programmePanel(db, w.programme);
+    assert.equal(own.selectedId, w.programme);
+    assert.deepEqual(pick(own, FIGURES), mine, "the programme");
     assert.ok(world.other, "another programme's rows exist");
+
+    // All programmes and RTT count rows that files running beside this one write: each teacher has an
+    // RTT enrolment (_post/024). Each figure lies between the counts taken just before and just after it.
+    await between(f, null, FIGURES, async () => {
+      const all = await programmePanel(db, "all");
+      assert.equal(all.selectedId, null, "all programmes");
+      return all;
+    });
 
     // RTT: sessions and attendance are not kept per cohort, as the reports page shows "—".
     const rtt = await programmePanel(db, RTT);
-    const rttRaw = await counted(f, RTT);
     assert.equal(rtt.selectedId, RTT);
     assert.deepEqual([rtt.sessionsHeld, rtt.attended, rtt.possible], [null, null, null]);
-    assert.deepEqual([rtt.activeEnrolments, rtt.cohortsRunning, rtt.consentWaiting, rtt.attemptsWaiting, rtt.completions], [rttRaw.activeEnrolments, rttRaw.cohortsRunning, rttRaw.consentWaiting, rttRaw.attemptsWaiting, rttRaw.completions]);
+    await between(f, RTT, ["activeEnrolments", "cohortsRunning", "consentWaiting", "attemptsWaiting", "completions"], () => programmePanel(db, RTT));
 
     // The default is the first active programme that is not RTT, else all; nothing else decides it.
     const firstActive = (await f.c.query(`SELECT id FROM programmes WHERE active AND workflow <> 'rtt' ORDER BY name LIMIT 1`)).rows[0]?.id ?? null;
