@@ -73,7 +73,6 @@ const DATA_GROUPS: ReadonlyArray<{ id: DataGroupId; slugs: readonly string[] }> 
       "programme-enrolments",
       "enrolment-phases",
       "ascend-participants",
-      "designations",
       "assignments",
       "programme-staff",
       "session-staff",
