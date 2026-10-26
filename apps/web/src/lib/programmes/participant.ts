@@ -11,7 +11,6 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import {
   ascendParticipants,
   cohorts,
-  designations,
   districts,
   programmeEnrolments,
   rttAttendance,
@@ -22,7 +21,7 @@ import {
 } from "@gml/db/schema";
 import type { Db } from "../visibility";
 
-/** Her active profile, with the names of the places and the designation joined in. */
+/** Her active profile, with the names of the places joined in. */
 export async function myParticipant(db: Db, userId: string) {
   const [row] = await db
     .select({
@@ -36,7 +35,7 @@ export async function myParticipant(db: Db, userId: string) {
       zone: zones.name,
       district: districts.name,
       state: states.name,
-      designation: designations.label,
+      designation: ascendParticipants.designation,
       designationDetail: ascendParticipants.designationDetail,
       roleJoinedYear: ascendParticipants.roleJoinedYear,
       expectedRetirementYear: ascendParticipants.expectedRetirementYear,
@@ -48,7 +47,6 @@ export async function myParticipant(db: Db, userId: string) {
     .leftJoin(zones, eq(zones.id, ascendParticipants.zoneId))
     .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
     .leftJoin(states, eq(states.id, ascendParticipants.stateId))
-    .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
     .where(and(eq(ascendParticipants.userId, userId), eq(ascendParticipants.active, true)))
     .limit(1);
   return row ?? null;

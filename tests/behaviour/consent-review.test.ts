@@ -71,7 +71,9 @@ test("verify, reject with a reason, withdraw, and a super admin's erasure", { sk
       const general = await handIn(null, { id: pa, role: "programme_admin" });
       signIn({ id: pa, role: "programme_admin" });
       const html = String(((await outcome(async () => render(withAppRouter(await page.default({ searchParams: Promise.resolve({}) }))))) as { value: unknown }).value);
-      assert.deepEqual(new Set(openingTags(html, "li").map((tg) => attr(tg, "data-consent-id")).filter(Boolean)), new Set([ascend.consentId, general.consentId]), "both wait for review");
+      // Only hers: in a parallel run other files' consents wait in the same queue.
+      const queued = new Set(openingTags(html, "li").map((tg) => attr(tg, "data-consent-id")).filter(Boolean));
+      assert.ok(queued.has(ascend.consentId) && queued.has(general.consentId), "both wait for review");
       assert.ok(!html.includes('value="erased"'), "a programme admin is not offered erasure");
 
       assert.deepEqual(await act({ id: pa, role: "programme_admin" }, { consentId: ascend.consentId, change: "verified" }), { kind: "redirect", location: `${PAGE}?done=verified` });

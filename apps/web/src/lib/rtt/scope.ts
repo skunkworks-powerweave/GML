@@ -23,11 +23,43 @@
 // programme-wide subjects only. STAFF (every other role) see the whole
 // programme by default and may choose a district, or a zone in it.
 //
+// ── LEARNING KEPT AFTER A TRANSFER (AP-B) ────────────────────────────────────
+//
+// Her place is her CURRENT school's, so a transfer used to hide every subject
+// of the old zone, unfinished ones too: an open quiz could not be submitted, a
+// SCORM commit 404'd, a started course could not be finished. A teacher is now
+// also shown every subject she has STARTED (startedSubjects: her own ticks,
+// quiz attempts or results, SCORM attempts, teach-back videos, and present or
+// late webinar marks). Her own items are written only on a subject she was
+// shown at the time, and marks only by an administrator, so this never reaches
+// content she was never given; a subject she never touched at the old school
+// stays hidden. No table records it: keptRttSubjects lists what a move kept,
+// for the postings page, /rtt's chip and the transfer's audit row. Staff place
+// filters (teachersIn) still follow the current school.
+//
 // Takes the database as a parameter so the behaviour suite can run it.
 
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { districts, rttSubjects, schools, teachers, zones } from "@gml/db/schema";
+import {
+  districts,
+  quizAttempts,
+  quizSubmissions,
+  quizzes,
+  rttAttendance,
+  rttLessons,
+  rttModules,
+  rttProgress,
+  rttReadings,
+  rttSessions,
+  rttSubjects,
+  schools,
+  scormAttempts,
+  scormPackages,
+  teachers,
+  videoSubmissions,
+  zones,
+} from "@gml/db/schema";
 import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 // Relative, not @/: the behaviour suite imports this module without the app's path alias.
 import { DENY_ALL, type Actor } from "../visibility";
@@ -53,6 +85,8 @@ export type RttScope = {
   isStaff: boolean;
   /** The place being shown; null means the whole programme. */
   place: Place | null;
+  /** A teacher's own (active) teachers row; null for everyone else. */
+  teacherId: string | null;
   /** A teacher's current phase (teachers.current_phase_id), if set. */
   currentPhaseId: string | null;
   /** WHERE predicate on rtt_subjects; undefined means every subject. */
@@ -70,6 +104,77 @@ function subjectsIn(place: Place): SQL {
       ? eq(rttSubjects.zoneId, place.zoneId)
       : inArray(rttSubjects.zoneId, sql`(SELECT ${zones.id} FROM ${zones} WHERE ${zones.districtId} = ${place.districtId})`),
   )!;
+}
+
+/**
+ * Her own RTT evidence, one row per item: `subject_id` and when (`at`). The
+ * learner's rows are keyed by her login, webinar marks by her teachers row.
+ * Absent and excused marks are not evidence (marks are an administrator's, not
+ * hers).
+ */
+function evidence(userId: string | null, teacherId: string): SQL {
+  return sql`(
+    SELECT ${rttModules.rttSubjectId} AS subject_id, ${rttProgress.completedAt} AS at FROM ${rttProgress}
+      JOIN ${rttLessons} ON ${rttLessons.id} = ${rttProgress.rttLessonId}
+      JOIN ${rttModules} ON ${rttModules.id} = ${rttLessons.rttModuleId}
+     WHERE ${rttProgress.userId} = ${userId}
+    UNION ALL SELECT ${rttReadings.rttSubjectId}, ${rttProgress.completedAt} FROM ${rttProgress}
+      JOIN ${rttReadings} ON ${rttReadings.id} = ${rttProgress.rttReadingId}
+     WHERE ${rttProgress.userId} = ${userId}
+    UNION ALL SELECT ${quizzes.rttSubjectId}, ${quizAttempts.startedAt} FROM ${quizAttempts}
+      JOIN ${quizzes} ON ${quizzes.id} = ${quizAttempts.quizId}
+     WHERE ${quizAttempts.userId} = ${userId} AND ${quizzes.rttSubjectId} IS NOT NULL
+    UNION ALL SELECT ${quizzes.rttSubjectId}, ${quizSubmissions.submittedAt} FROM ${quizSubmissions}
+      JOIN ${quizzes} ON ${quizzes.id} = ${quizSubmissions.quizId}
+     WHERE ${quizSubmissions.userId} = ${userId} AND ${quizzes.rttSubjectId} IS NOT NULL
+    UNION ALL SELECT ${scormPackages.rttSubjectId}, ${scormAttempts.firstLaunchedAt} FROM ${scormAttempts}
+      JOIN ${scormPackages} ON ${scormPackages.id} = ${scormAttempts.packageId}
+     WHERE ${scormAttempts.userId} = ${userId}
+    UNION ALL SELECT ${rttSessions.rttSubjectId}, ${rttAttendance.markedAt} FROM ${rttAttendance}
+      JOIN ${rttSessions} ON ${rttSessions.id} = ${rttAttendance.rttSessionId}
+     WHERE ${rttAttendance.teacherId} = ${teacherId} AND ${rttAttendance.status} IN ('present', 'late')
+       AND ${rttSessions.rttSubjectId} IS NOT NULL
+    UNION ALL SELECT ${videoSubmissions.contextId}, ${videoSubmissions.createdAt} FROM ${videoSubmissions}
+     WHERE ${videoSubmissions.submittedByUserId} = ${userId} AND ${videoSubmissions.contextType} = 'teach_back'
+       AND ${videoSubmissions.contextId} IS NOT NULL
+  )`;
+}
+
+/** The RTT subjects she has started: a subquery of ids, for `rtt_subjects.id IN`. */
+function startedSubjects(userId: string, teacherId: string): SQL {
+  return sql`(SELECT e.subject_id FROM ${evidence(userId, teacherId)} e)`;
+}
+
+export type KeptSubject = { id: string; name: string; firstAt: Date };
+
+/**
+ * What a move kept open for a teacher: the active subjects she has started
+ * that her current place does not teach, first started first. The postings
+ * page lists them, /rtt marks them, and a transfer or correction records
+ * their ids in its audit row. None for an inactive teacher: rttScope shows
+ * her nothing.
+ */
+export async function keptRttSubjects(db: Db, teacherId: string): Promise<KeptSubject[]> {
+  const [home] = await db
+    .select({ userId: teachers.userId, districtId: districts.id, districtName: districts.name, zoneId: zones.id, zoneName: zones.name })
+    .from(teachers)
+    .innerJoin(schools, eq(schools.id, teachers.schoolId))
+    .innerJoin(zones, eq(zones.id, schools.zoneId))
+    .innerJoin(districts, eq(districts.id, zones.districtId))
+    .where(and(eq(teachers.id, teacherId), eq(teachers.active, true)))
+    .limit(1);
+  if (!home) return [];
+  const { userId, ...place } = home;
+  const firstAt = sql`min(e.at)`;
+  return db
+    .select({ id: rttSubjects.id, name: rttSubjects.name, firstAt: firstAt.mapWith(rttProgress.completedAt) })
+    .from(rttSubjects)
+    .innerJoin(sql`${evidence(userId, teacherId)} e`, sql`e.subject_id = ${rttSubjects.id}`)
+    // coalesce: her zone's `zone_id = ...` is NULL for a subject taught to a
+    // whole district, and NOT NULL would drop exactly the subjects a move keeps.
+    .where(and(eq(rttSubjects.active, true), sql`NOT coalesce(${subjectsIn(place)}, false)`))
+    .groupBy(rttSubjects.id, rttSubjects.name)
+    .orderBy(firstAt, asc(rttSubjects.name));
 }
 
 /** A requested place, resolved; a zone names its own district. */
@@ -109,13 +214,22 @@ export async function rttScope(
 
   if (isStaff) {
     const place = await resolvePlace(db, requested);
-    return { isAdmin, isStaff, place, currentPhaseId: null, subjectWhere: and(active, place ? subjectsIn(place) : undefined) };
+    return {
+      isAdmin,
+      isStaff,
+      place,
+      teacherId: null,
+      currentPhaseId: null,
+      subjectWhere: and(active, place ? subjectsIn(place) : undefined),
+    };
   }
-  // Neither staff nor teacher (a role added later): no subjects until a grant gives some.
-  if (actor.role !== "teacher") return { isAdmin, isStaff, place: null, currentPhaseId: null, subjectWhere: DENY_ALL };
+  // Neither staff nor teacher (a role added later, or a kept `member` login):
+  // no subjects until a grant gives some, and nothing kept from a posting.
+  if (actor.role !== "teacher") return { isAdmin, isStaff, place: null, teacherId: null, currentPhaseId: null, subjectWhere: DENY_ALL };
 
   const [home] = await db
     .select({
+      teacherId: teachers.id,
       districtId: districts.id,
       districtName: districts.name,
       zoneId: zones.id,
@@ -130,10 +244,19 @@ export async function rttScope(
     .limit(1);
   if (!home) {
     // No (active) teacher record, so no place: what is taught everywhere.
-    return { isAdmin, isStaff, place: null, currentPhaseId: null, subjectWhere: and(active, programmeWide) };
+    return { isAdmin, isStaff, place: null, teacherId: null, currentPhaseId: null, subjectWhere: and(active, programmeWide) };
   }
-  const { currentPhaseId, ...place } = home;
-  return { isAdmin, isStaff, place, currentPhaseId, subjectWhere: and(active, subjectsIn(place)) };
+  const { teacherId, currentPhaseId, ...place } = home;
+  // Her place's subjects, and every subject she has started wherever it is
+  // taught (AP-B). `active` still applies: a retired subject stays hidden.
+  return {
+    isAdmin,
+    isStaff,
+    place,
+    teacherId,
+    currentPhaseId,
+    subjectWhere: and(active, or(subjectsIn(place), inArray(rttSubjects.id, startedSubjects(actor.id, teacherId)))),
+  };
 }
 
 /**

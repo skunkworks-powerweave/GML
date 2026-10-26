@@ -32,3 +32,11 @@ test("requireCapability answers notFound and is not widened to admins", () => {
   assert.match(body, /notFound\(\)/);
   assert.doesNotMatch(body.slice(0, body.indexOf("\n}")), /ADMIN_ROLES|super_admin|programme_admin/);
 });
+
+test("the approvals pages admit by what the login decides, never by her system role (AP-E: a member reviews)", () => {
+  for (const rel of ["apps/web/src/app/(authenticated)/approvals/page.tsx", "apps/web/src/app/(authenticated)/approvals/[id]/page.tsx"]) {
+    const src = code(rel);
+    assert.doesNotMatch(src, /requireRole\(/, rel);
+    assert.match(src, /requireDecider\(\)/, rel);
+  }
+});

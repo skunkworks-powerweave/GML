@@ -15,7 +15,6 @@ import { db } from "@gml/db";
 import {
   ascendParticipants,
   cohorts,
-  designations,
   districts,
   programmeEnrolments,
   programmes,
@@ -88,13 +87,13 @@ export default async function AscendParticipantPage({
       phone: ascendParticipants.phone,
       institutionKind: ascendParticipants.institutionKind,
       institutionName: ascendParticipants.institutionName,
+      designation: ascendParticipants.designation,
       designationDetail: ascendParticipants.designationDetail,
       roleJoinedYear: ascendParticipants.roleJoinedYear,
       expectedRetirementYear: ascendParticipants.expectedRetirementYear,
       leadershipYears: ascendParticipants.leadershipYears,
       language: ascendParticipants.preferredTrainingLanguage,
       active: ascendParticipants.active,
-      designation: designations.label,
       school: schools.name,
       schoolCode: schools.code,
       zone: zones.name,
@@ -107,7 +106,6 @@ export default async function AscendParticipantPage({
       loginDeletedAt: users.deletedAt,
     })
     .from(ascendParticipants)
-    .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
     .leftJoin(schools, eq(schools.id, ascendParticipants.schoolId))
     .leftJoin(zones, eq(zones.id, ascendParticipants.zoneId))
     .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
@@ -199,7 +197,7 @@ export default async function AscendParticipantPage({
             <Row label={tCol("zoneId")}>{p.zone}</Row>
             <Row label={tCol("districtId")}>{p.district}</Row>
             <Row label={tCol("stateId")}>{p.state}</Row>
-            <Row label={tCol("designationId")}>{[p.designation, p.designationDetail].filter(Boolean).join(" · ") || null}</Row>
+            <Row label={tCol("designation")}>{[p.designation, p.designationDetail].filter(Boolean).join(" · ") || null}</Row>
             <Row label={tField("roleJoinedYear")}>{p.roleJoinedYear}</Row>
             <Row label={tField("expectedRetirementYear")}>{p.expectedRetirementYear}</Row>
             <Row label={tField("leadershipYears")}>{p.leadershipYears}</Row>

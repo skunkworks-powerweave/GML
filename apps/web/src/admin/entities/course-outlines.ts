@@ -1,10 +1,12 @@
 import { z } from "zod";
-import { courseOutlines, RECORD_APPROVAL_STATES } from "@gml/db/schema";
+import { courseOutlines, RECORD_APPROVAL_STATES, sharedOutline } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
 
 export const courseOutlinesEntity: AdminEntity = {
   slug: "course-outlines",
   table: courseOutlines,
+  // A teacher's unsent plan is hers alone, administrators included (spec 172 AP-M).
+  rowScope: sharedOutline,
   readRoles: ["teacher", "observer", "mentor", "programme_admin", "super_admin"],
   mutateRoles: ["programme_admin", "super_admin"],
   displayColumns: [

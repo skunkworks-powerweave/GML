@@ -21,8 +21,9 @@ export function DecisionForm({
 }: {
   approvalId: string;
   /**
-   * The decisions this kind of item takes (lib/approvals decisionsFor): an
-   * account request has no "Request changes", a teach-back no "Reject".
+   * The decisions this kind of item takes, for this viewer (lib/approvals
+   * decisionsFor): an account request has no "Request changes", a teach-back
+   * no "Reject", and nor has an attempt for the trainer who reviews it (AP-E).
    */
   decisions: readonly ApprovalDecision[];
 }) {

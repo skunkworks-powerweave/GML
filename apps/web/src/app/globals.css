@@ -565,12 +565,15 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
   .gml-home-band:has(> div:empty) { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* An approval request on a wide screen: the request and its history on the
-   left, the decision beside them and in view while scrolling. The markup's
-   order (request, decision, history) is the reading order everywhere. */
+/* An approval request on a wide screen: the request, an assignment's attempt
+   and the history on the left, the decision beside them and in view while
+   scrolling. The markup's order (request, attempt, decision, history) is the
+   reading order everywhere. */
 @media (min-width: 1100px) {
   .gml-ar { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-areas: 'req dec' 'hist dec'; align-items: start; }
+  .gml-ar:has(> .gml-ar-att) { grid-template-areas: 'req dec' 'att dec' 'hist dec'; }
   .gml-ar-req { grid-area: req; }
+  .gml-ar-att { grid-area: att; }
   .gml-ar-hist { grid-area: hist; }
   .gml-ar-dec { grid-area: dec; position: sticky; top: 88px; }
 }

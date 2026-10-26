@@ -189,8 +189,8 @@ async function main() {
           )
         : null,
       // _post/024's triggers hold these two against teachers writes. Against enrolment
-      // writes the grid's rules hold the second; nothing yet stops the grid deleting or
-      // moving an active teacher's only RTT enrolment, which the first then reports.
+      // writes the grid's and CSV's rules hold both: no open RTT enrolment for an inactive
+      // teacher, and an active teacher's RTT enrolment is never deleted or moved (L-9).
       activeTeachersWithoutRttEnrolment: hasEnrolments
         ? Number(await one(`SELECT count(*) FROM teachers t WHERE t.active AND ${noRttEnrolment}`))
         : null,
@@ -199,6 +199,12 @@ async function main() {
             await one(`SELECT count(*) FROM programme_enrolments e JOIN teachers t ON t.id = e.teacher_id
                        WHERE NOT t.active AND e.programme_id = '${RTT}' AND e.status IN ('active', 'paused')`),
           )
+        : null,
+      // The designation text and the completion tables both arrive with 0051. No
+      // constraint holds this one: _post/023 carried the old list over, and every
+      // designation write since (grid, CSV, her own edit) clears designation_id.
+      designationsNotCarriedOver: (await exists("public.enrolment_completions"))
+        ? Number(await one("SELECT count(*) FROM ascend_participants WHERE designation_id IS NOT NULL AND designation IS NULL"))
         : null,
       completionsLiveTwice: (await exists("public.enrolment_completions"))
         ? Number(

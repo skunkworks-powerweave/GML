@@ -961,25 +961,11 @@
         "code": "A short code, e.g. LA for Ladakh."
       }
     },
-    "designations": {
-      "label": "Designations",
-      "columns": {
-        "label": "Designation",
-        "sequence": "Order",
-        "active": "Active",
-        "createdAt": "Created"
-      },
-      "help": {
-        "sequence": "Lowest first in the lists.",
-        "active": "Set to No to stop offering it; profiles that hold it keep it."
-      }
-    },
     "ascend-participants": {
       "label": "ASCEND participants",
       "columns": {
         "fullName": "Name",
         "phone": "Phone",
-        "designationId": "Designation",
         "designation": "Designation",
         "institutionKind": "Works at",
         "schoolId": "School",
@@ -1007,7 +993,6 @@
         "zoneId": "Filled in from the school. Without a school, pick a zone to fill in its district and State.",
         "districtId": "Filled in from the zone. Without a zone, pick a district to fill in its State.",
         "stateId": "Filled in from the district.",
-        "designationId": "A description of her position. It never gives or limits access.",
         "designation": "Her position in her own words (Headmaster, ZEO, ZRP, Principal, DIET Coordinator ...). It never gives or limits access.",
         "roleJoinedYear": "Not later than this year.",
         "expectedRetirementYear": "Not before the year she joined the role.",
@@ -1149,6 +1134,7 @@
     "enrolmentParticipantInRtt": "{programme} enrols teachers, not ASCEND participants. Choose the teacher instead.",
     "enrolmentTeacherInTracking": "{programme} enrols ASCEND participants, not teachers. A teacher who leads a school joins through an ASCEND participant profile linked to her login.",
     "enrolmentTeacherInactive": "This teacher's record is inactive, so she cannot have an open RTT enrolment. Reactivate the teacher first; her enrolment then reopens by itself.",
+    "enrolmentRttStays": "An RTT enrolment stays in RTT and with its teacher, so that an active teacher always has one. Withdraw it instead, and add a new enrolment for the other programme or person.",
     "enrolmentOwnStatus": "This is your own enrolment: another administrator changes its status.",
     "enrolmentOutcomeReason": "Write the reason for this outcome (or for correcting it) in Reason.",
     "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
@@ -1323,6 +1309,8 @@
     "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
     "programmeWorkflowInUse": "This programme has {count, plural, one {# enrolment} other {# enrolments}}, so its workflow cannot be changed: they were set up under the workflow it has now.",
     "enrolmentHasPhases": "This enrolment has {count, plural, one {# phase record} other {# phase records}}. Delete {count, plural, one {it} other {them}} first, under Enrolment phases, so each removal is recorded.",
+    "enrolmentRttActiveTeacher": "An active teacher always has an RTT enrolment, so this one cannot be deleted. Withdraw it instead, or deactivate the teacher.",
+    "enrolmentRttClosedKept": "An active teacher always keeps an RTT enrolment, so a closed one of hers is deleted only while she has an open one. Set another of her RTT enrolments to active first, or deactivate the teacher.",
     "postingOpen": "This is the teacher's current posting, so it cannot be deleted here. Use Transfer on the teacher's postings page to end it, or Correct the current school if it is wrong.",
     "certificationUndeletable": "A certification is evidence and is not deleted. To end it, use Revoke beside it, with a reason.",
     "certificationRevoked": "This certification was revoked, so it is history and is not edited. Record a new certification if the person is certified again.",

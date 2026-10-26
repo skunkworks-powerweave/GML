@@ -6,16 +6,20 @@
 // ./actions.ts, which audits each change in its own transaction and comes back
 // here with ?done= or ?error= (fixed codes, listed below, never text).
 // Years only (BD-2): a posting has a start and an end year, and NULL start
-// means "years to be confirmed".
+// means "years to be confirmed". The RTT subjects she started before a move
+// stay open to her (AP-B); a card lists them (lib/rtt/scope.ts keptRttSubjects).
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@gml/db";
 import { districts, schools, teachers, zones } from "@gml/db/schema";
+import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
+import { keptRttSubjects } from "@/lib/rtt/scope";
 import { postingHistory, postingYearOptions } from "@/lib/teachers/postings";
 import { addEarlierAction, correctAction, transferAction } from "./actions";
 
@@ -99,7 +103,7 @@ export default async function TeacherPostingsPage({
     .limit(1);
   if (!teacher) notFound();
 
-  const [history, schoolRows] = await Promise.all([
+  const [history, schoolRows, kept] = await Promise.all([
     postingHistory(db, id),
     db
       .select({ id: schools.id, name: schools.name, code: schools.code, zone: zones.name, district: districts.name })
@@ -107,7 +111,9 @@ export default async function TeacherPostingsPage({
       .innerJoin(zones, eq(zones.id, schools.zoneId))
       .innerJoin(districts, eq(districts.id, zones.districtId))
       .orderBy(asc(districts.name), asc(zones.name), asc(schools.name)),
+    keptRttSubjects(db, id),
   ]);
+  const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const options: Option[] = schoolRows.map((s) => ({ id: s.id, label: `${s.name} (${s.code}) · ${s.zone} · ${s.district}` }));
   const elsewhere = options.filter((o) => o.id !== teacher.schoolId);
   const current = schoolRows.find((s) => s.id === teacher.schoolId);
@@ -207,6 +213,23 @@ export default async function TeacherPostingsPage({
           </table>
         )}
       </section>
+
+      {kept.length > 0 ? (
+        <section className="card card-hi" style={{ padding: 14 }} data-testid="kept-learning">
+          <h2 style={{ fontWeight: 600, fontSize: 14 }}>{t("kept.title")}</h2>
+          <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "4px 0 12px" }}>{t("kept.intro")}</p>
+          <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4, fontSize: 13 }}>
+            {kept.map((s) => (
+              <li key={s.id}>
+                {t("kept.item", {
+                  subject: s.name,
+                  date: s.firstAt.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }),
+                })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <Card title={t("transfer.title")} help={t("transfer.help")} action={transferAction} teacherId={id} submit={t("transfer.submit")}>
         <div style={grid}>

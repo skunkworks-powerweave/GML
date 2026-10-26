@@ -7,6 +7,10 @@
 // as a redirect: ?done=<what happened> or ?error=<why not>, both fixed codes the
 // page turns into a sentence in the administrator's language -- never text from
 // the URL. Only programme_admin and super_admin reach any of this.
+//
+// A transfer and a correction also record keptSubjectIds: the RTT subjects she
+// had started that her new place does not teach, which stay open to her
+// (AP-B, lib/rtt/scope.ts). Read inside the transaction, after the move.
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -15,6 +19,7 @@ import { db } from "@gml/db";
 import { requireRole } from "@/lib/guards";
 import { recordAuditTx } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
+import { keptRttSubjects } from "@/lib/rtt/scope";
 import { addPastPosting, correctCurrentSchool, PostingRefused, transferTeacher } from "@/lib/teachers/postings";
 
 const ADMINS = ["programme_admin", "super_admin"] as const;
@@ -88,6 +93,7 @@ export async function transferAction(formData: FormData): Promise<void> {
         closedPostingId: result.closedPostingId,
         openedPostingId: result.openedPostingId,
         removedClassLinks: result.removedClassLinkIds.length,
+        keptSubjectIds: (await keptRttSubjects(tx, teacherId)).map((s) => s.id),
       },
     });
   });
@@ -106,6 +112,7 @@ export async function correctAction(formData: FormData): Promise<void> {
         toSchoolId: input.schoolId,
         correctedPostingId: result.correctedPostingId,
         removedClassLinks: result.removedClassLinkIds.length,
+        keptSubjectIds: (await keptRttSubjects(tx, teacherId)).map((s) => s.id),
       },
     });
   });

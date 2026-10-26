@@ -87,7 +87,7 @@
     "closed": "This enrolment has ended. You can read your attempts here but not add to them.",
     "due": "Due {date}",
     "review": {
-      "yes": "A programme administrator reviews it",
+      "yes": "An administrator or your cohort's trainer reviews it",
       "no": "Not reviewed"
     },
     "kind": {
@@ -148,7 +148,7 @@
   "profile": {
     "metaTitle": "My profile",
     "title": "My profile",
-    "intro": "This is what is on record about you. To correct anything, ask your programme coordinator.",
+    "intro": "This is what is on record about you. You can change your designation here; to correct anything else, ask your programme coordinator.",
     "back": "← My programmes",
     "notGiven": "Not given",
     "notApplicable": "Not applicable",

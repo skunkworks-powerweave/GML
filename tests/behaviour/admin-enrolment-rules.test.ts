@@ -1,6 +1,7 @@
 // The Programme enrolments grid's rules about WHO moves a status and WHY
-// (spec 172 AP-J, SEC-7; area 2 section 4; area 1 A.9), and the grid's
-// non-blocking notices (area 2 section 3.2).
+// (spec 172 AP-J, SEC-7; area 2 section 4; area 1 A.9), the RTT enrolment an
+// active teacher keeps (PLAN L-9), the sentences a refused grid delete shows
+// (PLAN L-8), and the grid's non-blocking notices (area 2 section 3.2).
 //
 // ── WHAT MUST HOLD ───────────────────────────────────────────────────────────
 //
@@ -16,6 +17,16 @@
 //   - an inactive teacher has no open RTT enrolment: a grid add, a reopening edit
 //     and a CSV line are refused on the teacher, also when her deactivation
 //     commits while the edit is judged;
+//   - an active teacher always has an RTT enrolment (the catalog check's first
+//     invariant): her open one is not deleted, one row or in bulk, a closed one
+//     only while she has an open one (so no batch takes them all), and no RTT
+//     enrolment is moved to another programme or person by the grid or a CSV;
+//     a move between RTT's cohorts stays allowed, and once she is inactive her
+//     enrolment may be deleted;
+//   - a grid delete the database refuses for a completion record, or for a
+//     phase a completion rule lists, shows that rule's own sentence (one row or
+//     in bulk); another table still referencing the row is still named; and
+//     her own closed enrolment's refused delete says it is hers;
 //   - each refusal is a sentence in English, Hindi and Bhoti;
 //   - an entity's notices come back translated after a save, and a failing
 //     notice never fails the save.
@@ -124,8 +135,11 @@ async function world(f: Fixture, t: string): Promise<World> {
   const prog = await f.row("programmes", { code: progCode, name: `Other ${t}`, workflow: "tracking" });
   const cohortCode = `C${code}`;
   const cohort = await f.row("cohorts", { programme_id: prog, code: cohortCode, label: `Other cohort ${t}` });
-  // Enrolments go before the people and cohorts they hang off.
+  // Enrolments go before the people and cohorts they hang off, and the teachers
+  // are deactivated before that, so no other file's catalog check sees an active
+  // teacher without her RTT enrolment (defers run last-registered first).
   f.defer(`DELETE FROM programme_enrolments WHERE teacher_id = ANY($1::uuid[])`, [[ownTeacher, inactive]]);
+  f.defer(`UPDATE teachers SET active = false WHERE id = ANY($1::uuid[])`, [[ownTeacher, inactive]]);
   f.defer(`DELETE FROM programme_enrolments WHERE ascend_participant_id = ANY($1::uuid[])`, [[ownParticipant, participant]]);
   // Her RTT enrolment: the automatic one where the database makes it, else one made here.
   const found = (await f.c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [ownTeacher, RTT_ALL])).rows[0];
@@ -466,6 +480,194 @@ test("A.9: a reopening edit waits for a deactivation of the teacher under way, a
       });
       assert.equal((await statusOf(f, id)).status, "withdrawn", "nothing reopened");
     } finally {
+      await f.cleanup();
+    }
+  });
+});
+
+/** The grid page's red banner for this query, as text, or null without one. */
+async function banner(entity: string, query: URLSearchParams): Promise<string | null> {
+  const { render, withAppRouter, decodeEntities } = await import("./_ui.js");
+  const { default: AdminGridPage } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
+  request.cookies = { "gml-device": "desktop" };
+  const html = await render(
+    withAppRouter(await AdminGridPage({ params: Promise.resolve({ entity }), searchParams: Promise.resolve(Object.fromEntries(query)) })),
+  );
+  const m = /data-testid="grid-error"[^>]*>([^<]*)</.exec(html);
+  return m ? decodeEntities(m[1]!) : null;
+}
+
+/** Where a grid delete of `rowIds` sent the operator: one row, or the bulk toolbar's. */
+async function deleted(entity: string, rowIds: string[], bulk = false): Promise<URLSearchParams | null> {
+  const { deleteRowAction, bulkDeleteAction } = await actions();
+  const location = await redirectOf(
+    bulk ? bulkDeleteAction(form({ entitySlug: entity, rowIds })) : deleteRowAction(form({ entitySlug: entity, rowId: rowIds[0]! })),
+  );
+  return location === null ? null : new URL(location, "http://x").searchParams;
+}
+
+test("L-9: an active teacher keeps her RTT enrolment: it is not deleted, nor moved to another programme or person, in the grid or a CSV", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("er-keep");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const code = t.replace(/[^a-z0-9]/gi, "").slice(-8).toUpperCase();
+      // A second RTT cohort, made before the teachers so that it is removed after their enrolments.
+      const intake = await f.row("cohorts", { programme_id: RTT, code: `I${code}`, label: `Intake ${t}` });
+      const school = (await c.query(`SELECT school_id FROM teachers WHERE id = $1`, [w.inactive])).rows[0].school_id;
+      const padma = await f.row("teachers", { school_id: school, full_name: `Padma ${t}` });
+      const sonam = await f.row("teachers", { school_id: school, full_name: `Sonam ${t}` });
+      // Each one's RTT enrolment: the automatic one where the database makes it, else one made here.
+      const rttOf = async (teacher: string): Promise<string> =>
+        (await c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [teacher, RTT_ALL])).rows[0]?.id ??
+        (
+          await c.query(
+            `INSERT INTO programme_enrolments (programme_id, cohort_id, teacher_id, status) VALUES ($1, $2, $3, 'active') RETURNING id`,
+            [RTT, RTT_ALL, teacher],
+          )
+        ).rows[0].id;
+      const own = await rttOf(padma);
+      // Sonam's is closed, in the intake: nothing but this rule stops Padma's from becoming hers.
+      await c.query(`UPDATE programme_enrolments SET cohort_id = $2, status = 'withdrawn', ended_on = '2026-09-30' WHERE id = $1`, [await rttOf(sonam), intake]);
+      const where = async () =>
+        (await c.query(`SELECT programme_id, cohort_id, teacher_id, ascend_participant_id, status FROM programme_enrolments WHERE id = $1`, [own])).rows[0];
+      signIn({ id: w.other, role: "super_admin" });
+
+      for (const locale of LOCALES) {
+        request.locale = locale;
+        const stays = msg(locale, "validation.enrolmentRttStays");
+        const kept = msg(locale, "guard.enrolmentRttActiveTeacher");
+        // To an ASCEND programme, as a participant's: everything else about the row passes.
+        const away = await edit(f, own, { programmeId: w.prog, cohortId: w.cohort, teacherId: "", ascendParticipantId: w.participant });
+        assert.equal(away.fieldErrors?.programmeId, stays, `${locale}: another programme: ${JSON.stringify(away)}`);
+        const given = await edit(f, own, { teacherId: sonam });
+        assert.equal(given.fieldErrors?.teacherId, stays, `${locale}: another teacher: ${JSON.stringify(given)}`);
+        const file = [
+          "id,programmeId,cohortId,teacherId,ascendParticipantId",
+          `${own},${w.prog},${w.cohort},,${w.participant}`,
+          `${own},${RTT},${RTT_ALL},${sonam},`,
+        ].join("\n");
+        const r = await importCsv("programme-enrolments", file);
+        assert.equal(r.updated, 0, `${locale}: ${JSON.stringify(r)}`);
+        assert.deepEqual(r.errors.map((e) => [e.row, e.message]), [[2, `programmeId: ${stays}`], [3, `teacherId: ${stays}`]], `${locale}: ${JSON.stringify(r.errors)}`);
+        // Deleted, one row or in bulk: refused, and the page says why.
+        for (const bulk of [false, true]) {
+          const query = await deleted("programme-enrolments", [own], bulk);
+          assert.equal(query?.get("error"), "locked", `${locale}: ${bulk ? "bulk" : "one row"}: ${String(query)}`);
+          assert.equal(await banner("programme-enrolments", query!), kept, `${locale}: ${bulk ? "bulk" : "one row"}`);
+        }
+        if (locale !== "en") assert.notEqual(stays, msg("en", "validation.enrolmentRttStays"), `${locale}: English leaked`);
+        if (locale !== "en") assert.notEqual(kept, msg("en", "guard.enrolmentRttActiveTeacher"), `${locale}: English leaked`);
+      }
+      request.locale = "en";
+      assert.deepEqual(await where(), { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: padma, ascend_participant_id: null, status: "active" }, "nothing moved");
+
+      // Withdrawn, beside no open one, it is still not deleted, and the page does not say to
+      // withdraw it; moving between RTT's cohorts stays allowed.
+      assert.equal((await edit(f, own, { status: "withdrawn", endedOn: "2026-10-20" })).ok, true);
+      for (const locale of LOCALES) {
+        request.locale = locale;
+        const closed = msg(locale, "guard.enrolmentRttClosedKept");
+        const query = await deleted("programme-enrolments", [own]);
+        assert.equal(query?.get("error"), "locked", `${locale}: withdrawn, still refused`);
+        assert.equal(await banner("programme-enrolments", query!), closed, `${locale}: withdrawn`);
+        if (locale !== "en") assert.notEqual(closed, msg("en", "guard.enrolmentRttClosedKept"), `${locale}: English leaked`);
+      }
+      request.locale = "en";
+      const moved = await edit(f, own, { cohortId: intake });
+      assert.equal(moved.ok, true, JSON.stringify(moved));
+      // A second RTT enrolment, added by mistake and closed. Beside no open one neither goes, one
+      // row or both in bulk: each guard would see the other, and the batch would take both.
+      const mistaken = (
+        await c.query(
+          `INSERT INTO programme_enrolments (programme_id, cohort_id, teacher_id, status, ended_on)
+           VALUES ($1, $2, $3, 'withdrawn', '2026-10-01') RETURNING id`,
+          [RTT, RTT_ALL, padma],
+        )
+      ).rows[0].id as string;
+      assert.equal((await deleted("programme-enrolments", [mistaken]))?.get("error"), "locked", "the mistaken one, beside no open one");
+      assert.equal((await deleted("programme-enrolments", [own, mistaken], true))?.get("error"), "locked", "both closed, in bulk");
+      // Her own reopened, the mistaken one goes; the open one never, even in bulk beside it.
+      assert.equal((await edit(f, own, { status: "active", endedOn: "" })).ok, true);
+      const both = await deleted("programme-enrolments", [own, mistaken], true);
+      assert.deepEqual([both?.get("error"), both?.get("row")], ["locked", own], "in bulk, the open one is refused");
+      assert.equal(await deleted("programme-enrolments", [mistaken]), null, "the mistaken one, beside her open one");
+      const left = (await c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND programme_id = $2`, [padma, RTT])).rows;
+      assert.deepEqual(left.map((r) => r.id), [own], "only the mistaken one went");
+      // Once she is inactive, it may go.
+      await c.query(`UPDATE teachers SET active = false WHERE id = $1`, [padma]);
+      assert.equal(await deleted("programme-enrolments", [own]), null, "an inactive teacher's RTT enrolment is deleted");
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM programme_enrolments WHERE id = $1`, [own])).rows[0].n, 0);
+    } finally {
+      request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+test("L-8: a grid delete refused for a completion record or a phase a rule lists says why; her own closed enrolment's says it is hers", { skip }, async () => {
+  await withClient(async (c) => {
+    const t = tag("er-del");
+    const f = fixture(c, t);
+    try {
+      const w = await world(f, t);
+      const code = t.replace(/[^a-z0-9]/gi, "").slice(-8).toUpperCase();
+      // A completion recorded on a participant's enrolment, and a phase a completion rule lists.
+      const done = await f.row("programme_enrolments", {
+        programme_id: w.prog, cohort_id: w.cohort, ascend_participant_id: w.participant, status: "completed", ended_on: "2026-10-20", status_reason: "all phases done",
+      });
+      await f.row("enrolment_completions", {
+        enrolment_id: done, programme_id: w.prog, method: "admin", closed_enrolment: true, reason: "all phases done", recorded_by_user_id: w.other,
+      });
+      const phase = await f.row("phases", { label: `Q ${code}`.slice(0, 24), sequence: 1, programme_id: w.prog });
+      const rule = await f.row("completion_rules", { programme_id: w.prog, label: `Rule ${t}`, closes_enrolment: false });
+      await f.row("completion_rule_items", { rule_id: rule, programme_id: w.prog, phase_id: phase });
+      // A cohort an RTT session still uses: a composite key whose sentence is about a write, so the table is named.
+      const used = await f.row("cohorts", { programme_id: w.prog, code: `U${code}`, label: `Used cohort ${t}` });
+      await f.row("rtt_sessions", { programme_id: w.prog, cohort_id: used, sequence: 1, title: `S1 ${t}`, scheduled_at: new Date() });
+      // Her own outcome, recorded by another administrator.
+      const hers = await f.row("programme_enrolments", {
+        programme_id: w.prog, cohort_id: w.cohort, ascend_participant_id: w.ownParticipant, status: "completed", ended_on: "2026-10-20", status_reason: "all phases done",
+      });
+
+      for (const locale of LOCALES) {
+        request.locale = locale;
+        signIn({ id: w.other, role: "super_admin" });
+        for (const bulk of [false, true]) {
+          const how = `${locale}, ${bulk ? "bulk" : "one row"}`;
+          const completion = await deleted("programme-enrolments", [done], bulk);
+          assert.deepEqual(Object.fromEntries(completion ?? []), { error: "refused", constraint: "enrolment_completions_enrolment_fk" }, how);
+          assert.equal(await banner("programme-enrolments", completion!), msg(locale, "dbError.enrolmentHasCompletion"), how);
+          const listed = await deleted("phases", [phase], bulk);
+          assert.deepEqual(Object.fromEntries(listed ?? []), { error: "refused", constraint: "completion_rule_items_phase_fk" }, how);
+          assert.equal(await banner("phases", listed!), msg(locale, "dbError.completionItemLink"), how);
+          const referenced = await deleted("cohorts", [used], bulk);
+          assert.deepEqual(Object.fromEntries(referenced ?? []), { error: "still_referenced", ref: "rtt_sessions" }, how);
+          assert.equal(
+            await banner("cohorts", referenced!),
+            msg(locale, "grid.errors.stillReferencedBy").replace("{entity}", msg(locale, "entities.rtt-sessions.label")),
+            how,
+          );
+        }
+        // Only a constraint admin/db-errors.ts maps names a sentence; anything else in the URL is unknown.
+        for (const constraint of ["no_such_fk", "__proto__", "constructor"]) {
+          const forged = await banner("phases", new URLSearchParams({ error: "refused", constraint }));
+          assert.equal(forged, msg(locale, "grid.errors.unknown"), `${locale}: ?constraint=${constraint}`);
+        }
+        // Her own closed enrolment: the page asks the guard again as her.
+        signIn({ id: w.admin, role: "programme_admin" });
+        const own = await deleted("programme-enrolments", [hers]);
+        assert.equal(own?.get("error"), "locked", locale);
+        assert.equal(await banner("programme-enrolments", own!), msg(locale, "validation.enrolmentOwnStatus"), locale);
+        if (locale !== "en") assert.notEqual(msg(locale, "dbError.enrolmentHasCompletion"), msg("en", "dbError.enrolmentHasCompletion"), `${locale}: English leaked`);
+      }
+      const left = (await c.query(`SELECT count(*)::int AS n FROM programme_enrolments WHERE id = ANY($1::uuid[])`, [[done, hers]])).rows[0].n;
+      assert.equal(left, 2, "both enrolments stand");
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM phases WHERE id = $1`, [phase])).rows[0].n, 1, "the phase stands");
+    } finally {
+      request.locale = "en";
       await f.cleanup();
     }
   });

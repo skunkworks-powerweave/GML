@@ -1,6 +1,8 @@
-// /programmes/profile -- an ASCEND participant's own profile, read-only
-// (spec 172, R5: AS-08). Her own ascend_participants row, found by user_id; no
-// id comes from the URL. The designation describes her and grants nothing.
+// /programmes/profile -- an ASCEND participant's own profile (spec 172, R5:
+// AS-08). Her own ascend_participants row, found by user_id; no id comes from
+// the URL. Read-only but for her designation, which she writes herself
+// (actions.ts); it describes her and grants nothing. ?done= and ?error= are the
+// action's fixed result codes; any other value is ignored.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +10,9 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
+import { SubmitButton } from "@/components/SubmitButton";
 import { myParticipant } from "@/lib/programmes/participant";
+import { saveMyDesignationAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +20,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("programmes"))("profile.metaTitle") };
 }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ done?: string | string[]; error?: string | string[] }> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const me = await myParticipant(db, session.user.id);
   if (!me) notFound();
   const t = await getTranslations("programmes.profile");
+  const sp = await searchParams;
 
   const place =
     me.institutionKind === "school" ? me.school : me.institutionKind === "institution" ? me.institutionName : t("notApplicable");
@@ -59,6 +64,24 @@ export default async function ProfilePage() {
             </div>
           ))}
         </dl>
+        <form action={saveMyDesignationAction} className="card" data-designation-form style={{ margin: "14px 0 0", padding: 14, display: "grid", gap: 8 }}>
+          {sp.error === "invalid" ? (
+            <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--rust)" }}>
+              {t("designationForm.invalid")}
+            </p>
+          ) : sp.done === "saved" ? (
+            <p role="status" style={{ margin: 0, fontSize: 13 }}>
+              {t("designationForm.saved")}
+            </p>
+          ) : null}
+          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+            {t("designationForm.label")}
+            <input type="text" name="designation" defaultValue={me.designation ?? ""} maxLength={120} className="text" />
+          </label>
+          <div>
+            <SubmitButton className="btn btn-primary">{t("designationForm.save")}</SubmitButton>
+          </div>
+        </form>
       </div>
     </div>
   );

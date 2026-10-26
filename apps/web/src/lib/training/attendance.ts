@@ -21,7 +21,6 @@ import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   ascendParticipants,
   cohorts,
-  designations,
   districts,
   programmeEnrolments,
   programmes,
@@ -109,7 +108,7 @@ export async function cohortRoster(
       hindiName: sql<string | null>`coalesce(${ascendParticipants.hindiName}, ${teachers.hindiName})`,
       institution: sql<string | null>`coalesce(${schools.name}, ${ascendParticipants.institutionName})`,
       place: sql<string | null>`coalesce(${zones.name}, ${districts.name})`,
-      designation: designations.label,
+      designation: ascendParticipants.designation,
       trainingLanguage: ascendParticipants.preferredTrainingLanguage,
       status: rttAttendance.status,
       markedAt: rttAttendance.markedAt,
@@ -123,7 +122,6 @@ export async function cohortRoster(
     .leftJoin(schools, eq(schools.id, sql`coalesce(${ascendParticipants.schoolId}, ${teachers.schoolId})`))
     .leftJoin(zones, eq(zones.id, sql`coalesce(${ascendParticipants.zoneId}, ${schools.zoneId})`))
     .leftJoin(districts, eq(districts.id, ascendParticipants.districtId))
-    .leftJoin(designations, eq(designations.id, ascendParticipants.designationId))
     .leftJoin(rttAttendance, and(eq(rttAttendance.enrolmentId, programmeEnrolments.id), eq(rttAttendance.rttSessionId, session.id)))
     .leftJoin(users, eq(users.id, rttAttendance.markedByUserId))
     .where(
