@@ -34,12 +34,11 @@ export function fixture(c: Client, t: string): Fixture {
     );
     const id = rows[0].id as string;
     undo.push([`DELETE FROM ${table} WHERE id = $1`, [id]]);
-    // Her RTT enrolment (_post/024) goes first, even one whose status a test moved.
-    // She is deactivated before that, so no other file's catalog check sees an
-    // active teacher without one.
+    // Her enrolments (_post/024's RTT one too, whatever its status) go in the same
+    // statement that deactivates her, so no other file's catalog check sees an active
+    // teacher without an RTT enrolment or, in replica mode, an inactive one with one.
     if (table === "teachers") {
-      undo.push([`DELETE FROM programme_enrolments WHERE teacher_id = $1`, [id]]);
-      undo.push([`UPDATE teachers SET active = false WHERE id = $1`, [id]]);
+      undo.push([`WITH gone AS (DELETE FROM programme_enrolments WHERE teacher_id = $1) UPDATE teachers SET active = false WHERE id = $1`, [id]]);
     }
     return id;
   };

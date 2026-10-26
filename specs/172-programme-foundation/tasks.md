@@ -171,13 +171,13 @@ The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026")
 | 2 | RG1 Grid: rules that know the acting admin; no self-completion through Status | J | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
 | 2 | DE Database sentences for the new constraints; the reviewer flag; programme roles revoked, not deleted (L-3) | E, J | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
 | 2 | RS Repository subject counts and resource subject lists (L-4) | M | DONE (merged 85eccb2; W2 gate green, one parallel-only test race fixed by the lead) |
-| 3 | J1 Completion rules in SQL (`_post/025`), nightly sweep | J | PLANNED |
-| 3 | RG2 Grid row scope: draft plans hidden from the admin grids | M | PLANNED |
-| 3 | B Learning already started stays open after a transfer | B | PLANNED |
-| 3 | H Free-text designation | H | PLANNED |
-| 3 | G Consent retention: metadata, expiry, dry run, gated deletion (off) | G | PLANNED |
-| 3 | E2 Approvals pages for assigned trainers | E | PLANNED |
-| 3 | F2 Certification eligibility warning (never blocks) | F | PLANNED |
+| 3 | J1 Completion rules in SQL (`_post/025`), nightly sweep | J | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | RG2 Grid row scope: draft plans hidden from the admin grids | M | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | B Learning already started stays open after a transfer | B | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | H Free-text designation | H | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | G Consent retention: metadata, expiry, dry run, gated deletion (off) | G | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | E2 Approvals pages for assigned trainers | E | DONE (merged 80eb1ab; lead merge fixes L-16) |
+| 3 | F2 Certification eligibility warning (never blocks) | F | DONE (merged 80eb1ab; lead merge fixes L-16) |
 | 4 | J2 Completion configuration grid | J | PLANNED |
 | 4 | J3 Completion in the app: status, reasons, revoke, recheck, CSV | J | PLANNED |
 | 4 | I Bulk participant onboarding (CSV) | I | PLANNED |
