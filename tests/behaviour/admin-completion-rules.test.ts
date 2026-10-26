@@ -76,7 +76,7 @@ const msg = (locale: Locale, key: string): string => {
 };
 const NO_NAMES = /violates|constraint|completion_rule|_fk\b|_uq\b|_check\b/i;
 
-type State = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
+type State = { ok?: boolean; error?: string; fields?: Record<string, string>; fieldErrors?: Record<string, string> };
 const create = async (slug: string, values: Record<string, string>): Promise<State> =>
   (await (await actions()).createRowAction(undefined, form({ entitySlug: slug, ...values }))) as State;
 const update = async (slug: string, rowId: string, values: Record<string, string>): Promise<State> =>
@@ -673,8 +673,11 @@ test("a rule that asks for attendance lists a session to be turned on (with none
       await makeItem(c, rule, "phaseId", w.phase1);
       const isOn = async () => (await ruleRow(c, rule))!.active as boolean;
 
-      const refused = await editRule(c, rule, { active: "true" });
+      const refused = await editRule(c, rule, { active: "true", label: `Renamed ${t}` });
       assert.equal(refused.error, validation.completionRuleNoSessions, JSON.stringify(refused));
+      // A refused turn-on keeps what she typed, so the form does not fall back to the stored row.
+      assert.equal(refused.fields?.label, `Renamed ${t}`);
+      assert.equal(refused.fields?.active, "true");
       assert.equal(await isOn(), false);
       const viaCsv = await importCsv("completion-rules", ["id,active", `${rule},true`].join("\n"));
       assert.equal(viaCsv.updated, 0, JSON.stringify(viaCsv));
