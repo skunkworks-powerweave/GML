@@ -133,10 +133,11 @@ async function catalog(c: Client, schema: string): Promise<Set<string>> {
   )) {
     out.add(`index ${unqualify(r.def)}`);
   }
+  // A _post constraint trigger (contype 't') is a trigger, which drizzle neither declares nor diffs.
   for (const r of await q(
     `SELECT t.relname, co.conname, pg_get_constraintdef(co.oid) AS def FROM pg_constraint co
        JOIN pg_class t ON t.oid = co.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
-      WHERE n.nspname = $1 AND ${own}`,
+      WHERE n.nspname = $1 AND co.contype <> 't' AND ${own}`,
   )) {
     out.add(`constraint ${r.relname}.${r.conname} ${unqualify(r.def)}`);
   }
