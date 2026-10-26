@@ -63,6 +63,30 @@ async function cohortOf(db: AdminDb, field: "assignmentId" | "rttSessionId", id:
   return found ? found.cohortId : undefined;
 }
 
+/**
+ * A task or session an ON rule lists keeps its cohort (the rules of assignments.ts and
+ * rtt-sessions.ts): the completion SQL (_post/025) leaves out one of another cohort than the
+ * person's, and would complete people without it. Every rule that lists it is read FOR SHARE,
+ * and then whether it is on, so a rule being turned on commits first and is seen, and one turned
+ * on after waits and sees the move.
+ */
+export async function cohortHeldByOnRule(
+  db: AdminDb,
+  field: "assignmentId" | "rttSessionId",
+  row: Record<string, unknown>,
+  before?: Record<string, unknown>,
+): Promise<AdminMessage | null> {
+  // The same cohort however it was typed (a CSV may not use the database's case).
+  if (!before || !("cohortId" in row) || String(row.cohortId ?? "").toLowerCase() === String(before.cohortId ?? "").toLowerCase()) return null;
+  const rules = await db
+    .select({ active: completionRules.active })
+    .from(completionRuleItems)
+    .innerJoin(completionRules, eq(completionRules.id, completionRuleItems.ruleId))
+    .where(eq(completionRuleItems[field], String(before.id)))
+    .for("share", { of: completionRules });
+  return rules.some((r) => r.active) ? { key: "validation.completionItemRuleActive" } : null;
+}
+
 async function itemRules(
   db: AdminDb,
   row: Record<string, unknown>,

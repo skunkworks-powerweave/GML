@@ -3,6 +3,7 @@ import { count, eq } from "drizzle-orm";
 import { ASSIGNMENT_KINDS, assignmentSubmissions, assignments, cohorts, phases, programmes } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
+import { cohortHeldByOnRule } from "./completion-rule-items";
 
 // A task set for a programme, or one of its cohorts (spec 172, AS-10/AS-11):
 // an assignment, a reflection, evidence of practice, a capstone. Participants
@@ -11,7 +12,8 @@ import { touches } from "../rules";
 // indicators (AR-01). The cohort and phase must be the programme's own -- the
 // composite foreign keys hold that, and this says it in words first. Once a task
 // has an attempt its review rule, cohort and programme are fixed (_post/022,
-// DB-9; db-errors.ts says it): close the task and set a new one.
+// DB-9; db-errors.ts says it): close the task and set a new one. While an ON
+// completion rule lists it, its cohort is fixed too (completion-rule-items.ts).
 // Test: tests/behaviour/admin-assignments.test.ts.
 
 async function assignmentRules(
@@ -37,6 +39,8 @@ async function assignmentRules(
     const [phase] = await db.select({ programmeId: phases.programmeId }).from(phases).where(eq(phases.id, row.phaseId)).limit(1);
     if (phase && phase.programmeId !== programmeId) problems.phaseId = { key: "validation.assignmentPhaseOfOtherProgramme" };
   }
+  const held = await cohortHeldByOnRule(db, "assignmentId", row, before);
+  if (held) problems.cohortId ??= held;
   return Object.keys(problems).length ? problems : null;
 }
 

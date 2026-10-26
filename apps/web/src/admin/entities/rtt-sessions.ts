@@ -6,6 +6,7 @@ import { webLink } from "../../lib/rtt/links";
 import { isBlank } from "../../lib/learner-placement";
 import { touches } from "../rules";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+import { cohortHeldByOnRule } from "./completion-rule-items";
 
 // RTT sessions — the webinars, live quizzes and asynchronous units that make up
 // a training subject, and (spec 172, migration 0047) the training sessions of
@@ -25,7 +26,8 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 // shape is the database's rtt_sessions_programme_shape, said in words
 // (validate): an RTT session names its subject; a session of any other
 // programme has no subject and belongs to a cohort of that programme, and its
-// phase, if any, is that programme's.
+// phase, if any, is that programme's. While an ON completion rule lists a
+// session, its cohort is fixed (completion-rule-items.ts).
 //
 // A session is CANCELLED, not deleted: set the status to cancelled, with a
 // reason, on an existing session. The server stamps when and by whom
@@ -72,6 +74,8 @@ async function sessionRules(
       problems.phaseId = { key: "validation.sessionPhaseOfOtherProgramme", values: { programme: own?.code ?? "" } };
     }
   }
+  const held = await cohortHeldByOnRule(db, "rttSessionId", row, before);
+  if (held) problems.cohortId ??= held;
   return Object.keys(problems).length ? problems : null;
 }
 
