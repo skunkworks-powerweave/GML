@@ -14,7 +14,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@gml/db";
 import { resources, resourceSubjects, subjects } from "@gml/db/schema";
 import { auth } from "@/auth";
@@ -75,9 +75,11 @@ export default async function RepoResourcesIndexPage({
   const qRaw = (sp.q ?? "").slice(0, SEARCH_Q_MAX);
   const qFilter = qRaw.trim().length > 0 ? qRaw.trim() : null;
 
-  // One round-trip: resources + per-row jsonb_agg of (id, name) subject pairs.
-  // Eval'd per row in Postgres; library is <500 docs in practice so cost is fine.
-  const rows = await db
+  // The resources, then the subjects of the listed ones in one query, merged
+  // here. Not a correlated subquery in the select list: Drizzle drops the table
+  // name from columns in a single-table select, so it rendered
+  // WHERE "resource_id" = "id" and found no subject for any resource.
+  const listed = await db
     .select({
       id: resources.id,
       name: resources.name,
@@ -85,16 +87,6 @@ export default async function RepoResourcesIndexPage({
       owner: resources.owner,
       pages: resources.pages,
       updatedAt: resources.updatedAt,
-      subjectsAgg: sql<Array<{ id: string; name: string }>>`(
-        SELECT COALESCE(
-          jsonb_agg(jsonb_build_object('id', ${subjects.id}, 'name', ${subjects.name})
-                    ORDER BY ${subjects.displayOrder}, ${subjects.name}),
-          '[]'::jsonb
-        )
-        FROM ${resourceSubjects}
-        LEFT JOIN ${subjects} ON ${subjects.id} = ${resourceSubjects.subjectId}
-        WHERE ${resourceSubjects.resourceId} = ${resources.id}
-      )`.as("subjects_agg"),
     })
     .from(resources)
     // Spec 158 — combine the existing kind filter with the new ?q= name
@@ -109,6 +101,22 @@ export default async function RepoResourcesIndexPage({
     )
     .orderBy(desc(resources.updatedAt))
     .limit(200);
+  const links = listed.length
+    ? await db
+        .select({ resourceId: resourceSubjects.resourceId, id: subjects.id, name: subjects.name })
+        .from(resourceSubjects)
+        .innerJoin(subjects, eq(subjects.id, resourceSubjects.subjectId))
+        .where(
+          inArray(
+            resourceSubjects.resourceId,
+            listed.map((r) => r.id),
+          ),
+        )
+        .orderBy(asc(subjects.displayOrder), asc(subjects.name))
+    : [];
+  const subjectsOf = new Map<string, Array<{ id: string; name: string }>>();
+  for (const l of links) subjectsOf.set(l.resourceId, [...(subjectsOf.get(l.resourceId) ?? []), { id: l.id, name: l.name }]);
+  const rows = listed.map((r) => ({ ...r, subjectsAgg: subjectsOf.get(r.id) ?? [] }));
 
   // Counts for the filter strip — one extra round-trip (group-by kind).
   const counts = await db
