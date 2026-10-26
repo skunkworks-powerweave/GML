@@ -140,8 +140,11 @@ async function world(f: Fixture, t: string): Promise<World> {
   const cohortRtt2 = await f.row("cohorts", { programme_id: RTT, code: cohortRtt2Code, label: `Second RTT cohort ${t}` });
   const padmin = await f.user("programme_admin", "pa");
   const sadmin = await f.user("super_admin", "sa");
-  // Enrolments (and, by cascade, their phase rows) go before the teachers, cohorts and phases they hang off.
+  // Enrolments (and, by cascade, their phase rows) go before the teachers, cohorts and phases they hang off,
+  // and the teachers are deactivated before that, so no other file's catalog check sees an active teacher
+  // without her RTT enrolment (defers run last-registered first).
   f.defer(`DELETE FROM programme_enrolments WHERE teacher_id = ANY($1::uuid[])`, [[t1, t2]]);
+  f.defer(`UPDATE teachers SET active = false WHERE id = ANY($1::uuid[])`, [[t1, t2]]);
   return {
     f, t, t1, t2, t1Name, t2Name, rttPhase, rttPhase2, rttPhase2Label, prog2, prog2Code, cohort2, cohort2Code, phase2,
     cohortRtt2, cohortRtt2Code, padmin, sadmin,
@@ -301,10 +304,14 @@ test("an enrolment names a cohort of its own programme and one open enrolment pe
       const dated = await create("programme-enrolments", { ...base, endedOn: "2026-10-05" });
       assert.match(dated.fieldErrors?.endedOn ?? "", /no end date/, JSON.stringify(dated));
 
+      // Her open RTT-ALL enrolment is the automatic one (_post/024): a second, by hand, is refused in words.
       const first = await create("programme-enrolments", base);
-      assert.equal(first.ok, true, JSON.stringify(first));
+      assert.equal(first.ok, false, JSON.stringify(first));
+      assert.match(first.fieldErrors?.teacherId ?? "", /already has an open enrolment in this programme \(cohort RTT-ALL\)/, JSON.stringify(first));
       const id = await enrolmentIn(w.f, w.t1, RTT_ALL);
       assert.ok(id);
+      const created = (await c.query(`SELECT status_changed_at FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
+      const auto = { ...base, source: "auto" };
 
       // The same teacher, the same programme, another cohort: refused, naming the open one.
       const second = await create("programme-enrolments", { ...base, cohortId: w.cohortRtt2 });
@@ -319,18 +326,12 @@ test("an enrolment names a cohort of its own programme and one open enrolment pe
       assert.doesNotMatch(JSON.stringify(elsewhere), /violates|constraint|programme_enrolments_/i);
       assert.equal(await enrolmentIn(w.f, w.t1, w.cohort2), undefined);
 
-      // Created: stamped with who and when, and audited in the same transaction (no waiting for a row).
-      const created = (await c.query(`SELECT status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
-      assert.equal(created.status_changed_by_user_id, w.padmin);
-      assert.ok(created.status_changed_at instanceof Date);
-      assert.deepEqual((await auditOf(f, "programme-enrolments", id)).map((a) => [a.action, a.user_id]), [["admin.row.create", w.padmin]]);
-
       // Closing it needs the date it ended; the status change is stamped with the NEW actor.
-      const noDate = await update("programme-enrolments", id, { ...base, status: "withdrawn" });
+      const noDate = await update("programme-enrolments", id, { ...auto, status: "withdrawn" });
       assert.match(noDate.fieldErrors?.endedOn ?? "", /needs the date it ended/, JSON.stringify(noDate));
       await new Promise((r) => setTimeout(r, 20));
       as(w.sadmin, "super_admin");
-      const closed = await update("programme-enrolments", id, { ...base, status: "withdrawn", endedOn: "2026-10-05", statusReason: "transferred out" });
+      const closed = await update("programme-enrolments", id, { ...auto, status: "withdrawn", endedOn: "2026-10-05", statusReason: "transferred out" });
       assert.equal(closed.ok, true, JSON.stringify(closed));
       const after = (await c.query(`SELECT status, status_changed_at, status_changed_by_user_id, updated_at FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
       assert.equal(after.status, "withdrawn");
@@ -345,16 +346,22 @@ test("an enrolment names a cohort of its own programme and one open enrolment pe
 
       // An edit that leaves the status alone leaves the stamp alone.
       as(w.padmin, "programme_admin");
-      const note = await update("programme-enrolments", id, { ...base, status: "withdrawn", endedOn: "2026-10-05", statusReason: "moved to Kargil" });
+      const note = await update("programme-enrolments", id, { ...auto, status: "withdrawn", endedOn: "2026-10-05", statusReason: "moved to Kargil" });
       assert.equal(note.ok, true, JSON.stringify(note));
       const kept = (await c.query(`SELECT status_reason, status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0];
       assert.equal(kept.status_reason, "moved to Kargil");
       assert.equal(kept.status_changed_by_user_id, w.sadmin);
       assert.deepEqual(kept.status_changed_at, after.status_changed_at);
 
-      // Once closed, a new open enrolment in another cohort is allowed.
+      // Once closed, a new open enrolment in another cohort is allowed: stamped with who and
+      // when, and audited in the same transaction (no waiting for a row).
       const again = await create("programme-enrolments", { ...base, cohortId: w.cohortRtt2 });
       assert.equal(again.ok, true, JSON.stringify(again));
+      const againId = await enrolmentIn(w.f, w.t1, w.cohortRtt2);
+      const made = (await c.query(`SELECT status_changed_at, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [againId])).rows[0];
+      assert.equal(made.status_changed_by_user_id, w.padmin);
+      assert.ok(made.status_changed_at instanceof Date);
+      assert.deepEqual((await auditOf(f, "programme-enrolments", againId)).map((a) => [a.action, a.user_id]), [["admin.row.create", w.padmin]]);
     } finally {
       await f.cleanup();
     }
@@ -435,8 +442,8 @@ test("an enrolment's status change is undone when its audit row cannot be writte
     try {
       const w = await world(f, t);
       as(w.padmin, "programme_admin");
-      const base = { programmeId: RTT, cohortId: RTT_ALL, teacherId: w.t2, source: "manual" };
-      assert.equal((await create("programme-enrolments", { ...base, status: "active" })).ok, true);
+      // Her automatic RTT-ALL enrolment (_post/024).
+      const base = { programmeId: RTT, cohortId: RTT_ALL, teacherId: w.t2, source: "auto" };
       const id = await enrolmentIn(f, w.t2, RTT_ALL);
       const result = await withRowFault(
         c,
@@ -473,25 +480,31 @@ test("a CSV names the person, programme and cohort, and refuses a cohort of anot
         `RTT,${w.prog2Code} · ${w.cohort2Code},${w.t1Name},`,
         // a teacher nobody has
         `RTT,RTT · RTT-ALL,Nobody ${t},`,
+        // any spelling of her name finds her, and her automatic RTT-ALL enrolment (_post/024) refuses a second
         `rtt,rtt · rtt-all,  ${w.t1Name.toUpperCase()}  ,`,
         // a teacher in ASCEND, an ASCEND participant in RTT: the other kind of person
         `${w.prog2Code},${w.prog2Code} · ${w.cohort2Code},${w.t2Name},`,
         `RTT,RTT · RTT-ALL,,${leaderName}`,
       ].join("\n");
       const r = await importCsv("programme-enrolments", file);
-      assert.equal(r.inserted, 2, JSON.stringify(r));
+      assert.equal(r.inserted, 1, JSON.stringify(r));
       const byLine = Object.fromEntries(r.errors.map((e) => [e.row, e.message]));
-      assert.deepEqual(Object.keys(byLine).sort(), ["3", "4", "6", "7"], JSON.stringify(r.errors));
+      assert.deepEqual(Object.keys(byLine).sort(), ["3", "4", "5", "6", "7"], JSON.stringify(r.errors));
       assert.match(byLine[3] ?? "", /That cohort belongs to/, JSON.stringify(r.errors));
       assert.match(byLine[4] ?? "", /no record is named "Nobody/, JSON.stringify(r.errors));
+      assert.match(byLine[5] ?? "", /^teacherId: .*already has an open enrolment in this programme \(cohort RTT-ALL\)/, JSON.stringify(r.errors));
       assert.match(byLine[6] ?? "", /^teacherId: .*enrols ASCEND participants, not teachers/, JSON.stringify(r.errors));
       assert.match(byLine[7] ?? "", /^ascendParticipantId: RTT enrols teachers, not ASCEND participants/, JSON.stringify(r.errors));
       assert.doesNotMatch(JSON.stringify(r.errors), /violates|constraint/i);
       assert.equal(await enrolmentIn(f, w.t2, w.cohort2), undefined, "the teacher was not enrolled in ASCEND");
 
       const e2 = (await c.query(`SELECT id FROM programme_enrolments WHERE ascend_participant_id = $1 AND cohort_id = $2`, [leader, w.cohort2])).rows[0]?.id;
-      const e1 = await enrolmentIn(f, w.t1, RTT_ALL);
-      assert.ok(e1 && e2, "both named rows landed");
+      assert.ok(e2, "the named row landed");
+      assert.deepEqual(
+        (await c.query(`SELECT source FROM programme_enrolments WHERE teacher_id = $1`, [w.t1])).rows,
+        [{ source: "auto" }],
+        "her one RTT enrolment is still the automatic one",
+      );
       const row = (await c.query(`SELECT programme_id, status, source, status_changed_by_user_id FROM programme_enrolments WHERE id = $1`, [e2])).rows[0];
       assert.equal(row.programme_id, w.prog2);
       assert.equal(row.status, "active");
@@ -513,7 +526,7 @@ test("an enrolment's phase row takes the enrolment's programme, must be a phase 
     try {
       const w = await world(f, t);
       as(w.padmin, "programme_admin");
-      const enrolment = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+      const enrolment = await enrolmentIn(f, w.t1, RTT_ALL); // her automatic one (_post/024)
 
       // Blank programme: the enrolment's.
       const made = await create("enrolment-phases", { enrolmentId: enrolment, phaseId: w.rttPhase, status: "in_progress" });
@@ -585,7 +598,9 @@ test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or 
       const withAttempt = await enrol(dolma);
       const withMark = await enrol(tashi);
       const bare = await enrol(pema);
-      const rttWithPhase = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+      // Her automatic RTT-ALL enrolment (_post/024); Dolma's is closed, so repointing Tenzin's to her meets only SEC-6.
+      const rttWithPhase = await enrolmentIn(f, w.t1, RTT_ALL);
+      await c.query(`UPDATE programme_enrolments SET status = 'withdrawn', ended_on = '2026-01-01' WHERE teacher_id = $1`, [w.t2]);
 
       const task = await f.row("assignments", { programme_id: w.prog2, cohort_id: null, title: `Plan ${t}` });
       await f.row("assignment_submissions", { assignment_id: task, programme_id: w.prog2, enrolment_id: withAttempt, attempt: 1 });
@@ -596,7 +611,7 @@ test("SEC-6: the person on an enrolment is fixed once it has attempts, marks or 
       const personOf = async (id: string) =>
         (await c.query(`SELECT teacher_id, ascend_participant_id FROM programme_enrolments WHERE id = $1`, [id])).rows[0] as { teacher_id: string | null; ascend_participant_id: string | null };
       const base = { programmeId: w.prog2, cohortId: w.cohort2, status: "active", source: "manual" };
-      const rttBase = { programmeId: RTT, cohortId: RTT_ALL, status: "active", source: "manual" };
+      const rttBase = { programmeId: RTT, cohortId: RTT_ALL, status: "active", source: "auto" };
       const words = (loadMessages("en") as any).adminData.dbError.enrolmentHasRecords as string;
       assert.ok(words.length > 0 && !/programme_enrolment_person_fixed/.test(words));
 
@@ -668,15 +683,21 @@ test("each grid renders in English, Hindi and Bhoti, naming the links it holds i
     const f = fixture(c, t);
     try {
       const w = await world(f, t);
-      const enrolment = await f.row("programme_enrolments", { programme_id: RTT, cohort_id: RTT_ALL, teacher_id: w.t1 });
+      const enrolment = await enrolmentIn(f, w.t1, RTT_ALL); // her automatic one (_post/024)
       await f.row("enrolment_phases", { enrolment_id: enrolment, programme_id: RTT, phase_id: w.rttPhase, status: "in_progress" });
       for (const locale of ["en", "hi", "bo"] as const) {
         as(w.padmin, "programme_admin");
         request.locale = locale;
         request.cookies = { "gml-device": "desktop" };
         const label = (slug: string) => (loadMessages(locale) as any).adminData.entities[slug].label as string;
+        // Every teacher written by a file running beside this one has an RTT enrolment (_post/024), so a
+        // grid of 50 rows shows hers only when narrowed to her.
+        const narrowed: Record<string, Record<string, string>> = {
+          "programme-enrolments": { "filter[teacherId]": w.t1 },
+          "enrolment-phases": { "filter[enrolmentId]": enrolment },
+        };
         for (const slug of ["programmes", "cohorts", "programme-enrolments", "enrolment-phases"]) {
-          const html = text(await render(withAppRouter(await AdminGridPage({ params: Promise.resolve({ entity: slug }), searchParams: Promise.resolve({}) }))));
+          const html = text(await render(withAppRouter(await AdminGridPage({ params: Promise.resolve({ entity: slug }), searchParams: Promise.resolve(narrowed[slug] ?? {}) }))));
           assert.ok(html.includes(label(slug)), `${locale}: ${slug}'s title is on its grid`);
           if (slug === "programme-enrolments") {
             assert.ok(html.includes(w.t1Name) && html.includes("All RTT participants"), `${locale}: the enrolment names its teacher and cohort`);

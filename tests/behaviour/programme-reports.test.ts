@@ -103,7 +103,8 @@ async function world(f: Fixture, t: string) {
   };
   // An RTT teacher: her place is her current school's.
   const teacher = await f.row("teachers", { school_id: s1b, full_name: `Teacher ${t}` });
-  const et = await enrol(RTT, RTT_ALL, { teacher_id: teacher });
+  // Her automatic RTT-ALL enrolment (_post/024).
+  const et = (await f.c.query(`SELECT id FROM programme_enrolments WHERE teacher_id = $1 AND cohort_id = $2`, [teacher, RTT_ALL])).rows[0].id as string;
 
   const session = (programmeId: string, cohortId: string, sequence: number, values: Record<string, unknown>) =>
     f.row("rtt_sessions", { programme_id: programmeId, cohort_id: cohortId, sequence, title: `S${sequence} ${t}`, ...values });
@@ -544,7 +545,11 @@ test("the CSV: the page's rows, admins only, byte order mark, audited with its f
     const all = await get({ id: w.users.sadmin, role: "super_admin" }, "?programme=not-a-uuid");
     assert.equal(all.status, 200);
     const allLines = (await all.text()).trim().split(/\r?\n/);
-    assert.equal(allLines.length - 1, (await report({})).length);
-    assert.deepEqual((await audits(w.users.sadmin))[0].metadata.programmeId, null);
+    // Counted against the export's own audit row: files running beside this one add and remove
+    // cohorts and phases, so a second report({}) can see a different structure.
+    const [sadminRow] = await audits(w.users.sadmin);
+    assert.equal(allLines.length - 1, sadminRow.metadata.rowCount);
+    assert.ok(sadminRow.metadata.rowCount >= rows.length);
+    assert.deepEqual(sadminRow.metadata.programmeId, null);
   });
 });
