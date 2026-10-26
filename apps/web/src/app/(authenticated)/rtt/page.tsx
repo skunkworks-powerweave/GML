@@ -10,7 +10,7 @@ import { phases, terms, rttSubjects, RTT_PROGRAMME_ID } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { listOpenAssessments } from "@/lib/rtt/assessments";
-import { placeLabel, placeOptions, rttScope } from "@/lib/rtt/scope";
+import { keptRttSubjects, placeLabel, placeOptions, rttScope } from "@/lib/rtt/scope";
 import { PlacePicker } from "./place-picker";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +56,9 @@ export default async function RttIndexPage({
   const scope = await rttScope(db, viewer, await searchParams);
   const subjectRows = await db.select().from(rttSubjects).where(scope.subjectWhere);
   const placeChoices = scope.isStaff ? await placeOptions(db) : [];
+  // A teacher keeps the subjects she started at an earlier school (AP-B);
+  // their cards say so, since her place alone would not show them.
+  const kept = new Set(scope.teacherId ? (await keptRttSubjects(db, scope.teacherId)).map((s) => s.id) : []);
   // Said from the data. This read "across Leh + Kargil" whatever the rows were.
   // The place is data (district and zone names); the words around it are
   // rtt.hub.summary's, chosen by `scope`.
@@ -237,6 +240,11 @@ export default async function RttIndexPage({
                                     <div style={{ fontFamily: "var(--serif)", fontSize: 20, marginTop: 8, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
                                       {s.name}
                                     </div>
+                                    {kept.has(s.id) ? (
+                                      <span className="chip chip-saffron" style={{ marginTop: 8 }} data-testid="kept-subject">
+                                        {t("hub.keptSubject")}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 </Link>
                               );

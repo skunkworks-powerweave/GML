@@ -124,12 +124,21 @@ test("the years-only overlap rule, case by case", { skip }, async () => {
         ["closed with unknown start is its end year", [null, 2021], [2020, 2022], false],
       ];
       for (const [label, [es, ee], [cs, ce], ok] of cases) {
-        const teacher = await f.row("teachers", { school_id: nyoma, full_name: `T ${label} ${t}` });
-        await c.query("DELETE FROM teacher_postings WHERE teacher_id = $1", [teacher]); // drop the trigger's 'auto' row
-        await c.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, $3, $4)", [teacher, nyoma, es, ee]);
-        const attempt = c.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, $3, $4)", [teacher, leh, cs, ce]);
-        if (ok) await assert.doesNotReject(attempt, label);
-        else await assert.rejects(attempt, (e: { code?: string; constraint?: string }) => e.code === "23514" && e.constraint === "teacher_postings_no_overlap", label);
+        // Each case in a transaction that is rolled back: without the trigger's
+        // open posting she has none at her school, and no other file may ever
+        // see such a teacher (catalog-check.test.ts counts them).
+        await c.query("BEGIN");
+        try {
+          const { rows } = await c.query("INSERT INTO teachers (school_id, full_name) VALUES ($1, $2) RETURNING id", [nyoma, `T ${label} ${t}`]);
+          const teacher = rows[0].id as string;
+          await c.query("DELETE FROM teacher_postings WHERE teacher_id = $1", [teacher]); // drop the trigger's 'auto' row
+          await c.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, $3, $4)", [teacher, nyoma, es, ee]);
+          const attempt = c.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, $3, $4)", [teacher, leh, cs, ce]);
+          if (ok) await assert.doesNotReject(attempt, label);
+          else await assert.rejects(attempt, (e: { code?: string; constraint?: string }) => e.code === "23514" && e.constraint === "teacher_postings_no_overlap", label);
+        } finally {
+          await c.query("ROLLBACK");
+        }
       }
     } finally {
       await f.cleanup();
@@ -189,16 +198,40 @@ test("two connections racing to add overlapping postings: exactly one wins", { s
   });
 });
 
+// Over this file's own teachers, and rolled back. Run over every teacher and
+// committed, it raced the parallel suite: catalog-check.test.ts holds a teacher
+// with no posting ON PURPOSE while its check runs, this gave her one, and both
+// files failed. The whole-database count is that file's invariant
+// (teachersWithoutOneOpenPostingAtTheirSchool).
 test("the backfill is idempotent: re-running it inserts nothing", { skip }, async () => {
   await withClient(async (c) => {
-    const { rowCount } = await c.query(`
-      INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year, source)
-      SELECT t.id, t.school_id, NULL, NULL, 'backfill' FROM teachers t
-       WHERE NOT EXISTS (SELECT 1 FROM teacher_postings p WHERE p.teacher_id = t.id AND p.end_year IS NULL)`);
-    assert.equal(rowCount, 0);
-    const { rows } = await c.query(`
-      SELECT count(*)::int AS n FROM teachers t
-       WHERE (SELECT count(*) FROM teacher_postings p WHERE p.teacher_id = t.id AND p.end_year IS NULL AND p.school_id = t.school_id) <> 1`);
-    assert.equal(rows[0].n, 0, "every teacher has one open posting at her current school");
+    const t = tag("post-backfill");
+    const f = fixture(c, t);
+    try {
+      const { nyoma, leh } = await place(f, t);
+      const moved = await f.row("teachers", { school_id: nyoma, full_name: `M ${t}` });
+      await f.row("teachers", { school_id: leh, full_name: `S ${t}` });
+      await c.query("UPDATE teachers SET school_id = $2 WHERE id = $1", [moved, leh]);
+      const mine = [nyoma, leh];
+      await c.query("BEGIN");
+      const { rowCount } = await c.query(
+        `INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year, source)
+         SELECT t.id, t.school_id, NULL, NULL, 'backfill' FROM teachers t
+          WHERE t.school_id = ANY($1::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM teacher_postings p WHERE p.teacher_id = t.id AND p.end_year IS NULL)`,
+        [mine],
+      );
+      assert.equal(rowCount, 0);
+      const { rows } = await c.query(
+        `SELECT count(*)::int AS n FROM teachers t
+          WHERE t.school_id = ANY($1::uuid[])
+            AND (SELECT count(*) FROM teacher_postings p WHERE p.teacher_id = t.id AND p.end_year IS NULL AND p.school_id = t.school_id) <> 1`,
+        [mine],
+      );
+      assert.equal(rows[0].n, 0, "every teacher has one open posting at her current school");
+    } finally {
+      await c.query("ROLLBACK").catch(() => undefined);
+      await f.cleanup();
+    }
   });
 });
