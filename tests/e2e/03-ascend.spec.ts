@@ -1,20 +1,26 @@
 // The ASCEND journey of docs/demo/DEMO-SCRIPT.md, start to finish, in the order
 // a demonstration runs it: a participant hands in her consent form and a task,
-// the programme admin reviews both, the trainer takes attendance with minutes,
-// the super admin approves and records her completion, and the cohort CSV, the
-// reports and Home all give the one set of figures. Each step asserts what the
-// page shows and what was saved (a reload, a download, a fresh sign-in), not
-// that a click happened.
+// the programme admin verifies the form, the trainer who reviews (his role has
+// "Reviews submissions" ticked, AP-E) sends the task back, the super admin
+// approves the second attempt, the programme admin takes attendance with
+// minutes while the trainer and the assistant read it (AP-D), the participant
+// writes her own designation (AP-H), and the super admin records her
+// completion with a reason (AP-J), after which the cohort CSV, the reports and
+// Home all give the one set of figures. Each step asserts what the page shows
+// and what was saved (a reload, a download, a fresh sign-in), not that a click
+// happened.
 //
 // The steps run in order and share the demo data: run on a fresh
 // `bash scripts/demo/up.sh --reset --no-app`.
 import { expect, test, type Page } from "@playwright/test";
-import { fetchHref, figure, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut } from "./support";
+import { fetchHref, figure, istToday, openSheet, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut } from "./support";
 
 
 const WEBINAR_1 = "Webinar 1: Leading learning";
 const PLAN = "School improvement plan";
 const FEEDBACK = "Add how you will measure the goal each month";
+const DESIGNATION = "Zonal Education Officer";
+const REASON = "Attended Webinar 1 and her plan is approved; recorded by hand for the demonstration.";
 
 /** The Today card on Home, which lists what is waiting on the signed-in person. */
 const todayCard = (page: Page) => page.locator("article.card").filter({ has: page.getByRole("heading", { name: "Today", exact: true }) });
@@ -29,6 +35,24 @@ async function cohortId(page: Page): Promise<string> {
   await page.goto("/admin/programmes");
   const href = await page.getByRole("link", { name: "ASCEND 0.1", exact: true }).getAttribute("href");
   return href!.split("/").pop()!;
+}
+
+/** A trainer's or an assistant's view of the Webinar 1 sheet: the marks the admin saved, and nothing to change them with. */
+async function readOnlySheet(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(WEBINAR_1);
+  await expect(page.getByRole("note").filter({ hasText: "Attendance is recorded and corrected by GML administrators. This is a read-only view." })).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.locator("main").first().locator("form")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Save attendance|Mark all present/ })).toHaveCount(0);
+  await expect(page.locator("li[data-enrolment-id]")).toHaveCount(3);
+  await expect(page.getByTestId("attendance-tally")).toHaveText("1 present · 1 late · 1 absent · 0 excused · 0 not marked");
+  await expect(sheetRow(page, "Tashi Palmo")).toContainText("Present");
+  await expect(sheetRow(page, "Tashi Palmo")).toContainText("55 min");
+  await expect(sheetRow(page, "Tashi Palmo")).toContainText("Marked by Demo Programme Admin");
+  await expect(sheetRow(page, "Padma Lhamo")).toContainText("Late");
+  await expect(sheetRow(page, "Padma Lhamo")).toContainText("40 min");
+  await expect(sheetRow(page, "Phuntsog Wangyal")).toContainText("Absent");
 }
 
 test.describe.serial("ASCEND journey", () => {
@@ -123,7 +147,7 @@ test.describe.serial("ASCEND journey", () => {
   test("tashi: starts the School improvement plan, saves a draft, adds an image, an answer and a link, and sends it", async ({ page }) => {
     await signIn(page, "tashi");
     await page.goto("/programmes/assignments");
-    await expect(task(page, PLAN)).toContainText("A programme administrator reviews it");
+    await expect(task(page, PLAN)).toContainText("An administrator or your cohort's trainer reviews it");
     await expect(task(page, PLAN)).toContainText("Not started");
     await expect(task(page, "Reflection on Webinar 1")).toContainText("Not reviewed");
     await task(page, PLAN).getByRole("button", { name: "Start", exact: true }).click();
@@ -183,7 +207,7 @@ test.describe.serial("ASCEND journey", () => {
     await expect(task(page, PLAN).getByRole("button", { name: /Start/ })).toHaveCount(0);
   });
 
-  test("progadmin: reads the attempt in Approvals, is told to write a comment, then requests changes with one", async ({ page }) => {
+  test("progadmin: Home counts the attempt waiting, and Approvals opens its record with her answer, link and file", async ({ page }) => {
     await signIn(page, "progadmin");
     await page.goto("/dashboard");
     expect(await figure(page, "attemptsWaiting")).toBe(1);
@@ -194,29 +218,65 @@ test.describe.serial("ASCEND journey", () => {
     await expect(entry).toContainText("Tashi Palmo");
     await expect(entry).toContainText("Sent by Tashi Palmo");
 
-    // The record behind the request: her answer, link and file.
+    // The record behind the request, on the administrator's own page.
     await entry.getByRole("link", { name: "Open the record" }).click();
     await expect(page).toHaveURL(/\/admin\/programmes\/submissions\/[0-9a-f-]{36}$/);
     await expect(page.getByText(/every school in Nyoma zone reads aloud daily/)).toBeVisible();
     await expect(page.getByRole("link", { name: "https://example.org/nyoma-plan" })).toBeVisible();
     await expect(page.getByRole("link", { name: "school-plan-photo.png" })).toBeVisible();
+  });
+
+  test("stanzin (reviewing trainer): Training counts the attempt for him; its request shows it inline, with the image, no admin link and no Reject; he requests changes with a comment", async ({ page }) => {
+    await signIn(page, "stanzin");
+    await page.goto("/training");
+    await page.getByRole("link", { name: "1 submission waits for your review" }).click();
+    await expect(page).toHaveURL(/\/approvals\?type=assignment_submission$/);
+    await expect(page.getByTestId("approval-count")).toHaveText("1 request");
+    const entry = queueEntry(page, `${PLAN} · #1`);
+    await expect(entry).toContainText("Sent by Tashi Palmo");
+    // The record's page is an administrator's: not offered to him.
+    await expect(entry.getByRole("link", { name: "Open the record" })).toHaveCount(0);
+    await entry.getByRole("link", { name: "Open request" }).click();
+
+    await expect(page).toHaveURL(/\/approvals\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId("approval-status")).toHaveText("Pending");
+    const attempt = page.getByTestId("approval-attempt");
+    await expect(attempt).toContainText("every school in Nyoma zone reads aloud daily");
+    await expect(attempt.getByRole("link", { name: "https://example.org/nyoma-plan" })).toBeVisible();
+    // The evidence opens for him, as the participant stored it.
+    const image = await fetchHref(page, attempt.getByRole("link", { name: "school-plan-photo.png" }));
+    expect(image.status).toBe(200);
+    expect(image.type).toContain("image/png");
+    expect(image.body.subarray(1, 4).toString("latin1")).toBe("PNG");
+    // Names only, and nothing that leads into /admin; rejecting stays an administrator's decision.
+    await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("tashi@demo.gml.test");
+    await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(0);
 
     // Requesting changes without saying what to change is refused, and nothing moves.
-    await page.goto("/approvals?type=assignment_submission");
-    await queueEntry(page, `${PLAN} · #1`).getByRole("button", { name: "Request changes" }).click();
+    await page.getByRole("button", { name: "Request changes" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Write a comment" })).toBeVisible();
     await page.reload();
-    await expect(page.getByTestId("approval-count")).toHaveText("1 request");
+    await expect(page.getByTestId("approval-status")).toHaveText("Pending");
 
-    await queueEntry(page, `${PLAN} · #1`).getByLabel("Comment").fill(FEEDBACK);
-    await queueEntry(page, `${PLAN} · #1`).getByRole("button", { name: "Request changes" }).click();
-    await expect(page.getByTestId("approval-count")).toHaveText("0 requests");
+    await page.getByLabel("Comment").fill(FEEDBACK);
+    await page.getByRole("button", { name: "Request changes" }).click();
+    // The page comes back decided: his name and his words under Decision, and no form.
+    await expect(page.getByTestId("approval-status")).toHaveText("Changes requested");
+    await page.reload();
+    const decision = page.getByRole("region", { name: "Decision" });
+    await expect(decision).toContainText("Stanzin Dorjey");
+    await expect(decision).toContainText(FEEDBACK);
+    await expect(page.getByRole("button", { name: "Request changes" })).toHaveCount(0);
 
     await page.goto("/approvals?status=changes_requested&type=assignment_submission");
     const decided = queueEntry(page, `${PLAN} · #1`);
     await expect(decided).toContainText("Changes requested");
-    await expect(decided).toContainText("Decided by Demo Programme Admin");
+    await expect(decided).toContainText("Decided by Stanzin Dorjey");
     await expect(decided).toContainText(FEEDBACK);
+    // Nothing waits for him now.
+    await page.goto("/training");
+    await expect(page.getByRole("link", { name: "No submissions wait for your review" })).toBeVisible();
   });
 
   test("tashi: sees Changes requested and the comment, starts attempt 2, revises and sends it", async ({ page }) => {
@@ -274,21 +334,12 @@ test.describe.serial("ASCEND journey", () => {
     await expect(queueEntry(page, `${PLAN} · #2`)).toContainText("Approved");
   });
 
-  test("stanzin: takes Webinar 1 attendance with minutes; an absent row with minutes is refused and nothing is saved", async ({ page }) => {
-    await signIn(page, "stanzin");
-    await page.goto("/training");
-    // Only his own three ASCEND sessions.
-    await expect(page.locator("li[data-session-id]")).toHaveCount(3);
-    const webinar = page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 });
-    await expect(webinar).toContainText("Trainer");
-    await webinar.getByRole("link", { name: "Take attendance" }).click();
-
-    await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(WEBINAR_1);
-    // The roster is the cohort's participants, never the trainer himself.
+  test("progadmin: takes Webinar 1 attendance from the sessions table, with minutes; an absent row with minutes is refused and nothing is saved", async ({ page }) => {
+    await signIn(page, "progadmin");
+    await openSheet(page, WEBINAR_1);
+    // The roster is the cohort's participants.
     await expect(page.locator("li[data-enrolment-id]")).toHaveCount(3);
     for (const who of ["Tashi Palmo", "Padma Lhamo", "Phuntsog Wangyal"]) await expect(sheetRow(page, who)).toHaveCount(1);
-    await expect(page.locator("main")).not.toContainText("Stanzin Dorjey");
     await expect(page.getByTestId("attendance-tally")).toHaveText("0 present · 0 late · 0 absent · 0 excused · 3 not marked");
 
     const mark = async (who: string, status: "Present" | "Late" | "Absent", minutes: string | null) => {
@@ -311,19 +362,36 @@ test.describe.serial("ASCEND journey", () => {
     await expect(page.getByRole("status").filter({ hasText: "Saved: 3 marks changed." })).toBeVisible();
     await expect(page.getByTestId("attendance-tally")).toHaveText("1 present · 1 late · 1 absent · 0 excused · 0 not marked");
 
-    // What was saved: after a reload each mark names him and the time, and the minutes are as entered.
+    // What was saved: after a reload each mark names the admin and the time, and the minutes are as entered.
     await page.goto(page.url().split("?")[0]!);
     await expect(sheetRow(page, "Tashi Palmo").getByRole("radio", { name: "Present", exact: true })).toBeChecked();
     await expect(sheetRow(page, "Tashi Palmo").getByLabel(/Minutes attended/)).toHaveValue("55");
-    await expect(sheetRow(page, "Tashi Palmo")).toContainText("Marked by Stanzin Dorjey");
+    await expect(sheetRow(page, "Tashi Palmo")).toContainText("Marked by Demo Programme Admin");
     await expect(sheetRow(page, "Padma Lhamo").getByRole("radio", { name: "Late", exact: true })).toBeChecked();
     await expect(sheetRow(page, "Padma Lhamo").getByLabel(/Minutes attended/)).toHaveValue("40");
     await expect(sheetRow(page, "Phuntsog Wangyal").getByRole("radio", { name: "Absent", exact: true })).toBeChecked();
     await expect(sheetRow(page, "Phuntsog Wangyal").getByLabel(/Minutes attended/)).toHaveValue("");
-    await expect(sheetRow(page, "Phuntsog Wangyal")).toContainText("Marked by Stanzin Dorjey");
+    await expect(sheetRow(page, "Phuntsog Wangyal")).toContainText("Marked by Demo Programme Admin");
   });
 
-  test("deachen (assistant trainer): sees his sessions but cannot take attendance", async ({ page }) => {
+  test("stanzin (trainer): Training lists his three sessions; View attendance shows the admin's marks read only, with consent status, never himself", async ({ page }) => {
+    await signIn(page, "stanzin");
+    await page.goto("/training");
+    // Only his own three ASCEND sessions.
+    await expect(page.locator("li[data-session-id]")).toHaveCount(3);
+    const webinar = page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 });
+    await expect(webinar).toContainText("Trainer");
+    // Trainers no longer take attendance (AP-D).
+    await expect(page.getByRole("link", { name: "Take attendance" })).toHaveCount(0);
+    await webinar.getByRole("link", { name: "View attendance" }).click();
+
+    await readOnlySheet(page);
+    // A trainer reads the consent status, never the form.
+    await expect(sheetRow(page, "Tashi Palmo")).toContainText("Consent verified");
+    await expect(page.locator("main")).not.toContainText("Stanzin Dorjey");
+  });
+
+  test("deachen (assistant trainer): his two sessions, a read-only sheet without consent status, and /attendance stays forbidden", async ({ page }) => {
     await signIn(page, "deachen");
     await page.goto("/training");
     // The two sessions he assists, not Webinar 2.
@@ -331,9 +399,11 @@ test.describe.serial("ASCEND journey", () => {
     const webinar = page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 });
     await expect(webinar).toContainText("Assistant trainer");
     await expect(page.getByRole("link", { name: "Take attendance" })).toHaveCount(0);
+    await webinar.getByRole("link", { name: "View attendance" }).click();
 
-    const id = await webinar.getAttribute("data-session-id");
-    expect(["forbidden", "not_found"]).toContain(await outcomeOf(page, `/attendance/${id}`));
+    await readOnlySheet(page);
+    // The assistant's projection has no consent status at all.
+    await expect(page.locator("main")).not.toContainText(/Consent (received|verified|rejected)|No consent form/);
     expect(["forbidden", "not_found"]).toContain(await outcomeOf(page, "/attendance"));
   });
 
@@ -370,7 +440,24 @@ test.describe.serial("ASCEND journey", () => {
     await expect(page.locator("li[data-enrolment-id]").filter({ hasText: "Phuntsog Wangyal" })).toContainText("Consent verified");
   });
 
-  test("superadmin: records Tashi's completion; the cohort CSV, the reports and Home give the same figures", async ({ page }) => {
+  test("tashi: writes her own designation on My profile, and it is still there after a reload", async ({ page }) => {
+    await signIn(page, "tashi");
+    await page.goto("/programmes/profile");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("My profile");
+    const form = page.locator("form[data-designation-form]");
+    const field = form.getByLabel("Your designation");
+    // The seed's text, as written (AP-H: free text, no list).
+    await expect(field).toHaveValue("ZEO");
+    await field.fill(DESIGNATION);
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Your designation is saved." })).toBeVisible();
+
+    await page.goto("/programmes/profile");
+    await expect(page.locator("form[data-designation-form]").getByLabel("Your designation")).toHaveValue(DESIGNATION);
+    await expect(page.locator('[data-field="designation"]')).toContainText(DESIGNATION);
+  });
+
+  test("superadmin: Tashi's rule block says what is still needed; completion needs a reason, then is recorded; the cohort CSV, the reports and Home give the same figures", async ({ page }) => {
     await signIn(page, "superadmin");
     const id = await cohortId(page);
     await page.goto(`/admin/programmes/cohorts/${id}`);
@@ -379,14 +466,37 @@ test.describe.serial("ASCEND journey", () => {
     await expect(row).toContainText("1 of 1 session");
     await expect(row).toContainText("1 of 1 required tasks");
     await expect(row).toContainText("Consent verified");
+    // Her own designation, after her name.
+    await expect(row.getByTestId("designation")).toHaveText(DESIGNATION);
     await expect(page.getByTestId("cohort-totals")).toContainText("1 session held");
     await expect(page.getByTestId("cohort-totals")).toContainText("2 of 3 possible attendances");
 
+    // The closing rule is off and not met: it says so, and what is missing.
+    const rule = row.locator("[data-rule-id]").filter({ hasText: "Completion requirements: ASCEND 0.1 completion" });
+    await expect(rule).toHaveAttribute("data-active", "false");
+    await expect(rule).toHaveAttribute("data-met", "false");
+    await expect(rule).toContainText("Automatic completion is off for this rule; this shows what it would decide.");
+    await expect(rule).toContainText("2 required sessions are still to be held");
+    await expect(rule).toContainText("Still needed: ASCEND Phase 1");
+
+    // No reason: the browser does not send the form. Spaces alone reach the server, which refuses them in words.
+    const reason = row.getByLabel("Reason (required for either outcome)");
     await row.getByRole("button", { name: "Record as completed" }).click();
+    expect(await reason.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
+    await reason.fill("   ");
+    await row.getByRole("button", { name: "Record as completed" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Write the reason for this outcome." })).toBeVisible();
+    await expect(page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).locator(".chip").first()).toHaveText("Active");
+
+    await page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByLabel("Reason (required for either outcome)").fill(REASON);
+    await page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByRole("button", { name: "Record as completed" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Recorded as completed." })).toBeVisible();
-    await expect(page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).locator(".chip").first()).toHaveText("Completed");
-    // Closed: no form to record it again.
-    await expect(page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByRole("button")).toHaveCount(0);
+    const done = page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" });
+    await expect(done.locator(".chip").first()).toHaveText("Completed");
+    await expect(done).toContainText(`Recorded as completed on ${istToday()}: ${REASON}`);
+    // Closed: no form to record it again; the completion can only be revoked.
+    await expect(done.getByRole("button", { name: /^Record as/ })).toHaveCount(0);
+    await expect(done.getByRole("button", { name: "Revoke completion" })).toHaveCount(1);
 
     // The cohort CSV: a byte order mark, one row each, and the figures the page showed.
     const csvLink = page.getByRole("link", { name: "Download as CSV" });
@@ -398,8 +508,10 @@ test.describe.serial("ASCEND journey", () => {
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
     expect(Object.keys(by).sort()).toEqual(["Padma Lhamo", "Phuntsog Wangyal", "Tashi Palmo"]);
     expect(by["Tashi Palmo"]).toMatchObject({ status: "completed", sessions_held: "1", attended: "1", absent: "0", minutes_attended: "55", consent: "verified", required_tasks_done: "1", required_tasks: "1" });
-    expect(by["Padma Lhamo"]).toMatchObject({ status: "active", attended: "1", minutes_attended: "40", consent: "none", required_tasks_done: "0", required_tasks: "1" });
-    expect(by["Phuntsog Wangyal"]).toMatchObject({ status: "active", attended: "0", absent: "1", minutes_attended: "0", consent: "verified", required_tasks_done: "0", required_tasks: "1" });
+    // The trailing columns (AP-H, AP-J): her designation, and how she was completed.
+    expect(by["Tashi Palmo"]).toMatchObject({ designation: DESIGNATION, completion_method: "admin", completion_rule: "ASCEND 0.1 completion" });
+    expect(by["Padma Lhamo"]).toMatchObject({ status: "active", attended: "1", minutes_attended: "40", consent: "none", required_tasks_done: "0", required_tasks: "1", completion_method: "" });
+    expect(by["Phuntsog Wangyal"]).toMatchObject({ status: "active", attended: "0", absent: "1", minutes_attended: "0", consent: "verified", required_tasks_done: "0", required_tasks: "1", designation: "Principal" });
 
     const allocation = await fetchHref(page, page.getByRole("link", { name: "Download allocation as CSV" }));
     expect(allocation.status).toBe(200);
@@ -426,13 +538,14 @@ test.describe.serial("ASCEND journey", () => {
     expect(attended).toBe(`${sum((r) => Number(r.attended))} of ${held * rows.length}`);
     expect(tasks).toBe(`${sum((r) => Number(r.required_tasks_done))} of ${sum((r) => Number(r.required_tasks))}`);
 
-    // Home's Programmes panel (ASCEND by default) reads the same.
+    // Home's Programmes panel (ASCEND by default) reads the same, over both ASCEND cohorts: ASCEND 0.1,
+    // and demo B (Sonam Dolkar, active, present at one of its two held sessions).
     await page.goto("/dashboard");
     const panel = page.getByTestId("programmes-panel");
-    expect(await figure(page, "activeEnrolments")).toBe(2);
+    expect(await figure(page, "activeEnrolments")).toBe(2 + 1);
     expect(await figure(page, "completions")).toBe(1);
-    expect(await figure(page, "sessionsHeld")).toBe(1);
-    await expect(panel.locator('[data-figure="attendance"]')).toContainText(/(^|\D)2 of 3(\D|$)/);
+    expect(await figure(page, "sessionsHeld")).toBe(1 + 2);
+    await expect(panel.locator('[data-figure="attendance"]')).toContainText(/(^|\D)3 of 5(\D|$)/);
     expect(await figure(page, "consentWaiting")).toBe(0);
     expect(await figure(page, "attemptsWaiting")).toBe(0);
   });
@@ -442,6 +555,7 @@ test.describe.serial("ASCEND journey", () => {
       await p.goto("/programmes");
       const enrolment = p.locator("section[data-enrolment-id]");
       await expect(enrolment.locator(".chip[data-status=completed]").first()).toHaveText("Completed");
+      await expect(enrolment).toContainText(`Completed on ${istToday()}`);
       await expect(enrolment).toContainText(/Attended\s*1/i);
       await expect(enrolment).toContainText(/Minutes attended\s*55/i);
       await expect(p.locator("section[data-consent]")).toHaveAttribute("data-consent", "verified");

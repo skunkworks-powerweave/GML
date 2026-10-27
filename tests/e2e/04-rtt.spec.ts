@@ -1,17 +1,23 @@
-// RTT in the browser, on the same demo as 03: the teacher's pages, the
-// indigenous trainer and the volunteer observer of a webinar, the mentor, the
-// observer, a transfer that keeps history, and the two people who hold two
-// roles. Each step asserts what the page shows and what was saved (a reload,
-// another person's page), not that a click happened.
+// RTT in the browser, on the same demo as 03: the teacher's pages and her
+// unsent lesson plan (AP-M), the attendance a GML administrator takes and the
+// indigenous trainer reads (AP-D), the trainer's session material (AP-F), the
+// volunteer observer of a webinar, the mentor, the observer, a transfer that
+// keeps history and the learning she started (AP-B), and the two people who
+// hold two roles. Each step asserts what the page shows and what was saved (a
+// reload, another person's page), not that a click happened.
 //
 // The steps run in order and share the demo data: run on a fresh
 // `bash scripts/demo/up.sh --reset --no-app` (03 and 04 touch different rows).
 import { expect, test, type Page } from "@playwright/test";
-import { navHrefs, signIn, unlockSection } from "./support";
+import { navHrefs, openSheet, openTable, SEEDED_ACTIVE_TEACHERS, signIn, unlockSection } from "./support";
 
 
 const READING = "Reading comprehension: live webinar";
 const CPA = "CPA in mathematics: live webinar";
+const DRAFT = "Fractions, Grade 4, Term 2";
+/** The material progadmin adds to Reading comprehension, for its trainer to read (the base seed has none). */
+const MODULE = { title: "Questioning before, during and after reading", description: "Three kinds of question a teacher asks around one passage." };
+const LESSON = { title: "Asking a prediction question", body: "Show the title and the first picture; ask what the passage will be about, and write two answers on the board." };
 
 /** The programme's date `days` from today, as the demo data sets it (IST). */
 function istDay(days: number): { day: string; month: string; iso: string } {
@@ -84,7 +90,87 @@ test.describe.serial("RTT journeys", () => {
     await expect(page.getByRole("link", { name: "Unlock Observation to see what is waiting on you" })).toHaveCount(0);
   });
 
-  test("rinchen (indigenous trainer): takes the Reading comprehension attendance, not on her own roster; Tsering present, Fatima late", async ({ page }) => {
+  test("tsering: opens her unsent plan Fractions, Grade 4, Term 2 and sends it; My teaching then counts it as waiting", async ({ page }) => {
+    await signIn(page, "tsering");
+    await page.goto("/teaching/plans");
+    await page.getByRole("link", { name: DRAFT, exact: true }).first().click();
+    await expect(page).toHaveURL(/\/teaching\/plans\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(DRAFT);
+    // Hers alone while it is a draft (02 checks the others cannot open it).
+    await expect(page.getByText("A draft: only you can see and change it until you send it.")).toBeVisible();
+    await expect(page.getByText("Halves and quarters with folded paper").first()).toBeVisible();
+
+    await page.getByLabel(/Note for the approver/).fill("Ready for the Term 2 review.");
+    await page.getByRole("button", { name: "Send for approval" }).click();
+    await expect(page.getByText("Sent for approval. It is locked until a programme administrator decides.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send for approval" })).toHaveCount(0);
+
+    // Saved, not just shown: the hub counts it as waiting, and still counts one plan.
+    await page.goto("/teaching");
+    await expect(page.getByText("1 of your records is waiting for a programme administrator.")).toBeVisible();
+    await expect(page.locator("main").first().locator('a[href="/teaching/plans"]').filter({ hasText: "Lesson plans" })).toContainText(/Lesson plans\s*1\s*Lesson plans →/);
+  });
+
+  test("progadmin: the plan tsering sent is in Approvals, opens read only, and is listed under Course outlines", async ({ page }) => {
+    await signIn(page, "progadmin");
+    await page.goto("/approvals?type=lesson_plan");
+    const entry = page.getByTestId("approval-entry").filter({ hasText: DRAFT });
+    await expect(entry).toHaveCount(1);
+    await expect(entry).toContainText("Sent by Tsering Dolma");
+    await expect(entry).toContainText("Ready for the Term 2 review.");
+    await entry.getByRole("link", { name: "Open the record" }).click();
+    await expect(page).toHaveURL(/\/teaching\/plans\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(DRAFT);
+    await expect(page.getByText("You are viewing Tsering Dolma's record as an approver.", { exact: false })).toBeVisible();
+
+    await openTable(page, "Course outlines");
+    await expect(page.locator("tbody tr").filter({ hasText: DRAFT })).toHaveCount(1);
+  });
+
+  test("progadmin: takes the Reading comprehension attendance from the sessions table; Tsering present, Fatima late", async ({ page }) => {
+    await signIn(page, "progadmin");
+    await openSheet(page, READING);
+    // Taught across the whole programme: every active teacher is on the roster.
+    await expect(page.locator("li[data-teacher-id]")).toHaveCount(SEEDED_ACTIVE_TEACHERS);
+    await expect(page.getByTestId("attendance-tally")).toHaveText(`0 present · 0 late · 0 absent · 0 excused · ${SEEDED_ACTIVE_TEACHERS} not marked`);
+    for (const who of ["Tsering Dolma", "Fatima Bano", "Rinchen Angmo"]) await expect(teacherRow(page, who)).toHaveCount(1);
+
+    await teacherRow(page, "Tsering Dolma").getByRole("radio", { name: "Present", exact: true }).check();
+    await teacherRow(page, "Fatima Bano").getByRole("radio", { name: "Late", exact: true }).check();
+    await page.getByRole("button", { name: "Save attendance" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved: 2 marks changed." })).toBeVisible();
+    await expect(page.getByTestId("attendance-tally")).toHaveText(`1 present · 1 late · 0 absent · 0 excused · ${SEEDED_ACTIVE_TEACHERS - 2} not marked`);
+
+    await page.goto(page.url().split("?")[0]!);
+    await expect(teacherRow(page, "Tsering Dolma").getByRole("radio", { name: "Present", exact: true })).toBeChecked();
+    await expect(teacherRow(page, "Tsering Dolma")).toContainText("Marked by Demo Programme Admin");
+    await expect(teacherRow(page, "Fatima Bano").getByRole("radio", { name: "Late", exact: true })).toBeChecked();
+    await expect(teacherRow(page, "Padma Lhamo").getByRole("radio", { name: "Present", exact: true })).not.toBeChecked();
+    await expect(teacherRow(page, "Padma Lhamo")).toContainText("Not marked yet");
+  });
+
+  test("progadmin: adds a module and its lesson to Reading comprehension in the RTT tables", async ({ page }) => {
+    await signIn(page, "progadmin");
+    /** The table's Add new form. */
+    const add = page.locator('form[data-form-mode="create"]');
+    await openTable(page, "RTT Modules");
+    await add.locator('select[name="rttSubjectId"]').selectOption({ label: "Reading comprehension" });
+    await add.locator('[name="sequence"]').fill("1");
+    await add.locator('[name="title"]').fill(MODULE.title);
+    await add.locator('[name="description"]').fill(MODULE.description);
+    await add.getByRole("button", { name: "Add row" }).click();
+    await expect(page.locator("tbody tr").filter({ hasText: MODULE.title })).toHaveCount(1);
+
+    await openTable(page, "RTT Lessons");
+    await add.locator('select[name="rttModuleId"]').selectOption({ label: MODULE.title });
+    await add.locator('[name="sequence"]').fill("1");
+    await add.locator('[name="title"]').fill(LESSON.title);
+    await add.locator('[name="bodyMd"]').fill(LESSON.body);
+    await add.getByRole("button", { name: "Add row" }).click();
+    await expect(page.locator("tbody tr").filter({ hasText: LESSON.title })).toHaveCount(1);
+  });
+
+  test("rinchen (indigenous trainer): Training offers her webinar's attendance, read only and without her own row, and its session material", async ({ page }) => {
     await signIn(page, "rinchen");
     // A teacher's own menus and Training.
     expect(await navHrefs(page)).toEqual(expect.arrayContaining(["/teaching", "/rtt", "/training"]));
@@ -93,30 +179,36 @@ test.describe.serial("RTT journeys", () => {
     const webinar = page.locator("li[data-session-id]").filter({ hasText: READING });
     await expect(webinar).toContainText("Trainer");
     await expect(webinar).toContainText("Refresher Teacher Training");
-    await webinar.getByRole("link", { name: "Take attendance" }).click();
+    await expect(page.getByRole("link", { name: "Take attendance" })).toHaveCount(0);
+    await webinar.getByRole("link", { name: "View attendance" }).click();
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(READING);
-    await expect(page.locator("li[data-teacher-id]")).toHaveCount(9);
-    await expect(page.getByTestId("attendance-tally")).toHaveText("0 present · 0 late · 0 absent · 0 excused · 9 not marked");
-    // Nobody marks her own attendance.
-    await expect(page.locator("li[data-teacher-id]").filter({ hasText: "Rinchen Angmo" })).toHaveCount(0);
-    for (const who of ["Tsering Dolma", "Fatima Bano"]) await expect(teacherRow(page, who)).toHaveCount(1);
-
-    await teacherRow(page, "Tsering Dolma").getByRole("radio", { name: "Present", exact: true }).check();
-    await teacherRow(page, "Fatima Bano").getByRole("radio", { name: "Late", exact: true }).check();
-    await page.getByRole("button", { name: "Save attendance" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Saved: 2 marks changed." })).toBeVisible();
-    await expect(page.getByTestId("attendance-tally")).toHaveText("1 present · 1 late · 0 absent · 0 excused · 7 not marked");
-
-    await page.goto(page.url().split("?")[0]!);
-    await expect(teacherRow(page, "Tsering Dolma").getByRole("radio", { name: "Present", exact: true })).toBeChecked();
-    await expect(teacherRow(page, "Tsering Dolma")).toContainText("Marked by Rinchen Angmo");
-    await expect(teacherRow(page, "Fatima Bano").getByRole("radio", { name: "Late", exact: true })).toBeChecked();
-    await expect(teacherRow(page, "Padma Lhamo").getByRole("radio", { name: "Present", exact: true })).not.toBeChecked();
+    await expect(page.getByRole("note").filter({ hasText: "Attendance is recorded and corrected by GML administrators. This is a read-only view." })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Save attendance|Mark all present/ })).toHaveCount(0);
+    // Everyone the admin sees, but her own row.
+    await expect(page.locator("li[data-teacher-id]")).toHaveCount(SEEDED_ACTIVE_TEACHERS - 1);
+    await expect(teacherRow(page, "Rinchen Angmo")).toHaveCount(0);
+    await expect(page.getByTestId("attendance-tally")).toHaveText(`1 present · 1 late · 0 absent · 0 excused · ${SEEDED_ACTIVE_TEACHERS - 3} not marked`);
+    await expect(teacherRow(page, "Tsering Dolma")).toContainText("Present");
+    await expect(teacherRow(page, "Tsering Dolma")).toContainText("Marked by Demo Programme Admin");
+    await expect(teacherRow(page, "Fatima Bano")).toContainText("Late");
     await expect(teacherRow(page, "Padma Lhamo")).toContainText("Not marked yet");
+
+    // The material of the session she teaches: its subject's modules and lessons, read only.
+    await page.goto("/training");
+    await page.locator("li[data-session-id]").filter({ hasText: READING }).getByRole("link", { name: "Session material" }).click();
+    await expect(page).toHaveURL(/\/training\/material\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(READING);
+    const module = page.locator("li[data-module-id]").filter({ hasText: MODULE.title });
+    await expect(module).toHaveCount(1);
+    await expect(module).toContainText(MODULE.description);
+    await expect(module.locator("li[data-lesson-id]")).toContainText(LESSON.title);
+    await expect(module.locator("li[data-lesson-id]")).toContainText(LESSON.body);
+    await expect(page.locator("main").first().locator("form")).toHaveCount(0);
   });
 
-  test("tsering: the attendance Rinchen took shows on her subject page", async ({ page }) => {
+  test("tsering: the attendance the programme admin took shows on her subject page", async ({ page }) => {
     await signIn(page, "tsering");
     await page.goto("/rtt");
     await page.getByRole("link", { name: /Reading comprehension/ }).click();
@@ -130,8 +222,9 @@ test.describe.serial("RTT journeys", () => {
     await page.goto("/training");
     const webinar = page.locator("li[data-session-id]").filter({ hasText: READING });
     await expect(webinar).toContainText("Training observer");
-    // An observer observes; she does not take attendance.
-    await expect(webinar.getByRole("link", { name: "Take attendance" })).toHaveCount(0);
+    // An observer observes; she has no attendance and no material.
+    await expect(webinar.getByRole("link", { name: /attendance/i })).toHaveCount(0);
+    await expect(webinar.getByRole("link", { name: "Session material" })).toHaveCount(0);
     await webinar.getByRole("link", { name: "Observe the training" }).click();
 
     await expect(page).toHaveURL(/\/training\/observe\/[0-9a-f-]{36}$/);
@@ -245,7 +338,7 @@ test.describe.serial("RTT journeys", () => {
     await expect(page.getByText("OBS-2026-005")).toHaveCount(0);
   });
 
-  test("progadmin: transfers Fatima Bano from GMS Drass to GHS Kargil this year; her profile shows both postings and her RTT record", async ({ page }) => {
+  test("progadmin: transfers Fatima Bano from GMS Drass to GHS Kargil this year; both postings are kept, and the Drass subject she started stays open to her", async ({ page }) => {
     await signIn(page, "progadmin");
     // Data > Teachers, from the menu; the Postings link is on her row.
     await page.locator('aside a[href="/admin/data/teachers"]').click();
@@ -260,6 +353,8 @@ test.describe.serial("RTT journeys", () => {
     const history = page.locator("table").first();
     await expect(history.locator("tbody tr")).toHaveCount(1);
     await expect(history).toContainText("GMS Drass");
+    // Nothing is kept yet: the Drass subject is where she works.
+    await expect(page.getByTestId("kept-learning")).toHaveCount(0);
 
     const year = String(new Date(Date.now() + 5.5 * 3_600_000).getUTCFullYear());
     const transfer = page.locator("form").filter({ has: page.getByRole("button", { name: "Record transfer" }) });
@@ -270,6 +365,10 @@ test.describe.serial("RTT journeys", () => {
     await expect(page.getByRole("status").filter({ hasText: "Transfer recorded." })).toBeVisible();
     await expect(page.getByText("Current school: GHS Kargil (GHS-KGL).")).toBeVisible();
     await expect(history.locator("tbody tr")).toHaveCount(2);
+    // She was marked present at its webinar in Drass, so it stays open to her although Kargil does not teach it (AP-B).
+    const kept = page.getByTestId("kept-learning");
+    await expect(kept.getByRole("heading", { name: "Learning kept from earlier postings" })).toBeVisible();
+    await expect(kept).toContainText("Multigrade teaching in Drass · started");
 
     // Her profile: both postings with years, the new school current, her RTT enrolment untouched.
     await page.getByRole("link", { name: "Open profile" }).click();
@@ -307,7 +406,7 @@ test.describe.serial("RTT journeys", () => {
     expect(await navHrefs(page)).not.toContain("/training");
   });
 
-  test("iqbal (mentor and RTT trainer): Mentorship plus Training with the CPA webinar", async ({ page }) => {
+  test("iqbal (mentor and RTT trainer): Mentorship plus Training with the CPA webinar, whose attendance he views", async ({ page }) => {
     await signIn(page, "iqbal");
     expect(await navHrefs(page)).toEqual(expect.arrayContaining(["/mentorship", "/training"]));
     await unlockSection(page, "mentorship", "/mentorship");
@@ -319,9 +418,11 @@ test.describe.serial("RTT journeys", () => {
     const webinar = page.locator("li[data-session-id]").filter({ hasText: CPA });
     await expect(webinar).toContainText("Trainer");
     await expect(webinar).toContainText("3:00 pm");
-    await webinar.getByRole("link", { name: "Take attendance" }).click();
+    await expect(webinar.getByRole("link", { name: "Take attendance" })).toHaveCount(0);
+    await webinar.getByRole("link", { name: "View attendance" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(CPA);
-    // A webinar not yet held can still be opened; nobody is marked, and the sheet is not his own mark.
+    // A webinar not yet held can still be opened, read only; nobody is marked.
     await expect(page.getByTestId("attendance-tally")).toContainText("not marked");
+    await expect(page.getByRole("radio")).toHaveCount(0);
   });
 });

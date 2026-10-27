@@ -1,6 +1,8 @@
 // Every demo role, on the desktop and on a phone: signs in through real
 // Supabase Auth, lands on Home, is offered exactly her own destinations, keeps
 // her session across a reload, and signs out. A wrong password is refused.
+// dawa is the kept login of AP-C (a closed teacher record, a live trainer role);
+// nawang, the locked one, is refused at sign-in (02).
 import { expect, test } from "@playwright/test";
 import { account, expectNoHorizontalOverflow, KEYS, navHrefs, signIn, signOut, type Key } from "./support";
 
@@ -18,6 +20,8 @@ const NAV: Record<Key, { has: string[]; lacks: string[] }> = {
   rinchen: { has: ["/teaching", "/rtt", "/training"], lacks: ["/admin", "/programmes"] },
   padma: { has: ["/teaching", "/rtt", "/programmes"], lacks: ["/admin", "/training"] },
   iqbal: { has: ["/mentorship", "/training"], lacks: ["/admin", "/programmes", "/teaching"] },
+  // Her teacher record is closed, but her RTT trainer role is live: the login is kept as a member's (AP-C).
+  dawa: { has: ["/dashboard", "/training", "/inbox"], lacks: ["/teaching", "/rtt", "/repo", "/admin", "/programmes", "/observation"] },
 };
 
 for (const key of KEYS) {

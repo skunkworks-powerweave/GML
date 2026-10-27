@@ -2,8 +2,9 @@
 // person opens the pages the demo shows on a phone (DEMO-SCRIPT's 📱 steps and
 // the admin's review pages), each renders with nothing wider than the screen,
 // and the pages that hold the journeys' results show them (consent verified,
-// the approved attempt and its feedback, the marks, Home's figures). Read only:
-// it opens pages and writes nothing beyond what any sign-in records.
+// the approved attempt and its feedback, the trainer's decision in his queue,
+// the marks on his read-only sheet, Home's figures). Read only: it opens pages
+// and writes nothing beyond what any sign-in records.
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoHorizontalOverflow, figure, signIn, unlockSection, type Key } from "./support";
 
@@ -23,6 +24,8 @@ const PAGES: Array<[Key, string, string | RegExp]> = [
   ["tashi", "/programmes", "Received and verified."],
   ["tashi", "/programmes/assignments", PLAN],
   ["stanzin", "/training", WEBINAR_1],
+  // The reviewer's queue (AP-E): what he sent back in 03.
+  ["stanzin", "/approvals?status=changes_requested&type=assignment_submission", `${PLAN} · #1`],
   ["deachen", "/training", WEBINAR_1],
   ["rinchen", "/training", /Reading comprehension/],
   ["karma", "/training", /Reading comprehension/],
@@ -52,21 +55,24 @@ test("tashi: her approved attempt opens on a phone, with the feedback on attempt
   await expectNoHorizontalOverflow(page);
 });
 
-test("stanzin: the Webinar 1 sheet on a phone holds the marks he took", async ({ page }) => {
+test("stanzin: the Webinar 1 sheet on a phone holds the marks the admin took, read only", async ({ page }) => {
   await signIn(page, "stanzin");
   await page.goto("/training");
-  await page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 }).getByRole("link", { name: "Take attendance" }).click();
+  await page.locator("li[data-session-id]").filter({ hasText: WEBINAR_1 }).getByRole("link", { name: "View attendance" }).click();
   await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("attendance-tally")).toContainText("1 present · 1 late · 1 absent");
+  await expect(page.getByText("Attendance is recorded and corrected by GML administrators. This is a read-only view.")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
 
 test("superadmin: Home's Programmes panel on a phone counts what the journeys did", async ({ page }) => {
   await signIn(page, "superadmin");
   await page.goto("/dashboard");
-  // ASCEND by default: Tashi completed (03); Padma, Phuntsog and 05's new participant active.
+  // ASCEND by default: Tashi completed (03); active are Padma, Phuntsog, 05's new and onboarded
+  // participants in ASCEND 0.1, and demo B's Sonam, whose automatic completion 05 revoked.
   expect(await figure(page, "completions")).toBe(1);
-  expect(await figure(page, "activeEnrolments")).toBe(3);
+  expect(await figure(page, "activeEnrolments")).toBe(5);
   await expectNoHorizontalOverflow(page);
 });
 

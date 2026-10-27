@@ -16,10 +16,19 @@ function load(): Demo {
   return demo;
 }
 
-export const KEYS = ["superadmin", "progadmin", "tsering", "anjali", "observer", "stanzin", "deachen", "rinchen", "karma", "tashi", "padma", "iqbal"] as const;
+export const KEYS = ["superadmin", "progadmin", "tsering", "anjali", "observer", "stanzin", "deachen", "rinchen", "karma", "tashi", "padma", "iqbal", "dawa"] as const;
 export type Key = (typeof KEYS)[number];
+/** Logins the seed locks on purpose (`locked: true` in seed_demo.ts CAST): refused at sign-in, so kept out of KEYS. */
+export type LockedKey = "nawang";
 
-export function account(key: Key): Account {
+/**
+ * The teachers the base seed (seed.ts) inserts, all active. _post/024 enrols every active teacher
+ * in RTT-ALL, and seed_demo.ts adds only dawa, inactive: so RTT's active enrolments on a fresh
+ * demo are exactly this many, until a journey adds a teacher.
+ */
+export const SEEDED_ACTIVE_TEACHERS = 10;
+
+export function account(key: Key | LockedKey): Account {
   const a = load().accounts.find((x) => x.key === key);
   if (!a) throw new Error(`no demo account '${key}' in ${file}: run scripts/demo/up.sh --reset`);
   return a;
@@ -94,6 +103,27 @@ export async function outcomeOf(page: Page, path: string): Promise<"shown" | "ga
   if (/^\s*403\s*Forbidden/m.test(body)) return "forbidden";
   if (/^\s*404\b/m.test(body) && /not found/i.test(body)) return "not_found";
   return "shown";
+}
+
+/** Opens one of the data tables from the admin index (All tables), as the menu does. */
+export async function openTable(page: Page, table: string): Promise<void> {
+  await page.goto("/admin");
+  await page.locator('.page-body a[href^="/admin/data/"]').filter({ has: page.getByText(table, { exact: true }) }).click();
+  await expect(page).toHaveURL(/\/admin\/data\/[a-z-]+$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(table);
+}
+
+/** An administrator opens a session's attendance sheet as the demo does: All tables, RTT Sessions, the session's Take attendance. */
+export async function openSheet(page: Page, session: string): Promise<void> {
+  await openTable(page, "RTT Sessions");
+  await page.locator("tbody tr").filter({ hasText: session }).getByRole("link", { name: "Take attendance" }).click();
+  await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(session);
+}
+
+/** Today in the programme's timezone as the pages write a date ("27 Oct 2026"). */
+export function istToday(): string {
+  return new Date().toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
 }
 
 /** The whole number a Programmes-panel figure on Home shows (exact, unlike a text match: 1 is not 10). */
