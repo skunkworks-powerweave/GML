@@ -9,7 +9,9 @@
 // task needs no review), never progress a learner ticks herself. The worker's
 // nightly job runs the sweep, isolated from the purges beside it.
 // _post/026 has the sweep also check every live automatic completion, so a
-// lapse no write could see is flagged by the next night (L-14). In the app,
+// lapse no write could see is flagged by the next night (L-14). _post/027 puts
+// the lapse check in one function both call, which flags a record only under
+// the requirements it was recorded on (gate-9 finding completion#0). In the app,
 // lib/programmes/completion.ts asks a reason for either outcome, names no
 // certification, and locks the enrolment before it writes a completion row.
 // The behaviour is executed in tests/behaviour/completion-rules-sql.test.ts,
@@ -182,6 +184,50 @@ test("the cohort page's reason says it is needed either way (L-5), in English", 
   const en = JSON.parse(read("apps/web/src/i18n/locales/en/admin.json")).cohort;
   assert.doesNotMatch(en.reason, /not completed/i);
   assert.doesNotMatch(en.error.reason_required, /not completed/i);
+});
+
+// ── One lapse check for every caller (_post/027, gate-9 finding completion#0) ──
+
+const POST_027 = sqlCode(read("packages/db/src/migrations/_post/027_completion_lapse_guard.sql"));
+
+test("_post/027: apply and the sweep both call one lapse check, which flags only under the requirements the record was made under", () => {
+  assert.match(POST_027, /^SET LOCAL lock_timeout = '5s';$/m);
+  const fns = createdFunctions(POST_027);
+  assert.deepEqual(fns.sort(), [
+    "apply_programme_completion(uuid, boolean)",
+    "programme_completion_lapse(uuid, uuid, boolean, jsonb)",
+    "programme_completion_sweep(uuid, uuid)",
+  ], "apply and the sweep keep their signatures: an older image calls them as before");
+  for (const fn of fns) assert.ok(POST_027.includes(`REVOKE EXECUTE ON FUNCTION public.${fn} FROM PUBLIC;`), `no REVOKE EXECUTE for ${fn}`);
+  const body = (name, next) =>
+    POST_027.slice(POST_027.indexOf(`FUNCTION public.${name}(`), next ? POST_027.indexOf(`FUNCTION public.${next}(`) : POST_027.indexOf("REVOKE EXECUTE"));
+  const lapse = body("programme_completion_lapse", "apply_programme_completion");
+  const apply = body("apply_programme_completion", "programme_completion_sweep");
+  const sweep = body("programme_completion_sweep");
+  // Flagged only with no item added since the record, and the counts and minimum its evidence kept.
+  assert.match(lapse, /OR \(NOT p_met AND c\.lapsed_at IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM public\.completion_rule_items i WHERE i\.rule_id = c\.rule_id AND i\.created_at > c\.created_at\)/);
+  for (const k of ["{sessions,required}", "{phases,required}", "{tasks,required}"]) {
+    assert.ok(lapse.includes(`AND (c.evidence #>> '${k}')::int IS NOT DISTINCT FROM (p_figures #>> '${k}')::int`), `the flag does not compare ${k}`);
+  }
+  assert.ok(lapse.includes("AND (c.evidence ->> 'minAttendancePct')::int IS NOT DISTINCT FROM (p_figures ->> 'minAttendancePct')::int"));
+  // Met again clears it under any requirements; either change is audited as _post/025 did.
+  assert.match(lapse, /AND \(\(p_met AND c\.lapsed_at IS NOT NULL\)\s+OR/);
+  assert.match(lapse, /'programme_enrolment\.completion_restored' ELSE 'programme_enrolment\.completion_lapsed'/);
+  // Both callers use it, and neither decides a lapse itself, so they cannot drift apart.
+  assert.match(apply, /IF p_check_lapse THEN\s+PERFORM public\.programme_completion_lapse\(p_enrolment, v_st\.rule_id, v_st\.met, v_figures\);\s+END IF;/);
+  assert.match(sweep, /PERFORM public\.programme_completion_lapse\(v_c\.enrolment_id, v_c\.rule_id, v_st\.met, jsonb_build_object\(/);
+  for (const [name, src] of [["apply_programme_completion", apply], ["programme_completion_sweep", sweep]]) {
+    assert.doesNotMatch(src, /lapsed_at|completion_lapsed|completion_restored/, `${name} decides a lapse itself`);
+  }
+  // Everything else as _post/025 and 026 had it.
+  assert.match(apply, /FOR NO KEY UPDATE OF pe SKIP LOCKED;/);
+  assert.match(apply, /u\.role IN \('programme_admin', 'super_admin'\)/);
+  assert.match(apply, /v_status <> 'active'/);
+  assert.match(sweep, /BEGIN\s+v_recorded := v_recorded \+ public\.apply_programme_completion\(v_id, false\);\s+EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING/);
+  assert.match(sweep, /c\.method = 'auto' AND c\.revoked_at IS NULL/);
+  assert.match(sweep, /EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '\[completion\] enrolment % not evaluated: %', v_c\.enrolment_id, SQLERRM;/);
+  assert.match(POST_027, /RAISE EXCEPTION '\[_post\/027\]/, "a raising self-check");
+  assert.doesNotMatch(POST_027, /\b(DROP|ALTER) (TABLE|COLUMN|FUNCTION)\b|\bcertifications\b/, "expand-only");
 });
 
 test("the checks would catch a regression", () => {

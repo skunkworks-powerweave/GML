@@ -760,6 +760,88 @@ test("L-14: a lapse no write could see -- the sweep recorded her while a correct
   });
 });
 
+test("a changed rule flags nobody completed under the old one at her next write either, and a loss under the rule she was recorded on still is (gate-9 completion#0)", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-changed-write"));
+    /** Not flagged, and no completion_lapsed row for her. */
+    const notFlagged = async (e: string, what: string) => {
+      assert.equal((await w.completions(e))[0].lapsed_at, null, `${what}: flagged under a rule she was not recorded on`);
+      assert.deepEqual(await w.audits(e, "programme_enrolment.completion_lapsed"), [], what);
+    };
+    const flagged = async (e: string, what: string) => {
+      assert.ok((await w.completions(e))[0].lapsed_at instanceof Date, `${what}: not flagged`);
+      assert.equal((await w.audits(e, "programme_enrolment.completion_lapsed")).length, 1, what);
+    };
+    try {
+      // An item added: completed at phase A and session S1; turned off, given phase B, turned on.
+      const [pa, pb, pc] = [await w.phase(), await w.phase(), await w.phase()];
+      const s1 = await w.session();
+      const rule = await w.rule({ pct: 100, cohort: w.c1, items: [{ phase: pa }, { session: s1 }], active: true });
+      const e = await w.enrol();
+      await w.phaseAs(e, pa, "completed");
+      await w.mark(s1, e);
+      assert.equal((await w.enrolment(e)).status, "completed");
+      await w.activate(rule, false);
+      await w.item(rule, { phase: pb });
+      await w.activate(rule);
+      await notFlagged(e, "the activation");
+      // Writes to her evidence the old rule still counts as met, each committed on its own: the
+      // deferred trigger evaluates her at each commit.
+      await w.phaseAs(e, pc, "completed");
+      await notFlagged(e, "a phase the rule does not list");
+      await w.mark(s1, e, "late");
+      await notFlagged(e, "a mark corrected to late");
+      await c.query(`UPDATE enrolment_phases SET completed_on = completed_on - 1, updated_at = now() WHERE enrolment_id = $1 AND phase_id = $2`, [e, pa]);
+      await notFlagged(e, "a new completed_on date on the listed phase");
+      assert.equal((await w.status([e]))(e, rule)?.met, false, "though the changed rule is not met");
+
+      // Control, the same rule: one completed under it as it is now loses a phase at a write.
+      const f = await w.enrol();
+      for (const p of [pa, pb]) await w.phaseAs(f, p, "completed");
+      await w.mark(s1, f);
+      assert.equal((await w.enrolment(f)).status, "completed");
+      await w.phaseAs(f, pb, "in_progress");
+      await flagged(f, "a phase lost under the rule she was recorded on");
+
+      // A higher minimum: completed at 1 of 2 sessions at 50%; turned off, raised to 100%, turned on.
+      const [a, b] = [await w.session({ cohort: w.c2 }), await w.session({ cohort: w.c2 })];
+      const half = await w.rule({ pct: 50, cohort: w.c2, items: [{ session: a }, { session: b }], active: true });
+      const k = await w.enrol({ cohort: w.c2 });
+      await w.mark(b, k, "absent");
+      await w.mark(a, k);
+      assert.equal((await w.enrolment(k)).status, "completed");
+      await w.activate(half, false);
+      await c.query(`UPDATE completion_rules SET min_attendance_pct = 100, updated_at = now() WHERE id = $1`, [half]);
+      await w.activate(half);
+      await w.phaseAs(k, pc, "completed");
+      await notFlagged(k, "a phase the rule does not list, at 100%");
+      await w.mark(a, k, "late");
+      await notFlagged(k, "a mark corrected to late, at 100%");
+      await w.mark(b, k, "excused");
+      await notFlagged(k, "the missed session excused, at 100%");
+      assert.equal((await w.status([k]))(k, half)?.met, false, "though the changed rule is not met");
+
+      // Control: completed at 100% after the change, then a mark corrected to absent.
+      const m = await w.enrol({ cohort: w.c2 });
+      await w.mark(a, m);
+      await w.mark(b, m);
+      assert.equal((await w.enrolment(m)).status, "completed");
+      await w.mark(b, m, "absent");
+      await flagged(m, "a session lost at the minimum she was recorded at");
+
+      // The sweep decides as the writes do: it flags neither, and keeps both real flags.
+      await w.sweep(w.c1);
+      await w.sweep(w.c2);
+      await notFlagged(e, "the sweep");
+      await notFlagged(k, "the sweep");
+      await flagged(f, "the sweep");
+      await flagged(m, "the sweep");
+    } finally {
+      await w.cleanup();
+    }
+  });
+});
+
 test("reopening a completed enrolment from the grid revokes the record that closed it, and automatic completion never records that rule again", { skip }, async () => {
   await withClient(async (c) => {
     const w = await world(c, tag("cr-reopen"));
