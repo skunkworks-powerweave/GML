@@ -17,12 +17,14 @@ import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { signIn, closeAppDb, type TestUser } from "./_server-actions.js";
 import { render, withAppRouter, decodeEntities, elements, attr, openingTags, resetRequest, request } from "./_ui.js";
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { day, RTT, trainingWorld, type TrainingWorld } from "./_training-admin-world.js";
 import { loadMessages } from "../../apps/web/src/i18n/config.ts";
+import type { Db } from "../../apps/web/src/lib/visibility.ts";
 
 const skip = needsDatabase();
 after(async () => {
@@ -414,14 +416,22 @@ test("the Programmes panel: every figure equals a count from the tables, for a p
     await between(f, RTT, ["activeEnrolments", "cohortsRunning", "consentWaiting", "attemptsWaiting", "completions"], () => programmePanel(db, RTT));
 
     // The default is the first active programme that is not RTT, else all; nothing else decides it.
-    const firstActive = (await f.c.query(`SELECT id FROM programmes WHERE active AND workflow <> 'rtt' ORDER BY name LIMIT 1`)).rows[0]?.id ?? null;
-    for (const asked of [undefined, "", "nonsense", "00000000-0000-4000-8000-00000000dead"]) {
-      assert.equal((await programmePanel(db, asked)).selectedId, firstActive, `asked ${JSON.stringify(asked)}`);
-    }
-    await f.c.query(`UPDATE programmes SET active = false WHERE id = $1`, [w.programme]);
-    assert.equal((await programmePanel(db, w.programme)).selectedId, (await programmePanel(db, undefined)).selectedId, "an inactive programme is not offered");
-    assert.ok(!(await programmePanel(db, undefined)).options.some((o) => o.id === w.programme));
-    await f.c.query(`UPDATE programmes SET active = true WHERE id = $1`, [w.programme]);
+    // Files running beside this one create and delete programmes (cohort-attendance's "ASC <tag>"
+    // sorts before ASCEND), so the query and the panels read one REPEATABLE READ snapshot.
+    await drizzle(f.c).transaction(
+      async (tx) => {
+        const snap = tx as unknown as Db;
+        const firstActive = (await f.c.query(`SELECT id FROM programmes WHERE active AND workflow <> 'rtt' ORDER BY name LIMIT 1`)).rows[0]?.id ?? null;
+        for (const asked of [undefined, "", "nonsense", "00000000-0000-4000-8000-00000000dead"]) {
+          assert.equal((await programmePanel(snap, asked)).selectedId, firstActive, `asked ${JSON.stringify(asked)}`);
+        }
+        await f.c.query(`UPDATE programmes SET active = false WHERE id = $1`, [w.programme]);
+        assert.equal((await programmePanel(snap, w.programme)).selectedId, (await programmePanel(snap, undefined)).selectedId, "an inactive programme is not offered");
+        assert.ok(!(await programmePanel(snap, undefined)).options.some((o) => o.id === w.programme));
+        await f.c.query(`UPDATE programmes SET active = true WHERE id = $1`, [w.programme]);
+      },
+      { isolationLevel: "repeatable read" },
+    );
   });
 });
 
