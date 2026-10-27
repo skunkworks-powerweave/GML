@@ -47,6 +47,7 @@ test("catalog check matches the expected manifest on a migrated database", { ski
     const report = JSON.parse(run.stdout);
     assert.equal(report.schema.foreignLedgerRows, 0);
     assert.deepEqual(report.schema.tablesWithRlsOff, []);
+    assert.equal(report.invariants.appFunctionsExecutableByPublic, 0, "PUBLIC may run none of the app's functions");
     // _post/024's dry run, as counts only.
     assert.deepEqual(Object.keys(report.shapes.rttBackfillPreview), ["activeTeachers", "activeWithRttEnrolment", "inactiveWithEvidence", "inactiveWithoutEvidence"]);
     assert.ok(Object.values(report.shapes.rttBackfillPreview).every((n) => Number.isInteger(n)));
@@ -103,6 +104,43 @@ test("a broken post-deploy invariant fails the check (QR-03)", { skip: needsData
           await c.query(`DELETE FROM schools WHERE id = $1`, [s]);
           await c.query(`DELETE FROM zones WHERE id = $1`, [z]);
           await c.query(`DELETE FROM districts WHERE id = $1`, [d]);
+        }
+      }),
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("completion#1: a function of the app's that PUBLIC may run fails the check; one the app does not define is only listed", { skip: needsDatabase() }, async () => {
+  const { withClient, tag } = await import("./_harness.js");
+  const cwd = mkdtempSync(join(tmpdir(), "catalog-"));
+  try {
+    // Exclusive: the manifest case above must not see these grants.
+    await withRlsProbeLock("exclusive", async () =>
+      withClient(async (c) => {
+        // What a --no-acl restore leaves until the next deploy's _post/always/002: PUBLIC may run them.
+        const lost = ["public.programme_completion_sweep(uuid, uuid)", "public.teacher_has_rtt_evidence(uuid)"];
+        // A function no migration defines (made by hand, or a test's), with the default ACL.
+        const probe = `catalog_probe_${tag("fn").replace(/[^a-z0-9]/gi, "").slice(-12).toLowerCase()}`;
+        await c.query(`CREATE FUNCTION public.${probe}() RETURNS int LANGUAGE sql AS 'SELECT 1'`);
+        try {
+          for (const fn of lost) await c.query(`GRANT EXECUTE ON FUNCTION ${fn} TO PUBLIC`);
+          const run = spawnSync(process.execPath, ["--import", TSX_LOADER, SCRIPT], {
+            cwd,
+            env: { ...process.env, DATABASE_URL: DATABASE_URL!, DOTENV_CONFIG_PATH: join(cwd, "no-such.env") },
+            encoding: "utf8",
+            timeout: 120_000,
+          });
+          assert.equal(run.status, 1, `the check passed while PUBLIC may run two of the app's functions:\n${run.stderr}`);
+          assert.match(run.stderr, /INVARIANT appFunctionsExecutableByPublic: 2\n/);
+          assert.match(run.stderr, /manifest: match/, "it fails on the invariant, not on the schema");
+          const report = JSON.parse(run.stdout);
+          assert.ok(report.functionsExecutableByPublic.includes(probe), "the report lists every function PUBLIC may run");
+          assert.ok(report.functionsExecutableByPublic.includes("programme_completion_sweep"));
+        } finally {
+          for (const fn of lost) await c.query(`REVOKE EXECUTE ON FUNCTION ${fn} FROM PUBLIC`);
+          await c.query(`DROP FUNCTION IF EXISTS public.${probe}()`);
         }
       }),
     );

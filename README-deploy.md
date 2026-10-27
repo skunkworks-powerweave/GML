@@ -858,9 +858,17 @@ under `$BACKUP_S3_BUCKET/storage/`.
 4. Re-run the dashboard steps in §2.2 — **hooks and settings are not in the
    dump.**
 5. Point `DATABASE_URL` and the Supabase keys at the restored project, redeploy.
-   The redeploy's migrate step re-grants what `--no-acl` dropped
-   (`_post/always/002_privileges.sql`: GoTrue's EXECUTE on the access-token
-   hook, `authenticated`'s access to the upload check, the audit_log revokes).
+   `--no-acl` drops every grant and every revoke, and the restored migration
+   ledger says the files that made them have run, so migrate does not run them
+   again. Its every-deploy lane puts them back: `_post/always/001` shuts every
+   table to the API roles (RLS on, their grants revoked), and
+   `_post/always/002_privileges.sql` restores GoTrue's EXECUTE on the
+   access-token hook, `authenticated`'s access to the upload check, the
+   audit_log revokes, and owner-only EXECUTE on every function in `public`
+   (after the restore PUBLIC may run each of them; the deploy log names each
+   one it locks). Then run the catalog check
+   (`scripts/catalog-check.ts`): it fails while PUBLIC may still run any of
+   the app's functions (`INVARIANT appFunctionsExecutableByPublic`).
 
 Step 4 is the one people miss. A perfectly restored database with no
 access-token hook is a site nobody can log into.
