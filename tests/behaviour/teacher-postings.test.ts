@@ -187,8 +187,10 @@ test("two connections racing to add overlapping postings: exactly one wins", { s
       await b.query("BEGIN");
       await a.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, 2015, 2018)", [teacher, leh]);
       const second = b.query("INSERT INTO teacher_postings (teacher_id, school_id, start_year, end_year) VALUES ($1, $2, 2016, 2017)", [teacher, nyoma]);
+      // The handler goes on before the COMMIT, so b's refusal is never an unhandled rejection under load.
+      const refused = assert.rejects(second, (e: { constraint?: string }) => e.constraint === "teacher_postings_no_overlap");
       await a.query("COMMIT"); // b was waiting on the teacher row lock
-      await assert.rejects(second, (e: { constraint?: string }) => e.constraint === "teacher_postings_no_overlap");
+      await refused;
       await b.query("ROLLBACK");
     } finally {
       await a.end();

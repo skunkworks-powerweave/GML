@@ -199,7 +199,7 @@
       },
       "help": {
         "districtId": "Leave district and zone empty for a subject taught across the whole programme.",
-        "zoneId": "Or one zone only. Teachers see the subjects of their own district and zone."
+        "zoneId": "Or one zone only. Teachers see the subjects of their own district and zone. A subject a teacher has started stays with her, marked \"Started at an earlier school\", after a transfer or when the subject is moved to another place."
       }
     },
     "rtt-modules": {
