@@ -113,7 +113,7 @@ Where the approvals left room, the build took the conservative default below (`a
 
 **K:** only the participant-facing consent wording is forced to English (`lang="en"`, J4). Admin pages stay localised. Nothing claims the hi or bo text is reviewed.
 
-**L:** places are attributed to the current place, as built. The Home panel's consent figure is to count general consents too, and all completion figures come from one SQL function (`completion_rule_status`). The panel change is integration-only (task L on `integration/redesign-programmes`), not on this branch.
+**L:** places are attributed to the current place, as built. The rule figures (attendance against the rule, the completion date and method) come from one SQL function, `completion_rule_status`, through `completionStatus` (`apps/web/src/lib/programmes/completion.ts`); Home and the reports count completed enrolments by status, which automatic closures set, so Completions agrees everywhere. The Home panel's consent figure counts general consents too: that change is integration-only (task L, 8672962 and 8363daa on `integration/redesign-programmes`), not on this branch.
 
 **M: draft privacy** (tasks M 48f8df1, RG2 abec9ae, RS 85eccb2)
 1. A draft is a plan with `approval_status = 'draft'`, that is, never sent. Admins are excluded from it too, in the pages and in the admin grids.
@@ -121,7 +121,7 @@ Where the approvals left room, the build took the conservative default below (`a
 3. A session that uses a lesson from a draft plan shows a sentence instead of the lesson.
 4. `/repo/subjects` counts and `/repo/resources` subject lists, which were always empty, were fixed on the way (L-4).
 
-**Grid messages.** A grid delete refused by a foreign key or a 0051 constraint says the constraint's own sentence, and a refused delete of her own closed enrolment says why (L-8, RG2). `completion_rule_items_rule_fk` maps to `dbError.completionItemLink` like the other requirement links (L-10, LB a3efe42).
+**Grid messages.** A grid delete refused by a foreign key or a 0051 constraint says the constraint's own sentence, and a refused delete of her own closed enrolment says why (L-8, RG2). `completion_rule_items_rule_fk` maps to `dbError.completionItemLink` like the other requirement links (L-10, J2 875b241, merged in 13e3c22); `admin-db-errors-programme-rules` raises it among the mapped constraints (L-21, LB a3efe42).
 
 **Process.** One numbered migration (0051) holds all the DDL; locale keys and audit rows landed first (L0); feat is ported to integration after every wave; the seed is edited on feat and E2E runs on integration.
 

@@ -105,7 +105,7 @@ All addresses are `<key>@demo.gml.test`. Passwords: `workspace/demo/accounts.jso
 | `tashi` | Tashi Palmo | member | ASCEND participant: ZEO, Nyoma zone | My programmes, consent, assignment, resubmission |
 | `padma` | Padma Lhamo | teacher | Multi-role: RTT teacher (GMS Nyoma) and ASCEND participant (headmistress) | teacher pages plus My programmes |
 | `iqbal` | Prof. Iqbal Hussain | mentor | Multi-role: mentor and RTT trainer | mentorship plus Training |
-| `dawa` | Dawa Chondol | teacher | Teacher whose record is closed but who is an RTT trainer: a kept login | Training and Inbox only; trainer on the Activity-based EVS webinar |
+| `dawa` | Dawa Chondol | teacher | Teacher whose record is closed but who is an RTT trainer: a kept login | Home, Inbox and Settings plus Training; no teacher pages; trainer on the Activity-based EVS webinar |
 | `nawang` | Nawang Gyalson | member | Member whose only programme role was revoked: a locked login | sign-in is refused |
 
 Also in the data, without a login: **Phuntsog Wangyal** (Principal, GHS Kargil),

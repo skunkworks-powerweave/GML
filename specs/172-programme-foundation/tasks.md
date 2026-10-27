@@ -159,7 +159,7 @@ Each item: implemented by a Sonnet agent or the lead on a task branch, reviewed 
 
 The owner's approvals (`decisions.md`, "Approved by the owner, 23 October 2026") are built in waves. The plan is in `approved-rules/PLAN.md`, and the three area designs are beside it; where they differ, the plan wins. Each task: own branch and worktree, implemented, reviewed by an Opus reviewer, follow-ups applied, merged into `feat/programme-foundation` and then ported to `integration/redesign-programmes`.
 
-Merge is the task's merge into `feat/programme-foundation` (`git log --first-parent`), with the task's own commits in brackets; the wave ended at 67ea404 (W1), 85eccb2 (W2), 80eb1ab (W3), 9ecc86e (W4) and 0a44953 (W5). Tests are the files the task added (new) or changed: behaviour tests by name, governance tests as `test_1xx`. The lead ran each wave gate (migrate twice, catalog, typecheck, lint, build, governance, scripts, the behaviour suite serial and parallel, the upgrade check) after the wave's merges; the final numbers are V's (`test-evidence.md`).
+Merge is the task's merge into `feat/programme-foundation` (`git log --first-parent`), with the task's own commits in brackets; each wave ended at its last commit on feat, the one the next wave branched from: acb788a (W1), 7dd585d (W2), 08e53f3 (W3), 1e9b479 (W4) and 6ae7e9e (W5). Tests are the files the task added (new) or changed: behaviour tests by name, governance tests as `test_1xx`. The lead ran each wave gate (migrate twice, catalog, typecheck, lint, build, governance, scripts, the behaviour suite serial and parallel, the upgrade check) after the wave's merges; the final numbers are V's (`test-evidence.md`).
 
 | Wave | Task | Approval | Status | Merge (commits) | Tests |
 |---|---|---|---|---|---|
@@ -188,11 +188,11 @@ Merge is the task's merge into `feat/programme-foundation` (`git log --first-par
 | 5 | F1 Session material for RTT trainers; Training links | F, E | DONE (L-23..L-26) | da2fce7 (f5f497c, bd04e16) | `training-material` (new), `training-access`, `training-workspace` |
 | 5 | J4 Completion displays; consent wording in English | J, K | DONE (L-23..L-26) | 6be2e8f (a531fb9, 9585d48) | `programmes-participant`, `teacher-participation` |
 | 5 | SD Demo seed for the new rules | all | DONE (L-23..L-26) | 0a44953 (5771f12, 44553ec) | No test file changed; `scripts/demo/up.sh --reset --no-app` seeded the section 4.8 data twice cleanly (L-26) |
-| 1-5 | P1 to P5: feat merged into `integration/redesign-programmes` after each wave | all | P1 to P5 merged; L not yet | 5718da3 (P1); ab9895f, 6ae7783, 8516a90 (P2); 37643e6, 1794436 (P3); 878fd32, 269d759 (P4); 9c30096 (P5) | The integration variants of `ui-nav-inactive-record` (P1), `training-access`, `training-workspace` and `dashboard-programmes` (P2, P5) |
-| 6 | L Home figures (integration only) | L | PLANNED | — | — |
+| 1-5 | P1 to P5: feat merged into `integration/redesign-programmes` after each wave | all | DONE (P1 to P5 merged) | 5718da3 (P1); ab9895f, 6ae7783, 8516a90 (P2); 37643e6, 1794436 (P3); 878fd32, 269d759 (P4); 9c30096 (P5) | The integration variants of `ui-nav-inactive-record` (P1), `training-access`, `training-workspace` and `dashboard-programmes` (P2, P5) |
+| 6 | L Home figures (integration only) | L | BUILT on integration (its review and gate are not recorded here yet) | Committed on `integration/redesign-programmes` after P5: 8672962, 8363daa | `dashboard-programmes`, `programme-figures-consistency` (new) |
 | 7 | E2E Browser journeys for PLAN section 9.3 (integration) | all | PLANNED | — | — |
 | 8 | DOC-F Feature-branch documents: this ledger, `decisions.md`, the release documents, the demo documents; the final evidence is V's | all | IN PROGRESS | — | The governance and scripts tests that read documents |
-| 8 | DOC-I Product documents and the i18n review backlog (integration) | all | PLANNED | — | — |
+| 8 | DOC-I Product documents and the i18n review backlog (integration) | all | IN PROGRESS (on `task/doc-i`: b358ef6, cf99078, 62b8018) | — | — |
 | 9 | P6, then V (final verification) | all | PLANNED | — | — |
 
 Lead merge fixes between waves: 67ea404 (W1: `dashboard.viewed` documents `recordInactive`; repo comments describe draft privacy, L-7), 7dd585d (W2: `ui-rtt-quiz-a11y` uses its own subject, L-13), 91cb552 (W3: `_admin-fixture` drops a teacher's enrolments as it deactivates her; the catalog-check comment on L-9; the profile intro; the audit doc, L-16), 08e53f3 (W3 gate: the snapshot check skips `_post` constraint triggers; `consent-review` looks at its own rows).
