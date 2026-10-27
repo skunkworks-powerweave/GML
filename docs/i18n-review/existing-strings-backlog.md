@@ -103,3 +103,307 @@ Spec 172 (programmes, training, ASCEND) and the redesign integration add or chan
 
 Suggested order: the participant's and trainer's pages (`programmes`, `training`, `home`) first, the consent wording before anything else in `programmes`, then `admin` and `adminData`.
 
+## Strings added by the approved-rules plan (spec 172, waves 1 to 5)
+
+The plan that builds the owner's 23 October approvals (AP-A to AP-M; `specs/172-programme-foundation/approved-rules/PLAN.md`) adds the Hindi and Bhoti leaves below, on top of the table above. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, listed here as **draft-unreviewed for Tashi** (GML's reviewer, AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. Nothing here is reviewed, and the multilingual release gate applies to it as to the rest.
+
+How the lists were made: every key of the en, hi and bo bundles was flattened at `c95b60a` (the last commit before the plan) and at `6ae7e9e` (waves 1 to 5) and compared. The three languages have identical key sets in every column. The integration branch carries the same additions between `acf44b8` (before spec 172's plan) and `269d759` (waves 1 to 4); wave 5 added no keys. None of these keys is a row of the redesign register.
+
+| Namespace | Added | Changed | Removed |
+|---|---|---|---|
+| chrome (`<locale>.json`: crumb) | 3 | 0 | 0 |
+| `admin` | 119 | 2 | 0 |
+| `adminData` | 53 | 0 | 9 |
+| `approvals` | 2 | 0 | 0 |
+| `programmes` | 14 | 2 | 0 |
+| `repo` | 1 | 0 | 0 |
+| `rtt` | 2 | 0 | 0 |
+| `teaching` | 2 | 1 | 0 |
+| `training` | 10 | 0 | 1 |
+| **Total, per language** | **206** | **5** | **10** |
+
+So 206 new Hindi strings and 206 new Bhoti strings (412 in all) wait for review, and 5 reworded ones in each language (10 in all) need a second look. The 10 removed keys need no review.
+
+A recount from BASE (`fcf6535`) to `269d759` gives 1,222 added and 14 changed leaves per language on the integration branch. The table above was counted before this plan and sums to 1,017 added and 13 changed. Use the recount for planning the whole backlog.
+
+Suggested order: `programmes` first (what a participant reads: the completion block, the designation form and the deleted-original note), then `training`, `teaching` and `rtt` (trainers and teachers), then `admin` and `adminData`.
+
+### Added keys
+
+#### `<locale>.json` (chrome: nav, crumb, brand ...): 3 added
+
+| Key | English |
+|---|---|
+| `crumb.material` | Session material |
+| `crumb.retention` | Retention |
+| `crumb.onboarding` | Onboard participants |
+
+#### `admin.json`: 119 added
+
+| Key | English |
+|---|---|
+| `client.onboarding.cohort` | Cohort |
+| `client.onboarding.chooseCohort` | Choose a cohort |
+| `client.onboarding.file` | CSV file |
+| `client.onboarding.limit` | At most {max} rows in one file |
+| `client.onboarding.submit` | Onboard these people |
+| `client.onboarding.sending` | Working… |
+| `client.onboarding.sampleDownload` | Download sample |
+| `client.onboarding.summary` | {created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors |
+| `client.onboarding.outcome.created_login` | Login created |
+| `client.onboarding.outcome.created_profile` | Profile created, no login |
+| `client.onboarding.outcome.linked` | Existing login linked |
+| `client.onboarding.outcome.enrolled` | Enrolled |
+| `client.onboarding.outcome.unchanged` | Unchanged |
+| `client.onboarding.outcome.error` | Error |
+| `client.onboarding.report.download` | Download this report (CSV) |
+| `client.onboarding.report.line` | Line |
+| `client.onboarding.report.name` | Name |
+| `client.onboarding.report.email` | Email |
+| `client.onboarding.report.outcome` | Outcome |
+| `client.onboarding.report.message` | Message |
+| `client.onboarding.failed` | The file could not be sent. Check the connection and try again. |
+| `teacherPostings.kept.title` | Learning kept from earlier postings |
+| `teacherPostings.kept.intro` | Subjects she started before moving stay open so she can finish them. New subjects follow her current school. |
+| `teacherPostings.kept.item` | {subject} · started {date} |
+| `consent.retention.link` | Retention |
+| `consent.retention.metaTitle` | Consent form retention |
+| `consent.retention.title` | Consent form retention |
+| `consent.retention.intro` | An original consent form is due for deletion 90 days after the last enrolment it covers has ended. The record, its status and who verified it are kept. This page lists what is due; it deletes nothing by itself. |
+| `consent.retention.gateOff` | Deleting originals is switched off. IT turns it on only after GML's written legal approval (see the runbook). Until then this page is a report only. |
+| `consent.retention.gateOn` | Deleting originals is switched on. Only a super admin can delete, and only the originals listed as due below. |
+| `consent.retention.summary` | {due, plural, =0 {No originals are due for deletion.} one {# original is due for deletion.} other {# originals are due for deletion.}} |
+| `consent.retention.counts.due` | {count, plural, one {# original due} other {# originals due}} |
+| `consent.retention.counts.notYet` | {count, plural, one {# original not due yet} other {# originals not due yet}} |
+| `consent.retention.counts.participating` | {count, plural, one {# original kept: still taking part} other {# originals kept: still taking part}} |
+| `consent.retention.counts.neverEnrolled` | {count, plural, one {# original kept: not enrolled in its programme} other {# originals kept: not enrolled in their programme}} |
+| `consent.retention.columns.participant` | Participant |
+| `consent.retention.columns.programme` | Programme |
+| `consent.retention.columns.status` | Status |
+| `consent.retention.columns.ended` | Participation ended |
+| `consent.retention.columns.deleteAfter` | Delete after |
+| `consent.retention.columns.state` | State |
+| `consent.retention.state.due` | Due |
+| `consent.retention.state.notYet` | Due on {date} |
+| `consent.retention.state.participating` | Still taking part |
+| `consent.retention.state.neverEnrolled` | Not enrolled in this programme: kept until someone decides |
+| `consent.retention.confirm` | Delete these originals for good |
+| `consent.retention.delete` | {count, plural, one {Delete # original} other {Delete # originals}} |
+| `consent.retention.done.deleted` | Originals deleted. Remove them from the disaster-recovery copy too (see the runbook). |
+| `consent.retention.error.gate_closed` | Deleting originals is switched off, so nothing was deleted. |
+| `consent.retention.error.confirm` | Tick the box to confirm deleting the originals. |
+| `consent.retention.error.forbidden` | Only a super admin can delete originals. |
+| `consent.retention.error.none` | None of those originals is due for deletion now. Nothing was deleted. |
+| `consent.originalDeleted` | Original deleted on {date} |
+| `cohort.rule.heading` | Completion requirements: {rule} |
+| `cohort.rule.off` | Automatic completion is off for this rule; this shows what it would decide. |
+| `cohort.rule.attendance` | Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed |
+| `cohort.rule.pending` | {count, plural, one {# required session is} other {# required sessions are}} still to be held |
+| `cohort.rule.phases` | Required phases done: {done} of {required} |
+| `cohort.rule.tasks` | Required tasks done: {done} of {required} |
+| `cohort.rule.outstanding` | Still needed: {items} |
+| `cohort.rule.met` | All requirements met |
+| `cohort.rule.wouldComplete` | Meets the requirements: completed automatically once the rule is turned on |
+| `cohort.rule.ownAdmin` | An administrator's own enrolment is completed by another administrator |
+| `cohort.rule.revokedBefore` | A completion under this rule was revoked: record any new one by hand |
+| `cohort.completion.auto` | Completed automatically on {date} |
+| `cohort.completion.admin` | Recorded as completed on {date}: {reason} |
+| `cohort.completion.cycle` | {rule}: completed on {date} |
+| `cohort.completion.lapsed` | The requirements are no longer met (since {date}). Revoke the completion, or record it by hand with a reason. |
+| `cohort.completion.revoke` | Revoke completion |
+| `cohort.completion.revokeReason` | Why it is revoked |
+| `cohort.completion.recordCycle` | Record cycle completion |
+| `cohort.recheck` | Check completion now |
+| `cohort.done.revoked` | Completion revoked. |
+| `cohort.done.rechecked` | Completion checked. |
+| `cohort.error.revoke_reason_required` | Say why the completion is revoked. |
+| `cohort.error.not_live` | That completion was already revoked. |
+| `cohort.error.other_open` | She has another open enrolment in this programme: close it before reopening this one. |
+| `cohort.error.rule_not_applicable` | That rule does not apply to this enrolment. |
+| `programmes.onboardLink` | Onboard participants |
+| `ascendParticipant.login.neverSignedIn` | Has never signed in |
+| `ascendParticipant.login.setPassword` | Set a first password on Users |
+| `onboarding.metaTitle` | Onboard participants |
+| `onboarding.title` | Onboard participants |
+| `onboarding.intro` | Upload a CSV of the people to add to one cohort. Each row finds or creates her profile and enrols her; a row with an email also creates or links her login. Uploading the same file again changes nothing. |
+| `onboarding.noOverwrite` | An existing profile is never changed here: where a row differs from her profile, the row's values are ignored. Correct her details in the participants table. |
+| `onboarding.format` | File format: a header line, then one row per person. The columns are the participants table's own field names plus email, in any order. An unknown column refuses the whole file. |
+| `onboarding.required` | Required in every row: fullName, institutionKind, and at least one of email or phone. |
+| `onboarding.formTable.column` | Column |
+| `onboarding.formTable.required` | Required |
+| `onboarding.formTable.example` | Example |
+| `onboarding.formTable.yes` | Yes |
+| `onboarding.formTable.no` | No |
+| `onboarding.formTable.emailOrPhone` | Email or phone |
+| `onboarding.formTable.placeExample` | A name or code as the participants table shows it |
+| `onboarding.sample` | A sample file |
+| `onboarding.activation` | New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in. |
+| `onboarding.error.emailOrPhone` | Give an email address or a phone number. |
+| `onboarding.error.emailInvalid` | That email address is not valid. |
+| `onboarding.error.repeatsLine` | Repeats line {line} |
+| `onboarding.error.loginOtherKind` | That email belongs to a login that is not a member or teacher account. Nothing was changed. |
+| `onboarding.error.loginInactive` | That email belongs to a login that is inactive or deleted. |
+| `onboarding.error.profileInactive` | Her profile is inactive. It is never reactivated here: reactivate it in the participants table first. |
+| `onboarding.error.profileHasOtherLogin` | Her profile is already linked to a different login. |
+| `onboarding.error.emailBelongsToOther` | That login is linked to a different profile than the name and phone in this row. |
+| `onboarding.error.ambiguousName` | A profile with this name already exists and this row has no phone: add her phone to tell them apart, or link her by hand. |
+| `onboarding.error.otherOpenEnrolment` | Already enrolled in {cohort} |
+| `onboarding.error.alreadyInCohort` | Already in this cohort ({status}) |
+| `onboarding.error.authOrphan` | An account exists outside the user list; ask IT. |
+| `onboarding.error.authFailed` | The login could not be created. Nothing was saved for this row. |
+| `onboarding.error.passwordColumn` | The file has a column that looks like a password. A file must never carry passwords: remove that column. |
+| `onboarding.error.tooManyRows` | The file has more than {max} rows. Split it into smaller files. |
+| `onboarding.error.noRows` | The file has no rows. |
+| `onboarding.error.unknownColumn` | Unknown column {column} |
+| `onboarding.error.cohortNotTracking` | Choose a planned or running cohort of a programme that tracks participants. |
+| `onboarding.error.forbidden` | Only programme admins and super admins can onboard participants. |
+| `onboarding.error.twoProfiles` | Two profiles have this name and phone. Link her login by hand on her profile page. |
+| `onboarding.error.rowFailed` | This row could not be saved. {outcome} |
+| `onboarding.error.unnamedColumn` | Column {position} has no name: remove it from the file. |
+| `onboarding.error.profileLeftBehind` | The account for {email} could not be removed and stays on Users, inactive. Ask IT to remove it before uploading this row again. |
+
+#### `adminData.json`: 53 added
+
+| Key | English |
+|---|---|
+| `entities.programme-enrolments.enum.source.auto` | added automatically with the teacher |
+| `entities.completion-rules.label` | Completion rules |
+| `entities.completion-rules.columns.programmeId` | Programme |
+| `entities.completion-rules.columns.cohortId` | Cohort |
+| `entities.completion-rules.columns.label` | Name |
+| `entities.completion-rules.columns.closesEnrolment` | Closes the enrolment |
+| `entities.completion-rules.columns.minAttendancePct` | Minimum attendance % |
+| `entities.completion-rules.columns.active` | On |
+| `entities.completion-rules.help.closesEnrolment` | Yes: meeting the rule completes the enrolment. No: it records a cycle completion and the enrolment stays open (RTT). |
+| `entities.completion-rules.help.minAttendancePct` | 0 = attendance is not a requirement. 80 by default. |
+| `entities.completion-rules.help.active` | Off until you turn it on. Each cohort page first shows who it would complete. |
+| `entities.completion-rule-items.label` | Completion requirements |
+| `entities.completion-rule-items.columns.ruleId` | Rule |
+| `entities.completion-rule-items.columns.programmeId` | Programme |
+| `entities.completion-rule-items.columns.phaseId` | Phase |
+| `entities.completion-rule-items.columns.assignmentId` | Task |
+| `entities.completion-rule-items.columns.rttSessionId` | Session |
+| `entities.completion-rule-items.help.ruleId` | The completion rule this requirement belongs to. The rule must be off to add, change or remove requirements. |
+| `entities.completion-rule-items.help.programmeId` | Leave blank: it is always the rule's programme. |
+| `entities.completion-rule-items.help.phaseId` | A phase of the rule's programme. Fill in exactly one of Phase, Task or Session. |
+| `entities.completion-rule-items.help.assignmentId` | A task of the rule's programme, for the rule's cohort or for every cohort. |
+| `entities.completion-rule-items.help.rttSessionId` | A session the participant must attend. The rule's attendance percentage must be above 0. |
+| `entities.programme-staff.columns.reviewsSubmissions` | Reviews submissions |
+| `entities.programme-staff.help.reviewsSubmissions` | This trainer reviews the assignment attempts of the role's programme, or of its cohort when one is set. |
+| `entities.ascend-participants.columns.designation` | Designation |
+| `entities.ascend-participants.help.designation` | Her position in her own words (Headmaster, ZEO, ZRP, Principal, DIET Coordinator ...). It never gives or limits access. |
+| `validation.enrolmentTeacherInactive` | This teacher's record is inactive, so she cannot have an open RTT enrolment. Reactivate the teacher first; her enrolment then reopens by itself. |
+| `validation.enrolmentRttStays` | An RTT enrolment stays in RTT and with its teacher, so that an active teacher always has one. Withdraw it instead, and add a new enrolment for the other programme or person. |
+| `validation.enrolmentOwnStatus` | This is your own enrolment: another administrator changes its status. |
+| `validation.enrolmentOutcomeReason` | Write the reason for this outcome (or for correcting it) in Reason. |
+| `validation.staffReviewsRole` | Only a trainer or an indigenous trainer can review submissions. |
+| `validation.completionRuleNoItems` | Add at least one requirement before turning the rule on. |
+| `validation.completionRuleSessionsNeedAttendance` | The rule lists sessions but its minimum attendance is 0. Set a percentage above 0, or remove the sessions. |
+| `validation.completionRuleNoSessions` | This rule asks for attendance but lists no session. List a session, or set the minimum attendance to 0. |
+| `validation.completionRuleOverlap` | Another active rule already completes these enrolments: {rule} |
+| `validation.completionRuleLocked` | Turn the rule off to change its requirements |
+| `validation.completionItemRuleActive` | The rule is on. Turn it off before changing its requirements. |
+| `validation.completionItemOneKind` | Choose exactly one of Phase, Task or Session. |
+| `validation.completionItemCohort` | This task or session is for a different cohort than the rule's cohort. |
+| `validation.completionItemRttPhase` | RTT does not record phases per enrolment |
+| `notice.certificationEligibility` | {teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility. |
+| `dbError.staffReviewsRole` | only a trainer or an indigenous trainer can review submissions |
+| `dbError.participantDesignation` | the designation must be 1 to 120 characters, with no spaces at the start or end |
+| `dbError.completionRttCycle` | an RTT cycle rule cannot close enrolments: RTT is continuing, so a cycle only records that it was completed |
+| `dbError.completionRuleLabel` | this programme already has a completion rule with this name |
+| `dbError.completionRulePct` | the minimum attendance must be between 0 and 100 |
+| `dbError.completionItemOneKind` | a requirement is exactly one of a phase, a task or a session |
+| `dbError.completionItemTwice` | this rule already lists that requirement |
+| `dbError.completionItemLink` | A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first. |
+| `dbError.enrolmentHasCompletion` | this enrolment has a completion record, so it cannot be deleted |
+| `guard.enrolmentRttActiveTeacher` | An active teacher always has an RTT enrolment, so this one cannot be deleted. Withdraw it instead, or deactivate the teacher. |
+| `guard.enrolmentRttClosedKept` | An active teacher always keeps an RTT enrolment, so a closed one of hers is deleted only while she has an open one. Set another of her RTT enrolments to active first, or deactivate the teacher. |
+| `guard.staffRoleUndeletable` | A programme role is a record of who served and is not deleted. To end it, use Revoke beside it, with a reason. |
+
+#### `approvals.json`: 2 added
+
+| Key | English |
+|---|---|
+| `queue.unnamed` | someone whose name is not recorded |
+| `detail.attempt` | The attempt |
+
+#### `programmes.json`: 14 added
+
+| Key | English |
+|---|---|
+| `completion.heading` | Completion |
+| `completion.attendance` | Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed |
+| `completion.pending` | {count, plural, one {# required session is} other {# required sessions are}} still to be held |
+| `completion.phases` | Required phases done: {done} of {required} |
+| `completion.tasks` | Required tasks done: {done} of {required} |
+| `completion.outstanding` | Still needed: {items} |
+| `completion.met` | All requirements met |
+| `completion.completedOn` | Completed on {date} |
+| `completion.cycle` | {rule}: completed on {date} |
+| `consent.originalDeleted` | The original form was deleted on {date} under the retention policy; its verification is kept. |
+| `profile.designationForm.label` | Your designation |
+| `profile.designationForm.save` | Save |
+| `profile.designationForm.saved` | Your designation is saved. |
+| `profile.designationForm.invalid` | Write up to 120 characters, or leave it empty. |
+
+#### `repo.json`: 1 added
+
+| Key | English |
+|---|---|
+| `teacher.cycleCompleted` | {rule}: completed on {date} |
+
+#### `rtt.json`: 2 added
+
+| Key | English |
+|---|---|
+| `hub.keptSubject` | Started at an earlier school |
+| `marking.readOnly` | Attendance is recorded and corrected by GML administrators. This is a read-only view. |
+
+#### `teaching.json`: 2 added
+
+| Key | English |
+|---|---|
+| `sessions.lessonPrivate` | A lesson from the teacher's own plan, not yet sent for approval. |
+| `approval.hint.draftShared` | A draft: only you can change it until you send it. Programme administrators, mentors and observers can already read it. |
+
+#### `training.json`: 10 added
+
+| Key | English |
+|---|---|
+| `viewAttendance` | View attendance |
+| `materialLink` | Session material |
+| `reviewsLink` | {count, plural, =0 {No submissions wait for your review} one {# submission waits for your review} other {# submissions wait for your review}} |
+| `material.metaTitle` | Session material |
+| `material.back` | ← Training |
+| `material.intro` | The learning material of the session you teach. Read only. |
+| `material.modules` | Modules |
+| `material.readings` | Readings |
+| `material.empty` | No material has been added for this subject yet. |
+| `material.externalLink` | Open the link |
+
+### Reworded keys
+
+The English changed, and the Hindi and Bhoti values were drafted again with it. They are draft-unreviewed again.
+
+| Namespace | Key | English now |
+|---|---|---|
+| `admin` | `cohort.reason` | Reason (required for either outcome) |
+| `admin` | `cohort.error.reason_required` | Write the reason for this outcome. |
+| `programmes` | `tasks.review.yes` | An administrator or your cohort's trainer reviews it |
+| `programmes` | `profile.intro` | This is what is on record about you. You can change your designation here; to correct anything else, ask your programme coordinator. |
+| `teaching` | `hub.intro` | {name}: your classes, students, lesson plans and sessions. A lesson plan is yours alone until you first send it for approval. |
+
+### Removed keys
+
+Nothing to review. The designations table left the admin tables (designation is free text), and trainers no longer take attendance. On the integration branch the Home to-do `dashboard.todos.markAttendance` went with it.
+
+- `adminData`: `entities.designations.label`
+- `adminData`: `entities.designations.columns.label`
+- `adminData`: `entities.designations.columns.sequence`
+- `adminData`: `entities.designations.columns.active`
+- `adminData`: `entities.designations.columns.createdAt`
+- `adminData`: `entities.designations.help.sequence`
+- `adminData`: `entities.designations.help.active`
+- `adminData`: `entities.ascend-participants.columns.designationId`
+- `adminData`: `entities.ascend-participants.help.designationId`
+- `training`: `takeAttendance`
