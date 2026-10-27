@@ -17,6 +17,27 @@ Code: `feat/programme-foundation` at `17a2986` (local, not pushed), and the loca
 | 7. Needs no change (already supported) | 4 |
 | **Total** | **93** |
 
+## Pending final verification (V)
+
+The rows below are as of 18 Oct. The owner's approvals AP-A to AP-M (23 Oct) have since been built on `feat/programme-foundation` (to 6ae7e9e; `tasks.md`, "Approved rules sprint"), and several rows' evidence, blocker or category changes with them. The final verification (V, `approved-rules/PLAN.md` section 9) will record, for each row below, its category after the final runs, its evidence and its tests, and then the category counts; no count is given before it runs.
+
+| Row(s) | What changed | Built in | Tests V cites |
+|---|---|---|---|
+| IA-03, TA-03 | An inactive teacher or mentor record denies only its own pages (AP-C) | C | `role-deactivation-live-grants`, `proxy-kept-login`, `ui-nav-inactive-record`, `test_186` |
+| IA-06 | Bulk onboarding with no passwords (AP-I; F2-07) | I | `ascend-onboarding`, `test_190` |
+| TP-05, PM-04, TR-13 | Every active teacher has an RTT enrolment (AP-A; F2-05) | A | `rtt-enrolment-backfill`, `catalog-check` |
+| PH-04 | Learning started before a transfer stays open (AP-B; RT-08) | B | `rtt-transfer-continuity` |
+| TA-02, TA-08, TR-02, AE-03 | Attendance by administrators only; trainers and assistants read (AP-D) | D | `rtt-attendance-marking`, `cohort-attendance`, `training-access`, `test_188` |
+| TA-04 | The eligibility warning on a certification (AP-F) | F2 | `admin-certifications` |
+| TA-10 | Session material for the trainer (AP-F; RT-21) | F1 | `training-material` |
+| TR-05 | Trainers review when the flag is ticked (AP-E; AS-13) | E1, E2, F1 | `approvals-trainer-review`, `approvals-queue`, `approvals-badge` |
+| TR-08 | Unsent plans private to their author (AP-M; DF-01) | M, RG2, RS | `teaching-draft-privacy`, `admin-draft-plans-grid`, `repo-subject-counts`, `test_187` |
+| TR-11, TR-12, AE-08 | Automatic completion by configured rules; a reason for both outcomes (AP-J) | J1, J2, J3, J4, LA | `completion-rules-sql`, `worker-completion-sweep`, `admin-completion-rules`, `programme-auto-completion`, `programme-completion`, `test_191` |
+| AP-04, AR-01 | Free-text designation; the designations table leaves the grids and the completion tables join them (AP-H, AP-J) | H, J2 | `admin-ascend-participants`, `admin-completion-rules`, `admin-entities` |
+| AP-07, SC-01 | Consent retention behind the legal gate, off (AP-G) | G | `consent-retention`, `test_189` |
+| AR-04 | Consent wording in English; hi and bo stay unreviewed drafts (AP-K) | J4 | `programmes-participant`, `i18n-bundles` |
+| DM-02, SC-03 | The catalog check's RTT, designation and completion invariants (QR-03) | S0, A, H | `catalog-check` |
+
 ## 1. Implemented and verified
 
 | ID | Requirement | Evidence | Tests | Blocker / note | Since 39a70df |
