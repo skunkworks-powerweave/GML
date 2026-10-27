@@ -2,6 +2,19 @@
 
 20 October 2026. Spec 172 (RTT + ASCEND programme foundation) and the frontend redesign, integrated on local branches. Nothing has been pushed, merged into `main`, deployed, or run against the production Supabase project.
 
+## Pending final verification (V)
+
+Everything below this section is the report of 20 October. Since then the owner's approvals AP-A to AP-M (23 Oct) have been built on `feat/programme-foundation` (waves 1 to 5, to 6ae7e9e) and ported to `integration/redesign-programmes`; the demo script and runbook describe that build. This report is not yet updated for it: the final verification (V, `specs/172-programme-foundation/approved-rules/PLAN.md` section 9) will record here, with no figure given before it runs:
+
+- the new date, and the final feat and integration commits;
+- the three verdicts (local demo, real-service staging, production) and why;
+- section 3's checks on both final commits, as PLAN section 9.1 lists them: migrate twice, the catalog check with the four new invariants, typecheck, lint, build, governance (186 to 191 included), scripts, the behaviour suite three runs in a row, the upgrade check, the backfill rehearsal on the upgraded baseline, the static checks, and the security review;
+- section 4's role-by-role results, with the personas the approved rules added (`dawa`, a kept login; `nawang`, a locked one) and the changed journeys (administrators take attendance; Stanzin views it and reviews);
+- section 5's browser E2E totals, twice from fresh resets, with the additions of PLAN section 9.3;
+- the hand check of the new screens on desktop and phone (PLAN section 9.1, gate 11);
+- section 6 rewritten: the business decisions of 20 October are now the owner's approvals (`specs/172-programme-foundation/decisions.md`), and six questions stay open there;
+- section 7's remaining risks, with the external approvals of PLAN section 8 listed as open.
+
 ## Verdicts
 
 | Question | Answer | Why |

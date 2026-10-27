@@ -61,9 +61,11 @@ Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
 `tests/e2e` drives a real browser through the roles and the journeys of
 [DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, on a phone and on
 desktop; 03 to 05 write to the data on desktop; 06 then opens their screens on a
-phone). It expects the app on http://localhost:3000 and the accounts file
-above, and it needs a fresh `--reset` every time (and another before a
-presentation):
+phone). The journeys of the approved rules (PLAN section 9.3 in
+`specs/172-programme-foundation/approved-rules/`) are being added to it on the
+integration branch (task E2E). It expects the app on http://localhost:3000 and
+the accounts file above, and it needs a fresh `--reset` every time (and another
+before a presentation):
 
 ```bash
 bash scripts/demo/up.sh --reset --no-app
@@ -92,36 +94,53 @@ All addresses are `<key>@demo.gml.test`. Passwords: `workspace/demo/accounts.jso
 | Key | Name | System role | Persona | Main journeys |
 |---|---|---|---|---|
 | `superadmin` | Demo Super Admin | super_admin | Super admin | admin index and data tables, approve an assignment, record completion, programme reports, create a login |
-| `progadmin` | Demo Programme Admin | programme_admin | Programme admin | enrol a participant, staff a session, verify consent, request changes, transfer a teacher, cohort report |
+| `progadmin` | Demo Programme Admin | programme_admin | Programme admin | take attendance, enrol a participant, staff a session, verify consent, transfer a teacher, turn a completion rule on, onboard participants, cohort report |
 | `tsering` | Tsering Dolma | teacher | RTT teacher (GMS Khaltsi), mentee of Dr. Anjali Bhatt | dashboard, RTT phase and subjects, My teaching, observation cycle |
 | `anjali` | Dr. Anjali Bhatt | mentor | Mentor of five teachers | mentorship pairings, meeting outcome |
 | `observer` | Lobzang Tundup | observer | Classroom observer for OBS-2026-001 to 004 | observation cycles |
-| `stanzin` | Stanzin Dorjey | member | ASCEND trainer for ASCEND 0.1 | /training, take attendance, never on his own roster |
-| `deachen` | Deachen Angmo | member | ASCEND assistant trainer | /training (read-only) |
-| `rinchen` | Rinchen Angmo | teacher | RTT teacher (GHS Leh) and certified indigenous trainer | teacher pages plus Training, RTT webinar attendance |
+| `stanzin` | Stanzin Dorjey | member | ASCEND trainer for ASCEND 0.1; his role has "Reviews submissions" ticked | /training, view attendance (read only), review ASCEND submissions, never on his own roster |
+| `deachen` | Deachen Angmo | member | ASCEND assistant trainer | /training, view attendance (read only, no consent status) |
+| `rinchen` | Rinchen Angmo | teacher | RTT teacher (GHS Leh) and certified indigenous trainer | teacher pages plus Training, view RTT webinar attendance (read only), session material |
 | `karma` | Karma Yangzom | member | Volunteer training observer (RTT) | observe Rinchen's webinar, training feedback |
 | `tashi` | Tashi Palmo | member | ASCEND participant: ZEO, Nyoma zone | My programmes, consent, assignment, resubmission |
 | `padma` | Padma Lhamo | teacher | Multi-role: RTT teacher (GMS Nyoma) and ASCEND participant (headmistress) | teacher pages plus My programmes |
 | `iqbal` | Prof. Iqbal Hussain | mentor | Multi-role: mentor and RTT trainer | mentorship plus Training |
+| `dawa` | Dawa Chondol | teacher | Teacher whose record is closed but who is an RTT trainer: a kept login | Home, Inbox and Settings plus Training; no teacher pages; trainer on the Activity-based EVS webinar |
+| `nawang` | Nawang Gyalson | member | Member whose only programme role was revoked: a locked login | sign-in is refused |
 
 Also in the data, without a login: **Phuntsog Wangyal** (Principal, GHS Kargil),
-an ASCEND participant with no e-mail whose paper consent the admin uploads.
+an ASCEND participant with no e-mail whose paper consent the admin uploads;
+**Sonam Dolkar** (Headmaster, GHS Leh), the participant of cohort ASCEND 0.1
+demo B; and **Fatima Bano**, a teacher at GMS Drass who is transferred in the
+script.
 
 ## Demo data at a glance
 
 - **ASCEND 0.1** (running): Webinar 1 three days ago (held, attendance not yet
-  taken), Webinar 2 in five days, an in-person day in Leh in twelve days; trainer
-  Stanzin, assistant Deachen; three participants; assignments "School improvement
-  plan" (reviewed, required) and "Reflection on Webinar 1" (not reviewed).
-- **RTT**: four teachers enrolled by hand (the backfill of every teacher waits on
-  BQ-02/03); "Reading comprehension" webinar two days ago (held; Rinchen trains,
-  Karma observes as a volunteer); "CPA in mathematics" webinar in four days
-  (Prof. Iqbal trains); "Activity-based EVS" webinar in eight days (unstaffed).
-- Rinchen's indigenous-trainer certification (GML-IT-2026-001).
+  taken: an admin takes it), Webinar 2 in five days, an in-person day in Leh in
+  twelve days; trainer Stanzin, assistant Deachen; three participants; assignments
+  "School improvement plan" (reviewed, required) and "Reflection on Webinar 1"
+  (not reviewed). The closing rule "ASCEND 0.1 completion" (80%; Phase 1,
+  Webinar 1, Webinar 2, the in-person day and the School improvement plan) is
+  **off**.
+- **ASCEND 0.1 demo B** (running): Sonam Dolkar, Phase 1 completed; two held
+  sessions, present at the first and unmarked at the second. The closing rule
+  "Demo B completion" (80%; both sessions and Phase 1) is **off**, so the script
+  can turn it on and complete her live.
+- **RTT**: every active teacher (ten) is enrolled automatically, four of them
+  since 200 days ago, and no enrolment is made by hand; "Reading comprehension"
+  webinar two days ago (held; Rinchen trains, Karma observes as a volunteer);
+  "CPA in mathematics" webinar in four days (Prof. Iqbal trains); "Activity-based
+  EVS" webinar in eight days (Dawa trains). "Multigrade teaching in Drass", a
+  subject of the Drass zone only, with a held webinar where the programme admin
+  marked Fatima Bano present.
+- Rinchen's indigenous-trainer certification (GML-IT-2026-001). Only Stanzin's
+  role reviews submissions; Prof. Iqbal's and Rinchen's do not.
+- Tsering's unsent lesson plan "Fractions, Grade 4, Term 2", with one lesson.
+- Designations are free text (ZEO, Headmaster, Principal); the seed writes no
+  rows to the old designations list.
 - The base seed's mentor pairings and observation cycles OBS-2026-001 to 008;
   the observer is assigned to 001 to 004; a meeting next week for Tsering's pairing.
-- Designations ZEO, ZRP, Principal, Headmaster, DIET staff, Other, added as demo
-  data (BQ-23's proposed list is not approved; no migration seeds it).
 
 ## Troubleshooting
 

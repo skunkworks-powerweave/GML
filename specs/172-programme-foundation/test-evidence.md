@@ -2,6 +2,14 @@
 
 All runs are local: a Windows host, against the `gml-qa-pg` container (Postgres 16.4, matching CI) or the local Supabase copy (PG 17.6, read-only). CI has not run yet, because the branch is not pushed.
 
+## Pending final verification (V)
+
+The approved rules (AP-A to AP-M) were built in waves 1 to 5 on `feat/programme-foundation` (to 6ae7e9e); each wave gate was run by the lead (`tasks.md`, "Approved rules sprint"). The final evidence is not here yet. V (`approved-rules/PLAN.md` section 9) runs on frozen, clean checkouts of the final feat and integration commits, against fresh local databases, reruns nothing to get a pass, and will record here:
+
+- the two commits, the date and the workflow;
+- each gate of PLAN section 9.1, for feat and for integration: migrate on an empty database and a second run that applies nothing; the catalog check (manifest, RLS, grants, no PUBLIC EXECUTE on the new functions, every invariant 0, the four new ones included); typecheck, lint and build; governance (186 to 191, and on integration `test_redesign_l10n_register`) and scripts; the behaviour suite, three consecutive runs; the upgrade check from `origin/main`; the backfill rehearsal (`rtt_enrolment_backfill()` twice on the upgraded baseline, and `rttBackfillPreview`); the static checks; the security review of `6af2239..final`; browser E2E twice from fresh resets (integration); the hand check of the new screens;
+- every skip, with its reason, and every failure with what it was.
+
 ## Baseline (branch before spec-172 code, 17 Oct)
 
 | Suite | Result | Notes |

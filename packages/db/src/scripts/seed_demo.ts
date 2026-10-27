@@ -51,7 +51,7 @@ const CAST: Cast[] = [
   { key: "tashi", name: "Tashi Palmo", role: "member", persona: "ASCEND participant: ZEO, Nyoma zone", journeys: ["My programmes", "upload consent", "submit an assignment", "resubmit after changes"] },
   { key: "padma", name: "Padma Lhamo", role: "teacher", persona: "Multi-role: RTT teacher (GMS Nyoma) and ASCEND participant (headmistress)", journeys: ["teacher pages plus My programmes"] },
   { key: "iqbal", name: "Prof. Iqbal Hussain", role: "mentor", persona: "Multi-role: mentor and RTT trainer", journeys: ["mentorship plus Training"] },
-  { key: "dawa", name: "Dawa Chondol", role: "teacher", persona: "Teacher whose record is closed but who is an RTT trainer: a kept login", journeys: ["Training and Inbox only", "trainer on the Activity-based EVS webinar"] },
+  { key: "dawa", name: "Dawa Chondol", role: "teacher", persona: "Teacher whose record is closed but who is an RTT trainer: a kept login", journeys: ["Home, Inbox and Settings plus Training; no teacher pages", "trainer on the Activity-based EVS webinar"] },
   { key: "nawang", name: "Nawang Gyalson", role: "member", persona: "Member whose only programme role was revoked: a locked login", journeys: ["sign-in is refused"], locked: true },
 ];
 
