@@ -1,6 +1,6 @@
 # Release runbook 172 (P0-10)
 
-For IT and DevOps. One page per schema release R1–R7 of spec 172; the same steps every time. Commands come from `README-deploy.md` (§4 Upgrading, §7 backup and restore) and `quickstart.md`.
+For IT and DevOps. One page per schema release R1–R7 of spec 172; the same steps every time. The approved-rules release (0051 and `_post/023` to `_post/026`) adds its own steps, below the general ones. Commands come from `README-deploy.md` (§4 Upgrading, §7 backup and restore) and `quickstart.md`.
 
 **This is a draft for IT review.** Nothing in spec 172 is pushed, merged or deployed. No step here may run against production until the Phase 0 gates in `release-readiness.md` are closed, above all P0-01 (what a merge to `main` deploys) and P0-02 (a real staging).
 
@@ -10,14 +10,15 @@ For IT and DevOps. One page per schema release R1–R7 of spec 172; the same ste
 2. **A merge to `main` is a deploy** (today via the Jenkins job, per DevOps R-1). Merge only inside the release window, with the steps below done first.
 3. **Staging first.** Every schema release is rehearsed on staging from a restored production dump before production.
 4. **One schema release at a time.** Do not batch R2–R7 into one deploy.
+5. **The RTT backfill needs the owner's word.** Migrating production with the approved-rules release runs `_post/024`, which enrols every active teacher. IT runs the catalog check's `rttBackfillPreview` on production first, the rehearsal below passes, and the owner approves migrating production in writing.
 
 ## Before the release (the day before)
 
 | # | Step | Who | Pass when |
 |---|---|---|---|
-| 1 | Run the read-only catalog check against **production** and send the output: `docker compose run --rm migrate pnpm exec tsx scripts/catalog-check.ts` | IT | Exit code 0; `foreignLedgerRows` is 0; no broken invariant. A non-zero exit or any diff stops the release |
-| 2 | Read the counts the release will act on (meeting durations that are not numbers, orphan recording links, `mentorLoginsWithoutActiveMentorRow`) and tell the owner who will be affected | IT + owner | Owner has seen them |
-| 3 | Rehearse on staging: restore a fresh production dump, deploy the release, run steps 7–10 below | IT | All pass on staging |
+| 1 | Run the read-only catalog check of this release's code against **production** and send the whole output: `docker compose run --rm migrate pnpm exec tsx scripts/catalog-check.ts` | IT | `foreignLedgerRows` is 0 and no invariant is above 0, except, before the approved-rules release, `activeTeachersWithoutRttEnrolment` and `inactiveTeachersWithOpenRttEnrolment` where `programme_enrolments` already exists (they count what `_post/024` will put right). Before the release its manifest cannot match yet (the release's migrations are not applied), so the check prints `[catalog] DIFFERENT …` lines and exits 1; each of those lines must be one the release's own migrations explain, and any other difference stops the release |
+| 2 | Read the counts the release will act on (meeting durations that are not numbers, orphan recording links, `mentorLoginsWithoutActiveMentorRow`, and for the approved-rules release `rttBackfillPreview`: active teachers it enrols, inactive teachers it records as withdrawn or leaves out) and tell the owner who will be affected | IT + owner | Owner has seen them. For the approved-rules release, the owner has approved migrating production in writing |
+| 3 | Rehearse on staging from a restored production dump ("Rehearsal on a restored dump" below) | IT | All pass on staging |
 | 4 | Announce the window to admins: **no CSV imports and no grid edits** from 30 minutes before to the end of the release | Owner | Announced |
 
 ## The release
@@ -26,7 +27,7 @@ For IT and DevOps. One page per schema release R1–R7 of spec 172; the same ste
 |---|---|---|
 | 5 | **Fresh backup, off the box**, taken after the CSV freeze starts: `bash scripts/backup.sh` (the full run, not the database-only one `deploy.sh` takes). Confirm the off-site copy exists | The backup and its off-site copy are listed with today's time |
 | 6 | Deploy: `./scripts/deploy.sh` (or the merge that triggers it, once P0-01 says how). It migrates **before** anything that is serving changes; if a migration fails, the old containers keep serving | `deploy.sh` finishes; the migrate log shows each migration's self-check passed and no `lock_timeout` error |
-| 7 | Copy every `[migrate] NOTICE:` line from the deploy output into the release record. They are the only record of data the migration changed (README-deploy §4) | Saved |
+| 7 | Copy every `[migrate] NOTICE:` line from the deploy output into the release record. They are the only record of data the migration changed (README-deploy §4). For the approved-rules release, compare `[_post/024] RTT enrolment: …` with step 2's `rttBackfillPreview`: active teachers enrolled = `activeTeachers` − `activeWithRttEnrolment`, withdrawn = `inactiveWithEvidence`, left without one = `inactiveWithoutEvidence` (the first count, open enrolments of inactive teachers closed, is not in the preview) | Saved; the counts agree, or each difference is a teacher added or deactivated since the preview |
 | 8 | Post-deploy invariants: run the catalog check again | Exit code 0 |
 | 9 | Smoke: `/api/health` reports the expected migration count and storage including `documents`; `/login` renders; `tests/integration/smoke.test.mjs` against the site passes | All green |
 | 10 | Manual checks (staging and production): a teacher's dashboard and `/rtt` look as before; mentor and observer counts unchanged; a `member` test login sees only Home, Inbox and Settings; an admin opens `/admin/programmes` | All as expected |
@@ -38,9 +39,99 @@ For IT and DevOps. One page per schema release R1–R7 of spec 172; the same ste
 - **The new images misbehave after a successful migration:** `./scripts/rollback.sh`, but only above the rollback floor:
   - once any non-RTT session exists, no image older than migration 0047;
   - once ASCEND phases exist (0048 adds them), no image older than 0045;
-  - once a meeting has been cancelled under 0050, no image older than 0050.
-  Below the floor, fix forward instead.
-- **The data is wrong:** stop. Restoring the backup from step 5 loses every write since. That is the owner's decision, never a script's.
+  - once a meeting has been cancelled under 0050, no image older than 0050;
+  - once any consent original has been deleted under retention, no image older than the approved-rules release (0051);
+  - once any completion rule is active, no image older than the approved-rules release.
+  Below the floor, fix forward instead. Above it, an image older than the approved-rules release still lets trainers mark attendance again and shows draft lesson plans to staff again: policy and privacy regressions, not data loss, so the owner must agree before that rollback.
+- **The data is wrong:** stop. Restoring the backup from step 5 loses every write since. That is the owner's decision, never a script's. For the RTT backfill there is a narrower manual undo (below).
+
+## The approved-rules release (0051, `_post/023` to `_post/026`)
+
+What it does to existing data is in `release-readiness.md` (the migrations table); the behaviour operators must know is there too. Run SQL in `psql` on the host (README-deploy §7 installs it): `psql "$(grep -E '^DATABASE_URL=' .env | cut -d= -f2-)"`.
+
+**Do not set `CONSENT_ORIGINAL_DELETION`.** It ships unset (commented out in `.env.example`, an empty default in `docker-compose.yml`), and unset means no consent original is ever deleted. It is set only after GML's formal retention policy and a privacy and legal review approve deletion in writing, as its own change request (README-deploy, "Consent forms: the retention gate"), never as part of this release.
+
+**Running the RTT backfill again by hand.** `_post/024` runs `rtt_enrolment_backfill()` once, and a second run writes nothing. If it must run again (after the undo below, say), set a lock timeout first: the function locks `teachers` and `programme_enrolments` against row writes, and without the timeout a blocked call queues every later write behind it.
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SELECT * FROM public.rtt_enrolment_backfill();
+COMMIT;
+```
+
+It returns four counts (`closed`, `enrolled`, `withdrawn`, `left_out`); save them in the release record. A run that finds nothing to do returns 0 for the first three.
+
+**Undoing the RTT backfill (manual, audited, the owner's decision only).** It removes the RTT enrolments the backfill made (source `backfill`) that nothing hangs off yet: no attempt, mark, phase record, pairing, certification or completion under them, and not closed by an administrator since. It is never run by a script or as part of a rollback. Freeze CSV imports and grid edits first (step 4). It writes one `programme_enrolment.rtt_backfill_undone` audit row per removed enrolment, in the same transaction (`docs/audit-actions.md`). Put the change request's id in place of `<change request>`:
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+-- Lock the backfill's rows first, so a record being written under one commits before the delete looks.
+SELECT count(*) AS locked FROM (
+  SELECT 1 FROM public.programme_enrolments
+   WHERE programme_id = '00000000-0000-0000-0000-000000000101' AND source = 'backfill'
+     FOR UPDATE) x;
+WITH undone AS (
+  DELETE FROM public.programme_enrolments e
+   WHERE e.programme_id = '00000000-0000-0000-0000-000000000101'
+     AND e.source = 'backfill'
+     AND (e.status = 'active' OR (e.status = 'withdrawn' AND e.status_reason IN
+          ('Teacher record deactivated', 'Teacher record inactive at the RTT backfill')))
+     AND NOT EXISTS (SELECT 1 FROM public.assignment_submissions s WHERE s.enrolment_id = e.id)
+     AND NOT EXISTS (SELECT 1 FROM public.rtt_attendance a WHERE a.enrolment_id = e.id)
+     AND NOT EXISTS (SELECT 1 FROM public.enrolment_phases p WHERE p.enrolment_id = e.id)
+     AND NOT EXISTS (SELECT 1 FROM public.mentor_pairings m WHERE m.enrolment_id = e.id)
+     AND NOT EXISTS (SELECT 1 FROM public.certifications c WHERE c.source_enrolment_id = e.id)
+     AND NOT EXISTS (SELECT 1 FROM public.enrolment_completions c WHERE c.enrolment_id = e.id)
+  RETURNING e.id, e.teacher_id, e.status, e.enrolled_on, e.ended_on
+)
+INSERT INTO public.audit_log (action, entity_type, entity_id, metadata)
+SELECT 'programme_enrolment.rtt_backfill_undone', 'programme_enrolment', u.id::text,
+       jsonb_build_object('teacherId', u.teacher_id, 'status', u.status, 'enrolledOn', u.enrolled_on,
+                          'endedOn', u.ended_on, 'changeRequest', '<change request>')
+  FROM undone u
+RETURNING entity_id, metadata;
+-- Read the rows it lists. COMMIT if they are the ones the owner approved removing; otherwise ROLLBACK.
+COMMIT;
+```
+
+What it leaves: the triggers stay, so a teacher added or reactivated afterwards is still enrolled; enrolments with records stay; the open enrolments of inactive teachers that the backfill closed stay closed (reopening one would break the second invariant). Once it has removed an active teacher's enrolment, the catalog check reports `activeTeachersWithoutRttEnrolment` above 0, and exits 1, until the backfill runs again (above) or the owner decides otherwise. This SQL was run on a scratch database only (in a transaction that was rolled back), not on staging or production.
+
+**After an N-1 window: carry designations over again.** If an image older than this release, one that still has the designations picker, served after the migration (during the deploy, or after `rollback.sh`), its edits wrote `designation_id` without the free text. Once this release's image serves again, run `_post/023`'s UPDATE by hand; it fills only profiles whose text is still empty:
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+UPDATE public.ascend_participants ap
+   SET designation = btrim(left(btrim(d.label), 120))
+  FROM public.designations d
+ WHERE d.id = ap.designation_id AND ap.designation IS NULL AND btrim(d.label) <> '';
+COMMIT;
+```
+
+The catalog check's `designationsNotCarriedOver` must then be 0. A designation the older image changed on a profile that already had text is not carried over by it; this read-only query lists those, and an admin sets each one's text in the participants grid (which also clears the old link):
+
+```sql
+SELECT ap.id, ap.full_name, ap.designation, d.label
+  FROM public.ascend_participants ap
+  JOIN public.designations d ON d.id = ap.designation_id
+ WHERE ap.designation IS DISTINCT FROM btrim(left(btrim(d.label), 120));
+```
+
+## Rehearsal on a restored dump (staging, P0-02)
+
+The rehearsal for the approved-rules release, on staging only, never on production. Nothing here has been run: there is no staging (P0-02) and no production dump has been available (P0-06).
+
+1. Restore a fresh production dump on staging (README-deploy §7) and deploy the image production runs.
+2. Run the catalog check (step 1) and save its output, `rttBackfillPreview` included.
+3. Take the CSV freeze and the backup as for the real release (steps 4 and 5), then deploy the release (step 6) and save every NOTICE line (step 7). Compare `_post/024`'s counts with the preview, as in step 7.
+4. Run the catalog check again: manifest match, every invariant 0 (`activeTeachersWithoutRttEnrolment`, `inactiveTeachersWithOpenRttEnrolment`, `designationsNotCarriedOver` and `completionsLiveTwice` included).
+5. Run the backfill by hand once (above): `closed`, `enrolled` and `withdrawn` must be 0.
+6. Run the undo (above) with `ROLLBACK` in place of `COMMIT`, and save what it lists: that is what an undo on production would remove.
+7. Open the RTT-ALL cohort page as an admin and note how long it takes: it lists every teacher on one page.
+8. Run steps 8 to 10. Also: `/admin/programmes/consent/retention` says "Deleting originals is switched off" and shows no button; the Programme staff grid shows "Reviews submissions" unticked on every role; the Completion rules table is empty.
+9. Put all of it in a release record marked "rehearsal", and send it to the owner with the request to migrate production.
 
 ## Release record (one per release)
 
