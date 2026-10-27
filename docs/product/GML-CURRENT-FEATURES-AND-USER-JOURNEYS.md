@@ -64,7 +64,7 @@ Each login has one **account type**: Super Admin, Programme Admin, Teacher, Ment
 ### D. Administration and reporting
 
 - **Accounts.** Admins create logins with a starting password that must be changed at first sign-in. People can also request an account.
-- **Bulk onboarding.** An admin uploads a CSV (up to 200 rows) for one ASCEND group. Each row finds or creates the participant's profile and enrols her; a row with an e-mail also creates or links a Member login. A row without e-mail gives a profile and enrolment but no login. People are matched by e-mail, else by name and phone; a name alone never matches. An existing profile is never changed, nobody is reactivated, and uploading the same file again changes nothing. No password is ever in the file, the report or the logs. A new login has no password anyone knows until an admin sets a first password on Users at handover, and the person must change it at first sign-in. The report shows each row's outcome and can be downloaded. *Limitation:* there is no activation e-mail yet, because e-mail delivery is not switched on.
+- **Bulk onboarding.** An admin uploads a CSV (up to 200 rows) for one ASCEND group. Each row finds or creates the participant's profile and enrols her; a row with an e-mail also creates a Member login, or links her existing login without changing it. A row without e-mail gives a profile and enrolment but no login. People are matched by e-mail, else by name and phone; a name alone never matches. An existing profile is never changed, nobody is reactivated, and uploading the same file again changes nothing. No password is ever in the file, the report or the logs. A new login has no password anyone knows until an admin sets a first password on Users at handover, and the person must change it at first sign-in. The report shows each row's outcome and can be downloaded. *Limitation:* there is no activation e-mail yet, because e-mail delivery is not switched on.
 - **Programme oversight.** Home lists what is waiting for each person. Admins also see a Programmes panel for one programme or all.
 - **Reports and downloads.** Reports by programme, group, phase, district and zone, with spreadsheet (CSV) downloads. *Example:* a list of who trained and assisted at each session. The group download also shows each participant's designation and completion, and it agrees with the group page and the participant's own page.
 - **History and protection.** Important changes are logged with who and when. Sent work cannot be edited, nobody can approve their own work or change the status of their own enrolment, and records cannot be moved to another person.
@@ -138,7 +138,7 @@ Each login has one **account type**: Super Admin, Programme Admin, Teacher, Ment
 
 ## 5. What is built, and what is still pending
 
-**Built and checked.** On 22 October the features then built were walked through in a real browser, on computer and phone-sized screens, for every role, with real sign-in and file storage on a test computer and made-up people. Some of those steps have since changed, for example trainers no longer mark attendance. The new rules in sections 3 and 4 are built in five stages and checked by automated tests that run the real code against a real test database. Each stage passed a full gate: a new database migrated twice, the database catalogue check, type check, code-style check, full build, source-rule tests, every behaviour test one by one and in parallel, and the upgrade check. They have not yet been walked through in a browser, and the demonstration script has not yet been updated for them. Section 6 names the commits and tests.
+**Built and checked.** On 22 October the features then built were walked through in a real browser, on computer and phone-sized screens, for every role, with real sign-in and file storage on a test computer and made-up people. Some of those steps have since changed, for example trainers no longer mark attendance. The new rules in sections 3 and 4 are built in five stages and checked by automated tests that run the real code against a real test database. The full gate passed on the final commit `6ae7e9e`, which holds all five stages: a new database migrated twice, the database catalogue check, type check, code-style check, full build, source-rule tests, script tests, every behaviour test one by one and in parallel, and the upgrade check. The earlier stage gates were not all green the first time: those of stages 2 and 3 found three failing tests, fixed before the next stage began (`7dd585d`, `08e53f3`), and stage 1's parallel run passed when it was run again. The new rules have not yet been walked through in a browser, and the demonstration script has not yet been updated for them. Section 6 names the commits and tests.
 
 **Not tested:** video processing, WhatsApp with the real service, e-mail, backups, a shared test website, hosted staging and real phones. Nothing was run against the live website or its database.
 
@@ -154,7 +154,7 @@ Each login has one **account type**: Super Admin, Programme Admin, Teacher, Ment
 | Correcting attendance | GML team and admins | Built: only Super Admins and Programme Admins record and correct attendance, with no deadline. Trainers and assistants view it. Every change is logged. Programme Admins are not limited to their own programmes. |
 | Lesson-plan drafts | GML team and admins | Built as approved: an unsent lesson plan is private to its author, administrators included, until she first sends it for approval. Unsent classroom sessions are not covered. |
 | Trainers opening RTT material | GML team and admins | Built: a trainer assigned to an RTT session opens that session's material read only. Assistants, observers and support staff do not. |
-| Keeping consent forms | Three months, then the spreadsheet only | Built as a report only: it lists originals due 90 days after the last enrolment ended. Deleting is switched off, and stays off until GML's written legal approval and IT's switch. The rest of the profile is not trimmed after 90 days. That is a legal question. |
+| Keeping consent forms | Three months, then the spreadsheet only | Built: a report of originals due 90 days after the last enrolment ended, and a deletion that stays switched off until GML's written legal approval and IT's switch. The rest of the profile is not trimmed after 90 days. That is a legal question. |
 | Locking checked work | Lock after confirmation | Unchanged: sent attempts and received forms were already locked. A correction to a received form is an admin's upload, verified by another admin. |
 | Language | Consent and materials in English only; Tashi checks other text | English is the main language. The consent wording is always shown in English. Hindi and Bhoti stay as unreviewed machine drafts until Tashi checks them. |
 
@@ -198,7 +198,7 @@ Everything below is on the programme branch, up to commit `6ae7e9e`. The redesig
 
 | Item | Built (merge commit) | Checked by |
 |---|---|---|
-| Automatic RTT enrolment and catch-up | `a086017`, `7df1fed`; database `39d38e9` | `rtt-enrolment-backfill`, `admin-enrolment-rules`, `programme-rules-schema` |
+| Automatic RTT enrolment and catch-up | `a086017`, `7df1fed`, `abec9ae`; database `39d38e9` | `rtt-enrolment-backfill`, `admin-enrolment-rules`, `programme-rules-schema` |
 | Learning kept after a transfer | `094993b` | `rtt-transfer-continuity` |
 | One login, many responsibilities | `323aec7` | `role-deactivation-live-grants`, `proxy-kept-login`, `ui-nav-inactive-record`, `test_186` |
 | Attendance by administrators only | `bec84f9` | `rtt-attendance-marking`, `test_188` |
@@ -206,7 +206,7 @@ Everything below is on the programme branch, up to commit `6ae7e9e`. The redesig
 | Session material | `da2fce7` | `training-material` |
 | Certification warning | `80eb1ab` | `admin-certifications` |
 | Free-text designation | `935ba4a` | `admin-ascend-participants`, `admin-ascend-participant-detail`, `programmes-participant` |
-| Consent retention report | `8abf5c3` | `consent-retention`, `test_189` |
+| Consent retention report | `8abf5c3`, `6be2e8f` | `consent-retention`, `programmes-participant`, `test_189` |
 | Bulk onboarding | `9ecc86e` | `ascend-onboarding`, `test_190` |
 | Completion rules and automatic completion | `cc23af1`, `13e3c22`, `6994192`, `61343d5`, `a3efe42` | `completion-rules-sql`, `worker-completion-sweep`, `admin-completion-rules`, `programme-auto-completion`, `test_191` |
 | Completion shown to participants and in downloads | `6be2e8f` | `programme-completion`, `programmes-participant`, `teacher-participation` |
