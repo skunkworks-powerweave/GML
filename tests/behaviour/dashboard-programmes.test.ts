@@ -280,7 +280,8 @@ async function figuresWorld(f: Fixture, w: TrainingWorld) {
   await mark(s.past10, [[e.a1, "present"]]);
   await mark(s.other2, [[e.b1, "present"]]);
 
-  // Consent forms: two waiting here, one verified, one waiting for another programme, one general.
+  // Consent forms: two waiting here, one verified, one waiting for another programme, and one
+  // general (no programme) from B1, which counts here because B1 is enrolled here (area 3 section 6.2).
   const consent = async (participant: string, programme: string | null, status: string) => {
     const file = await f.row("files", { bucket: "documents", object_key: `consent/${w.programme}/${randomUUID()}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
     return f.row("consent_documents", { participant_id: participant, programme_id: programme, file_id: file, status, ...(status === "received" ? {} : { reviewed_at: new Date() }) });
@@ -310,6 +311,8 @@ async function figuresWorld(f: Fixture, w: TrainingWorld) {
   const otherCohort = await f.row("cohorts", { programme_id: other, code: "O1", label: `O1 ${w.programme.slice(0, 8)}` });
   const otherEnrolment = await f.row("programme_enrolments", { programme_id: other, cohort_id: otherCohort, ascend_participant_id: await person("O") });
   await attempt(await task(other, otherCohort, "TO"), other, otherEnrolment, "pending");
+  // A general consent waiting from the other programme's participant: it counts there, not here.
+  await consent(await holder(otherEnrolment), null, "received");
   return { e, s, other };
 }
 
@@ -334,7 +337,11 @@ async function counted(f: Fixture, programme: string | null) {
          FROM (SELECT s.cohort_id, count(*) n ${sessions} AND ${held} GROUP BY s.cohort_id) h
          JOIN (SELECT cohort_id, count(*) n FROM programme_enrolments WHERE status <> 'withdrawn' GROUP BY cohort_id) e ON e.cohort_id = h.cohort_id`,
     ),
-    consentWaiting: await one(`SELECT count(*) n FROM consent_documents WHERE status = 'received' AND ${on("programme_id")}`),
+    // The programme's own forms, and the general forms of the people enrolled in it.
+    consentWaiting: await one(
+      `SELECT count(*) n FROM consent_documents c WHERE c.status = 'received' AND (${on("c.programme_id")} OR (c.programme_id IS NULL AND EXISTS (
+         SELECT 1 FROM programme_enrolments e WHERE e.ascend_participant_id = c.participant_id AND e.programme_id = $1::uuid)))`,
+    ),
     attemptsWaiting: await one(
       `SELECT count(*) n FROM approvals a JOIN assignment_submissions s ON s.id = a.item_id
         WHERE a.item_type = 'assignment_submission' AND a.status = 'pending' AND ${on("s.programme_id")}`,
@@ -382,12 +389,15 @@ test("the Programmes panel: every figure equals a count from the tables, for a p
 
     // The seeded world is not trivial: each figure has something to count and something to leave out.
     const mine = await counted(f, w.programme);
-    assert.deepEqual(mine, { activeEnrolments: 3, cohortsRunning: 1, sessionsHeld: 3, attended: 4, possible: 14, consentWaiting: 2, attemptsWaiting: 2, completions: 2 });
+    assert.deepEqual(mine, { activeEnrolments: 3, cohortsRunning: 1, sessionsHeld: 3, attended: 4, possible: 14, consentWaiting: 3, attemptsWaiting: 2, completions: 2 });
 
     const own = await programmePanel(db, w.programme);
     assert.equal(own.selectedId, w.programme);
-    assert.deepEqual(pick(own, FIGURES), mine, "the programme");
+    assert.deepEqual(pick(own, FIGURES), mine, "the programme: its two forms and B1's general one");
     assert.ok(world.other, "another programme's rows exist");
+    const other = await programmePanel(db, world.other);
+    assert.equal(other.consentWaiting, 1, "the other programme: its participant's general form alone");
+    assert.deepEqual(pick(other, FIGURES), await counted(f, world.other), "the other programme");
 
     // All programmes and RTT count rows that files running beside this one write: each teacher has an
     // RTT enrolment (_post/024). Each figure lies between the counts taken just before and just after it.

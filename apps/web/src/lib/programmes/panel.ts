@@ -7,7 +7,8 @@
 //   cohorts running                  cohorts.status = 'running' (/admin/programmes)
 //   sessions held, last 30 days      progress.ts sessionCounts (the one definition of "held")
 //   attendance                       reports.ts: attended of possible, all held sessions
-//   consent waiting                  consent_documents.status = 'received' (/admin/programmes/consent)
+//   consent waiting                  consent_documents.status = 'received' (/admin/programmes/consent):
+//                                    the programme's own forms, and the general forms of its participants
 //   attempts waiting                 pending approvals of assignment_submission (/approvals)
 //
 // RTT has no sessions per cohort, so its sessions and attendance are null, as
@@ -65,9 +66,15 @@ export async function programmePanel(db: Db, requested: string | undefined, now 
 
   const scoped = (column: string) => (programmeId ? sql` AND ${sql.raw(column)} = ${programmeId}` : sql``);
   const count = async (q: SQL) => Number(((await db.execute(q)).rows[0] as { n: number | string }).n);
+  // A general consent (no programme) covers every programme its participant is
+  // enrolled in, as progress.ts consents() counts it (area 3 section 6.2).
+  const consentScope = programmeId
+    ? sql` AND (c.programme_id = ${programmeId} OR (c.programme_id IS NULL AND EXISTS (
+          SELECT 1 FROM programme_enrolments e WHERE e.ascend_participant_id = c.participant_id AND e.programme_id = ${programmeId})))`
+    : sql``;
   const [cohortsRunning, consentWaiting, attemptsWaiting, held] = await Promise.all([
     count(sql`SELECT count(*)::int AS n FROM cohorts WHERE status = 'running'${scoped("programme_id")}`),
-    count(sql`SELECT count(*)::int AS n FROM consent_documents WHERE status = 'received'${scoped("programme_id")}`),
+    count(sql`SELECT count(*)::int AS n FROM consent_documents c WHERE c.status = 'received'${consentScope}`),
     count(sql`SELECT count(*)::int AS n FROM approvals a JOIN assignment_submissions s ON s.id = a.item_id
               WHERE a.item_type = 'assignment_submission' AND a.status = 'pending'${scoped("s.programme_id")}`),
     sessionCounts(db, [...new Set(trackedRows.map((r) => r.cohortId))], now, new Date(now.getTime() - 30 * DAY_MS)),
