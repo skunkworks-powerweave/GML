@@ -130,13 +130,14 @@ const key = (labels: Record<string, string>, shown: string) => {
   return k!;
 };
 
-/** A cohort page: each enrolment's status chip and consent, and the page's totals. */
-async function cohortView(who: TestUser, cohort: string) {
+/** A cohort page: each enrolment's status chip and consent (only `only`'s, when given), and the page's totals. */
+async function cohortView(who: TestUser, cohort: string, only?: string) {
   const { default: Page } = await cohortPage();
   const html = await page(who, () => Page({ params: Promise.resolve({ id: cohort }), searchParams: Promise.resolve({}) }));
   const rows = new Map<string, { status: string; consent: string }>();
   for (const part of html.split(/(?=data-enrolment-id=")/).slice(1)) {
     const id = part.match(/^data-enrolment-id="([^"]+)"/)![1]!;
+    if (only && id !== only) continue;
     const own = part.split(/data-section="allocation"/)[0]!;
     const status = key(EN.status, decodeEntities(own.match(/class="chip">([^<]*)</)![1]!));
     const consent = Object.keys(EN.consent).find((k) => text(own).includes(EN.consent[k]!));
@@ -255,7 +256,7 @@ async function own(f: Fixture, w: World) {
   const pages = [await cohortView(w.admin, w.c1), await cohortView(w.admin, w.c2)];
   const rows = new Map(pages.flatMap((pg) => [...pg.rows]));
   // T's row among every RTT teacher's: hers is this world's own.
-  const rtt = await cohortView(w.admin, RTT_ALL);
+  const rtt = await cohortView(w.admin, RTT_ALL, w.tEnrolment);
   const tRow = rtt.rows.get(w.tEnrolment);
   assert.ok(tRow, "T is on RTT-ALL's page");
   const csvRows = [...(await cohortCsvRows(f, w.c1)), ...(await cohortCsvRows(f, w.c2))];
