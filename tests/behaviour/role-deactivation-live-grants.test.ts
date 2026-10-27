@@ -25,6 +25,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
+import type { SQL } from "drizzle-orm";
 import { resetRequest, outcome, renderSync, closeAppDb } from "./_auth-harness.ts";
 import { needsDatabase, DATABASE_URL, tag } from "./_harness.js";
 import { fakeGoTrue, ensureAuthSessionsTable, type FakeGoTrue } from "./_fake_gotrue.ts";
@@ -39,6 +40,10 @@ const repoTeacherPage = () => import("../../apps/web/src/app/(authenticated)/rep
 const repoTeachersPage = () => import("../../apps/web/src/app/(authenticated)/repo/teachers/page.tsx");
 const programmesPage = () => import("../../apps/web/src/app/(authenticated)/programmes/page.tsx");
 const quickfind = () => import("../../apps/web/src/app/api/quickfind/route.ts");
+const playlistRoute = () => import("../../apps/web/src/app/api/media/playlist/[id]/route.ts");
+const statusRoute = () => import("../../apps/web/src/app/api/videos/[id]/status/route.ts");
+const eventRoute = () => import("../../apps/web/src/app/api/videos/[id]/event/route.ts");
+const authz = () => import("../../apps/web/src/lib/authz.ts");
 
 let pg: Client;
 let fake: FakeGoTrue;
@@ -257,6 +262,131 @@ test("a trainer whose teachers row is deactivated keeps /training and her sign-i
   assert.deepEqual(await colleaguePage(), forbidden, "no colleague's record");
   assert.match(html(await rendered(async () => (await trainingPage()).default())), new RegExp(`Session ${t}`), "/training lists her duty");
   assert.equal(await signInAgain(p), null, "she can sign in");
+});
+
+/** A queued video submission by `by` (no transcode yet, so a playlist request that passes authorization answers 409). */
+async function upload(by: string, contextType: string, contextId: string | null, extra: Record<string, unknown> = {}): Promise<string> {
+  const file = await row("files", {
+    bucket: "videos-original",
+    object_key: `test/${t}/${randomUUID()}.mp4`,
+    mime_type: "video/mp4",
+    kind: "video_original",
+    status: "stored",
+    owner_user_id: by,
+    original_filename: "lesson.mp4",
+  });
+  return row("video_submissions", { file_id: file, source: "direct", status: "queued", context_type: contextType, context_id: contextId, submitted_by_user_id: by, ...extra });
+}
+
+/**
+ * What the real video APIs answer the signed-in login for one video: [the HLS playlist, the status poll, a play
+ * event]. notFound() is thrown control flow in a route handler; Next turns it into a 404.
+ */
+async function videoApis(id: string): Promise<number[]> {
+  const answer = async (call: () => Promise<Response>): Promise<number> => {
+    try {
+      return (await call()).status;
+    } catch (err) {
+      const digest = (err as { digest?: unknown } | null)?.digest;
+      if (typeof digest === "string" && digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404")) return 404;
+      throw err;
+    }
+  };
+  const ctx = () => ({ params: Promise.resolve({ id }) });
+  return [
+    await answer(async () => (await playlistRoute()).GET(new Request(`http://localhost/api/media/playlist/${id}`), ctx())),
+    await answer(async () => (await statusRoute()).GET(new Request(`http://localhost/api/videos/${id}/status`), ctx())),
+    await answer(async () =>
+      (await eventRoute()).POST(
+        new Request(`http://localhost/api/videos/${id}/event`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "play", t: 1 }),
+        }),
+        ctx(),
+      ),
+    ),
+  ];
+}
+
+test("a teacher kept by a trainer role loses the classroom, observation and mentorship videos she uploaded; her WhatsApp clip stays hers", { skip }, async () => {
+  const { auth } = await authModule();
+  const { actorFrom } = await visibility();
+  const { db } = await import("@gml/db");
+  const { videoSubmissions } = await import("@gml/db/schema");
+  const { and, inArray } = await import("drizzle-orm");
+  const p = await person("teacher", { teacher: true });
+  const staffRole = await trainer(p);
+
+  // Her teacher-era uploads, each attached to a real record of hers: an observation cycle about her, one of her
+  // classroom sessions, and her mentee quarterly video on her pairing.
+  const cycle = await row("observation_cycles", { code: `${t}-KV`, teacher_id: p.teacher, kind: "evaluative" });
+  const subject = await row("subjects", { name: `Subj ${t}`, code: `S${t.slice(-8).toUpperCase()}` });
+  const klass = await row("classes", { school_id: school, grade: 5, stage: "primary" });
+  const lesson = await row("sessions", { school_id: school, class_id: klass, subject_id: subject, teacher_id: p.teacher, scheduled_date: "2026-10-05", topic: `Lesson ${t}` });
+  const mentor = await row("mentors", { name: `Mentor ${t}` });
+  const pairing = await row("mentor_pairings", { mentor_id: mentor, teacher_id: p.teacher, status: "active", started_at: new Date() });
+  const own = {
+    observation_cycle: await upload(p.id, "observation_cycle", cycle),
+    classroom_session: await upload(p.id, "classroom_session", lesson),
+    mentee_quarterly: await upload(p.id, "mentee_quarterly", pairing, { context_quarter: 1 }),
+  };
+  // A clip she sent on WhatsApp: credited to her and attached to nothing (generic: admin-and-sender).
+  const clip = await upload(p.id, "generic", null, { source: "whatsapp", whatsapp_message_id: `wamid.${t}`, whatsapp_from: "919811100778" });
+  // Another teacher's clip, on a cycle about a colleague.
+  const other = await row("users", { id: randomUUID(), email: `other.${randomUUID().slice(0, 8)}.${t}@example.test`, name: "Other teacher", role: "teacher" });
+  const theirs = await upload(other, "observation_cycle", await row("observation_cycles", { code: `${t}-KO`, teacher_id: colleague, kind: "evaluative" }));
+
+  const passes = [409, 200, 204]; // authorised: a queued video is not_ready, its status is served, the play event recorded
+  const hidden = [404, 404, 404];
+  /** This test's videos that the predicates admit for the signed-in login. */
+  const admitted = async (...predicates: Array<SQL | undefined>): Promise<string[]> => {
+    const where = and(...predicates, inArray(videoSubmissions.id, [...Object.values(own), clip, theirs]));
+    return (await db.select({ id: videoSubmissions.id }).from(videoSubmissions).where(where)).map((r) => r.id).sort();
+  };
+  /** The /videos library: its two predicates, ANDed as the page does. */
+  const library = async (): Promise<string[]> => {
+    const { videoVisibilityFilter, lockedVideoScope } = await authz();
+    const actor = actorFrom(await auth())!;
+    return admitted(await videoVisibilityFilter(actor), await lockedVideoScope(actor));
+  };
+  /** The locked-section scope alone (she holds no section password): what it lets through of the gated videos. */
+  const outsideLockedSections = async (): Promise<string[]> => admitted(await (await authz()).lockedVideoScope(actorFrom(await auth())!));
+
+  // Active, she reaches every upload of hers (the uploader needs no section password), never a colleague's.
+  assert.equal((await auth())?.user.role, "teacher");
+  for (const [context, id] of Object.entries(own)) assert.deepEqual(await videoApis(id), passes, `an active teacher reaches her own ${context} upload`);
+  assert.deepEqual(await videoApis(clip), passes, "and her WhatsApp clip");
+  assert.deepEqual(await videoApis(theirs), hidden, "not another teacher's clip");
+  assert.deepEqual(await library(), [...Object.values(own), clip].sort(), "her library lists all four");
+  assert.deepEqual(await outsideLockedSections(), [...Object.values(own), clip].sort(), "her own uploads pass the locked sections");
+
+  // Her teachers row is deactivated; the trainer role keeps the login as a member.
+  await pg.query("UPDATE teachers SET active = false WHERE id = $1", [p.teacher]);
+  const now = await auth();
+  assert.deepEqual([now?.user.role, now?.user.recordInactive], ["member", true]);
+  for (const [context, id] of Object.entries(own)) {
+    assert.deepEqual(await videoApis(id), hidden, `a kept login no longer reaches her ${context} upload (AP-C: the teacher surfaces close)`);
+  }
+  assert.deepEqual(await videoApis(clip), passes, "her own WhatsApp clip still answers as before");
+  assert.deepEqual(await videoApis(theirs), hidden, "another teacher's clip stays hidden");
+  assert.deepEqual(await library(), [clip], "the library agrees with the single-video check");
+  assert.deepEqual(
+    await outsideLockedSections(),
+    [own.classroom_session, clip].sort(),
+    "her observation and mentorship uploads stay behind their sections (a classroom video has no section)",
+  );
+  const { videoGateRequired } = await authz();
+  assert.equal(
+    await videoGateRequired(actorFrom(now)!, { contextType: "observation_cycle", submittedByUserId: p.id }),
+    "observation",
+    "being the uploader no longer waives a gated section for her",
+  );
+
+  // Her trainer role ends too: the login is locked, and every video API answers 401.
+  await revoke(staffRole);
+  assert.equal(await auth(), null);
+  for (const id of [...Object.values(own), clip, theirs]) assert.deepEqual(await videoApis(id), [401, 401, 401], "a locked login");
 });
 
 test("an indigenous trainer whose certification is revoked holds nothing: with her teachers row deactivated, the login is locked", { skip }, async () => {
