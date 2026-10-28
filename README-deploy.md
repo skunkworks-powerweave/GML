@@ -866,9 +866,15 @@ under `$BACKUP_S3_BUCKET/storage/`.
    access-token hook, `authenticated`'s access to the upload check, the
    audit_log revokes, and owner-only EXECUTE on every function in `public`
    (after the restore PUBLIC may run each of them; the deploy log names each
-   one it locks). Then run the catalog check
-   (`scripts/catalog-check.ts`): it fails while PUBLIC may still run any of
-   the app's functions (`INVARIANT appFunctionsExecutableByPublic`).
+   one it locks). Then run the catalog check in the migrate image:
+
+   ```bash
+   docker compose run --rm --no-deps migrate pnpm exec tsx scripts/catalog-check.ts > /dev/null
+   ```
+
+   It only reads, and exits 1 while PUBLIC may still run any of the app's
+   functions (`[catalog] INVARIANT appFunctionsExecutableByPublic: n`); a
+   redeploy that finished leaves that at 0.
 
 Step 4 is the one people miss. A perfectly restored database with no
 access-token hook is a site nobody can log into.
