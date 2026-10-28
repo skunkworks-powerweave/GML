@@ -380,11 +380,25 @@ function joined<Q>(q: Q, src: LabelSource): Q {
 }
 
 /**
+ * Fields whose change judges a stored secret link again, as if it were set
+ * anew: SQL table -> link field -> those fields. A session's lesson is read by
+ * the session's teacher (teaching/sessions/[id]), so a session on a lesson of
+ * a teacher's unsent plan is not given to another teacher (spec 172, security
+ * review gate 9, rowscope#1). The refusal is the link's own: to the writer the
+ * lesson does not exist, which the grid's cell, showing its id and no name,
+ * already says. Cleared in the same write, the link no longer stands in the way.
+ */
+const SECRET_LINK_FOLLOWS: Record<string, Record<string, string[]>> = {
+  sessions: { outlineLessonId: ["teacherId"] },
+};
+
+/**
  * The link fields a write sets or changes to a secret row (LabelSource.secret):
  * for the writer it does not exist, so the link is refused as one to a missing
  * row, before anything is written into a teacher's unsent plan or learnt from
  * it (a duplicate lesson number would say which lessons it has). A link stored
- * earlier is not judged, so an unrelated edit still saves. `memo` as for
+ * earlier is not judged, so an unrelated edit still saves -- unless the write
+ * changes a field the link follows (SECRET_LINK_FOLLOWS). `memo` as for
  * AdminEntity.validate.
  */
 export async function secretLinks(
@@ -395,10 +409,12 @@ export async function secretLinks(
   memo?: Map<string, unknown>,
 ): Promise<string[]> {
   const out: string[] = [];
+  const follows = SECRET_LINK_FOLLOWS[getTableName(entity.table)] ?? {};
   for (const [field, target] of Object.entries(referenceFields(entity))) {
     const src = LABELS[target]!;
-    const id = row[field];
-    if (!src.secret || typeof id !== "string" || !id || !touches([field], row, before)) continue;
+    // A write that leaves the link out keeps the stored one.
+    const id = field in row ? row[field] : before?.[field];
+    if (!src.secret || typeof id !== "string" || !id || !touches([field, ...(follows[field] ?? [])], row, before)) continue;
     const key = `named-row:${target}:${id.toLowerCase()}`;
     if (!memo?.has(key)) {
       const [found] = await db.select({ id: src.id }).from(src.table as never).where(and(eq(src.id, id), src.secret)).limit(1);

@@ -464,12 +464,16 @@ That is a **dry run** — it lists every cycle, pairing, teacher, mentor and
 school it would remove, and every candidate it would keep and why, and changes
 nothing. Under the list it counts the unsubmitted observation templates that
 go with the removed cycles (the three the seed hangs on `OBS-2026-001`), and
-the sessions and course outlines that stay but lose their link to a removed
-cycle or teacher. Read the list before adding `--apply` to commit, which runs
-in a single transaction, removes exactly what the list names, and writes one
-`demo_data.purged` row to the audit log naming it. If a draft, a classroom
-session, an RTT mark, a class or a learner is entered on one of the listed rows
-while it runs, it stops and removes nothing.
+the lesson plans a removed teacher never sent for approval, with their
+lessons: a teacher's delete takes those with her (`_post/028`), since a plan
+with no owner would be the programme's, readable by all staff. It also counts
+what stays but loses its link: sessions on a removed cycle or on a lesson of
+one of those unsent plans, and the plans a removed teacher sent for approval,
+which stay with no owner. Read the list before adding `--apply` to commit,
+which runs in a single transaction, removes exactly what the list names and
+counts, and writes one `demo_data.purged` row to the audit log naming it. If a
+draft, a classroom session, an RTT mark, a class or a learner is entered on one
+of the listed rows while it runs, it stops and removes nothing.
 
 Three things it does deliberately:
 

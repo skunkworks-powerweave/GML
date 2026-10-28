@@ -179,6 +179,18 @@ test("an unsent plan and its lessons are not in the data grid, its CSV or its pi
       assert.deepEqual(byName.errors.map((e) => e.row), [2], JSON.stringify(byName));
       assert.match(byName.errors[0]!.message, /^outlineId: no record is named/, JSON.stringify(byName));
 
+      // The audit rows those writes left (on /admin/audit, for every
+      // administrator) hold what the administrator sent, never what the drafts
+      // hold: a missed update or delete records its own input, not the row.
+      const trail = async () =>
+        (await c.query(`SELECT action, metadata FROM audit_log WHERE entity_id = ANY($1::text[])`, [[w.draft, w.empty, w.lesson]])).rows;
+      for (let i = 0; i < 40 && (await trail()).length < 2; i++) await new Promise((done) => setTimeout(done, 50));
+      const written = await trail();
+      assert.ok(written.filter((r) => r.action === "admin.row.update.failed").length === 2, JSON.stringify(written));
+      for (const held of [n.draft, n.empty, n.lesson]) {
+        assert.ok(!JSON.stringify(written).includes(held), `the audit trail holds "${held}": ${JSON.stringify(written)}`);
+      }
+
       // The pickers, and a session's link to L: offered and named by nothing, so its id shows.
       const before = await references(w);
       assert.ok(before.outlines.includes(w.programme) && !before.outlines.includes(w.draft) && !before.outlines.includes(w.empty), "outline picker");
@@ -199,9 +211,14 @@ test("an unsent plan and its lessons are not in the data grid, its CSV or its pi
       assert.ok(after.outlines.includes(w.draft) && after.lessons.includes(w.lesson), "the pickers, sent");
       assert.equal(after.lessonLabel, `#1 ${n.lesson}`, "the session's lesson, sent");
       shows(await grid("sessions", { edit: w.session }), [n.lesson], [`${w.lesson} (current value)`], "the session's edit form, sent");
+      // Shown, but still hers to write: the grid writes the programme's outlines only (rowscope#2).
+      const only = (loadMessages("en") as any).adminData.validation.outlineProgrammeOnly as string;
+      assert.ok(only, "adminData.validation.outlineProgrammeOnly");
       const renamed = await importCsv("course-outlines", ["id,name", `${w.draft},Renamed ${T}`].join("\n"));
-      assert.equal(renamed.updated, 1, JSON.stringify(renamed));
-      assert.equal((await editOutline(w, w.draft, n.draft)).ok, true, "a grid edit, sent");
+      assert.deepEqual(renamed.errors.map((e) => e.message), [`ownerTeacherId: ${only}`], JSON.stringify(renamed));
+      assert.equal(renamed.updated, 0, JSON.stringify(renamed));
+      const edited = await editOutline(w, w.draft, `Renamed ${T}`);
+      assert.deepEqual(edited.fieldErrors, { ownerTeacherId: only }, `a grid edit, sent: ${JSON.stringify(edited)}`);
       assert.equal(await nameOf(w.draft), n.draft);
       assert.equal(await redirectOf(deleteRowAction(form({ entitySlug: "course-outlines", rowId: w.empty }))), null);
       assert.equal(await nameOf(w.empty), undefined, "a delete by id, sent");
@@ -276,6 +293,273 @@ test("a grid or CSV write cannot link to an unsent plan or its lessons by id, no
       const sent = await createRowAction(undefined, form({ entitySlug: "outline-lessons", outlineId: w.draft, sequence: "2", title: `Added ${T}` }));
       assert.equal(sent.ok, true, JSON.stringify(sent));
       assert.deepEqual(await lessonsOf(w.draft), [1, 2], "PD's lessons, sent");
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+// ── Security review, gate 9 (spec 172 SX-SCOPE) ─────────────────────────────
+//
+// rowscope#0: deleting a teacher emptied owner_teacher_id (ON DELETE SET NULL),
+// which turned her unsent drafts into programme outlines that every admin,
+// mentor and observer could read, and gave one the programme's slot for its
+// subject, grade and term. _post/028 deletes her drafts and their lessons first.
+// rowscope#1: a session on a draft's lesson could be given to another teacher
+// in the grid or a CSV, and her session page then named the plan and lesson.
+// rowscope#2: an owner typed into the grid or a CSV collided with the hidden
+// draft's (owner, subject, grade, term) key, and the duplicate message said so.
+// The grid now writes programme outlines only; a sent plan written back exactly
+// as stored (a whole export imported again) is no write, and lands (review nit).
+
+/** /repo/outlines for the signed-in viewer, as text. */
+async function repoOutlines(q: string): Promise<string> {
+  const { default: page } = await import("../../apps/web/src/app/(authenticated)/repo/outlines/page.tsx");
+  return text(await render(withAppRouter(await page({ searchParams: Promise.resolve({ q }) } as never))));
+}
+
+test("deleting a teacher deletes her unsent plans and their lessons: none becomes a programme outline, and her sent plans stay as before", { skip }, async () => {
+  const { createRowAction, deleteRowAction } = await actions();
+  await withClient(async (c) => {
+    const T = tag("dpteach");
+    const f = fixture(c, T);
+    try {
+      const w = await world(f, T);
+      const users = { mentor: await f.user("mentor", "m"), observer: await f.user("observer", "o") };
+      const names = {
+        draft: `Leaving draft ${T}`,
+        lesson: `Leaving lesson ${T}`,
+        approved: `Leaving approved plan ${T}`,
+        taken: `Leaving draft in the programme's slot ${T}`,
+        programme: `Programme slot ${T}`,
+      };
+      // Teacher Z, kept by nothing the delete refuses over: a draft PZ (grade 7,
+      // term 2: no programme outline holds that slot) with lesson LZ, and an
+      // approved plan PA. Her session on LZ was given to teacher A by an
+      // administrator before the grid refused that (rowscope#1); a session of
+      // her own would refuse her delete.
+      const z = await f.row("teachers", { school_id: w.school, full_name: `Leaving ${T}` });
+      const plan = (owner: string, values: Record<string, unknown>) =>
+        f.row("course_outlines", { subject_id: w.subject, owner_teacher_id: owner, ...values });
+      const draft = await plan(z, { grade: 7, term: 2, name: names.draft, approval_status: "draft" });
+      const approved = await plan(z, { grade: 8, term: 2, name: names.approved, approval_status: "approved" });
+      const lesson = await f.row("outline_lessons", { outline_id: draft, sequence: 1, title: names.lesson, objectives: `Objectives ${T}` });
+      const moved = await f.row("sessions", {
+        school_id: w.school,
+        class_id: w.klass,
+        subject_id: w.subject,
+        teacher_id: z,
+        outline_lesson_id: lesson,
+        scheduled_date: new Date().toISOString().slice(0, 10),
+        topic: `Moved ${T}`,
+      });
+      await c.query(`UPDATE sessions SET teacher_id = $1 WHERE id = $2`, [w.teacher, moved]);
+      // The grid's programme outline for PZ's slot, added below.
+      f.defer(`DELETE FROM course_outlines WHERE subject_id = $1 AND owner_teacher_id IS NULL AND name = $2`, [w.subject, names.programme]);
+
+      signIn({ id: w.admin, role: "programme_admin" });
+      request.cookies = { "gml-device": "desktop" };
+      assert.equal(await redirectOf(deleteRowAction(form({ entitySlug: "teachers", rowId: z }))), null, "the teacher's delete was refused");
+      const one = async (sql: string, params: unknown[]) => (await c.query(sql, params)).rows[0];
+      assert.equal((await one(`SELECT count(*)::int AS n FROM teachers WHERE id = $1`, [z])).n, 0, "the teacher is still there");
+      assert.equal((await one(`SELECT count(*)::int AS n FROM course_outlines WHERE id = $1`, [draft])).n, 0, "her draft outlived her");
+      assert.equal((await one(`SELECT count(*)::int AS n FROM outline_lessons WHERE id = $1`, [lesson])).n, 0, "her draft's lesson outlived her");
+      assert.deepEqual(await one(`SELECT teacher_id, outline_lesson_id FROM sessions WHERE id = $1`, [moved]), { teacher_id: w.teacher, outline_lesson_id: null });
+      assert.deepEqual(
+        await one(`SELECT owner_teacher_id, approval_status, name FROM course_outlines WHERE id = $1`, [approved]),
+        { owner_teacher_id: null, approval_status: "approved", name: names.approved },
+        "her approved plan, shared already, stays with no owner",
+      );
+
+      // Nowhere to be read: the grids, their exports, the Repository.
+      shows(text(await grid("course-outlines", { "filter[name]": T })), [names.approved], [names.draft], "course-outlines grid");
+      shows(text(await grid("outline-lessons", { "filter[title]": T })), [], [names.lesson], "outline-lessons grid");
+      shows(await exported("course-outlines"), [approved, names.approved], [draft, names.draft], "course-outlines export");
+      shows(await exported("outline-lessons"), [], [lesson, names.lesson, `Objectives ${T}`], "outline-lessons export");
+      for (const role of ["mentor", "observer"] as const) {
+        signIn({ id: users[role], role });
+        shows(await repoOutlines(T), [names.approved], [names.draft], `${role} /repo/outlines`);
+      }
+
+      // The programme's slot for PZ's subject, grade and term is free.
+      signIn({ id: w.admin, role: "programme_admin" });
+      const added = await createRowAction(
+        undefined,
+        form({ entitySlug: "course-outlines", subjectId: w.subject, grade: "7", term: "2", name: names.programme, sessionsCount: "0", status: "planned" }),
+      );
+      assert.equal(added.ok, true, `the programme outline for PZ's slot: ${JSON.stringify(added)}`);
+
+      // A draft in a slot the programme holds (PO's) no longer refuses her delete as a duplicate.
+      const y = await f.row("teachers", { school_id: w.school, full_name: `Leaving too ${T}` });
+      const taken = await plan(y, { grade: 4, term: 1, name: names.taken, approval_status: "draft" });
+      assert.equal(await redirectOf(deleteRowAction(form({ entitySlug: "teachers", rowId: y }))), null, "the second teacher's delete was refused");
+      assert.equal((await one(`SELECT count(*)::int AS n FROM course_outlines WHERE id = $1`, [taken])).n, 0, "her draft in PO's slot outlived her");
+      assert.equal((await one(`SELECT name FROM course_outlines WHERE id = $1`, [w.programme])).name, w.names.programme, "PO");
+
+      // The delete's confirmation says so.
+      const { getTranslations } = await import("next-intl/server");
+      const { deleteWarning } = await import("../../apps/web/src/admin/delete-effects.ts");
+      const { teachers } = await import("@gml/db/schema");
+      const warning = deleteWarning((await getTranslations("adminData")) as never, teachers) ?? "";
+      // Her unsent plans among what the delete deletes; her sent ones among what stays, unlinked.
+      const stays = warning.indexOf("These stay, but lose their link to it: ");
+      assert.ok(stays > 0, warning);
+      assert.match(warning.slice(0, stays), /^Deleting it also deletes: .*\bthe lesson plans she never sent, with their lessons\b/, warning);
+      assert.match(warning.slice(stays), /\bher lesson plans sent for approval \(left with no owner\)/, warning);
+      assert.doesNotMatch(warning.slice(stays), /never sent|deleted/, `what stays is said to be deleted: ${warning}`);
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a session on an unsent plan's lesson is not given to another teacher by the grid or a CSV; with the lesson cleared, or on a shared one, it is", { skip }, async () => {
+  const { updateRowAction } = await actions();
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const T = tag("dpmove");
+    const f = fixture(c, T);
+    try {
+      const w = await world(f, T);
+      signIn({ id: w.admin, role: "programme_admin" });
+      const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+      const missing = (loadMessages("en") as any).adminData.dbError.missingRef as string;
+      const other = await f.row("teachers", { school_id: w.school, full_name: `Other ${T}` });
+      // S goes back to her before the other teacher is removed (defers run last-registered first).
+      f.defer(`UPDATE sessions SET teacher_id = $1 WHERE id = $2`, [w.teacher, w.session]);
+      const stored = async () =>
+        (await c.query(`SELECT teacher_id, outline_lesson_id, topic FROM sessions WHERE id = $1`, [w.session])).rows[0];
+      const original = await stored();
+      const date = (await c.query(`SELECT scheduled_date::text AS d FROM sessions WHERE id = $1`, [w.session])).rows[0].d as string;
+      // The grid's edit form posts every field, the stored lesson included (its id, as the current value).
+      const edit = (values: Record<string, string>) =>
+        updateRowAction(
+          undefined,
+          form({
+            entitySlug: "sessions",
+            rowId: w.session,
+            schoolId: w.school,
+            classId: w.klass,
+            subjectId: w.subject,
+            teacherId: w.teacher,
+            outlineLessonId: w.lesson,
+            scheduledDate: date,
+            topic: `Topic ${T}`,
+            status: "planned",
+            attendedCount: "0",
+            totalCount: "0",
+            ...values,
+          }),
+        );
+
+      const moved = await edit({ teacherId: other });
+      assert.equal(moved.ok, false, JSON.stringify(moved));
+      assert.deepEqual(moved.fieldErrors, { outlineLessonId: missing }, JSON.stringify(moved));
+      assert.deepEqual(await stored(), original, "the grid moved S");
+      const r = await importCsv("sessions", ["id,teacherId", `${w.session},${other}`].join("\n"));
+      assert.equal(r.updated, 0, JSON.stringify(r));
+      assert.deepEqual(r.errors.map((e) => [e.row, e.message]), [[2, `outlineLessonId: ${missing}`]], JSON.stringify(r));
+      assert.deepEqual(await stored(), original, "the CSV moved S");
+
+      // Moved with its lesson cleared, it saves; on a shared lesson, it moves back.
+      assert.equal((await edit({ teacherId: other, outlineLessonId: "" })).ok, true, "S moved, lesson cleared");
+      assert.deepEqual(await stored(), { ...original, teacher_id: other, outline_lesson_id: null });
+      const linked = await edit({ teacherId: other, outlineLessonId: w.programmeLesson });
+      assert.equal(linked.ok, true, JSON.stringify(linked));
+      assert.equal((await edit({ teacherId: w.teacher, outlineLessonId: w.programmeLesson })).ok, true, "S on a shared lesson moved");
+      assert.deepEqual(await stored(), { ...original, outline_lesson_id: w.programmeLesson });
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("the grid writes programme outlines only: an owner is refused in one sentence, whether or not her hidden draft holds that subject, grade and term", { skip }, async () => {
+  const { createRowAction, updateRowAction } = await actions();
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const T = tag("dpowner");
+    const f = fixture(c, T);
+    try {
+      const w = await world(f, T);
+      signIn({ id: w.admin, role: "programme_admin" });
+      const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+      const only = (loadMessages("en") as any).adminData.validation.outlineProgrammeOnly as string;
+      // Her plan sent for approval, which the grid lists and opens.
+      const sentName = `Sent plan ${T}`;
+      const sent = await f.row("course_outlines", { subject_id: w.subject, grade: 6, term: 1, name: sentName, owner_teacher_id: w.teacher, approval_status: "pending" });
+      const outlines = async () =>
+        (await c.query(`SELECT id, grade, term, name, owner_teacher_id FROM course_outlines WHERE subject_id = $1 ORDER BY id`, [w.subject])).rows;
+      const before = await outlines();
+      const owned = (grade: string, term: string, name: string) => ({
+        entitySlug: "course-outlines",
+        subjectId: w.subject,
+        grade,
+        term,
+        name,
+        sessionsCount: "0",
+        status: "planned",
+        ownerTeacherId: w.teacher,
+      });
+      const refusal = (r: { ok?: boolean; error?: string; fieldErrors?: Record<string, string> }) => ({ ok: r.ok, error: r.error, fieldErrors: r.fieldErrors });
+
+      // PD, her hidden draft, holds grade 4 term 1; grade 4 term 2 is free.
+      const results: unknown[] = [];
+      for (const [grade, term] of [["4", "1"], ["4", "2"]] as const) {
+        const created = await createRowAction(undefined, form(owned(grade, term, `Probe ${T}`)));
+        assert.equal(created.ok, false, `a create for ${grade}/${term}: ${JSON.stringify(created)}`);
+        assert.deepEqual(created.fieldErrors, { ownerTeacherId: only }, `a create for ${grade}/${term}: ${JSON.stringify(created)}`);
+        const changed = await updateRowAction(undefined, form({ ...owned(grade, term, sentName), rowId: sent }));
+        assert.deepEqual(changed.fieldErrors, { ownerTeacherId: only }, `her sent plan moved to ${grade}/${term}: ${JSON.stringify(changed)}`);
+        results.push([refusal(created), refusal(changed)]);
+      }
+      assert.deepEqual(results[0], results[1], "the hidden draft's slot answers differently");
+      // Nor is she taken off her plan, or a programme outline given to her.
+      for (const values of [{ ...owned("6", "1", sentName), rowId: sent, ownerTeacherId: "" }, { ...owned("4", "1", w.names.programme), rowId: w.programme }]) {
+        const r = await updateRowAction(undefined, form(values));
+        assert.deepEqual(r.fieldErrors, { ownerTeacherId: only }, JSON.stringify(r));
+      }
+
+      // A CSV line: an added plan and her sent plan moved, into the hidden draft's slot and a free one.
+      const header = "subjectId,grade,term,name,ownerTeacherId";
+      const added = await importCsv("course-outlines", [header, `${w.subject},4,1,Probe ${T},${w.teacher}`, `${w.subject},4,2,Probe ${T},${w.teacher}`].join("\n"));
+      assert.equal(added.inserted, 0, JSON.stringify(added));
+      assert.deepEqual(added.errors.map((e) => [e.row, e.message]), [[2, `ownerTeacherId: ${only}`], [3, `ownerTeacherId: ${only}`]], JSON.stringify(added));
+      for (const term of ["1", "3"]) {
+        const movedCsv = await importCsv("course-outlines", ["id,grade,term", `${sent},4,${term}`].join("\n"));
+        assert.equal(movedCsv.updated, 0, JSON.stringify(movedCsv));
+        assert.deepEqual(movedCsv.errors.map((e) => [e.row, e.message]), [[2, `ownerTeacherId: ${only}`]], JSON.stringify(movedCsv));
+      }
+      assert.deepEqual(await outlines(), before, "a refused write changed an outline");
+
+      // Her sent plan, written back exactly as stored, is no write: a whole export
+      // imported again lands, and so does her plan's edit form saved unchanged.
+      const exportLines = (await exported("course-outlines")).split(/\r?\n/);
+      const kept = exportLines.filter((line, i) => i === 0 || line.startsWith(`${sent},`) || line.startsWith(`${w.programme},`));
+      assert.equal(kept.length, 3, `the export's header, her sent plan and PO: ${JSON.stringify(kept)}`);
+      assert.ok(kept[0]!.includes("ownerTeacherId") && kept.some((l) => l.includes(w.teacher)), JSON.stringify(kept));
+      const again = await importCsv("course-outlines", kept.join("\n"));
+      assert.deepEqual(again.errors, [], JSON.stringify(again));
+      assert.equal(again.updated, 2, JSON.stringify(again));
+      const unchanged = await updateRowAction(undefined, form({ ...owned("6", "1", sentName), rowId: sent }));
+      assert.equal(unchanged.ok, true, `her sent plan's edit form, saved unchanged: ${JSON.stringify(unchanged)}`);
+      assert.deepEqual(await outlines(), before, "an unchanged write changed an outline");
+      // One changed cell on that line is still refused.
+      const renamedLine = kept.map((l) => (l.startsWith(`${sent},`) ? l.replace(sentName, `Renamed ${T}`) : l));
+      assert.notDeepEqual(renamedLine, kept);
+      const renamed = await importCsv("course-outlines", renamedLine.join("\n"));
+      assert.deepEqual(renamed.errors.map((e) => [e.row, e.message]), [[2 + kept.slice(1).findIndex((l) => l.startsWith(`${sent},`)), `ownerTeacherId: ${only}`]], JSON.stringify(renamed));
+      assert.deepEqual(await outlines(), before, "a renamed sent plan");
+
+      // Nothing names the key's columns, and a programme outline is still added and changed.
+      assert.ok(!/already exists|subjectId, grade, term/.test(JSON.stringify(results)), JSON.stringify(results));
+      f.defer(`DELETE FROM course_outlines WHERE subject_id = $1 AND owner_teacher_id IS NULL AND name = $2`, [w.subject, `Programme ${T}`]);
+      const programme = await createRowAction(undefined, form({ ...owned("4", "2", `Programme ${T}`), ownerTeacherId: "" }));
+      assert.equal(programme.ok, true, JSON.stringify(programme));
+      assert.equal((await editOutline(w, w.programme, w.names.programme)).ok, true, "a programme outline's edit");
     } finally {
       signIn(null);
       await f.cleanup();

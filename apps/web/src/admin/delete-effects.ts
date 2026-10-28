@@ -14,7 +14,17 @@
 //   ON DELETE SET NULL  they stay, with the link emptied: a phase is no longer
 //                       any teacher's current phase, an outline lesson no
 //                       longer any session's lesson, a module no longer any RTT
-//                       session's, a teacher no longer owns her lesson plans
+//                       session's, a teacher no longer owns the lesson plans
+//                       she sent for approval
+//
+// A teacher's plans are the one link a trigger changes as well: an outline with
+// no owner is a programme outline, so her unsent drafts would have become the
+// programme's and readable by all staff. _post/028 (teachers_drop_draft_plans)
+// deletes them, and their lessons, before the foreign key empties the rest. A
+// trigger is not a foreign key this file can find, so what it deletes is
+// declared below (TRIGGER_REMOVES) and said among what the delete deletes; the
+// words for the link (unlinks.course_outlines.owner_teacher_id) name only the
+// sent plans that stay.
 //
 // The confirmation said only "Delete <row>? This cannot be undone."
 //
@@ -70,6 +80,16 @@ export function deleteEffects(table: AnyPgTable): DeleteEffect[] {
   );
 }
 
+/**
+ * What a trigger deletes with a row of a table, which no foreign key shows:
+ * message keys, by the table's SQL name. A teacher's unsent lesson plans and
+ * their lessons go with her (_post/028, teachers_drop_draft_plans).
+ * Test: tests/behaviour/admin-draft-plans-grid.test.ts.
+ */
+const TRIGGER_REMOVES: Readonly<Record<string, readonly string[]>> = {
+  teachers: ["deleteEffects.triggers.unsentPlans"],
+};
+
 /** The message key naming one effect. */
 export function effectKey(effect: DeleteEffect): string {
   return effect.action === "cascade"
@@ -86,10 +106,13 @@ export function effectKey(effect: DeleteEffect): string {
  */
 export function deleteWarning(t: Translate, table: AnyPgTable): string | null {
   const effects = deleteEffects(table);
-  if (effects.length === 0) return null;
+  const triggered = TRIGGER_REMOVES[getTableName(table)] ?? [];
+  if (effects.length === 0 && triggered.length === 0) return null;
   const join = (items: string[]) => items.join(t("deleteEffects.separator"));
   // One phrase per effect; the same phrase twice (never, today) once.
-  const removes = [...new Set(effects.filter((e) => e.action === "cascade").map((e) => t(effectKey(e))))];
+  const removes = [
+    ...new Set([...effects.filter((e) => e.action === "cascade").map((e) => t(effectKey(e))), ...triggered.map((key) => t(key))]),
+  ];
   const unlinks = [...new Set(effects.filter((e) => e.action === "set null").map((e) => t(effectKey(e))))];
   const parts: string[] = [];
   if (removes.length) parts.push(t("deleteEffects.alsoRemoves", { items: join(removes) }));

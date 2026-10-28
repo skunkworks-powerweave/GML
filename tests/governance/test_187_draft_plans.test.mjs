@@ -30,9 +30,18 @@ const GUARDED = [
   "(authenticated)/repo/subject/[id]/page.tsx",
   "(authenticated)/repo/subjects/page.tsx",
   "(authenticated)/teaching/plans/[id]/page.tsx",
-  "(authenticated)/teaching/sessions/[id]/page.tsx",
   "api/quickfind/route.ts",
 ];
+/**
+ * Readers for other people that apply the draft rule by the plan's owner
+ * themselves, since the viewer may be a teacher (security review gate 9,
+ * rowscope#1): the session page names a lesson to the session's teacher, who
+ * may not be the plan's author. Each pins its own rule.
+ */
+const OWNER_RULE = {
+  "(authenticated)/teaching/sessions/[id]/page.tsx":
+    /const lessonPrivate = s\.outlineState === "draft" && s\.outlineOwner !== null && s\.outlineOwner !== teacher\?\.id;/,
+};
 /** The teacher's own plans (owner_teacher_id = her) and the approved programme outlines. */
 const OWNER_ONLY = ["(authenticated)/teaching/plans/actions.ts", "(authenticated)/teaching/plans/page.tsx"];
 
@@ -45,7 +54,7 @@ function* files(dir) {
 }
 
 test("every app file that reads lesson plans is on the allow-list", () => {
-  const listed = new Set([...GUARDED, ...OWNER_ONLY]);
+  const listed = new Set([...GUARDED, ...Object.keys(OWNER_RULE), ...OWNER_ONLY]);
   const readers = [...files(APP)].filter((f) => READS.test(readFileSync(f, "utf8"))).map((f) => relative(APP, f).split(sep).join("/"));
   const unlisted = readers.filter((r) => !listed.has(r));
   assert.deepEqual(unlisted, [], `new reader(s) of course_outlines / outline_lessons: apply the draft rule, then list them here:\n${unlisted.join("\n")}`);
@@ -58,6 +67,9 @@ test("each listed reader for other people applies the draft rule", () => {
     // An import alone is not a guard: the name must be used below it.
     const body = read(`apps/web/src/app/${rel}`).replace(/^import[^;]*;$/gm, "");
     assert.match(body, GUARD, `${rel} reads outlines without outlinesWhere, mayOpenOutline or sharedOutline`);
+  }
+  for (const [rel, rule] of Object.entries(OWNER_RULE)) {
+    assert.match(read(`apps/web/src/app/${rel}`), rule, `${rel} names a lesson of a teacher's unsent plan to someone else`);
   }
 });
 
@@ -91,4 +103,32 @@ test("the data grid shows staff the shared outlines and lessons only", () => {
     const n = (read(file).match(/\binScope\(\s*entity\b/g) ?? []).length;
     assert.ok(n >= uses, `${file} reads its entity's rows ${uses} times within its scope, found ${n}`);
   }
+});
+
+// Security review, gate 9 (SX-SCOPE): the paths around the draft that the grid's
+// scope did not cover. Executed in tests/behaviour/admin-draft-plans-grid.test.ts
+// and teaching-draft-privacy.test.ts.
+test("a teacher's delete, a session's new teacher and an outline's owner keep her draft hers", () => {
+  // rowscope#0: her drafts and their lessons go with her; ON DELETE SET NULL would make them the programme's.
+  const post = read("packages/db/src/migrations/_post/028_teacher_draft_plans.sql");
+  assert.match(post, /CREATE TRIGGER teachers_drop_draft_plans\s+BEFORE DELETE ON public\.teachers\s+FOR EACH ROW/);
+  assert.match(post, /owner_teacher_id = OLD\.id AND o\.approval_status = 'draft'\s+FOR UPDATE/);
+  assert.match(post, /DELETE FROM public\.outline_lessons l WHERE l\.outline_id = ANY \(drafts\);\s+DELETE FROM public\.course_outlines o WHERE o\.id = ANY \(drafts\);/);
+  // Its self-check refuses a migrate that left the trigger off, wide, or open to PUBLIC.
+  for (const raised of [
+    "teachers_drop_draft_plans does not run before each teacher''s delete",
+    "teachers_drop_draft_plans does not keep to her drafts",
+    "PUBLIC may run teachers_drop_draft_plans",
+  ]) {
+    assert.ok(post.includes(`RAISE EXCEPTION '[_post/028] ${raised}';`), raised);
+  }
+  // The delete's confirmation says her unsent plans are deleted, among what the delete deletes.
+  assert.match(read("apps/web/src/admin/delete-effects.ts"), /\n  teachers: \["deleteEffects\.triggers\.unsentPlans"\],/);
+  // rowscope#1: a session's lesson is judged again when its teacher changes.
+  assert.match(read("apps/web/src/admin/references.ts"), /\n  sessions: \{ outlineLessonId: \["teacherId"\] \},/);
+  // rowscope#2: the grid writes programme outlines only, whatever a hidden draft holds.
+  const outlines = read("apps/web/src/admin/entities/course-outlines.ts");
+  assert.match(outlines, /if \(before && named\(before\.ownerTeacherId\)\) \{\s+return FORM_FIELDS\.some\(\(k\) => comparable\(k, row\[k\]\) !== comparable\(k, before\[k\]\)\) \? refused : null;\s+\}\s+return named\(row\.ownerTeacherId\) \? refused : null;/);
+  assert.match(outlines, /\n  formFields: FORM_FIELDS,/, "her sent plan is compared over every field the grid writes");
+  assert.match(outlines, /\n  validate: programmeOutlinesOnly,/);
 });
