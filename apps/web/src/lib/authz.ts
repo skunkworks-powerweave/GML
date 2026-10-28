@@ -9,7 +9,7 @@ import {
   sessions,
   videoSubmissions,
 } from "@gml/db/schema";
-import { hasAnyRole } from "@gml/shared/auth/roles";
+import { LEGACY_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import {
   activeGrant,
   cycleVisibility,
@@ -186,6 +186,46 @@ export async function sessionVideoAccess(actor: Actor, sessionId: string): Promi
 }
 
 /**
+ * THE UPLOADER SHORTCUT, and who still holds it.
+ *
+ * Your own upload is yours to open, list and play without a section password
+ * (see the gate notes below) -- while you still hold a role that owns the
+ * surface it was made on. Every page that uploads or shows a video (/uploads,
+ * /videos and its Upload button, /observation, /mentorship, /rtt) admits the
+ * legacy roles only (LEGACY_ROLES, proxy.ts). A teacher or mentor whose own
+ * record is deactivated but who keeps her login through a programme role is
+ * `member` (BQ-20, approved as AP-C: an inactive record denies that record's
+ * surfaces; area 1 C.3 closes /videos and /uploads to her). So every video she
+ * uploaded there closes with her record -- a lesson recording she filed as
+ * `generic`, attached to nothing, included -- and the context checks below
+ * decide for her as for anyone else, and refuse a member.
+ *
+ * The one video the plan leaves a member is the WhatsApp clip she sends,
+ * credited to her and attached to nothing (decisions.md BQ-20; area 1 C.2):
+ * `generic`, source `whatsapp`, admin-and-sender. That is all a non-legacy
+ * uploader keeps. The row does not record the role she sent it as, so a
+ * WhatsApp clip that stayed generic while she was still a teacher (no code, or
+ * a code refused) is kept with it.
+ *
+ * One rule, in all four places -- the single-video check, the gate, the list
+ * predicate and the locked-section scope -- so a list never offers a video the
+ * single-video check would refuse.
+ */
+type OwnUpload = { contextType: string; source: string; submittedByUserId: string | null };
+
+function uploaderKeeps(actor: Actor, video: OwnUpload): boolean {
+  if (!video.submittedByUserId || video.submittedByUserId !== actor.id) return false;
+  return hasAnyRole(actor.role, LEGACY_ROLES) || (video.contextType === "generic" && video.source === "whatsapp");
+}
+
+/** uploaderKeeps as a WHERE predicate: the actor's own uploads that she still holds. */
+function ownUploadsKept(actor: Actor): SQL {
+  const own = eq(videoSubmissions.submittedByUserId, actor.id);
+  if (hasAnyRole(actor.role, LEGACY_ROLES)) return own;
+  return and(own, eq(videoSubmissions.contextType, "generic"), eq(videoSubmissions.source, "whatsapp")) as SQL;
+}
+
+/**
  * Authorise access to a video submission.
  *
  * Videos are the most sensitive surface here -- mentorship meeting recordings
@@ -203,8 +243,8 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
   if (!video) notFound();
   if (isAdmin(actor)) return video;
 
-  // Your own upload, whatever it is attached to.
-  if (video.submittedByUserId && video.submittedByUserId === actor.id) return video;
+  // Your own upload, whatever it is attached to, while you hold its surface.
+  if (uploaderKeeps(actor, video)) return video;
 
   switch (video.contextType) {
     case "observation_cycle":
@@ -248,7 +288,8 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
 
     default:
       // generic carries no ownership edge we can verify, so it stays
-      // admin-or-submitter only. Widen deliberately, never by default.
+      // admin-or-submitter only (uploaderKeeps says which submitters).
+      // Widen deliberately, never by default.
       break;
   }
 
@@ -266,7 +307,7 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
 export async function videoVisibilityFilter(actor: Actor): Promise<SQL | undefined> {
   if (isAdmin(actor)) return undefined;
 
-  const clauses: SQL[] = [eq(videoSubmissions.submittedByUserId, actor.id)];
+  const clauses: SQL[] = [ownUploadsKept(actor)];
 
   const cycleScope = (ids: string[]): SQL | undefined =>
     ids.length
@@ -374,7 +415,8 @@ export async function videoVisibilityFilter(actor: Actor): Promise<SQL | undefin
 // Admins are gated too, as the section layouts gate them. One exemption, on
 // purpose: your OWN upload. The uploader already holds the bytes, and /uploads
 // links each teacher to her own videos without sending her through a
-// password she may never have been given.
+// password she may never have been given. The exemption lasts as long as the
+// uploader holds the surface (uploaderKeeps, above): not for a kept login.
 //
 // Order at each call site: assertCanAccessVideo first (an unauthorised id is a
 // 404), then the gate -- so a gate answer never confirms a row exists to
@@ -398,28 +440,25 @@ export function videoGateSlug(contextType: string): VideoGateSlug | null {
  * The section `actor` must unlock before this video may be served, or null.
  * Call after assertCanAccessVideo, with the row it returned.
  */
-export async function videoGateRequired(
-  actor: Actor,
-  video: { contextType: string; submittedByUserId: string | null },
-): Promise<VideoGateSlug | null> {
+export async function videoGateRequired(actor: Actor, video: OwnUpload): Promise<VideoGateSlug | null> {
   const slug = videoGateSlug(video.contextType);
   if (!slug) return null;
-  if (video.submittedByUserId && video.submittedByUserId === actor.id) return null;
+  if (uploaderKeeps(actor, video)) return null;
   return (await activeGrant(db, actor.id, slug)) ? null : slug;
 }
 
 /**
  * WHERE predicate hiding the videos of every gated section `actor` has not
- * unlocked (their own uploads excepted). undefined when both are unlocked.
- * ANDed into a video list independently of videoVisibilityFilter, which is
- * undefined for admins.
+ * unlocked (the own uploads she still holds excepted). undefined when both are
+ * unlocked. ANDed into a video list independently of videoVisibilityFilter,
+ * which is undefined for admins.
  */
 export async function lockedVideoScope(actor: Actor): Promise<SQL | undefined> {
   const slugs = Object.keys(GATED_VIDEO_CONTEXTS) as VideoGateSlug[];
   const grants = await Promise.all(slugs.map((slug) => activeGrant(db, actor.id, slug)));
   const locked = slugs.filter((_, i) => !grants[i]).flatMap((slug) => GATED_VIDEO_CONTEXTS[slug]);
   if (locked.length === 0) return undefined;
-  return or(eq(videoSubmissions.submittedByUserId, actor.id), notInArray(videoSubmissions.contextType, locked)) as SQL;
+  return or(ownUploadsKept(actor), notInArray(videoSubmissions.contextType, locked)) as SQL;
 }
 
 /**
