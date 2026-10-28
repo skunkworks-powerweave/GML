@@ -37,9 +37,10 @@
 --
 -- Expand-only: an older image deletes a teacher as before and gets this rule
 -- from the database. Idempotent: CREATE OR REPLACE, DROP TRIGGER IF EXISTS.
--- Rollback: DROP TRIGGER teachers_drop_draft_plans ON public.teachers;
--- DROP FUNCTION public.teachers_drop_draft_plans(); (drafts deleted meanwhile
--- are gone; the delete's audit row names the teacher).
+-- No rollback: the database is never rolled back (release-runbook.md rule 1).
+-- Do not drop this trigger by hand: the _post ledger keeps this file's row, so
+-- no later deploy puts it back, and a deleted teacher's drafts would again
+-- become shared outlines (gate-9 finding rowscope#0).
 SET LOCAL lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION public.teachers_drop_draft_plans() RETURNS trigger

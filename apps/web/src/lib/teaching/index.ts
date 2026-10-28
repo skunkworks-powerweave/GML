@@ -92,7 +92,7 @@ export async function roster(db: Db, classId: string, section: string | null = n
         section ? or(eq(learners.section, section), isNull(learners.section)) : undefined,
       ),
     )
-    .orderBy(asc(learners.rollNumber), asc(learners.name));
+    .orderBy(asc(learners.rollNumber), asc(learners.name), asc(learners.section), asc(learners.id));
 }
 
 /** Is this her session / lesson plan / assessment? */
