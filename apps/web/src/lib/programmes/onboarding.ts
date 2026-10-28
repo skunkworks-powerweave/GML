@@ -31,7 +31,8 @@
 //              serialise two uploads of one person, the lookups are made again
 //              under them, and a failure after her login was made removes the
 //              login again (lib/accounts.ts). One bad row never stops the
-//              others.
+//              others: a cell holding a NUL (U+0000), which a Postgres text
+//              cannot hold, refuses its line before any query (nulColumn).
 //   audit      `ascend_onboarding.row` in each row's transaction, with
 //              `admin.user.create` for a new login; one
 //              `ascend_onboarding.bulk_import` with the counts at the end
@@ -195,6 +196,18 @@ async function matchKey(conn: DbOrTx, name: string): Promise<string> {
 }
 
 /**
+ * The first column of a line whose cell holds a NUL (U+0000), or undefined.
+ * Nothing on the way drops one (Papa, the cell's trim, the name's whitespace),
+ * and a Postgres text cannot hold one, so a query carrying it fails: the
+ * lookup of the file's places or the name's match (matchKey) would stop the
+ * whole file. Such a line is refused before any query instead (spec 172
+ * security review, SX-ONB follow-up 2).
+ */
+function nulColumn(cells: Record<string, string>): string | undefined {
+  return ONBOARDING_COLUMNS.find((column) => typeof cells[column] === "string" && cells[column].includes("\u0000"));
+}
+
+/**
  * Each line checked with the grid's own rules, writing nothing: the rows to
  * apply, and the lines refused, each with its sentence.
  */
@@ -209,6 +222,7 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
   // The place names the file uses, one query per column.
   const wanted: Record<string, Set<string>> = {};
   for (const { cells } of lines) {
+    if (nulColumn(cells)) continue; // refused below; its places are not looked up
     for (const [column, field] of Object.entries(PLACE_FIELD)) {
       const v = cell(cells, column);
       if (v && !isUuid(v)) (wanted[field] ??= new Set()).add(v);
@@ -225,6 +239,11 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
     const fullName = cell(cells, "fullName");
     const email = cell(cells, "email").toLowerCase() || null;
     const refuse = (message: string) => void errors.push({ line, fullName, email, outcome: "error", message });
+    const nul = nulColumn(cells);
+    if (nul) {
+      refuse(t("onboarding.error.nulCharacter", { column: nul }));
+      continue;
+    }
     if (email && !EMAIL.test(email)) {
       refuse(t("onboarding.error.emailInvalid"));
       continue;

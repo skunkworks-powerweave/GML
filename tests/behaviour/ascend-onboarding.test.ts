@@ -8,7 +8,9 @@
 //     an unknown column, a column named like a password, no rows or more than
 //     200 refuse it whole, and nothing is written;
 //   - each line is checked with the participants grid's own rules, and its
-//     error is said in the admin's language (en, hi, bo);
+//     error is said in the admin's language (en, hi, bo); a cell holding a
+//     NUL (U+0000), which a Postgres text cannot hold, refuses its own line by
+//     its column, and never the file;
 //   - matching is by e-mail, else by name and phone, never by a name alone; a
 //     conflict is refused, never guessed; a stored profile, an existing
 //     login's role, an inactive profile and a withdrawn enrolment are never
@@ -224,6 +226,51 @@ test("each refused line is said in the admin's language, by the grid's own rules
   }
   assert.notDeepEqual(seen.en, seen.hi);
   assert.notDeepEqual(seen.en, seen.bo);
+});
+
+test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses only its own line, by its column; the other lines are applied", { skip }, async () => {
+  const w = await world("onb-nul");
+  const { checkOnboardingFile } = await lib();
+  const good = `Padma Lhamo ${w.t}`;
+  const ph = phone();
+  // Each of these once reached Postgres: the name in its match, the place in
+  // the lookup of the file's places (both stopped the whole file), the e-mail
+  // and the designation in the row's own transaction.
+  const lines = [
+    [`Dolma\u0000Angmo ${w.t}`, "", phone(), "na", "", "", ""],
+    [good, "", ph, "na", "", "", ""],
+    [`Stanzin Dolkar ${w.t}`, "", phone(), "school", `${w.schoolName}\u0000`, "", ""],
+    [`Tsering Yangzom ${w.t}`, `tsering\u0000.${w.t}@example.test`, phone(), "na", "", "", ""],
+    [`Rigzin Angmo ${w.t}`, "", phone(), "na", "", "", "Head\u0000master"],
+  ];
+  const refused = (locale: Locale) =>
+    (["fullName", "school", "email", "designation"] as const).map((column, n) => [[2, 4, 5, 6][n], msg(locale, "admin.onboarding.error.nulCharacter", { column })]);
+  // Her name alone, beside a good line.
+  resetRequest();
+  request.locale = "en";
+  const nameOnly = await checkOnboardingFile(await deps(), admin, csvOf(lines.slice(0, 2)));
+  assert.deepEqual([nameOnly.error, nameOnly.valid, nameOnly.errors.map((e) => [e.line, e.message])], [null, 1, refused("en").slice(0, 1)], "a name holding a NUL");
+  const csv = csvOf(lines);
+  for (const locale of ["en", "hi", "bo"] as const) {
+    resetRequest();
+    request.locale = locale;
+    const r = await checkOnboardingFile(await deps(), admin, csv);
+    assert.equal(r.error, null);
+    assert.equal(r.valid, 1, `${locale}: the good line is still valid`);
+    assert.deepEqual(r.errors.map((e) => [e.line, e.message]), refused(locale), `${locale}: each line with a NUL, by its column`);
+  }
+  const creates = authCreates().length;
+  const r = await onboard(w.cohort, csv);
+  assert.equal(r.error, null);
+  assert.deepEqual(
+    r.rows.map((x) => [x.line, x.outcome === "error" ? x.message : x.outcome]),
+    [...refused("en"), [3, "created_profile"]].sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 0, unchanged: 0, error: 4 });
+  assert.equal(authCreates().length, creates, "no login was made");
+  const { rows } = await pg.query("SELECT full_name FROM ascend_participants WHERE full_name LIKE $1 OR phone = $2", [`%${w.t}%`, `+91${ph}`]);
+  assert.deepEqual(rows, [{ full_name: good }], "the good line's profile, and no other");
+  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 1);
 });
 
 test("a file of one column, or with a column that has no name, is refused in the admin's language", { skip }, async () => {
