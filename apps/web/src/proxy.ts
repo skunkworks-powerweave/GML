@@ -208,7 +208,11 @@ function carryCookies(from: NextResponse, to: NextResponse): NextResponse {
 
 export default async function proxy(request: NextRequest) {
   const nonce = makeNonce();
-  const csp = buildCsp(nonce);
+  // Is the site served over https? The CSP's upgrade-insecure-requests and the
+  // session cookie's Secure attribute follow the same answer (lib/csp.ts,
+  // lib/supabase/cookies.ts).
+  const secure = isSecureOrigin(process.env.APP_URL, request.headers.get("x-forwarded-proto"));
+  const csp = buildCsp(nonce, secure);
 
   /**
    * Every response this function returns is built here.
@@ -243,7 +247,6 @@ export default async function proxy(request: NextRequest) {
 
   // The refreshed session is written with the same attributes sign-in used
   // (Secure behind https, bounded Max-Age); see lib/supabase/cookies.ts.
-  const secure = isSecureOrigin(process.env.APP_URL, request.headers.get("x-forwarded-proto"));
   const supabase = createServerClient(url, key, {
     cookieOptions: sessionCookieOptions(secure),
     cookies: {
