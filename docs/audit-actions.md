@@ -383,7 +383,7 @@ script; no account acts), `entity_type` is `host_job`. A dry run, and an
 
 | Action | Fires when | Metadata captured |
 |---|---|---|
-| `demo_data.purged` | `--apply` removed the seed's fictional rows | `cycles` (`id`, `code` each), `pairings`, `teachers`, `mentors` (ids), `schools` (`id`, `code` each), `counts` (`cycles`, `pairings`, `teachers`, `mentors`, `schools`, `templates`, `enrolments`, `completions`, `unlinked_sessions`, `unowned_outlines`), `kept` (how many candidates of each kind it kept for real work) |
+| `demo_data.purged` | `--apply` removed the seed's fictional rows | `cycles` (`id`, `code` each), `pairings`, `teachers`, `mentors` (ids), `schools` (`id`, `code` each), `counts` (`cycles`, `pairings`, `teachers`, `mentors`, `schools`, `templates`, `enrolments`, `completions`, `unlinked_sessions`, `unsent_plans`, `unsent_plan_lessons`, `unowned_outlines`), `kept` (how many candidates of each kind it kept for real work). In `counts`, `unsent_plans` and `unsent_plan_lessons` are the removed teachers' lesson plans never sent for approval and those plans' lessons, which `_post/028` deletes with them; `unowned_outlines` counts only their sent plans, which stay with no owner; `unlinked_sessions` counts other teachers' sessions that lose their link to a cycle above or to a lesson of an unsent plan |
 
 ## approval.* — the approvals queue (`lib/approvals`, `/approvals`)
 

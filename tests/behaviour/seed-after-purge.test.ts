@@ -679,7 +679,15 @@ test(
         );
 
         const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
-        assert.match(doc, /^\| `demo_data\.purged` \|/m, "docs/audit-actions.md must document demo_data.purged");
+        const docLine = doc.split("\n").find((l) => l.startsWith("| `demo_data.purged` |"));
+        assert.ok(docLine, "docs/audit-actions.md must document demo_data.purged");
+        // The counts it documents are exactly the counts the row writes.
+        const docCounts = /`counts` \(([^)]*)\)/.exec(docLine)?.[1] ?? "";
+        assert.deepEqual(
+          [...docCounts.matchAll(/`([a-z_]+)`/g)].map((x) => x[1]).sort(),
+          Object.keys(counts).sort(),
+          `docs/audit-actions.md's demo_data.purged counts must be the row's: ${docLine}`,
+        );
       } finally {
         await r.cleanup();
       }
