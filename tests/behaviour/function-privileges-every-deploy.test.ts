@@ -57,7 +57,8 @@ const FUNCTIONS = [
   "public.programme_completion_sweep(uuid, uuid)", // _post/025-027
   "public.apply_programme_completion(uuid, boolean)", // _post/025, 027
   "public.programme_completion_lapse(uuid, uuid, boolean, jsonb)", // _post/027
-  "public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], integer, timestamptz)", // _post/027
+  "public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], integer)", // _post/027
+  "public.completion_rule_requirements(uuid, uuid, timestamptz)", // _post/027
   "public.completion_rule_status(uuid[], timestamptz)", // _post/025
   "public.teacher_has_rtt_evidence(uuid)", // _post/024
   "public.rtt_mark_fits(uuid, uuid, uuid, uuid)", // _post/022

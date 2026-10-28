@@ -1,6 +1,6 @@
--- spec 172 SX-SQL (gate-9 finding completion#0, and its two reviews): a
--- completion lapses only by her own records, judged under the requirements it
--- was recorded under. Changing a rule, by any path, never flags anyone.
+-- spec 172 SX-SQL (gate-9 finding completion#0, and its reviews): a
+-- completion lapses only by her own records, judged over what it was recorded
+-- on. Changing a rule or its sessions, by any path, never flags anyone.
 --
 -- _post/025's apply_programme_completion(p, true), which every write to her
 -- evidence runs at its commit, flagged a live automatic completion lapsed
@@ -9,44 +9,63 @@
 -- version at the next write to any of her evidence: a false "requirements no
 -- longer met" warning beside a Revoke form, and a false completion_lapsed
 -- audit row (area 3 decision 6: changing a rule never flags people completed
--- under the old one). _post/026's sweep instead guessed whether the rule had
--- changed since the record (an item created after it, other required counts
--- or another minimum) and skipped the record if so. The guess is wrong both
--- ways. An item edited in place or moved in from another rule keeps its
--- created_at and the counts: everyone was flagged when the rule was turned on
--- again. A listed session cancelled while the rule is on (the sessions grid
--- allows it), or any real change, alters the counts: a correction to her own
--- records was then never flagged, by her write or by the sweep, against
--- decision 6 and L-14. And a record committed by a writer whose transaction
--- began before an item it was made under is older than that item.
+-- under the old one; lapses come only from corrections to her own records).
+-- _post/026's sweep instead guessed whether the rule had changed since the
+-- record (an item created after it, other required counts or another minimum)
+-- and skipped the record if so. The guess is wrong both ways. An item edited
+-- in place or moved in from another rule keeps its created_at and the counts:
+-- everyone was flagged when the rule was turned on again. A listed session
+-- cancelled while the rule is on (the sessions grid allows it), or any real
+-- change, alters the counts: a correction to her own records was then never
+-- flagged, by her write or by the sweep, against decision 6 and L-14. And a
+-- record committed by a writer whose transaction began before an item it was
+-- made under is older than that item. Keeping the rule's listed items and
+-- reading each session's status, date and cohort again later is not enough
+-- either: an administrator cancelling a session she attended, setting a
+-- cancelled one back to held, or moving one to a later date then flags her.
 --
--- So a record now keeps what it was made under, and nothing done to the rule
--- afterwards (the grid, its CSV or SQL; on or off) changes how it is judged:
+-- So a record now keeps exactly what counted for her, and is judged over that
+-- by her own records alone:
 --
+--   completion_rule_requirements(enrolment, rule, now)
+--                       the rule's items that count for her now, as
+--                       completion_rule_status counts them: every listed
+--                       phase, the listed tasks of her cohort (or none), and
+--                       the listed sessions of her cohort (or none) that were
+--                       held (not cancelled; marked held, or scheduled and
+--                       past). {"phaseIds", "assignmentIds", "rttSessionIds"}.
 --   apply_programme_completion
 --                       as _post/025's, and the record's evidence also keeps
---                       the rule's listed items, read in the same snapshot as
---                       its figures: "requirements": {"phaseIds",
---                       "assignmentIds", "rttSessionIds"}, beside
---                       minAttendancePct. The completed_automatically audit
---                       row keeps the figures, as before.
---   completion_requirements_status(enrolment, phases, tasks, sessions, pct, now)
---                       the figures and "met" of those requirements on her
---                       records now, counted as completion_rule_status counts
---                       a rule that lists them: a cancelled session, another
---                       cohort's session or task, or a phase deleted since
---                       drops out.
+--                       those, read in the same statement (and so the same
+--                       snapshot) as the figures it was met by:
+--                       "requirements", beside minAttendancePct. The
+--                       completed_automatically audit row keeps the figures,
+--                       as before.
+--   completion_requirements_status(enrolment, phases, tasks, sessions, pct)
+--                       the figures and "met" of those items on her own
+--                       records now: her present or late marks on those
+--                       sessions (required and held are their number: each
+--                       was held when she was recorded), her completed or
+--                       exempt phase records, her approved attempts (or
+--                       submitted, for a task that needs no review). Nothing
+--                       about an item is read again -- a session's status,
+--                       date or cohort, a task's cohort -- so only her own
+--                       records move the figures. A task's review rule cannot
+--                       change once it has attempts (_post/022), and no
+--                       session, phase or task she has a record of can be
+--                       deleted (the foreign keys restrict).
 --   programme_completion_lapse(enrolment, rule, met, figures)
 --                       her live automatic completion of that rule is lapsed
 --                       exactly while neither the rule as it is now (met) nor
---                       the requirements it was recorded under are met: so a
---                       rule change alone never flags her, a correction that
---                       breaks what she was recorded under always does, and
---                       met again (either way) clears it. Either change writes
---                       _post/025's audit row (completion_lapsed or
---                       completion_restored, no user, {ruleId, figures}: for a
---                       lapse the figures of what she was recorded under).
---                       Returns whether it changed the record.
+--                       what it was recorded on is met: so a change to the
+--                       rule or its items alone never flags her, a correction
+--                       to her own records that breaks what she was recorded
+--                       on always does, and met again (either way) clears it.
+--                       Either change writes _post/025's audit row
+--                       (completion_lapsed or completion_restored, no user,
+--                       {ruleId, figures}: for a lapse the figures of what she
+--                       was recorded on). Returns whether it changed the
+--                       record.
 --                       A record from before this file kept no requirements
 --                       (none exists on a released database: _post/025 ships
 --                       in the same release). For one, the old guess decides:
@@ -62,41 +81,53 @@
 -- were.
 SET LOCAL lock_timeout = '5s';
 
-CREATE OR REPLACE FUNCTION public.completion_requirements_status(p_enrolment uuid, p_phases uuid[], p_tasks uuid[], p_sessions uuid[], p_pct int, p_now timestamptz)
+CREATE OR REPLACE FUNCTION public.completion_rule_requirements(p_enrolment uuid, p_rule uuid, p_now timestamptz) RETURNS jsonb
+LANGUAGE sql STABLE
+AS $$
+  -- The items _post/025's completion_rule_status counts for her under this rule, the sessions only where held.
+  SELECT jsonb_build_object(
+           'phaseIds', coalesce(jsonb_agg(i.phase_id ORDER BY i.phase_id) FILTER (WHERE i.phase_id IS NOT NULL), '[]'::jsonb),
+           'assignmentIds', coalesce(jsonb_agg(a.id ORDER BY a.id) FILTER (WHERE a.id IS NOT NULL), '[]'::jsonb),
+           'rttSessionIds', coalesce(jsonb_agg(ss.id ORDER BY ss.id) FILTER (WHERE ss.id IS NOT NULL), '[]'::jsonb))
+    FROM public.programme_enrolments e
+    JOIN public.completion_rule_items i ON i.rule_id = p_rule
+    LEFT JOIN public.assignments a ON a.id = i.assignment_id AND (a.cohort_id IS NULL OR a.cohort_id = e.cohort_id)
+    LEFT JOIN public.rtt_sessions ss ON ss.id = i.rtt_session_id AND ss.status <> 'cancelled' AND (ss.cohort_id IS NULL OR ss.cohort_id = e.cohort_id)
+                                    AND (ss.status = 'held' OR (ss.status = 'scheduled' AND ss.scheduled_at < p_now))
+   WHERE e.id = p_enrolment
+$$;
+
+CREATE OR REPLACE FUNCTION public.completion_requirements_status(p_enrolment uuid, p_phases uuid[], p_tasks uuid[], p_sessions uuid[], p_pct int)
 RETURNS TABLE (sessions_required int, sessions_held int, sessions_attended int,
   phases_required int, phases_done int, tasks_required int, tasks_done int, met boolean)
 LANGUAGE sql STABLE
 AS $$
-  -- _post/025's completion_rule_status for one enrolment, over these items instead of a rule's.
+  -- Her own records over the items she was recorded on; "met" decided as _post/025 decides it for a rule.
   WITH r AS (
-    SELECT e.id AS enrolment_id, e.programme_id, e.cohort_id, e.teacher_id
+    SELECT e.id AS enrolment_id, e.programme_id, e.teacher_id
       FROM public.programme_enrolments e
      WHERE e.id = p_enrolment
   ), s AS (
     SELECT count(*)::int AS required,
-      count(*) FILTER (WHERE ss.status = 'held' OR (ss.status = 'scheduled' AND ss.scheduled_at < p_now))::int AS held,
-      count(*) FILTER (WHERE (ss.status = 'held' OR (ss.status = 'scheduled' AND ss.scheduled_at < p_now))
-        AND EXISTS (SELECT 1 FROM public.rtt_attendance a WHERE a.rtt_session_id = ss.id AND a.status IN ('present', 'late')
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.rtt_attendance a WHERE a.rtt_session_id = x.id AND a.status IN ('present', 'late')
                       AND (a.enrolment_id = r.enrolment_id
-                           OR (ss.programme_id = '00000000-0000-0000-0000-000000000101' AND a.teacher_id = r.teacher_id))))::int AS attended
-      FROM r JOIN public.rtt_sessions ss ON ss.id = ANY (p_sessions) AND ss.programme_id = r.programme_id
-     WHERE ss.status <> 'cancelled' AND (ss.cohort_id IS NULL OR ss.cohort_id = r.cohort_id)
+                           OR (r.programme_id = '00000000-0000-0000-0000-000000000101' AND a.teacher_id = r.teacher_id))))::int AS attended
+      FROM r, (SELECT DISTINCT unnest(p_sessions) AS id) x
   ), ph AS (
     SELECT count(*)::int AS required,
-      count(*) FILTER (WHERE ep.status IN ('completed', 'exempt'))::int AS done
-      FROM r JOIN public.phases p ON p.id = ANY (p_phases) AND p.programme_id = r.programme_id
-      LEFT JOIN public.enrolment_phases ep ON ep.enrolment_id = r.enrolment_id AND ep.phase_id = p.id
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.enrolment_phases ep
+             WHERE ep.enrolment_id = r.enrolment_id AND ep.phase_id = x.id AND ep.status IN ('completed', 'exempt')))::int AS done
+      FROM r, (SELECT DISTINCT unnest(p_phases) AS id) x
   ), tk AS (
     SELECT count(*)::int AS required,
-      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.assignment_submissions sb
-             WHERE sb.assignment_id = a.id AND sb.enrolment_id = r.enrolment_id
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.assignment_submissions sb JOIN public.assignments a ON a.id = sb.assignment_id
+             WHERE sb.assignment_id = x.id AND sb.enrolment_id = r.enrolment_id
                AND (sb.status = 'approved' OR (sb.status = 'submitted' AND NOT a.requires_review))))::int AS done
-      FROM r JOIN public.assignments a ON a.id = ANY (p_tasks) AND a.programme_id = r.programme_id
-                                       AND (a.cohort_id IS NULL OR a.cohort_id = r.cohort_id)
+      FROM r, (SELECT DISTINCT unnest(p_tasks) AS id) x
   )
-  SELECT s.required, s.held, s.attended, ph.required, ph.done, tk.required, tk.done,
+  SELECT s.required, s.required, s.attended, ph.required, ph.done, tk.required, tk.done,
     ( ((p_pct > 0 AND s.required > 0) OR ph.required > 0 OR tk.required > 0)
-      AND (p_pct = 0 OR (s.required > 0 AND s.held = s.required AND s.attended * 100 >= p_pct * s.required))
+      AND (p_pct = 0 OR (s.required > 0 AND s.attended * 100 >= p_pct * s.required))
       AND ph.done = ph.required
       AND tk.done = tk.required )
     FROM r, s, ph, tk
@@ -119,16 +150,16 @@ BEGIN
   END IF;
 
   IF p_met THEN
-    -- Met as the rule is now: never lapsed, whatever it was recorded under.
+    -- Met as the rule is now: never lapsed, whatever it was recorded on.
     v_lapsed := false;
   ELSIF jsonb_typeof(v_c.evidence -> 'requirements') = 'object' THEN
-    -- Not met as the rule is now: lapsed exactly when what it was recorded under is not met either.
+    -- Not met as the rule is now: lapsed exactly when her own records no longer meet what it was recorded on.
     SELECT st.* INTO v_was
       FROM public.completion_requirements_status(p_enrolment,
              ARRAY(SELECT jsonb_array_elements_text(v_c.evidence #> '{requirements,phaseIds}'))::uuid[],
              ARRAY(SELECT jsonb_array_elements_text(v_c.evidence #> '{requirements,assignmentIds}'))::uuid[],
              ARRAY(SELECT jsonb_array_elements_text(v_c.evidence #> '{requirements,rttSessionIds}'))::uuid[],
-             (v_c.evidence ->> 'minAttendancePct')::int, now()) st;
+             (v_c.evidence ->> 'minAttendancePct')::int) st;
     v_lapsed := NOT coalesce(v_was.met, true);
     v_figures := jsonb_build_object(
       'sessions', jsonb_build_object('required', v_was.sessions_required, 'held', v_was.sessions_held, 'attended', v_was.sessions_attended),
@@ -193,22 +224,15 @@ BEGIN
                             WHERE u.id = v_e.person_user AND u.role IN ('programme_admin', 'super_admin'));
   END IF;
 
-  -- Cycle rules first; a closing rule that completes the enrolment ends recording. The rule's
-  -- items are read in the same snapshot as its figures, so a record keeps exactly what it was met by.
+  -- Cycle rules first; a closing rule that completes the enrolment ends recording. What counted
+  -- for her is read in the same statement (snapshot) as the figures, so a record keeps exactly what it was met by.
   FOR v_st IN
     SELECT s.rule_id, s.met, s.sessions_required, s.sessions_held, s.sessions_attended,
            s.phases_required, s.phases_done, s.tasks_required, s.tasks_done,
-           cr.closes_enrolment, cr.min_attendance_pct, q.requirements
+           cr.closes_enrolment, cr.min_attendance_pct,
+           public.completion_rule_requirements(p_enrolment, s.rule_id, now()) AS requirements
       FROM public.completion_rule_status(ARRAY[p_enrolment], now()) s
       JOIN public.completion_rules cr ON cr.id = s.rule_id
-      CROSS JOIN LATERAL (
-        SELECT jsonb_build_object(
-                 'phaseIds', coalesce(jsonb_agg(i.phase_id ORDER BY i.phase_id) FILTER (WHERE i.phase_id IS NOT NULL), '[]'::jsonb),
-                 'assignmentIds', coalesce(jsonb_agg(i.assignment_id ORDER BY i.assignment_id) FILTER (WHERE i.assignment_id IS NOT NULL), '[]'::jsonb),
-                 'rttSessionIds', coalesce(jsonb_agg(i.rtt_session_id ORDER BY i.rtt_session_id) FILTER (WHERE i.rtt_session_id IS NOT NULL), '[]'::jsonb)
-               ) AS requirements
-          FROM public.completion_rule_items i
-         WHERE i.rule_id = s.rule_id) q
      WHERE cr.active
      ORDER BY cr.closes_enrolment, cr.id
   LOOP
@@ -310,18 +334,21 @@ BEGIN
 END
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], int, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.completion_rule_requirements(uuid, uuid, timestamptz) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], int) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_completion_lapse(uuid, uuid, boolean, jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.apply_programme_completion(uuid, boolean) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.programme_completion_sweep(uuid, uuid) FROM PUBLIC;
 
--- Self-check: apply records what it was met by; both callers use the one lapse check and set no
--- lapse themselves; the check judges a record under what it was recorded under; no figures for no
--- enrolment; and PUBLIC may run none of the four.
+-- Self-check: apply records what counted for her; both callers use the one lapse check and set no
+-- lapse themselves; the check judges a record over what it was recorded on, by her own records
+-- alone (nothing about a session or a cohort is read again); no figures for no enrolment; and
+-- PUBLIC may run none of the five.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_proc
                   WHERE oid = 'public.apply_programme_completion(uuid, boolean)'::regprocedure
+                    AND prosrc LIKE '%public.completion_rule_requirements(p_enrolment, s.rule_id, now()) AS requirements%'
                     AND prosrc LIKE '%jsonb_build_object(''requirements'', v_st.requirements)%') THEN
     RAISE EXCEPTION '[_post/027] a completion is recorded without the requirements it was met by';
   END IF;
@@ -334,18 +361,24 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_proc
                   WHERE oid = 'public.programme_completion_lapse(uuid, uuid, boolean, jsonb)'::regprocedure
                     AND prosrc LIKE '%public.completion_requirements_status(%' AND prosrc LIKE '%{requirements,rttSessionIds}%') THEN
-    RAISE EXCEPTION '[_post/027] the lapse check does not judge a record under the requirements it was recorded under';
+    RAISE EXCEPTION '[_post/027] the lapse check does not judge a record over what it was recorded on';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.completion_requirements_status(NULL, '{}', '{}', '{}', 0, now())) THEN
+  IF EXISTS (SELECT 1 FROM pg_proc
+              WHERE oid = 'public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], int)'::regprocedure
+                AND (prosrc LIKE '%rtt_sessions%' OR prosrc LIKE '%cohort_id%' OR prosrc LIKE '%completion_rule%')) THEN
+    RAISE EXCEPTION '[_post/027] a recorded completion is judged by more than her own records';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.completion_requirements_status(NULL, '{}', '{}', '{}', 0)) THEN
     RAISE EXCEPTION '[_post/027] completion_requirements_status answered for no enrolment';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_proc p
-              WHERE p.oid IN ('public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], int, timestamptz)'::regprocedure,
+              WHERE p.oid IN ('public.completion_rule_requirements(uuid, uuid, timestamptz)'::regprocedure,
+                              'public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], int)'::regprocedure,
                               'public.programme_completion_lapse(uuid, uuid, boolean, jsonb)'::regprocedure,
                               'public.apply_programme_completion(uuid, boolean)'::regprocedure,
                               'public.programme_completion_sweep(uuid, uuid)'::regprocedure)
                 AND (p.proacl IS NULL OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))) THEN
     RAISE EXCEPTION '[_post/027] PUBLIC may run a completion function';
   END IF;
-  RAISE NOTICE '[_post/027] a completion lapse is judged under the requirements it was recorded under';
+  RAISE NOTICE '[_post/027] a completion lapse is judged over what it was recorded on, by her own records alone';
 END $$;

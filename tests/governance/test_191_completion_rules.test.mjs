@@ -10,8 +10,9 @@
 // nightly job runs the sweep, isolated from the purges beside it.
 // _post/026 has the sweep also check every live automatic completion, so a
 // lapse no write could see is flagged by the next night (L-14). In _post/027 a
-// record keeps the requirements it was made under, and the one lapse check
-// both call judges it under them, whatever was done to the rule since (gate-9
+// record keeps what counted for her (the phases, her cohort's tasks, the
+// sessions held), and the one lapse check both call judges it over those by her
+// own records alone, whatever was done to the rule or its sessions since (gate-9
 // finding completion#0). In the app,
 // lib/programmes/completion.ts asks a reason for either outcome, names no
 // certification, and locks the enrolment before it writes a completion row.
@@ -191,47 +192,56 @@ test("the cohort page's reason says it is needed either way (L-5), in English", 
 
 const POST_027 = sqlCode(read("packages/db/src/migrations/_post/027_completion_lapse_guard.sql"));
 
-test("_post/027: a record keeps its requirements, and one lapse check both callers use judges it under them", () => {
+test("_post/027: a record keeps what counted for her, and one lapse check both callers use judges it over that by her own records", () => {
   assert.match(POST_027, /^SET LOCAL lock_timeout = '5s';$/m);
   const fns = createdFunctions(POST_027);
   assert.deepEqual(fns.sort(), [
     "apply_programme_completion(uuid, boolean)",
-    "completion_requirements_status(uuid, uuid[], uuid[], uuid[], int, timestamptz)",
+    "completion_requirements_status(uuid, uuid[], uuid[], uuid[], int)",
+    "completion_rule_requirements(uuid, uuid, timestamptz)",
     "programme_completion_lapse(uuid, uuid, boolean, jsonb)",
     "programme_completion_sweep(uuid, uuid)",
   ], "apply and the sweep keep their signatures: an older image calls them as before");
   for (const fn of fns) assert.ok(POST_027.includes(`REVOKE EXECUTE ON FUNCTION public.${fn} FROM PUBLIC;`), `no REVOKE EXECUTE for ${fn}`);
   const body = (name, next) =>
     POST_027.slice(POST_027.indexOf(`FUNCTION public.${name}(`), next ? POST_027.indexOf(`FUNCTION public.${next}(`) : POST_027.indexOf("REVOKE EXECUTE"));
+  const counted = body("completion_rule_requirements", "completion_requirements_status");
   const status = body("completion_requirements_status", "programme_completion_lapse");
   const lapse = body("programme_completion_lapse", "apply_programme_completion");
   const apply = body("apply_programme_completion", "programme_completion_sweep");
   const sweep = body("programme_completion_sweep");
 
-  // Apply records the rule's items read in the same statement (snapshot) as the figures it was met by.
-  assert.match(apply, /FROM public\.completion_rule_status\(ARRAY\[p_enrolment\], now\(\)\) s\s+JOIN public\.completion_rules cr ON cr\.id = s\.rule_id\s+CROSS JOIN LATERAL \(/);
-  for (const [key, col] of [["phaseIds", "phase_id"], ["assignmentIds", "assignment_id"], ["rttSessionIds", "rtt_session_id"]]) {
-    assert.ok(apply.includes(`'${key}', coalesce(jsonb_agg(i.${col} ORDER BY i.${col}) FILTER (WHERE i.${col} IS NOT NULL), '[]'::jsonb)`), `apply does not keep ${key}`);
+  // What counts for her, as completion_rule_status counts it: every listed phase, her cohort's
+  // tasks, her cohort's sessions that were held (the behaviour file compares the two).
+  assert.match(counted, /LANGUAGE sql STABLE/);
+  for (const [key, col] of [["phaseIds", "i.phase_id"], ["assignmentIds", "a.id"], ["rttSessionIds", "ss.id"]]) {
+    assert.ok(counted.includes(`'${key}', coalesce(jsonb_agg(${col} ORDER BY ${col}) FILTER (WHERE ${col} IS NOT NULL), '[]'::jsonb)`), `no ${key}`);
   }
-  assert.match(apply, /FROM public\.completion_rule_items i\s+WHERE i\.rule_id = s\.rule_id\) q/);
+  assert.match(counted, /JOIN public\.completion_rule_items i ON i\.rule_id = p_rule/);
+  assert.match(counted, /LEFT JOIN public\.assignments a ON a\.id = i\.assignment_id AND \(a\.cohort_id IS NULL OR a\.cohort_id = e\.cohort_id\)/);
+  assert.match(counted, /LEFT JOIN public\.rtt_sessions ss ON ss\.id = i\.rtt_session_id AND ss\.status <> 'cancelled' AND \(ss\.cohort_id IS NULL OR ss\.cohort_id = e\.cohort_id\)\s+AND \(ss\.status = 'held' OR \(ss\.status = 'scheduled' AND ss\.scheduled_at < p_now\)\)/);
+
+  // Apply records it, read in the same statement (snapshot) as the figures it was met by.
+  assert.match(apply, /public\.completion_rule_requirements\(p_enrolment, s\.rule_id, now\(\)\) AS requirements\s+FROM public\.completion_rule_status\(ARRAY\[p_enrolment\], now\(\)\) s\s+JOIN public\.completion_rules cr ON cr\.id = s\.rule_id\s+WHERE cr\.active/);
   assert.match(apply, /v_figures \|\| jsonb_build_object\('requirements', v_st\.requirements\)\)/);
   assert.match(apply, /'evidence', v_figures\)/, "the audit row keeps the figures, as documented");
 
-  // Counted as completion_rule_status counts a rule's items (the behaviour file compares the two).
+  // Judged by her own records alone: nothing about a session, a cohort or the rule is read again,
+  // and a recorded session was held, so held is required.
   assert.match(status, /LANGUAGE sql STABLE/);
-  assert.match(status, /ss\.id = ANY \(p_sessions\) AND ss\.programme_id = r\.programme_id\s+WHERE ss\.status <> 'cancelled' AND \(ss\.cohort_id IS NULL OR ss\.cohort_id = r\.cohort_id\)/);
-  assert.match(status, /a\.status IN \('present', 'late'\)/);
-  assert.match(status, /p\.id = ANY \(p_phases\) AND p\.programme_id = r\.programme_id/);
-  assert.match(status, /ep\.status IN \('completed', 'exempt'\)/);
-  assert.match(status, /a\.id = ANY \(p_tasks\) AND a\.programme_id = r\.programme_id\s+AND \(a\.cohort_id IS NULL OR a\.cohort_id = r\.cohort_id\)/);
-  assert.match(status, /sb\.status = 'approved' OR \(sb\.status = 'submitted' AND NOT a\.requires_review\)/);
+  assert.doesNotMatch(status, /rtt_sessions|cohort_id|scheduled_at|completion_rule/, "the check reads an item's status, date or cohort, or the rule, again");
+  assert.match(status, /a\.rtt_session_id = x\.id AND a\.status IN \('present', 'late'\)/);
+  assert.match(status, /FROM r, \(SELECT DISTINCT unnest\(p_sessions\) AS id\) x/);
+  assert.match(status, /ep\.phase_id = x\.id AND ep\.status IN \('completed', 'exempt'\)/);
+  assert.match(status, /sb\.assignment_id = x\.id AND sb\.enrolment_id = r\.enrolment_id\s+AND \(sb\.status = 'approved' OR \(sb\.status = 'submitted' AND NOT a\.requires_review\)\)/);
+  assert.match(status, /SELECT s\.required, s\.required, s\.attended,/);
   assert.match(status, /s\.attended \* 100 >= p_pct \* s\.required/);
 
-  // Lapsed exactly while neither the rule as it is now nor the recorded requirements are met.
+  // Lapsed exactly while neither the rule as it is now nor what she was recorded on is met.
   assert.match(lapse, /IF p_met THEN\s+v_lapsed := false;/);
   assert.match(lapse, /ELSIF jsonb_typeof\(v_c\.evidence -> 'requirements'\) = 'object' THEN\s+SELECT st\.\* INTO v_was\s+FROM public\.completion_requirements_status\(p_enrolment,/);
   for (const key of ["phaseIds", "assignmentIds", "rttSessionIds"]) assert.ok(lapse.includes(`v_c.evidence #> '{requirements,${key}}'`), `the check ignores ${key}`);
-  assert.match(lapse, /\(v_c\.evidence ->> 'minAttendancePct'\)::int, now\(\)\) st;\s+v_lapsed := NOT coalesce\(v_was\.met, true\);/);
+  assert.match(lapse, /\(v_c\.evidence ->> 'minAttendancePct'\)::int\) st;\s+v_lapsed := NOT coalesce\(v_was\.met, true\);/);
   // A record from before requirements were kept: the old guess, and left as it is when the rule changed.
   assert.match(lapse, /ELSIF NOT EXISTS \(SELECT 1 FROM public\.completion_rule_items i WHERE i\.rule_id = p_rule AND i\.created_at > v_c\.created_at\)/);
   for (const k of ["{sessions,required}", "{phases,required}", "{tasks,required}"]) {

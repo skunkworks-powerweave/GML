@@ -216,9 +216,13 @@ async function flagged(w: World, e: string, what: string) {
 const sessionsOf = (r: StatusRow | undefined) => r && { required: r.sessions_required, held: r.sessions_held, attended: r.sessions_attended, met: r.met };
 
 /**
- * A record keeps the requirements it was made under (_post/027), and its lapse is decided by
- * completion_requirements_status over them. Over a rule's own items and minimum that must count
- * exactly what completion_rule_status counts, for every enrolment and rule `st` answers for.
+ * A record keeps the items that counted for her when it was made (_post/027's
+ * completion_rule_requirements, read in apply's own statement), and its lapse is decided by
+ * completion_requirements_status over them, which reads only her own records. At the moment of
+ * recording the two must count what completion_rule_status counts, for every enrolment and rule `st`
+ * answers for: the same phases and tasks, and of the sessions the ones held (a recorded session was
+ * held, so held is required). "Met" is the same too wherever every listed session that applies to her
+ * was held -- always, when an attendance minimum is met -- or no minimum is set.
  */
 async function assertCountedAlike(c: Client, st: (e: string, r: string) => StatusRow | undefined, enrolments: string[], rules: string[]) {
   for (const e of enrolments) {
@@ -226,17 +230,34 @@ async function assertCountedAlike(c: Client, st: (e: string, r: string) => Statu
       const want = st(e, rule);
       if (!want) continue;
       const { rows } = await c.query(
-        `SELECT s.* FROM completion_rules cr,
+        `SELECT s.*, cr.min_attendance_pct AS pct FROM completion_rules cr,
+                LATERAL public.completion_rule_requirements($1, cr.id, now()) AS q(req),
                 LATERAL public.completion_requirements_status($1,
-                  ARRAY(SELECT phase_id FROM completion_rule_items WHERE rule_id = cr.id AND phase_id IS NOT NULL),
-                  ARRAY(SELECT assignment_id FROM completion_rule_items WHERE rule_id = cr.id AND assignment_id IS NOT NULL),
-                  ARRAY(SELECT rtt_session_id FROM completion_rule_items WHERE rule_id = cr.id AND rtt_session_id IS NOT NULL),
-                  cr.min_attendance_pct, now()) s
+                  ARRAY(SELECT jsonb_array_elements_text(q.req -> 'phaseIds'))::uuid[],
+                  ARRAY(SELECT jsonb_array_elements_text(q.req -> 'assignmentIds'))::uuid[],
+                  ARRAY(SELECT jsonb_array_elements_text(q.req -> 'rttSessionIds'))::uuid[],
+                  cr.min_attendance_pct) s
           WHERE cr.id = $2`,
         [e, rule],
       );
-      const keys = ["sessions_required", "sessions_held", "sessions_attended", "phases_required", "phases_done", "tasks_required", "tasks_done", "met"] as const;
-      assert.deepEqual(rows, [Object.fromEntries(keys.map((k) => [k, want[k]]))], `the recorded requirements count enrolment ${e} under rule ${rule} as the rule does`);
+      assert.equal(rows.length, 1, `the recorded requirements of enrolment ${e} under rule ${rule}`);
+      const { pct, ...got } = rows[0];
+      const allHeld = want.sessions_held === want.sessions_required;
+      assert.deepEqual(
+        got,
+        {
+          sessions_required: want.sessions_held,
+          sessions_held: want.sessions_held,
+          sessions_attended: want.sessions_attended,
+          phases_required: want.phases_required,
+          phases_done: want.phases_done,
+          tasks_required: want.tasks_required,
+          tasks_done: want.tasks_done,
+          met: allHeld || pct === 0 ? want.met : got.met,
+        },
+        `the recorded requirements count enrolment ${e} under rule ${rule} as the rule does`,
+      );
+      if (!allHeld && pct > 0) assert.equal(want.met, false, "a listed session still to be held blocks the rule, so nothing is recorded");
     }
   }
 }
@@ -968,10 +989,11 @@ test("a correction is flagged under the requirements she was recorded on after a
       assert.equal((await w.enrolment(e)).status, "completed");
       await c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Road closed' WHERE id = $1`, [s3]);
       await w.sweep(w.c1);
-      await notFlagged(w, e, "a listed session cancelled: 2 of 2 is still met");
+      await notFlagged(w, e, "a listed session cancelled: 3 of the 3 held when she was recorded is still met");
       await w.mark(s1, e, "absent");
       await flagged(w, e, "a mark corrected after the cancellation");
-      assert.deepEqual(await lapsedAs(e), [{ ruleId: cancelled, figures: figures([2, 2, 1], 100) }]);
+      // Judged over the sessions she was recorded on, the cancelled one included: 2 of 3.
+      assert.deepEqual(await lapsedAs(e), [{ ruleId: cancelled, figures: figures([3, 3, 2], 100) }]);
       await w.sweep(w.c1);
       await flagged(w, e, "the sweep after it");
       // The minimum lowered while off: met as the rule is now, so turning it on clears the flag.
@@ -1001,6 +1023,88 @@ test("a correction is flagged under the requirements she was recorded on after a
       await c.query(`DELETE FROM completion_rule_items WHERE rule_id = $1 AND rtt_session_id = $2`, [changed, t1]);
       await w.activate(changed);
       assert.deepEqual(await restoredAs(y), { ruleId: changed, figures: figures([1, 1, 1], 100) });
+    } finally {
+      await w.cleanup();
+    }
+  });
+});
+
+test("a listed session cancelled, set back to held or moved later after her completion flags nobody, at the activation, an unrelated write or the sweep; her own correction still is", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-session-edit"));
+    const cancel = (s: string) => c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Recorded on the wrong day' WHERE id = $1`, [s]);
+    /** Neither the rule turned off and on, a mark on a session no rule lists, nor the sweep flags any of them. */
+    const noneFlagged = async (rule: string, cohort: string, people: string[], what: string) => {
+      await w.activate(rule, false);
+      await w.activate(rule);
+      for (const e of people) await notFlagged(w, e, `${what}: the activation`);
+      await w.mark(await w.session({ cohort }), people[0]!);
+      await notFlagged(w, people[0]!, `${what}: a mark on a session no rule lists`);
+      await w.sweep(cohort);
+      for (const e of people) await notFlagged(w, e, `${what}: the sweep`);
+    };
+    const completed = async (e: string) => assert.equal((await w.enrolment(e)).status, "completed");
+    try {
+      const c3 = await w.f.row("cohorts", { programme_id: w.programme, code: "C3", label: `C3 ${w.t}` });
+      const c4 = await w.f.row("cohorts", { programme_id: w.programme, code: "C4", label: `C4 ${w.t}` });
+
+      // An 80% rule lists five sessions; two learners attend four of them (80%) and are completed.
+      const s: string[] = [];
+      for (let i = 0; i < 5; i++) s.push(await w.session());
+      const r80 = await w.rule({ pct: 80, cohort: w.c1, items: s.map((session) => ({ session })), active: true });
+      const [p1, p2] = [await w.enrol(), await w.enrol()];
+      for (const e of [p1, p2]) {
+        await w.mark(s[4]!, e, "absent");
+        for (const x of s.slice(0, 4)) await w.mark(x, e);
+        await completed(e);
+      }
+      // The administrator cancels the fourth, which both attended, while the rule stays on.
+      await cancel(s[3]!);
+      assert.equal((await w.status([p2]))(p2, r80)?.met, false, "the rule as it is now: 3 of 4");
+      await noneFlagged(r80, w.c1, [p1, p2], "an attended listed session cancelled");
+      // Her own correction, judged over the five sessions held when she was recorded: 3 of 5.
+      await w.mark(s[0]!, p1, "absent");
+      await flagged(w, p1, "a mark corrected after the cancellation");
+      assert.deepEqual((await w.audits(p1, "programme_enrolment.completion_lapsed")).map((a) => a.metadata), [
+        { ruleId: r80, figures: { sessions: { required: 5, held: 5, attended: 3 }, phases: { required: 0, done: 0 }, tasks: { required: 0, done: 0 }, minAttendancePct: 80 } },
+      ]);
+      await notFlagged(w, p2, "and nobody else");
+
+      // A 100% rule lists one session; she attends it and is completed; it is then cancelled, so the
+      // rule as it is now has nothing left to meet.
+      const t1 = await w.session({ cohort: w.c2 });
+      const one = await w.rule({ pct: 100, cohort: w.c2, items: [{ session: t1 }], active: true });
+      const p3 = await w.enrol({ cohort: w.c2 });
+      await w.mark(t1, p3);
+      await completed(p3);
+      await cancel(t1);
+      await noneFlagged(one, w.c2, [p3], "her only listed session cancelled");
+
+      // A 100% rule lists three sessions, one of them cancelled; she attends the other two and is
+      // completed at 2 of 2. The cancelled one is then set back to held (it did take place).
+      const u = [await w.session({ cohort: c3 }), await w.session({ cohort: c3 }), await w.session({ cohort: c3, status: "cancelled" })];
+      const back = await w.rule({ pct: 100, cohort: c3, items: u.map((session) => ({ session })), active: true });
+      const p4 = await w.enrol({ cohort: c3 });
+      for (const x of u.slice(0, 2)) await w.mark(x, p4);
+      await completed(p4);
+      assert.deepEqual((await w.completions(p4))[0].evidence.requirements.rttSessionIds, u.slice(0, 2).sort(), "the sessions held when she was recorded");
+      await c.query(`UPDATE rtt_sessions SET status = 'held', cancelled_at = NULL, cancel_reason = NULL WHERE id = $1`, [u[2]]);
+      assert.equal((await w.status([p4]))(p4, back)?.met, false, "the rule as it is now: 2 of 3");
+      await noneFlagged(back, c3, [p4], "a cancelled listed session set back to held");
+
+      // A 100% rule lists a session scheduled an hour ago, so held; she attends it and is completed.
+      // It is then moved a week later.
+      const v1 = await w.session({ cohort: c4, status: "scheduled", at: new Date(Date.now() - 3_600_000) });
+      const moved = await w.rule({ pct: 100, cohort: c4, items: [{ session: v1 }], active: true });
+      const p5 = await w.enrol({ cohort: c4 });
+      await w.mark(v1, p5);
+      await completed(p5);
+      await c.query(`UPDATE rtt_sessions SET scheduled_at = now() + interval '7 days' WHERE id = $1`, [v1]);
+      assert.equal((await w.status([p5]))(p5, moved)?.met, false, "the rule as it is now: the session is still to be held");
+      await noneFlagged(moved, c4, [p5], "an attended listed session moved later");
+      // Her own correction still is flagged: 0 of the 1 session she was recorded on.
+      await w.mark(v1, p5, "absent");
+      await flagged(w, p5, "the moved session's mark corrected");
     } finally {
       await w.cleanup();
     }
