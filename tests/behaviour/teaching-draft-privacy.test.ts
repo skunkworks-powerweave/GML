@@ -262,3 +262,46 @@ test("a draft lesson plan is its author's alone, administrators included, until 
     }
   });
 });
+
+// Security review, gate 9 (spec 172 SX-SCOPE, rowscope#1): the session page
+// decided "private" only for a viewer who was not the session's teacher, so a
+// teacher given another teacher's session on a lesson of that teacher's unsent
+// plan read the plan's name and the lesson's title. Now the plan's owner
+// decides: anyone but her reads the sentence instead.
+test("a teacher's session on a lesson of another teacher's unsent plan names neither, pending or approved; the author's own names hers", { skip }, async () => {
+  await withClient(async (c) => {
+    const T = tag("tdraftmove");
+    const f = fixture(c, T);
+    try {
+      const w = await world(f, T);
+      const n = w.names;
+      const s = (await c.query(`SELECT school_id, class_id, subject_id, teacher_id, outline_lesson_id FROM sessions WHERE id = $1`, [w.session])).rows[0];
+      const login = await f.user("teacher", "ty");
+      const y = await f.row("teachers", { school_id: s.school_id, full_name: `Teacher Y ${T}`, user_id: login });
+      // As an administrator could give them to her before the grid refused it (admin-draft-plans-grid).
+      const sessionOf = (teacher: string, state: string) =>
+        f.row("sessions", {
+          school_id: s.school_id,
+          class_id: s.class_id,
+          subject_id: s.subject_id,
+          teacher_id: teacher,
+          outline_lesson_id: s.outline_lesson_id,
+          scheduled_date: new Date().toISOString().slice(0, 10),
+          topic: `${state} ${T}`,
+          status: "complete",
+          approval_status: state,
+        });
+      for (const state of ["pending", "approved"]) {
+        const hers = await sessionOf(y, state);
+        signIn({ id: login, role: "teacher" });
+        shows((await page("teaching/sessions/[id]/page.tsx", hers)).text, [PRIVATE], [n.lesson, n.draft], `Y's ${state} session on PD's lesson`);
+        const own = await sessionOf(s.teacher_id, state);
+        signIn({ id: w.users.teacher, role: "teacher" });
+        shows((await page("teaching/sessions/[id]/page.tsx", own)).text, [`${n.draft}: 1. ${n.lesson}`], [PRIVATE], `A's own ${state} session`);
+      }
+    } finally {
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});

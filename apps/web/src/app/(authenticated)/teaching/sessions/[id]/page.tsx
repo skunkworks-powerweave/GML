@@ -7,8 +7,9 @@
 //                         approved
 //   another teacher's     404
 //   programme admin /     read-only: they are the approvers, and the queue
-//   super admin           (/approvals) links here. A lesson from a teacher's
-//                         unsent plan is not named to them
+//   super admin           (/approvals) links here
+// A lesson from a teacher's unsent plan is named to her alone: not to an
+// approver, nor to another teacher whose session uses it.
 // Mentors and observers have no business here (requireRole).
 //
 // The attendance list names students (PII): rendering it is audited as every
@@ -28,7 +29,6 @@ import { getDeviceType } from "@/lib/device";
 import { isEditable } from "@/lib/approvals";
 import { myTeacher, roster } from "@/lib/teaching";
 import { isApprover } from "@/lib/teaching/current";
-import { mayOpenOutline, repoScope } from "@/lib/teaching/visibility";
 import {
   activeSubjects,
   approvalHistory,
@@ -118,9 +118,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   // A teacher sees her own sessions only; another teacher's answers 404.
   if (!approver && !mine) notFound();
   const editable = mine && isEditable(s.state);
-  // Another teacher's unsent plan is hers alone: an approver reads a sentence instead of its lesson.
-  const lessonPrivate =
-    !mine && s.outlineState !== null && !mayOpenOutline(await repoScope(db, actor), { ownerTeacherId: s.outlineOwner, approvalStatus: s.outlineState });
+  // A teacher's unsent plan is hers alone (spec 172 AP-M): anyone else reads a
+  // sentence instead of its lesson -- an approver, and a teacher whose session
+  // it is (an administrator may have given her another teacher's session). The
+  // plan's owner decides, not whose session it is (security review, rowscope#1).
+  // A programme outline (no owner) is no teacher's plan.
+  const lessonPrivate = s.outlineState === "draft" && s.outlineOwner !== null && s.outlineOwner !== teacher?.id;
   const takesAttendance = editable && s.status !== "cancelled";
 
   const [history, marks, students, links, subjectRows] = await Promise.all([

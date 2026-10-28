@@ -17,6 +17,8 @@ export const courseOutlines = pgTable(
     name: varchar("name", { length: 200 }).notNull(),
     weeks: integer("weeks"),
     sessionsCount: integer("sessions_count").notNull().default(0),
+    // A deleted teacher's sent plans stay with no owner; her unsent drafts are
+    // deleted first by a trigger (_post/028), or no owner would make them programme outlines.
     ownerTeacherId: uuid("owner_teacher_id").references(() => teachers.id, { onDelete: "set null" }),
     status: varchar("status", { length: 16 }).notNull().default("planned"),
     learningOutcomes: jsonb("learning_outcomes").$type<string[]>().notNull().default(sql`'[]'::jsonb`),

@@ -329,7 +329,7 @@
         }
       },
       "help": {
-        "ownerTeacherId": "Empty: the programme's outline. A teacher's own lesson plan names her."
+        "ownerTeacherId": "Empty: the programme's outline, the only kind added or edited here. A teacher's own lesson plan names her; she writes it on her Teaching pages."
       }
     },
     "outline-lessons": {
@@ -1179,7 +1179,8 @@
     "completionItemRuleActive": "The rule is on. Turn it off before changing its requirements.",
     "completionItemOneKind": "Choose exactly one of Phase, Task or Session.",
     "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
-    "completionItemRttPhase": "RTT does not record phases per enrolment"
+    "completionItemRttPhase": "RTT does not record phases per enrolment",
+    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
@@ -1682,7 +1683,7 @@
         "school_id": "account requests naming it"
       },
       "course_outlines": {
-        "owner_teacher_id": "her lesson plans (left with no owner)"
+        "owner_teacher_id": "her lesson plans sent for approval, left with no owner (plans she never sent are deleted with her record)"
       },
       "rtt_sessions": {
         "rtt_module_id": "RTT sessions on it"
