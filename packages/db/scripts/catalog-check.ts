@@ -229,7 +229,7 @@ async function main() {
       designationsNotCarriedOver: (await exists("public.enrolment_completions"))
         ? Number(await one("SELECT count(*) FROM ascend_participants WHERE designation_id IS NOT NULL AND designation IS NULL"))
         : null,
-      // Every function the app defines is its owner's alone: each _post file revokes EXECUTE
+      // PUBLIC may run none of the functions the app defines: each _post file revokes EXECUTE
       // from PUBLIC once, a --no-acl restore drops that, and _post/always/002 puts it back on
       // every deploy (gate-9 finding completion#1). No ACL is the default: EXECUTE for PUBLIC.
       appFunctionsExecutableByPublic: Number(

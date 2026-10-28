@@ -152,8 +152,8 @@ async function world(c: Client, t: string) {
       ).rows[0].id as string,
     approve: (submission: string, db: Client = c) =>
       db.query(`UPDATE assignment_submissions SET status = 'approved', decided_at = now(), decided_by_user_id = $2 WHERE id = $1`, [submission, admin]),
-    phaseAs: (enrolment: string, phase: string, status: string) =>
-      c.query(
+    phaseAs: (enrolment: string, phase: string, status: string, db: Client = c) =>
+      db.query(
         `INSERT INTO enrolment_phases (enrolment_id, programme_id, phase_id, status, completed_on, recorded_by_user_id)
          VALUES ($1, $2, $3, $4::text, CASE WHEN $4::text = 'completed' THEN (now() AT TIME ZONE 'Asia/Kolkata')::date END, $5)
          ON CONFLICT (enrolment_id, phase_id) DO UPDATE
@@ -201,7 +201,45 @@ async function world(c: Client, t: string) {
   return w;
 }
 
+type World = Awaited<ReturnType<typeof world>>;
+/** Her live automatic completion is not flagged, and no completion_lapsed row was written for her. */
+async function notFlagged(w: World, e: string, what: string) {
+  assert.equal((await w.completions(e))[0].lapsed_at, null, `${what}: flagged`);
+  assert.deepEqual(await w.audits(e, "programme_enrolment.completion_lapsed"), [], what);
+}
+/** Flagged, with one completion_lapsed row for her. */
+async function flagged(w: World, e: string, what: string) {
+  assert.ok((await w.completions(e))[0].lapsed_at instanceof Date, `${what}: not flagged`);
+  assert.equal((await w.audits(e, "programme_enrolment.completion_lapsed")).length, 1, what);
+}
+
 const sessionsOf = (r: StatusRow | undefined) => r && { required: r.sessions_required, held: r.sessions_held, attended: r.sessions_attended, met: r.met };
+
+/**
+ * A record keeps the requirements it was made under (_post/027), and its lapse is decided by
+ * completion_requirements_status over them. Over a rule's own items and minimum that must count
+ * exactly what completion_rule_status counts, for every enrolment and rule `st` answers for.
+ */
+async function assertCountedAlike(c: Client, st: (e: string, r: string) => StatusRow | undefined, enrolments: string[], rules: string[]) {
+  for (const e of enrolments) {
+    for (const rule of rules) {
+      const want = st(e, rule);
+      if (!want) continue;
+      const { rows } = await c.query(
+        `SELECT s.* FROM completion_rules cr,
+                LATERAL public.completion_requirements_status($1,
+                  ARRAY(SELECT phase_id FROM completion_rule_items WHERE rule_id = cr.id AND phase_id IS NOT NULL),
+                  ARRAY(SELECT assignment_id FROM completion_rule_items WHERE rule_id = cr.id AND assignment_id IS NOT NULL),
+                  ARRAY(SELECT rtt_session_id FROM completion_rule_items WHERE rule_id = cr.id AND rtt_session_id IS NOT NULL),
+                  cr.min_attendance_pct, now()) s
+          WHERE cr.id = $2`,
+        [e, rule],
+      );
+      const keys = ["sessions_required", "sessions_held", "sessions_attended", "phases_required", "phases_done", "tasks_required", "tasks_done", "met"] as const;
+      assert.deepEqual(rows, [Object.fromEntries(keys.map((k) => [k, want[k]]))], `the recorded requirements count enrolment ${e} under rule ${rule} as the rule does`);
+    }
+  }
+}
 
 test("met: required sessions held and attended, in integers; cancelled, future and other cohorts' sessions", { skip }, async () => {
   await rolledBack(async (c) => {
@@ -249,6 +287,8 @@ test("met: required sessions held and attended, in integers; cancelled, future a
     assert.deepEqual(sessionsOf(st2(e, withFuture)), { required: 2, held: 1, attended: 1, met: false }, "a session still to be held blocks, whatever the share");
     assert.deepEqual(sessionsOf(st2(e, withPassed)), { required: 2, held: 2, attended: 2, met: true }, "a scheduled session whose time passed was held");
     assert.deepEqual(sessionsOf(st2(e, withElsewhere)), { required: 1, held: 1, attended: 1, met: true }, "another cohort's session does not apply");
+    await assertCountedAlike(c, st, [fourOfFive, threeOfFour, sixOfSeven, fiveOfSeven, late, excused], [five, four, seven]);
+    await assertCountedAlike(c, st2, [e], [withCancelled, withFuture, withPassed, withElsewhere]);
   });
 });
 
@@ -303,6 +343,7 @@ test("met: phases (exempt is done) and tasks (approved, or submitted when no rev
       assert.equal(st(e, emptyNoAttendance)?.met, false);
     }
     assert.deepEqual(await c.query(`SELECT * FROM public.completion_rule_status('{}'::uuid[], now())`).then((r) => r.rows), []);
+    await assertCountedAlike(c, st, [exempt, halfway, nothing, submitted, approved], [phases, phasesAt80, onlyC2, tasks, closed, empty, emptyNoAttendance]);
   });
 });
 
@@ -345,6 +386,7 @@ test("RTT: a cycle rule counts teacher-keyed marks, records beside the open enro
     }
     const [st] = (await c.query<StatusRow>(`SELECT * FROM public.completion_rule_status(ARRAY[$1::uuid], now()) WHERE rule_id = $2`, [enrolment, cycle])).rows;
     assert.deepEqual(sessionsOf(st), { required: 2, held: 2, attended: 2, met: true }, "her marks are keyed by teacher, the sessions by no cohort");
+    await assertCountedAlike(c, (e, r) => (e === enrolment && r === cycle ? st : undefined), [enrolment], [cycle]);
 
     await c.query("SET CONSTRAINTS ALL IMMEDIATE"); // the commit's evaluation, inside this transaction
     const { rows } = await c.query(`SELECT rule_id, method, closed_enrolment FROM enrolment_completions WHERE enrolment_id = $1`, [enrolment]);
@@ -442,13 +484,15 @@ test("an active rule and the last write complete the enrolment at commit: the ad
       await w.phaseAs(byCycle, p2, "completed");
 
       const evidence = { sessions: { required: 2, held: 2, attended: 2 }, phases: { required: 1, done: 1 }, tasks: { required: 1, done: 1 }, minAttendancePct: 100 };
+      // The record also keeps what it was made under (_post/027): the rule's listed items, in uuid order.
+      const requirements = { phaseIds: [p1], assignmentIds: [task], rttSessionIds: [s1, s2].sort() };
       for (const e of [byMark, byApproval, byPhase]) {
         const rows = await w.completions(e);
         assert.equal(rows.length, 1, "one record");
         const [r] = rows;
         assert.deepEqual(
           { rule: r.rule_id, method: r.method, closed: r.closed_enrolment, by: r.recorded_by_user_id, on: r.completed_on, evidence: r.evidence },
-          { rule: closing, method: "auto", closed: true, by: null, on: istToday(), evidence },
+          { rule: closing, method: "auto", closed: true, by: null, on: istToday(), evidence: { ...evidence, requirements } },
         );
         assert.deepEqual(await w.enrolment(e), { status: "completed", ended_on: istToday(), status_reason: null, status_changed_by_user_id: null });
         const audit = await w.audits(e, "programme_enrolment.completed_automatically");
@@ -836,6 +880,197 @@ test("a changed rule flags nobody completed under the old one at her next write 
       await notFlagged(k, "the sweep");
       await flagged(f, "the sweep");
       await flagged(m, "the sweep");
+    } finally {
+      await w.cleanup();
+    }
+  });
+});
+
+test("a record keeps the requirements it was made under: an item edited in place, moved in from another rule, or deleted and another added flags nobody, and a loss under them still is", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-kept"));
+    try {
+      const [pa, pb, pc, pd] = [await w.phase(), await w.phase(), await w.phase(), await w.phase()];
+      const c3 = await w.f.row("cohorts", { programme_id: w.programme, code: "C3", label: `C3 ${w.t}` });
+      // One closing rule per cohort, each listing phase A only, and one learner completed under each.
+      const inPlace = await w.rule({ pct: 0, cohort: w.c1, items: [{ phase: pa }], active: true });
+      const movedTo = await w.rule({ pct: 0, cohort: w.c2, items: [{ phase: pa }], active: true });
+      const movedFrom = await w.rule({ pct: 0, cohort: w.c2, closes: false, items: [{ phase: pd }] });
+      const readded = await w.rule({ pct: 0, cohort: c3, items: [{ phase: pa }], active: true });
+      const [e, y, z] = [await w.enrol(), await w.enrol({ cohort: w.c2 }), await w.enrol({ cohort: c3 })];
+      for (const id of [e, y, z]) {
+        await w.phaseAs(id, pa, "completed");
+        assert.equal((await w.enrolment(id)).status, "completed");
+      }
+
+      // Each turned off and changed to list one other phase she has not done -- the same counts, and
+      // for the first two no item newer than her record -- then turned on again. The grid allows each
+      // while the rule is off (admin-completion-rules), and so do its CSV and raw SQL.
+      await w.activate(inPlace, false);
+      await c.query(`UPDATE completion_rule_items SET phase_id = $2 WHERE rule_id = $1`, [inPlace, pb]);
+      await w.activate(inPlace);
+      await w.activate(movedTo, false);
+      await c.query(`DELETE FROM completion_rule_items WHERE rule_id = $1`, [movedTo]);
+      await c.query(`UPDATE completion_rule_items SET rule_id = $2 WHERE rule_id = $1`, [movedFrom, movedTo]);
+      await w.activate(movedTo);
+      await w.activate(readded, false);
+      await c.query(`DELETE FROM completion_rule_items WHERE rule_id = $1`, [readded]);
+      await w.item(readded, { phase: pb });
+      await w.activate(readded);
+
+      for (const [id, rule, cohort, what] of [
+        [e, inPlace, w.c1, "an item edited in place"],
+        [y, movedTo, w.c2, "an item moved in from another rule"],
+        [z, readded, c3, "an item deleted and another added"],
+      ] as const) {
+        assert.equal((await w.status([id]))(id, rule)?.met, false, `${what}: the rule as it is now is not met`);
+        await notFlagged(w, id, `${what}: the activation`);
+        await w.phaseAs(id, pc, "completed");
+        await notFlagged(w, id, `${what}: a write to her evidence`);
+        await w.sweep(cohort);
+        await notFlagged(w, id, `${what}: the sweep`);
+        // Her own correction under the rule she was recorded on (the rule as it is now not met either).
+        await w.phaseAs(id, pa, "in_progress");
+        await flagged(w, id, `${what}: phase A lost`);
+        await w.sweep(cohort);
+        await flagged(w, id, `${what}: the sweep after it`);
+        assert.deepEqual((await w.completions(id))[0].evidence.requirements, { phaseIds: [pa], assignmentIds: [], rttSessionIds: [] });
+      }
+    } finally {
+      await w.cleanup();
+    }
+  });
+});
+
+test("a correction is flagged under the requirements she was recorded on after a listed session was cancelled or the rule changed, at the write and by the sweep; met as the rule is now clears it", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-recorded"));
+    const figures = ([required, held, attended]: number[], pct: number) => ({
+      sessions: { required, held, attended },
+      phases: { required: 0, done: 0 },
+      tasks: { required: 0, done: 0 },
+      minAttendancePct: pct,
+    });
+    const lapsedAs = async (e: string) => (await w.audits(e, "programme_enrolment.completion_lapsed")).map((a) => a.metadata);
+    /** Cleared, with one completion_restored row the database wrote. */
+    const restoredAs = async (e: string) => {
+      assert.equal((await w.completions(e))[0].lapsed_at, null, "cleared");
+      const rows = await w.audits(e, "programme_enrolment.completion_restored");
+      assert.deepEqual(rows.map((r) => r.user_id), [null]);
+      return rows[0].metadata;
+    };
+    try {
+      // A listed session cancelled while the rule stays on (the sessions grid allows it, with a reason).
+      const [s1, s2, s3] = [await w.session(), await w.session(), await w.session()];
+      const cancelled = await w.rule({ pct: 100, cohort: w.c1, items: [{ session: s1 }, { session: s2 }, { session: s3 }], active: true });
+      const e = await w.enrol();
+      for (const s of [s1, s2, s3]) await w.mark(s, e);
+      assert.equal((await w.enrolment(e)).status, "completed");
+      await c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Road closed' WHERE id = $1`, [s3]);
+      await w.sweep(w.c1);
+      await notFlagged(w, e, "a listed session cancelled: 2 of 2 is still met");
+      await w.mark(s1, e, "absent");
+      await flagged(w, e, "a mark corrected after the cancellation");
+      assert.deepEqual(await lapsedAs(e), [{ ruleId: cancelled, figures: figures([2, 2, 1], 100) }]);
+      await w.sweep(w.c1);
+      await flagged(w, e, "the sweep after it");
+      // The minimum lowered while off: met as the rule is now, so turning it on clears the flag.
+      await w.activate(cancelled, false);
+      await c.query(`UPDATE completion_rules SET min_attendance_pct = 50, updated_at = now() WHERE id = $1`, [cancelled]);
+      await w.activate(cancelled);
+      assert.deepEqual(await restoredAs(e), { ruleId: cancelled, figures: figures([2, 2, 1], 50) });
+
+      // The rule changed (a session added while off), then a correction that breaks the rule she was recorded on.
+      const [t1, t2] = [await w.session({ cohort: w.c2 }), await w.session({ cohort: w.c2 })];
+      const changed = await w.rule({ pct: 100, cohort: w.c2, items: [{ session: t1 }], active: true });
+      const y = await w.enrol({ cohort: w.c2 });
+      await w.mark(t1, y);
+      assert.equal((await w.enrolment(y)).status, "completed");
+      await w.activate(changed, false);
+      await w.item(changed, { session: t2 });
+      await w.activate(changed);
+      await w.mark(t2, y);
+      await notFlagged(w, y, "the rule changed");
+      await w.mark(t1, y, "absent");
+      await flagged(w, y, "a mark corrected under the changed rule: 0 of the 1 session she was recorded on");
+      assert.deepEqual(await lapsedAs(y), [{ ruleId: changed, figures: figures([1, 1, 0], 100) }]);
+      await w.sweep(w.c2);
+      await flagged(w, y, "the sweep after it");
+      // The lost session taken off the rule while off: met as the rule is now, so turning it on clears it.
+      await w.activate(changed, false);
+      await c.query(`DELETE FROM completion_rule_items WHERE rule_id = $1 AND rtt_session_id = $2`, [changed, t1]);
+      await w.activate(changed);
+      assert.deepEqual(await restoredAs(y), { ruleId: changed, figures: figures([1, 1, 1], 100) });
+    } finally {
+      await w.cleanup();
+    }
+  });
+});
+
+test("a record committed by a writer whose transaction began before an item it was made under: a later loss is still flagged", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-race"));
+    const writer = await connect();
+    try {
+      const [pa, pb] = [await w.phase(), await w.phase()];
+      const rule = await w.rule({ pct: 0, cohort: w.c1, items: [{ phase: pa }], active: true });
+      const e = await w.enrol();
+      // A long writer (a CSV import, say) begins; meanwhile the admin turns the rule off, adds phase B, and turns it on.
+      await writer.query("BEGIN");
+      await writer.query("SELECT 1");
+      await w.activate(rule, false);
+      await w.item(rule, { phase: pb });
+      await w.activate(rule);
+      // The writer completes both phases and commits: she is recorded under {A, B}, stamped with its earlier start.
+      await w.phaseAs(e, pa, "completed", writer);
+      await w.phaseAs(e, pb, "completed", writer);
+      await writer.query("COMMIT");
+      const { rows } = await c.query(
+        `SELECT c.created_at < i.created_at AS older FROM enrolment_completions c, completion_rule_items i
+          WHERE c.enrolment_id = $1 AND i.rule_id = $2 AND i.phase_id = $3`,
+        [e, rule, pb],
+      );
+      assert.deepEqual(rows, [{ older: true }], "the record is older than an item it was made under");
+      await w.phaseAs(e, pb, "in_progress");
+      await flagged(w, e, "phase B lost");
+      await w.sweep(w.c1);
+      await flagged(w, e, "the sweep after it");
+      assert.deepEqual((await w.completions(e))[0].evidence.requirements, { phaseIds: [pa, pb].sort(), assignmentIds: [], rttSessionIds: [] });
+    } finally {
+      await writer.end().catch(() => undefined);
+      await w.cleanup();
+    }
+  });
+});
+
+test("a record made before requirements were kept (on no released database) is flagged only under an unchanged rule: no item newer than it, the same counts and minimum", { skip }, async () => {
+  await withClient(async (c) => {
+    const w = await world(c, tag("cr-legacy"));
+    try {
+      const [pa, pb] = [await w.phase(), await w.phase()];
+      const rule = await w.rule({ pct: 0, cohort: w.c1, items: [{ phase: pa }], active: true });
+      const [e, k] = [await w.enrol(), await w.enrol()];
+      for (const id of [e, k]) await w.phaseAs(id, pa, "completed");
+      // As _post/025 wrote a record: the figures only.
+      await c.query(`UPDATE enrolment_completions SET evidence = evidence - 'requirements' WHERE enrolment_id = ANY ($1::uuid[])`, [[e, k]]);
+
+      // The rule unchanged: a correction flags it, and met again clears it.
+      await w.phaseAs(e, pa, "in_progress");
+      await flagged(w, e, "a correction under the unchanged rule");
+      await w.phaseAs(e, pa, "completed");
+      assert.equal((await w.completions(e))[0].lapsed_at, null, "met again");
+
+      // Phase A's item deleted and phase B's added while off: the same counts and minimum, so only the
+      // newer item says the rule changed, and what the record was made under is not known.
+      await w.activate(rule, false);
+      await c.query(`DELETE FROM completion_rule_items WHERE rule_id = $1`, [rule]);
+      await w.item(rule, { phase: pb });
+      await w.activate(rule);
+      await notFlagged(w, k, "the activation");
+      await w.phaseAs(k, pa, "in_progress");
+      await notFlagged(w, k, "a write");
+      await w.sweep(w.c1);
+      await notFlagged(w, k, "the sweep");
     } finally {
       await w.cleanup();
     }

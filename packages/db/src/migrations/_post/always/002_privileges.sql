@@ -19,6 +19,10 @@
 -- last block, which covers them all, and every one to come).
 
 -- SM-1 (_post/001, 002): audit_log is append-only for everyone but its owner.
+-- On Supabase, _post/002 also named anon, authenticated and service_role: the
+-- platform grants them ALL on every table in public by default privileges, so
+-- a --no-acl restore into a fresh project hands them UPDATE, DELETE and
+-- TRUNCATE on audit_log again.
 DO $$
 BEGIN
   IF to_regclass('public.audit_log') IS NULL THEN
@@ -27,6 +31,9 @@ BEGIN
   REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_log FROM PUBLIC;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gml') THEN
     REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_log FROM gml;
+  END IF;
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')) = 3 THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_log FROM anon, authenticated, service_role;
   END IF;
 END
 $$;--> statement-breakpoint
@@ -94,18 +101,21 @@ END
 $$;
 --> statement-breakpoint
 
--- Every function in public is its owner's alone (gate-9 finding completion#1).
--- Each _post file that creates one revokes EXECUTE from PUBLIC once and is
--- ledgered, so after a --no-acl restore every function it made was runnable by
--- PUBLIC again (no ACL is the default: EXECUTE for PUBLIC) and nothing put that
--- back: 018, 019, 021, 022 and 024-027's, and the trigger functions of 001 and
--- 015-017, which never revoked it. So, for every function in public, not one an
--- extension owns, and owned by a role this one acts as: EXECUTE revoked from
--- PUBLIC and, where Supabase's roles exist, from anon and authenticated. Grants
--- to any other role are left as they are. A function is touched only when one
--- of those may run it, so a converged database changes nothing. One dropped
--- while the loop runs is skipped. catalog-check fails while one of the app's
--- functions is still runnable by PUBLIC (appFunctionsExecutableByPublic).
+-- No function in public may be run by PUBLIC, anon or authenticated (gate-9
+-- finding completion#1). Each _post file that creates one revokes EXECUTE from
+-- PUBLIC once and is ledgered, so after a --no-acl restore every function it
+-- made was runnable by PUBLIC again (no ACL is the default: EXECUTE for PUBLIC)
+-- and nothing put that back: 018, 019, 021, 022 and 024-027's, and the trigger
+-- functions of 001 and 015-017, which never revoked it. So, for every function
+-- in public, not one an extension owns, and owned by a role this one acts as:
+-- EXECUTE revoked from PUBLIC and, where Supabase's roles exist, from anon and
+-- authenticated. Grants to any other role are left as they are: on Supabase,
+-- service_role (the server key, trusted) keeps the EXECUTE its default
+-- privileges give it on every function postgres creates in public. A function
+-- is touched only when one of those three may run it, so a converged database
+-- changes nothing. One dropped while the loop runs is skipped. catalog-check
+-- fails while one of the app's functions is still runnable by PUBLIC
+-- (appFunctionsExecutableByPublic).
 --
 -- Left to a block of its own (above), which sets every grant it has:
 --   custom_access_token_hook(jsonb)  GoTrue (supabase_auth_admin) calls it.

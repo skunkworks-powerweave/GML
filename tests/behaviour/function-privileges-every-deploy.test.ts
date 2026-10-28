@@ -1,5 +1,7 @@
-// Every function in public ends its owner's alone on every deploy (spec 172
-// gate-9 finding completion#1).
+// No function in public is left runnable by PUBLIC, anon or authenticated
+// after any deploy (spec 172 gate-9 finding completion#1). Grants to other roles
+// are left alone: on Supabase, service_role (the trusted server key) keeps the
+// EXECUTE its default privileges give it.
 //
 // Each _post file that creates a function revokes EXECUTE from PUBLIC once, and
 // migrate.ts ledgers it by filename. backup.sh dumps --no-acl and the DR runbook
@@ -55,6 +57,7 @@ const FUNCTIONS = [
   "public.programme_completion_sweep(uuid, uuid)", // _post/025-027
   "public.apply_programme_completion(uuid, boolean)", // _post/025, 027
   "public.programme_completion_lapse(uuid, uuid, boolean, jsonb)", // _post/027
+  "public.completion_requirements_status(uuid, uuid[], uuid[], uuid[], integer, timestamptz)", // _post/027
   "public.completion_rule_status(uuid[], timestamptz)", // _post/025
   "public.teacher_has_rtt_evidence(uuid)", // _post/024
   "public.rtt_mark_fits(uuid, uuid, uuid, uuid)", // _post/022
@@ -66,7 +69,7 @@ const FUNCTIONS = [
 ];
 
 test(
-  "completion#1: after a --no-acl restore, the redeploy leaves every function in public runnable by its owner alone",
+  "completion#1: after a --no-acl restore, the redeploy leaves no function in public runnable by PUBLIC, anon or authenticated",
   { skip: needsDatabase() },
   async () => {
     // Exclusive: catalog-check.test.ts must not see PUBLIC holding EXECUTE meanwhile, and no other
@@ -99,7 +102,7 @@ test(
             )
           ).rows[0].ok as boolean;
 
-        for (const fn of FUNCTIONS) assert.deepEqual(await callers(fn), [], `precondition: ${fn} is owner-only after a fresh migrate`);
+        for (const fn of FUNCTIONS) assert.deepEqual(await callers(fn), [], `precondition: neither PUBLIC nor an API role may run ${fn} after a fresh migrate`);
         try {
           // What --no-acl leaves: PUBLIC may run each again (and the API roles, where they exist).
           for (const fn of FUNCTIONS) await c.query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${["PUBLIC", ...api].join(", ")}`);
@@ -111,7 +114,7 @@ test(
           assert.equal(run.code, 0, `migrate.ts must succeed on a restored database:\n${run.out}`);
           assert.doesNotMatch(run.out, /applied _post\//, "the ledger says every _post file ran: only the every-deploy lane runs");
           for (const fn of FUNCTIONS) {
-            assert.deepEqual(await callers(fn), [], `${fn}: still runnable by more than its owner after the redeploy`);
+            assert.deepEqual(await callers(fn), [], `${fn}: still runnable by PUBLIC or an API role after the redeploy`);
             assert.equal(await ownerRuns(fn), true, `${fn}: its owner keeps EXECUTE`);
           }
           assert.match(run.out, /\[_post\/always\/002\] revoked EXECUTE from PUBLIC.* on public\.programme_completion_sweep\(/, "and the deploy log says what it changed");

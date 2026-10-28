@@ -864,9 +864,13 @@ under `$BACKUP_S3_BUCKET/storage/`.
    table to the API roles (RLS on, their grants revoked), and
    `_post/always/002_privileges.sql` restores GoTrue's EXECUTE on the
    access-token hook, `authenticated`'s access to the upload check, the
-   audit_log revokes, and owner-only EXECUTE on every function in `public`
-   (after the restore PUBLIC may run each of them; the deploy log names each
-   one it locks). Then run the catalog check in the migrate image:
+   audit_log revokes (UPDATE, DELETE and TRUNCATE, from PUBLIC and, on
+   Supabase, from anon, authenticated and service_role), and takes EXECUTE on
+   every function in `public` away from PUBLIC, anon and authenticated (after
+   the restore PUBLIC may run each of them; the deploy log names each one it
+   locks). Supabase's `service_role`, the trusted server key, keeps the
+   EXECUTE the platform's default privileges give it. Then run the catalog
+   check in the migrate image:
 
    ```bash
    docker compose run --rm --no-deps migrate pnpm exec tsx scripts/catalog-check.ts > /dev/null

@@ -9,9 +9,10 @@
 // task needs no review), never progress a learner ticks herself. The worker's
 // nightly job runs the sweep, isolated from the purges beside it.
 // _post/026 has the sweep also check every live automatic completion, so a
-// lapse no write could see is flagged by the next night (L-14). _post/027 puts
-// the lapse check in one function both call, which flags a record only under
-// the requirements it was recorded on (gate-9 finding completion#0). In the app,
+// lapse no write could see is flagged by the next night (L-14). In _post/027 a
+// record keeps the requirements it was made under, and the one lapse check
+// both call judges it under them, whatever was done to the rule since (gate-9
+// finding completion#0). In the app,
 // lib/programmes/completion.ts asks a reason for either outcome, names no
 // certification, and locks the enrolment before it writes a completion row.
 // The behaviour is executed in tests/behaviour/completion-rules-sql.test.ts,
@@ -186,33 +187,61 @@ test("the cohort page's reason says it is needed either way (L-5), in English", 
   assert.doesNotMatch(en.error.reason_required, /not completed/i);
 });
 
-// ── One lapse check for every caller (_post/027, gate-9 finding completion#0) ──
+// ── A record keeps what it was made under (_post/027, gate-9 finding completion#0) ──
 
 const POST_027 = sqlCode(read("packages/db/src/migrations/_post/027_completion_lapse_guard.sql"));
 
-test("_post/027: apply and the sweep both call one lapse check, which flags only under the requirements the record was made under", () => {
+test("_post/027: a record keeps its requirements, and one lapse check both callers use judges it under them", () => {
   assert.match(POST_027, /^SET LOCAL lock_timeout = '5s';$/m);
   const fns = createdFunctions(POST_027);
   assert.deepEqual(fns.sort(), [
     "apply_programme_completion(uuid, boolean)",
+    "completion_requirements_status(uuid, uuid[], uuid[], uuid[], int, timestamptz)",
     "programme_completion_lapse(uuid, uuid, boolean, jsonb)",
     "programme_completion_sweep(uuid, uuid)",
   ], "apply and the sweep keep their signatures: an older image calls them as before");
   for (const fn of fns) assert.ok(POST_027.includes(`REVOKE EXECUTE ON FUNCTION public.${fn} FROM PUBLIC;`), `no REVOKE EXECUTE for ${fn}`);
   const body = (name, next) =>
     POST_027.slice(POST_027.indexOf(`FUNCTION public.${name}(`), next ? POST_027.indexOf(`FUNCTION public.${next}(`) : POST_027.indexOf("REVOKE EXECUTE"));
+  const status = body("completion_requirements_status", "programme_completion_lapse");
   const lapse = body("programme_completion_lapse", "apply_programme_completion");
   const apply = body("apply_programme_completion", "programme_completion_sweep");
   const sweep = body("programme_completion_sweep");
-  // Flagged only with no item added since the record, and the counts and minimum its evidence kept.
-  assert.match(lapse, /OR \(NOT p_met AND c\.lapsed_at IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM public\.completion_rule_items i WHERE i\.rule_id = c\.rule_id AND i\.created_at > c\.created_at\)/);
-  for (const k of ["{sessions,required}", "{phases,required}", "{tasks,required}"]) {
-    assert.ok(lapse.includes(`AND (c.evidence #>> '${k}')::int IS NOT DISTINCT FROM (p_figures #>> '${k}')::int`), `the flag does not compare ${k}`);
+
+  // Apply records the rule's items read in the same statement (snapshot) as the figures it was met by.
+  assert.match(apply, /FROM public\.completion_rule_status\(ARRAY\[p_enrolment\], now\(\)\) s\s+JOIN public\.completion_rules cr ON cr\.id = s\.rule_id\s+CROSS JOIN LATERAL \(/);
+  for (const [key, col] of [["phaseIds", "phase_id"], ["assignmentIds", "assignment_id"], ["rttSessionIds", "rtt_session_id"]]) {
+    assert.ok(apply.includes(`'${key}', coalesce(jsonb_agg(i.${col} ORDER BY i.${col}) FILTER (WHERE i.${col} IS NOT NULL), '[]'::jsonb)`), `apply does not keep ${key}`);
   }
-  assert.ok(lapse.includes("AND (c.evidence ->> 'minAttendancePct')::int IS NOT DISTINCT FROM (p_figures ->> 'minAttendancePct')::int"));
-  // Met again clears it under any requirements; either change is audited as _post/025 did.
-  assert.match(lapse, /AND \(\(p_met AND c\.lapsed_at IS NOT NULL\)\s+OR/);
-  assert.match(lapse, /'programme_enrolment\.completion_restored' ELSE 'programme_enrolment\.completion_lapsed'/);
+  assert.match(apply, /FROM public\.completion_rule_items i\s+WHERE i\.rule_id = s\.rule_id\) q/);
+  assert.match(apply, /v_figures \|\| jsonb_build_object\('requirements', v_st\.requirements\)\)/);
+  assert.match(apply, /'evidence', v_figures\)/, "the audit row keeps the figures, as documented");
+
+  // Counted as completion_rule_status counts a rule's items (the behaviour file compares the two).
+  assert.match(status, /LANGUAGE sql STABLE/);
+  assert.match(status, /ss\.id = ANY \(p_sessions\) AND ss\.programme_id = r\.programme_id\s+WHERE ss\.status <> 'cancelled' AND \(ss\.cohort_id IS NULL OR ss\.cohort_id = r\.cohort_id\)/);
+  assert.match(status, /a\.status IN \('present', 'late'\)/);
+  assert.match(status, /p\.id = ANY \(p_phases\) AND p\.programme_id = r\.programme_id/);
+  assert.match(status, /ep\.status IN \('completed', 'exempt'\)/);
+  assert.match(status, /a\.id = ANY \(p_tasks\) AND a\.programme_id = r\.programme_id\s+AND \(a\.cohort_id IS NULL OR a\.cohort_id = r\.cohort_id\)/);
+  assert.match(status, /sb\.status = 'approved' OR \(sb\.status = 'submitted' AND NOT a\.requires_review\)/);
+  assert.match(status, /s\.attended \* 100 >= p_pct \* s\.required/);
+
+  // Lapsed exactly while neither the rule as it is now nor the recorded requirements are met.
+  assert.match(lapse, /IF p_met THEN\s+v_lapsed := false;/);
+  assert.match(lapse, /ELSIF jsonb_typeof\(v_c\.evidence -> 'requirements'\) = 'object' THEN\s+SELECT st\.\* INTO v_was\s+FROM public\.completion_requirements_status\(p_enrolment,/);
+  for (const key of ["phaseIds", "assignmentIds", "rttSessionIds"]) assert.ok(lapse.includes(`v_c.evidence #> '{requirements,${key}}'`), `the check ignores ${key}`);
+  assert.match(lapse, /\(v_c\.evidence ->> 'minAttendancePct'\)::int, now\(\)\) st;\s+v_lapsed := NOT coalesce\(v_was\.met, true\);/);
+  // A record from before requirements were kept: the old guess, and left as it is when the rule changed.
+  assert.match(lapse, /ELSIF NOT EXISTS \(SELECT 1 FROM public\.completion_rule_items i WHERE i\.rule_id = p_rule AND i\.created_at > v_c\.created_at\)/);
+  for (const k of ["{sessions,required}", "{phases,required}", "{tasks,required}"]) {
+    assert.ok(lapse.includes(`AND (v_c.evidence #>> '${k}')::int IS NOT DISTINCT FROM (p_figures #>> '${k}')::int`), `the old guess does not compare ${k}`);
+  }
+  assert.match(lapse, /ELSE\s+v_lapsed := v_c\.lapsed;\s+END IF;/);
+  // One flag-or-clear write, serialised by the record's row lock, audited as _post/025 did.
+  assert.match(lapse, /WHERE c\.id = v_c\.id AND c\.revoked_at IS NULL AND \(c\.lapsed_at IS NOT NULL\) <> v_lapsed;/);
+  assert.match(lapse, /'programme_enrolment\.completion_lapsed' ELSE 'programme_enrolment\.completion_restored'/);
+
   // Both callers use it, and neither decides a lapse itself, so they cannot drift apart.
   assert.match(apply, /IF p_check_lapse THEN\s+PERFORM public\.programme_completion_lapse\(p_enrolment, v_st\.rule_id, v_st\.met, v_figures\);\s+END IF;/);
   assert.match(sweep, /PERFORM public\.programme_completion_lapse\(v_c\.enrolment_id, v_c\.rule_id, v_st\.met, jsonb_build_object\(/);
