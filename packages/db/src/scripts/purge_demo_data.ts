@@ -74,8 +74,10 @@
 //      mark), and a mentor with a login is never removed.
 //
 // So nothing goes WITH the listed rows except the seed's own unsubmitted
-// observation templates, and the dry run counts those. --apply writes one
-// audit_log row, demo_data.purged, naming what it removed.
+// observation templates, a removed teacher's programme enrolments, and the
+// lesson plans she never sent for approval (a teacher's delete takes those,
+// _post/028), and the dry run counts those. --apply writes one audit_log row,
+// demo_data.purged, naming what it removed.
 //
 // ── USE ──────────────────────────────────────────────────────────────────────
 //
@@ -340,16 +342,26 @@ async function plan(q: Exec): Promise<Plan> {
 
   // What goes with them, and what they leave pointing at nothing (ON DELETE
   // SET NULL). A listed teacher or school has no session, mark, class or
-  // learner -- any of those would have kept it -- so the seed's templates are
-  // all that is removed alongside.
+  // learner -- any of those would have kept it -- so the seed's templates, a
+  // teacher's enrolments and the lesson plans she never sent are all that is
+  // removed alongside. Those plans go with her by a trigger, not a foreign
+  // key (_post/028, teachers_drop_draft_plans): an unsent plan is hers alone,
+  // and with no owner it would be the programme's, readable by all staff. It
+  // takes their lessons, and unlinks any other teacher's session from one of
+  // them. A plan she has sent for approval stays, with no owner.
   const cyc = ids(doomedCycles);
   const tch = ids(doomedTeachers);
+  const unsent = sql`SELECT id FROM course_outlines WHERE owner_teacher_id IN (${tch}) AND approval_status = 'draft'`;
   const [also = {}] = await rowsOf(q, sql`
     SELECT
       (SELECT count(*) FROM observation_forms WHERE cycle_id IN (${cyc})
          AND submitted_by_user_id IS NULL)::int AS templates,
-      (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc}))::int AS unlinked_sessions,
-      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch}))::int AS unowned_outlines,
+      (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc})
+         OR outline_lesson_id IN (SELECT id FROM outline_lessons WHERE outline_id IN (${unsent})))::int AS unlinked_sessions,
+      (SELECT count(*) FROM (${unsent}) d)::int AS unsent_plans,
+      (SELECT count(*) FROM outline_lessons WHERE outline_id IN (${unsent}))::int AS unsent_plan_lessons,
+      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch})
+         AND approval_status <> 'draft')::int AS unowned_outlines,
       (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments,
       (SELECT count(*) FROM enrolment_completions WHERE enrolment_id IN
          (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS completions`);
@@ -386,9 +398,11 @@ function report(p: Plan): void {
     console.log(`    observation form templates  ${n(a.templates)}  unsubmitted, on the cycles above`);
     console.log(`    programme enrolments        ${n(a.enrolments)}  and their phase records, of the teachers above`);
     console.log(`    completion records          ${n(a.completions)}  on those enrolments`);
+    console.log(`    unsent lesson plans         ${n(a.unsent_plans)}  never sent for approval, of the teachers above`);
+    console.log(`    their lessons               ${n(a.unsent_plan_lessons)}  on those plans`);
     console.log("  and, kept but no longer linked to them:");
-    console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above`);
-    console.log(`    course outlines             ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
+    console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above, or to a lesson of an unsent plan`);
+    console.log(`    sent lesson plans           ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
   }
 
   // Everything below this heading is kept. (The purge tests read the listing
@@ -526,6 +540,8 @@ async function record(q: Exec, p: Plan): Promise<void> {
       enrolments: n(p.also.enrolments),
       completions: n(p.also.completions),
       unlinked_sessions: n(p.also.unlinked_sessions),
+      unsent_plans: n(p.also.unsent_plans),
+      unsent_plan_lessons: n(p.also.unsent_plan_lessons),
       unowned_outlines: n(p.also.unowned_outlines),
     },
     kept: {

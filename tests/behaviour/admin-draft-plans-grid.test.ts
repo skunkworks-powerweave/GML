@@ -179,6 +179,18 @@ test("an unsent plan and its lessons are not in the data grid, its CSV or its pi
       assert.deepEqual(byName.errors.map((e) => e.row), [2], JSON.stringify(byName));
       assert.match(byName.errors[0]!.message, /^outlineId: no record is named/, JSON.stringify(byName));
 
+      // The audit rows those writes left (on /admin/audit, for every
+      // administrator) hold what the administrator sent, never what the drafts
+      // hold: a missed update or delete records its own input, not the row.
+      const trail = async () =>
+        (await c.query(`SELECT action, metadata FROM audit_log WHERE entity_id = ANY($1::text[])`, [[w.draft, w.empty, w.lesson]])).rows;
+      for (let i = 0; i < 40 && (await trail()).length < 2; i++) await new Promise((done) => setTimeout(done, 50));
+      const written = await trail();
+      assert.ok(written.filter((r) => r.action === "admin.row.update.failed").length === 2, JSON.stringify(written));
+      for (const held of [n.draft, n.empty, n.lesson]) {
+        assert.ok(!JSON.stringify(written).includes(held), `the audit trail holds "${held}": ${JSON.stringify(written)}`);
+      }
+
       // The pickers, and a session's link to L: offered and named by nothing, so its id shows.
       const before = await references(w);
       assert.ok(before.outlines.includes(w.programme) && !before.outlines.includes(w.draft) && !before.outlines.includes(w.empty), "outline picker");
@@ -298,6 +310,8 @@ test("a grid or CSV write cannot link to an unsent plan or its lessons by id, no
 // in the grid or a CSV, and her session page then named the plan and lesson.
 // rowscope#2: an owner typed into the grid or a CSV collided with the hidden
 // draft's (owner, subject, grade, term) key, and the duplicate message said so.
+// The grid now writes programme outlines only; a sent plan written back exactly
+// as stored (a whole export imported again) is no write, and lands (review nit).
 
 /** /repo/outlines for the signed-in viewer, as text. */
 async function repoOutlines(q: string): Promise<string> {
@@ -388,7 +402,12 @@ test("deleting a teacher deletes her unsent plans and their lessons: none become
       const { deleteWarning } = await import("../../apps/web/src/admin/delete-effects.ts");
       const { teachers } = await import("@gml/db/schema");
       const warning = deleteWarning((await getTranslations("adminData")) as never, teachers) ?? "";
-      assert.match(warning, /her lesson plans sent for approval, left with no owner \(plans she never sent are deleted with her record\)/, warning);
+      // Her unsent plans among what the delete deletes; her sent ones among what stays, unlinked.
+      const stays = warning.indexOf("These stay, but lose their link to it: ");
+      assert.ok(stays > 0, warning);
+      assert.match(warning.slice(0, stays), /^Deleting it also deletes: .*\bthe lesson plans she never sent, with their lessons\b/, warning);
+      assert.match(warning.slice(stays), /\bher lesson plans sent for approval \(left with no owner\)/, warning);
+      assert.doesNotMatch(warning.slice(stays), /never sent|deleted/, `what stays is said to be deleted: ${warning}`);
     } finally {
       signIn(null);
       await f.cleanup();
@@ -515,6 +534,25 @@ test("the grid writes programme outlines only: an owner is refused in one senten
         assert.deepEqual(movedCsv.errors.map((e) => [e.row, e.message]), [[2, `ownerTeacherId: ${only}`]], JSON.stringify(movedCsv));
       }
       assert.deepEqual(await outlines(), before, "a refused write changed an outline");
+
+      // Her sent plan, written back exactly as stored, is no write: a whole export
+      // imported again lands, and so does her plan's edit form saved unchanged.
+      const exportLines = (await exported("course-outlines")).split(/\r?\n/);
+      const kept = exportLines.filter((line, i) => i === 0 || line.startsWith(`${sent},`) || line.startsWith(`${w.programme},`));
+      assert.equal(kept.length, 3, `the export's header, her sent plan and PO: ${JSON.stringify(kept)}`);
+      assert.ok(kept[0]!.includes("ownerTeacherId") && kept.some((l) => l.includes(w.teacher)), JSON.stringify(kept));
+      const again = await importCsv("course-outlines", kept.join("\n"));
+      assert.deepEqual(again.errors, [], JSON.stringify(again));
+      assert.equal(again.updated, 2, JSON.stringify(again));
+      const unchanged = await updateRowAction(undefined, form({ ...owned("6", "1", sentName), rowId: sent }));
+      assert.equal(unchanged.ok, true, `her sent plan's edit form, saved unchanged: ${JSON.stringify(unchanged)}`);
+      assert.deepEqual(await outlines(), before, "an unchanged write changed an outline");
+      // One changed cell on that line is still refused.
+      const renamedLine = kept.map((l) => (l.startsWith(`${sent},`) ? l.replace(sentName, `Renamed ${T}`) : l));
+      assert.notDeepEqual(renamedLine, kept);
+      const renamed = await importCsv("course-outlines", renamedLine.join("\n"));
+      assert.deepEqual(renamed.errors.map((e) => [e.row, e.message]), [[2 + kept.slice(1).findIndex((l) => l.startsWith(`${sent},`)), `ownerTeacherId: ${only}`]], JSON.stringify(renamed));
+      assert.deepEqual(await outlines(), before, "a renamed sent plan");
 
       // Nothing names the key's columns, and a programme outline is still added and changed.
       assert.ok(!/already exists|subjectId, grade, term/.test(JSON.stringify(results)), JSON.stringify(results));

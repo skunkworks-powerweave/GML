@@ -114,10 +114,21 @@ test("a teacher's delete, a session's new teacher and an outline's owner keep he
   assert.match(post, /CREATE TRIGGER teachers_drop_draft_plans\s+BEFORE DELETE ON public\.teachers\s+FOR EACH ROW/);
   assert.match(post, /owner_teacher_id = OLD\.id AND o\.approval_status = 'draft'\s+FOR UPDATE/);
   assert.match(post, /DELETE FROM public\.outline_lessons l WHERE l\.outline_id = ANY \(drafts\);\s+DELETE FROM public\.course_outlines o WHERE o\.id = ANY \(drafts\);/);
+  // Its self-check refuses a migrate that left the trigger off, wide, or open to PUBLIC.
+  for (const raised of [
+    "teachers_drop_draft_plans does not run before each teacher''s delete",
+    "teachers_drop_draft_plans does not keep to her drafts",
+    "PUBLIC may run teachers_drop_draft_plans",
+  ]) {
+    assert.ok(post.includes(`RAISE EXCEPTION '[_post/028] ${raised}';`), raised);
+  }
+  // The delete's confirmation says her unsent plans are deleted, among what the delete deletes.
+  assert.match(read("apps/web/src/admin/delete-effects.ts"), /\n  teachers: \["deleteEffects\.triggers\.unsentPlans"\],/);
   // rowscope#1: a session's lesson is judged again when its teacher changes.
   assert.match(read("apps/web/src/admin/references.ts"), /\n  sessions: \{ outlineLessonId: \["teacherId"\] \},/);
   // rowscope#2: the grid writes programme outlines only, whatever a hidden draft holds.
   const outlines = read("apps/web/src/admin/entities/course-outlines.ts");
-  assert.match(outlines, /named\(row\.ownerTeacherId\) \|\| named\(before\?\.ownerTeacherId\)/);
+  assert.match(outlines, /if \(before && named\(before\.ownerTeacherId\)\) \{\s+return FORM_FIELDS\.some\(\(k\) => comparable\(k, row\[k\]\) !== comparable\(k, before\[k\]\)\) \? refused : null;\s+\}\s+return named\(row\.ownerTeacherId\) \? refused : null;/);
+  assert.match(outlines, /\n  formFields: FORM_FIELDS,/, "her sent plan is compared over every field the grid writes");
   assert.match(outlines, /\n  validate: programmeOutlinesOnly,/);
 });

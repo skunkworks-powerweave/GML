@@ -16,7 +16,10 @@ import type { AdminDb, AdminEntity, AdminMessage } from "../types";
  * its owner removed included -- is refused in one sentence, judged from the
  * submitted and the stored row alone, before the database is asked: the same
  * answer whether or not a hidden draft holds that subject, grade and term.
- * Deleting her sent plan (a visible row) is unchanged.
+ * Her sent plan written back exactly as stored changes nothing and is let
+ * through, so a whole export imports again without one refused line per
+ * teacher plan (SX-SCOPE review); it is a visible row, and its own key, so
+ * nothing hidden can collide with it. Deleting her sent plan is unchanged.
  * Test: tests/behaviour/admin-draft-plans-grid.test.ts.
  */
 async function programmeOutlinesOnly(
@@ -25,9 +28,22 @@ async function programmeOutlinesOnly(
   before?: Record<string, unknown>,
 ): Promise<Record<string, AdminMessage> | null> {
   const named = (v: unknown) => v !== null && v !== undefined && v !== "";
-  return named(row.ownerTeacherId) || named(before?.ownerTeacherId)
-    ? { ownerTeacherId: { key: "validation.outlineProgrammeOnly" } }
-    : null;
+  const refused = { ownerTeacherId: { key: "validation.outlineProgrammeOnly" } };
+  if (before && named(before.ownerTeacherId)) {
+    return FORM_FIELDS.some((k) => comparable(k, row[k]) !== comparable(k, before[k])) ? refused : null;
+  }
+  return named(row.ownerTeacherId) ? refused : null;
+}
+
+/** The fields the grid's form and the CSV write. */
+const FORM_FIELDS: string[] = ["subjectId", "grade", "term", "name", "weeks", "sessionsCount", "ownerTeacherId", "status", "learningOutcomes"];
+
+/** A field's value as the write and the stored row both give it: empty as null, a list as JSON, an id in lower case. */
+function comparable(field: string, v: unknown): unknown {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "string" && field.endsWith("Id")) return v.toLowerCase();
+  return v;
 }
 
 export const courseOutlinesEntity: AdminEntity = {
@@ -63,7 +79,7 @@ export const courseOutlinesEntity: AdminEntity = {
     status: z.enum(["planned", "in_progress", "complete", "archived"]).default("planned"),
     learningOutcomes: z.array(z.string()).default([]),
   }),
-  formFields: ["subjectId", "grade", "term", "name", "weeks", "sessionsCount", "ownerTeacherId", "status", "learningOutcomes"],
+  formFields: FORM_FIELDS,
   validate: programmeOutlinesOnly,
   describeRow: (r) => `outline:${r.name ?? r.id}`,
 };

@@ -70,6 +70,32 @@ CREATE TRIGGER teachers_drop_draft_plans
 
 REVOKE EXECUTE ON FUNCTION public.teachers_drop_draft_plans() FROM PUBLIC;
 
+-- Self-check: the trigger runs before each teacher's delete, its function deletes
+-- her drafts only, and PUBLIC may not run it. (tgtype bits: 1 row, 2 before, 8 delete.)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger tg
+                  WHERE tg.tgrelid = 'public.teachers'::regclass
+                    AND tg.tgname = 'teachers_drop_draft_plans'
+                    AND NOT tg.tgisinternal
+                    AND tg.tgenabled <> 'D'
+                    AND tg.tgfoid = 'public.teachers_drop_draft_plans()'::regprocedure
+                    AND tg.tgtype & 1 = 1 AND tg.tgtype & 2 = 2 AND tg.tgtype & 8 = 8) THEN
+    RAISE EXCEPTION '[_post/028] teachers_drop_draft_plans does not run before each teacher''s delete';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc
+                  WHERE oid = 'public.teachers_drop_draft_plans()'::regprocedure
+                    AND prosrc LIKE '%o.owner_teacher_id = OLD.id AND o.approval_status = ''draft''%') THEN
+    RAISE EXCEPTION '[_post/028] teachers_drop_draft_plans does not keep to her drafts';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_proc p
+              WHERE p.oid = 'public.teachers_drop_draft_plans()'::regprocedure
+                AND (p.proacl IS NULL OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))) THEN
+    RAISE EXCEPTION '[_post/028] PUBLIC may run teachers_drop_draft_plans';
+  END IF;
+  RAISE NOTICE '[_post/028] a teacher''s delete takes her unsent plans';
+END $$;
+
 -- For the operator: outlines with no owner still in 'draft'. No screen makes
 -- one (the grid's outlines are approved as entered, a teacher's plan always
 -- names her, and the approvals queue never returns a plan to draft), so each is

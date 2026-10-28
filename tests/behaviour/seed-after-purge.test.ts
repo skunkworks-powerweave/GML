@@ -407,9 +407,21 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
   const dUsed = await r.add("teachers", { school_id: s, full_name: `Demo used ${id}`, phone: SEED_PHONES[8], active: false });
   const usedCycle = await r.add("observation_cycles", { code: usedCode, teacher_id: dUsed, kind: "baseline" });
   const subject = await r.add("subjects", { name: `Purge subject ${id}`, code: `PS${id}` });
+  // The idle demo teacher's lesson plans, written under a login since unlinked
+  // (a plan is no work the purge keeps a teacher for): one she never sent,
+  // with a lesson, which _post/028 deletes with her, and one sent for
+  // approval, which stays with no owner. The used teacher's session was linked
+  // to the unsent plan's lesson, and loses that link.
+  const unsentPlan = await r.add("course_outlines", {
+    subject_id: subject, grade: 5, term: 1, name: `Purge unsent plan ${id}`, owner_teacher_id: dIdle, approval_status: "draft",
+  });
+  const unsentLesson = await r.add("outline_lessons", { outline_id: unsentPlan, sequence: 1, title: `Purge unsent lesson ${id}` });
+  const sentPlan = await r.add("course_outlines", {
+    subject_id: subject, grade: 6, term: 1, name: `Purge sent plan ${id}`, owner_teacher_id: dIdle, approval_status: "pending",
+  });
   const cls = await r.add("classes", { school_id: s, grade: 5, stage: "Primary" });
   const session = await r.add("sessions", {
-    school_id: s, class_id: cls, subject_id: subject, teacher_id: dUsed, scheduled_date: "2026-09-01",
+    school_id: s, class_id: cls, subject_id: subject, teacher_id: dUsed, scheduled_date: "2026-09-01", outline_lesson_id: unsentLesson,
   });
   const ph = await r.add("phases", { label: `PR ${id}`, sequence: 902 });
   // The idle demo teacher's programme enrolment and its phase row (migration 0045): the
@@ -441,9 +453,9 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
     keep: {
       minted, reused, real, dFeedback, dMeeting, mLinked, mLinkedUnpaired, mMeeting, pFeedback, pMeeting, response, meeting,
       dLinked, linkedCycle, dDraft, pDraft, pairingDraft, dCycleDraft, draftCycle, cycleDraft,
-      dUsed, usedCycle, session, attendance, us, usClass, learner,
+      dUsed, usedCycle, session, attendance, us, usClass, learner, sentPlan,
     },
-    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase, completion },
+    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase, completion, unsentPlan, unsentLesson },
   };
 }
 
@@ -513,6 +525,15 @@ test(
           /^\s*completion records\s+1\b/m,
           `the dry run must count the completion record on that enrolment among the rows removed:\n${out}`,
         );
+        // A removed teacher's unsent plans go with her (_post/028), and are
+        // counted so; her sent plan stays, with no owner, and the session on
+        // the unsent plan's lesson loses that link (SX-SCOPE review).
+        const [goes = "", unlinked = ""] = removed.split(/^\s*and, kept but no longer linked to them:/m);
+        assert.match(goes, /^\s*unsent lesson plans\s+1\b/m, `the dry run must count the idle demo teacher's unsent plan among the rows removed:\n${out}`);
+        assert.match(goes, /^\s*their lessons\s+1\b/m, `and that plan's lesson:\n${out}`);
+        assert.match(unlinked, /^\s*sent lesson plans\s+1\s+lose their owner/m, `the dry run must say her sent plan stays with no owner:\n${out}`);
+        assert.match(unlinked, /^\s*sessions of other teachers\s+1\b/m, `the dry run must count the session that loses its lesson:\n${out}`);
+        assert.doesNotMatch(unlinked, /^\s*course outlines\s/m, `her unsent plan is not one that only loses its owner:\n${out}`);
 
         // A classroom session, an RTT mark, a class or a learner is someone's
         // work: it keeps its teacher or school, and the listing says so. It is
@@ -544,7 +565,8 @@ test(
           ["observation_cycles", w.gone.idleCycle], ["mentor_pairings", w.gone.pIdle], ["teachers", w.gone.dIdle],
           ["mentors", w.gone.mIdle], ["observation_forms", w.gone.template], ["schools", w.gone.ds],
           ["programme_enrolments", w.gone.enrolment], ["enrolment_phases", w.gone.enrolmentPhase],
-          ["enrolment_completions", w.gone.completion],
+          ["enrolment_completions", w.gone.completion], ["course_outlines", w.gone.unsentPlan],
+          ["outline_lessons", w.gone.unsentLesson],
         ]) {
           assert.ok(await exists(c, table!, rowId!), `a dry run must change nothing, but ${table} ${rowId} is gone`);
         }
@@ -603,6 +625,7 @@ test(
           ["learners", w.keep.learner, "a child's record at a demo school"],
           ["classes", w.keep.usClass, "that child's class"],
           ["schools", w.keep.us, `the demo school ${w.usedSchoolCode} they are at`],
+          ["course_outlines", w.keep.sentPlan, "the plan the removed demo teacher sent for approval"],
         ];
         for (const [table, rowId, what] of kept) {
           assert.ok(await exists(c, table, rowId), `${what} must be kept, but ${table} ${rowId} was deleted:\n${out}`);
@@ -617,10 +640,16 @@ test(
           ["programme_enrolments", w.gone.enrolment, "the removed demo teacher's programme enrolment"],
           ["enrolment_phases", w.gone.enrolmentPhase, "and its per-phase row"],
           ["enrolment_completions", w.gone.completion, "and the completion record on it"],
+          ["course_outlines", w.gone.unsentPlan, "the removed demo teacher's unsent plan (_post/028)"],
+          ["outline_lessons", w.gone.unsentLesson, "and its lesson"],
         ];
         for (const [table, rowId, what] of gone) {
           assert.ok(!(await exists(c, table, rowId)), `${what} must still be removed:\n${out}`);
         }
+        const plan = (await c.query(`SELECT owner_teacher_id, approval_status FROM course_outlines WHERE id = $1`, [w.keep.sentPlan])).rows[0];
+        assert.deepEqual(plan, { owner_teacher_id: null, approval_status: "pending" }, "her sent plan stays, with no owner");
+        const lesson = (await c.query(`SELECT outline_lesson_id FROM sessions WHERE id = $1`, [w.keep.session])).rows[0];
+        assert.deepEqual(lesson, { outline_lesson_id: null }, "the session on the unsent plan's lesson loses that link");
 
         // One audit row says what went, by id, so the trail shows a bulk
         // delete happened and of what. No one is signed in to a script.
@@ -641,6 +670,13 @@ test(
         }
         assert.equal((m.counts as Record<string, number>)?.templates, 1, `the audit row must count the templates: ${listed}`);
         assert.equal((m.counts as Record<string, number>)?.completions, 1, `the audit row must count the completion records: ${listed}`);
+        // The unsent plan deleted with her, apart from the sent one left with no owner.
+        const counts = m.counts as Record<string, number>;
+        assert.deepEqual(
+          [counts?.unsent_plans, counts?.unsent_plan_lessons, counts?.unowned_outlines, counts?.unlinked_sessions],
+          [1, 1, 1, 1],
+          `the audit row must count her unsent plan and its lesson apart from her sent plan: ${listed}`,
+        );
 
         const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
         assert.match(doc, /^\| `demo_data\.purged` \|/m, "docs/audit-actions.md must document demo_data.purged");

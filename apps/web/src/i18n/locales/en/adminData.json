@@ -1683,7 +1683,7 @@
         "school_id": "account requests naming it"
       },
       "course_outlines": {
-        "owner_teacher_id": "her lesson plans sent for approval, left with no owner (plans she never sent are deleted with her record)"
+        "owner_teacher_id": "her lesson plans sent for approval (left with no owner)"
       },
       "rtt_sessions": {
         "rtt_module_id": "RTT sessions on it"
@@ -1711,6 +1711,9 @@
       "certifications": {
         "source_enrolment_id": "certifications earned through it"
       }
+    },
+    "triggers": {
+      "unsentPlans": "the lesson plans she never sent, with their lessons"
     },
     "separator": "; "
   }
