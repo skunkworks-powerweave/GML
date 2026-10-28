@@ -29,7 +29,7 @@
 // language (adminData.references).
 
 import "server-only";
-import { and, asc, eq, getTableColumns, getTableName, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, getTableName, inArray, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { getTableConfig, type AnyPgTable, type PgColumn } from "drizzle-orm/pg-core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -592,8 +592,15 @@ export async function referenceLabels(
 // ── Naming a record in a CSV cell ──────────────────────────────────────────
 
 /**
- * A name as compared: trimmed, each run of whitespace (JavaScript's \s) one
- * space, case-folded. nameKeySql is the same folding in SQL.
+ * A name as compared in JavaScript: trimmed, each run of whitespace
+ * (JavaScript's \s) one space, case-folded by toLowerCase. nameKeySql takes
+ * the same whitespace in SQL, but its case-folding is Postgres' lower(), which
+ * differs on a few capitals (İ, a word-final Σ; in a C-locale database every
+ * capital outside ASCII). A match decided in SQL therefore folds both of its
+ * sides with nameKeySql, never this on one side and that on the other. Where
+ * rows read with nameKeySql are then compared with this (resolveReferenceNames,
+ * the grid CSV's duplicate check), both folds have to agree, so such a capital
+ * can make a name be missed, never matched by one fold alone.
  */
 export function nameKey(v: string): string {
   return v.trim().replace(/\s+/g, " ").toLowerCase();
@@ -612,12 +619,14 @@ export function nameKey(v: string): string {
 const NAME_SPACES = String.raw`[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+`;
 
 /**
- * nameKey in SQL, for a stored name: each run of NAME_SPACES one space, the
- * ends trimmed after that (so a leading or trailing no-break space goes too),
- * case-folded. Onboarding matches profiles with it (lib/programmes/onboarding.ts).
- * No index is built on this expression.
+ * A name as compared in SQL: each run of NAME_SPACES one space, the ends
+ * trimmed after that (so a leading or trailing no-break space goes too),
+ * case-folded by lower(). Onboarding (lib/programmes/onboarding.ts) and the
+ * roster match of an account request (lib/approvals/account-requests.ts) fold
+ * both the stored name and the one asked about with it, so the same text
+ * always matches itself. No index is built on this expression.
  */
-export const nameKeySql = (e: SQL | PgColumn): SQL<string> => sql<string>`lower(btrim(regexp_replace((${e})::text, ${NAME_SPACES}, ' ', 'g'), ' '))`;
+export const nameKeySql = (e: SQLWrapper): SQL<string> => sql<string>`lower(btrim(regexp_replace((${e})::text, ${NAME_SPACES}, ' ', 'g'), ' '))`;
 /** resolveReferenceNames' name for it. */
 const folded = nameKeySql;
 

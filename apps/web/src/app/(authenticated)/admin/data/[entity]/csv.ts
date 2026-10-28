@@ -28,7 +28,7 @@ import { keepDerivedCounts } from "@/admin/derived-counts";
 import { actorTransaction } from "@/admin/actor-transaction";
 import { requireRole } from "@/lib/guards";
 import { getActiveGrant } from "@/lib/gates";
-import { referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
+import { nameKeySql, referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
 import { recordAuditTx, withAudit, type AuditInput } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 
@@ -128,6 +128,14 @@ function sameRecord(key: readonly string[], a: Record<string, unknown>, b: Recor
  * each with the sentence to report (AdminEntity.duplicateKey). Stored rows are
  * read by the key's first field, in chunks, so a large roster costs a few
  * queries rather than one per line.
+ *
+ * They are read by nameKeySql (admin/references.ts), which takes as
+ * whitespace exactly what keyText does, so a name stored with a no-break space
+ * is read. Its case-folding is Postgres' lower(), which differs from
+ * toLowerCase on a few capitals (İ, a final Σ), so a stored row is read when
+ * its fold equals a line's value as keyText folds it or as nameKeySql folds
+ * it: the same text is always read, and keyText decides below (spec 172
+ * security review, SX-ONB follow-up).
  */
 async function likelyDuplicates(
   t: Translate,
@@ -137,9 +145,11 @@ async function likelyDuplicates(
 ): Promise<Map<number, string>> {
   const columns = getTableColumns(entity.table) as Record<string, AnyColumn>;
   const firstField = key[0]!;
-  const wanted = [...new Set(rows.map((r) => keyText(r.data[firstField])).filter(Boolean))];
+  const wanted = [...new Set(rows.map((r) => r.data[firstField]).filter((v) => keyText(v) !== "").map(String))];
   const stored = new Map<string, Array<Record<string, unknown>>>();
   for (let start = 0; start < wanted.length; start += ID_LOOKUP_CHUNK) {
+    const chunk = wanted.slice(start, start + ID_LOOKUP_CHUNK);
+    const read = [...new Set(chunk.map(keyText)), ...chunk.map((v) => nameKeySql(sql`${v}`))];
     const found = (await db
       .select(Object.fromEntries(["id", ...key].map((f) => [f, columns[f]!])) as never)
       .from(entity.table as never)
@@ -147,10 +157,7 @@ async function likelyDuplicates(
         // A row outside the entity's scope is no record to match (nor to name by its id).
         inScope(
           entity,
-          inArray(
-            sql`lower(regexp_replace(btrim(${columns[firstField]!}::text), '\\s+', ' ', 'g'))`,
-            wanted.slice(start, start + ID_LOOKUP_CHUNK),
-          ),
+          inArray(nameKeySql(columns[firstField]!), read),
         ),
       )) as Array<Record<string, unknown>>;
     for (const r of found) {

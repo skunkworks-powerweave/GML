@@ -8,11 +8,12 @@
 //              whose name an unlinked profile already has, is refused
 //              (ambiguousName). A conflict -- the login and the name and phone
 //              point at different profiles, a profile linked to another login
-//              -- is refused, never guessed. One folding on both sides: the
-//              row's name by admin/references.ts nameKey, the stored one by
-//              nameKeySql, which take the same characters as whitespace, so a
-//              name pasted with a no-break space matches (a new name is also
-//              stored with plain spaces: the grid's schema).
+//              -- is refused, never guessed. One function folds both sides:
+//              Postgres folds the row's name and the stored ones alike with
+//              admin/references.ts nameKeySql (matchKey), so a name pasted
+//              with a no-break space, or with a capital JavaScript and Postgres
+//              lower-case differently (İ, a final Σ), matches her stored self
+//              (a new name is also stored with plain spaces: the grid's schema).
 //   never      overwrites a stored profile, changes an existing login's role,
 //              or reactivates a profile, a login or an enrolment. A new login
 //              is a `member`; programme roles stay in the Programme staff grid.
@@ -26,10 +27,11 @@
 //   rows       checked first with the participants grid's own rules (its
 //              schema, fill-in and entityRowProblems), writing nothing. Each
 //              valid row is then applied in its own transaction, all or
-//              nothing: advisory locks on her e-mail and folded name serialise
-//              two uploads of one person, the lookups are made again under
-//              them, and a failure after her login was made removes the login
-//              again (lib/accounts.ts). One bad row never stops the others.
+//              nothing: advisory locks on her e-mail and her name as matched
+//              serialise two uploads of one person, the lookups are made again
+//              under them, and a failure after her login was made removes the
+//              login again (lib/accounts.ts). One bad row never stops the
+//              others.
 //   audit      `ascend_onboarding.row` in each row's transaction, with
 //              `admin.user.create` for a new login; one
 //              `ascend_onboarding.bulk_import` with the counts at the end
@@ -51,7 +53,7 @@ import { entityFilledColumns, entityRowProblems } from "@/admin/access";
 import { unescapeFormulaCell } from "@/admin/csv-safety";
 import { issueLine } from "@/admin/issues";
 import { problemsText, type Translate } from "@/admin/labels";
-import { nameKey, nameKeySql, resolveReferenceNames } from "@/admin/references";
+import { nameKeySql, resolveReferenceNames } from "@/admin/references";
 import type { RowLookups } from "@/admin/types";
 import { coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
@@ -116,6 +118,7 @@ export type OnboardingResult = {
 type Deps = { db: Db; admin: SupabaseClient };
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Line = { line: number; cells: Record<string, string> };
+/** `name` is her name as matched (matchKey). */
 type ValidRow = { line: number; fullName: string; email: string | null; name: string; phone: string | null; data: Record<string, unknown> };
 
 /** A refusal of one row, said with onboarding.error.<key>; `detail` is what Supabase said, passed on. */
@@ -175,6 +178,20 @@ function readFile(t: Translate, tData: Translate, csv: string): { lines: Line[] 
   }
   // Papa's row is the 0-based data row; the spreadsheet's line is that + 2 (the header is line 1).
   return { lines: parsed.data.map((cells, i) => ({ line: i + 2, cells })) };
+}
+
+/**
+ * A name as matched: its nameKeySql, worked out by Postgres. The stored names
+ * are folded by the same function, so the row, the lock it takes and the
+ * profiles it is compared with all agree, and the same text always matches
+ * itself. nameKey (JavaScript) takes the same whitespace but not the same
+ * capitals: toLowerCase and lower() disagree on İ and a word-final Σ, and in a
+ * C-locale database on every capital outside ASCII, so such a name once never
+ * matched its stored profile (spec 172 security review, SX-ONB follow-up).
+ */
+async function matchKey(conn: DbOrTx, name: string): Promise<string> {
+  const { rows } = await conn.execute<{ key: string }>(sql`SELECT ${nameKeySql(sql`${name}`)} AS key`);
+  return rows[0]!.key;
 }
 
 /**
@@ -262,7 +279,7 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
       continue;
     }
 
-    const name = nameKey(String(data.fullName));
+    const name = await matchKey(deps.db, String(data.fullName));
     const phone = typeof data.phone === "string" ? data.phone : null;
     const earlier = valid.find((r) => (email && r.email === email) || (phone && r.phone === phone && r.name === name));
     if (earlier) {
@@ -315,8 +332,10 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
   let foundId: string | null = null;
   try {
     return await deps.db.transaction(async (tx) => {
-      // Two uploads of one person wait for each other. Sorted, so two rows that
-      // share a lock take theirs in one order and never wait in a cycle.
+      // Two uploads of one person wait for each other: the name is her name as
+      // matched (matchKey), so two spellings the match takes for one name share
+      // a lock. Sorted, so two rows that share a lock take theirs in one order
+      // and never wait in a cycle.
       const keys = [`onboard:name:${row.name}`, ...(row.email ? [`onboard:email:${row.email}`] : [])].sort();
       for (const key of keys) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
 

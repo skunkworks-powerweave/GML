@@ -268,6 +268,45 @@ test("a teacher request links the unlinked roster row with her name and phone nu
   }
 });
 
+// The roster match folds both names with one function, admin/references.ts
+// nameKeySql. It once folded the request's name in JavaScript and the roster's
+// in Postgres, with Postgres' own \s, which leaves out the no-break spaces: a
+// roster row pasted with one was never her, and a name with a capital the two
+// lower-case differently (İ, a final Σ) was never her even written the same
+// way, so a second teacher record was made (spec 172 security review, SX-ONB
+// follow-up). A plain space and a plain capital first, as the controls.
+test("a roster row whose name holds a no-break space, or a capital JavaScript and Postgres lower-case differently, is linked like any other", { skip }, async (tt) => {
+  for (const [label, roster, asked] of [
+    ["ascii", "Tsering  Dolma ", "Tsering Dolma"],
+    ["nbsp", "Tsering Dolma", "Tsering Dolma"],
+    ["nnbsp", "Tsering Dolma", "Tsering Dolma"],
+    ["figure", "Tsering Dolma", "Tsering Dolma"],
+    ["bom", "﻿Tsering Dolma", "Tsering Dolma"],
+    ["ascii-capital", "Ilkay Dolma", "Ilkay Dolma"],
+    ["dotted-I", "İlkay Dolma", "İlkay Dolma"],
+    ["final-sigma", "ΝΙΚΟΛΑΣ Dolma", "ΝΙΚΟΛΑΣ Dolma"],
+  ] as const) {
+    await tt.test(label, async () => {
+      const f = fixture(pg, tag("an"));
+      try {
+        const w = await world(f, tag("anw"));
+        await pg.query(`UPDATE account_requests SET full_name = $2 WHERE id = $1`, [w.requestId, `${asked} ${w.t}`]);
+        const rosterId = await f.row("teachers", { school_id: w.school, full_name: `${roster} ${w.t}`, phone: "098765 43210" });
+        as(w.padmin, "programme_admin");
+        const r = await decide(w.approvalId, "approved");
+        assert.equal(r.decided, "approved", JSON.stringify(r));
+        const login = fakeUser(w.email)!;
+        const { rows } = await pg.query(`SELECT id, user_id FROM teachers WHERE school_id = $1`, [w.school]);
+        assert.deepEqual(rows, [{ id: rosterId, user_id: login.id }], `${label}: her roster row is now her login's, and no second record was made`);
+        assert.equal((await approvedAudit(w.requestId))[0].metadata.teacherRecord, "linked", label);
+      } finally {
+        signIn(null);
+        await f.cleanup();
+      }
+    });
+  }
+});
+
 test("two roster rows with her name and number are ambiguous: a new record is made and neither is linked", { skip }, async () => {
   const f = fixture(pg, tag("ab"));
   try {

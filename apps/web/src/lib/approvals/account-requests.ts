@@ -32,6 +32,7 @@ import { randomInt } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { accountRequests, approvals, schools, teachers, users, type ApprovalItemType } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
+import { nameKeySql } from "@/admin/references";
 import { linkAccountToRecord } from "@/app/(authenticated)/admin/users/link";
 import { recordAudit } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
@@ -355,9 +356,11 @@ export async function approveAccountRequest(
         // name (case and spacing aside) is her. None or several: a new row. The
         // request form is public and checks neither, and a school or family
         // phone can be shared: number and school alone would hand one
-        // teacher's records to whoever asked with them.
+        // teacher's records to whoever asked with them. Both names are folded
+        // by one function, admin/references.ts nameKeySql, so a roster name
+        // pasted with a no-break space, or with a capital JavaScript and
+        // Postgres lower-case differently (İ, a final Σ), is still hers.
         const digits = (request.phone ?? "").replace(/\D/g, "");
-        const name = request.fullName.trim().replace(/\s+/g, " ").toLowerCase();
         const roster =
           digits.length < 10
             ? []
@@ -370,7 +373,7 @@ export async function approveAccountRequest(
                     eq(teachers.active, true),
                     isNull(teachers.userId),
                     sql`regexp_replace(coalesce(${teachers.phone}, ''), '[^0-9]', '', 'g') LIKE ${"%" + digits.slice(-10)}`,
-                    sql`lower(regexp_replace(btrim(${teachers.fullName}), '\\s+', ' ', 'g')) = ${name}`,
+                    eq(nameKeySql(teachers.fullName), nameKeySql(sql`${request.fullName}`)),
                   ),
                 )
                 .limit(2);
