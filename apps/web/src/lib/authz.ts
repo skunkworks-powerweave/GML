@@ -190,30 +190,39 @@ export async function sessionVideoAccess(actor: Actor, sessionId: string): Promi
  *
  * Your own upload is yours to open, list and play without a section password
  * (see the gate notes below) -- while you still hold a role that owns the
- * surface it belongs to. The surfaces that take observation, classroom,
- * mentorship and teach-back videos (/uploads, /videos, /observation,
- * /mentorship, /rtt) are the legacy roles' (LEGACY_ROLES). A teacher whose
- * teachers row is deactivated but who keeps her login through a programme role
- * is `member` (BQ-20, approved as AP-C: an inactive record denies that record's
- * surfaces), so the lesson recordings she uploaded as a teacher close with her
- * record; the context checks below decide for her as for anyone else, and
- * refuse a member. A `generic` video stays admin-and-sender whatever the
- * sender's role: that is a kept login's credited WhatsApp clip, attached to
- * nothing (decisions.md BQ-20).
+ * surface it was made on. Every page that uploads or shows a video (/uploads,
+ * /videos and its Upload button, /observation, /mentorship, /rtt) admits the
+ * legacy roles only (LEGACY_ROLES, proxy.ts). A teacher or mentor whose own
+ * record is deactivated but who keeps her login through a programme role is
+ * `member` (BQ-20, approved as AP-C: an inactive record denies that record's
+ * surfaces; area 1 C.3 closes /videos and /uploads to her). So every video she
+ * uploaded there closes with her record -- a lesson recording she filed as
+ * `generic`, attached to nothing, included -- and the context checks below
+ * decide for her as for anyone else, and refuse a member.
+ *
+ * The one video the plan leaves a member is the WhatsApp clip she sends,
+ * credited to her and attached to nothing (decisions.md BQ-20; area 1 C.2):
+ * `generic`, source `whatsapp`, admin-and-sender. That is all a non-legacy
+ * uploader keeps. The row does not record the role she sent it as, so a
+ * WhatsApp clip that stayed generic while she was still a teacher (no code, or
+ * a code refused) is kept with it.
  *
  * One rule, in all four places -- the single-video check, the gate, the list
  * predicate and the locked-section scope -- so a list never offers a video the
  * single-video check would refuse.
  */
-function uploaderKeeps(actor: Actor, video: { contextType: string; submittedByUserId: string | null }): boolean {
+type OwnUpload = { contextType: string; source: string; submittedByUserId: string | null };
+
+function uploaderKeeps(actor: Actor, video: OwnUpload): boolean {
   if (!video.submittedByUserId || video.submittedByUserId !== actor.id) return false;
-  return hasAnyRole(actor.role, LEGACY_ROLES) || video.contextType === "generic";
+  return hasAnyRole(actor.role, LEGACY_ROLES) || (video.contextType === "generic" && video.source === "whatsapp");
 }
 
 /** uploaderKeeps as a WHERE predicate: the actor's own uploads that she still holds. */
 function ownUploadsKept(actor: Actor): SQL {
   const own = eq(videoSubmissions.submittedByUserId, actor.id);
-  return hasAnyRole(actor.role, LEGACY_ROLES) ? own : (and(own, eq(videoSubmissions.contextType, "generic")) as SQL);
+  if (hasAnyRole(actor.role, LEGACY_ROLES)) return own;
+  return and(own, eq(videoSubmissions.contextType, "generic"), eq(videoSubmissions.source, "whatsapp")) as SQL;
 }
 
 /**
@@ -279,7 +288,8 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
 
     default:
       // generic carries no ownership edge we can verify, so it stays
-      // admin-or-submitter only. Widen deliberately, never by default.
+      // admin-or-submitter only (uploaderKeeps says which submitters).
+      // Widen deliberately, never by default.
       break;
   }
 
@@ -430,10 +440,7 @@ export function videoGateSlug(contextType: string): VideoGateSlug | null {
  * The section `actor` must unlock before this video may be served, or null.
  * Call after assertCanAccessVideo, with the row it returned.
  */
-export async function videoGateRequired(
-  actor: Actor,
-  video: { contextType: string; submittedByUserId: string | null },
-): Promise<VideoGateSlug | null> {
+export async function videoGateRequired(actor: Actor, video: OwnUpload): Promise<VideoGateSlug | null> {
   const slug = videoGateSlug(video.contextType);
   if (!slug) return null;
   if (uploaderKeeps(actor, video)) return null;
