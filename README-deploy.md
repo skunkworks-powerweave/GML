@@ -464,12 +464,16 @@ That is a **dry run** — it lists every cycle, pairing, teacher, mentor and
 school it would remove, and every candidate it would keep and why, and changes
 nothing. Under the list it counts the unsubmitted observation templates that
 go with the removed cycles (the three the seed hangs on `OBS-2026-001`), and
-the sessions and course outlines that stay but lose their link to a removed
-cycle or teacher. Read the list before adding `--apply` to commit, which runs
-in a single transaction, removes exactly what the list names, and writes one
-`demo_data.purged` row to the audit log naming it. If a draft, a classroom
-session, an RTT mark, a class or a learner is entered on one of the listed rows
-while it runs, it stops and removes nothing.
+the lesson plans a removed teacher never sent for approval, with their
+lessons: a teacher's delete takes those with her (`_post/028`), since a plan
+with no owner would be the programme's, readable by all staff. It also counts
+what stays but loses its link: sessions on a removed cycle or on a lesson of
+one of those unsent plans, and the plans a removed teacher sent for approval,
+which stay with no owner. Read the list before adding `--apply` to commit,
+which runs in a single transaction, removes exactly what the list names and
+counts, and writes one `demo_data.purged` row to the audit log naming it. If a
+draft, a classroom session, an RTT mark, a class or a learner is entered on one
+of the listed rows while it runs, it stops and removes nothing.
 
 Three things it does deliberately:
 
@@ -858,9 +862,27 @@ under `$BACKUP_S3_BUCKET/storage/`.
 4. Re-run the dashboard steps in §2.2 — **hooks and settings are not in the
    dump.**
 5. Point `DATABASE_URL` and the Supabase keys at the restored project, redeploy.
-   The redeploy's migrate step re-grants what `--no-acl` dropped
-   (`_post/always/002_privileges.sql`: GoTrue's EXECUTE on the access-token
-   hook, `authenticated`'s access to the upload check, the audit_log revokes).
+   `--no-acl` drops every grant and every revoke, and the restored migration
+   ledger says the files that made them have run, so migrate does not run them
+   again. Its every-deploy lane puts them back: `_post/always/001` shuts every
+   table to the API roles (RLS on, their grants revoked), and
+   `_post/always/002_privileges.sql` restores GoTrue's EXECUTE on the
+   access-token hook, `authenticated`'s access to the upload check, the
+   audit_log revokes (UPDATE, DELETE and TRUNCATE, from PUBLIC and, on
+   Supabase, from anon, authenticated and service_role), and takes EXECUTE on
+   every function in `public` away from PUBLIC, anon and authenticated (after
+   the restore PUBLIC may run each of them; the deploy log names each one it
+   locks). Supabase's `service_role`, the trusted server key, keeps the
+   EXECUTE the platform's default privileges give it. Then run the catalog
+   check in the migrate image:
+
+   ```bash
+   docker compose run --rm --no-deps migrate pnpm exec tsx scripts/catalog-check.ts > /dev/null
+   ```
+
+   It only reads, and exits 1 while PUBLIC may still run any of the app's
+   functions (`[catalog] INVARIANT appFunctionsExecutableByPublic: n`); a
+   redeploy that finished leaves that at 0.
 
 Step 4 is the one people miss. A perfectly restored database with no
 access-token hook is a site nobody can log into.

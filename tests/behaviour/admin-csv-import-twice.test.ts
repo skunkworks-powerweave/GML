@@ -285,3 +285,54 @@ test("classroom sessions, reading material, tests and the RTT lists imported twi
     }
   });
 });
+
+// ── a name as a spreadsheet or a web page wrote it ───────────────────────────
+//
+// The check reads stored rows by the key's first field in SQL and compares
+// them in JavaScript. Its SQL fold once followed Postgres' own \s, which leaves
+// out the no-break spaces, so a mentor stored as pasted (U+00A0, U+202F, U+2007,
+// U+FEFF) was never read again and the same line was added a second time; and
+// a name with a capital JavaScript and Postgres lower-case differently (İ, a
+// final Σ) was not found even written the same way (spec 172 security review,
+// SX-ONB follow-up). A plain space and a plain capital first, as the controls.
+
+test("a stored name holding a no-break space, or a capital JavaScript and Postgres lower-case differently, is found by the duplicate check", { skip }, async (tt) => {
+  await withClient(async (c) => {
+    const t = tag("twice-names");
+    const f = fixture(c, t);
+    try {
+      f.defer(`DELETE FROM mentors WHERE name LIKE $1`, [`%${t}%`]);
+      actAs(await f.user("super_admin", "sadmin"), "super_admin");
+      const { importCsv } = await csvModule();
+      for (const [label, sp] of [
+        ["ascii", " "],
+        ["nbsp", "\u00a0"],
+        ["nnbsp", "\u202f"],
+        ["figure", "\u2007"],
+        ["bom", "\ufeff"],
+      ] as const) {
+        await tt.test(label, async () => {
+          // As the grid or an older import kept a pasted name, the ends too.
+          await c.query(`INSERT INTO mentors (name) VALUES ($1)`, [`${sp}Padma${sp}Lhamo ${label} ${t}${sp}`]);
+          const again = await importCsv("mentors", [`name,bio`, `Padma Lhamo ${label} ${t},Phonics`].join("\n"));
+          assertReportedAsExisting(`mentors ${label}`, 1, again);
+          assert.equal(await count(f, `SELECT count(*)::int AS n FROM mentors WHERE name LIKE $1`, [`%Lhamo ${label} ${t}%`]), 1, label);
+        });
+      }
+      for (const [label, first] of [
+        ["ascii-capital", "Ilkay"],
+        ["dotted-I", "\u0130lkay"],
+        ["final-sigma", "\u039d\u0399\u039a\u039f\u039b\u0391\u03a3"],
+      ] as const) {
+        await tt.test(label, async () => {
+          const { first: once, second } = await twice("mentors", [`name,bio`, `${first} Lhamo ${label} ${t},Phonics`].join("\n"));
+          assert.equal(once.inserted, 1, JSON.stringify(once));
+          assertReportedAsExisting(`mentors ${label}`, 1, second);
+          assert.equal(await count(f, `SELECT count(*)::int AS n FROM mentors WHERE name LIKE $1`, [`%Lhamo ${label} ${t}`]), 1, label);
+        });
+      }
+    } finally {
+      await f.cleanup();
+    }
+  });
+});

@@ -939,6 +939,7 @@
       "twoProfiles": "Two profiles have this name and phone. Link her login by hand on her profile page.",
       "rowFailed": "This row could not be saved. {outcome}",
       "unnamedColumn": "Column {position} has no name: remove it from the file.",
+      "nulCharacter": "The {column} cell holds a hidden null character (U+0000), which cannot be saved. Retype that cell.",
       "profileLeftBehind": "The account for {email} could not be removed and stays on Users, inactive. Ask IT to remove it before uploading this row again."
     }
   },

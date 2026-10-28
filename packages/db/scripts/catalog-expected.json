@@ -27,7 +27,9 @@
     "023_designation_text.sql",
     "024_rtt_enrolment.sql",
     "025_completion_rules.sql",
-    "026_completion_lapse_sweep.sql"
+    "026_completion_lapse_sweep.sql",
+    "027_completion_lapse_guard.sql",
+    "028_teacher_draft_plans.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
