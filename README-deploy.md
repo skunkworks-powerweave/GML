@@ -858,9 +858,27 @@ under `$BACKUP_S3_BUCKET/storage/`.
 4. Re-run the dashboard steps in §2.2 — **hooks and settings are not in the
    dump.**
 5. Point `DATABASE_URL` and the Supabase keys at the restored project, redeploy.
-   The redeploy's migrate step re-grants what `--no-acl` dropped
-   (`_post/always/002_privileges.sql`: GoTrue's EXECUTE on the access-token
-   hook, `authenticated`'s access to the upload check, the audit_log revokes).
+   `--no-acl` drops every grant and every revoke, and the restored migration
+   ledger says the files that made them have run, so migrate does not run them
+   again. Its every-deploy lane puts them back: `_post/always/001` shuts every
+   table to the API roles (RLS on, their grants revoked), and
+   `_post/always/002_privileges.sql` restores GoTrue's EXECUTE on the
+   access-token hook, `authenticated`'s access to the upload check, the
+   audit_log revokes (UPDATE, DELETE and TRUNCATE, from PUBLIC and, on
+   Supabase, from anon, authenticated and service_role), and takes EXECUTE on
+   every function in `public` away from PUBLIC, anon and authenticated (after
+   the restore PUBLIC may run each of them; the deploy log names each one it
+   locks). Supabase's `service_role`, the trusted server key, keeps the
+   EXECUTE the platform's default privileges give it. Then run the catalog
+   check in the migrate image:
+
+   ```bash
+   docker compose run --rm --no-deps migrate pnpm exec tsx scripts/catalog-check.ts > /dev/null
+   ```
+
+   It only reads, and exits 1 while PUBLIC may still run any of the app's
+   functions (`[catalog] INVARIANT appFunctionsExecutableByPublic: n`); a
+   redeploy that finished leaves that at 0.
 
 Step 4 is the one people miss. A perfectly restored database with no
 access-token hook is a site nobody can log into.
