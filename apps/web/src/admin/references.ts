@@ -29,7 +29,7 @@
 // language (adminData.references).
 
 import "server-only";
-import { and, asc, eq, getTableColumns, getTableName, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, getTableName, inArray, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { getTableConfig, type AnyPgTable, type PgColumn } from "drizzle-orm/pg-core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -591,12 +591,44 @@ export async function referenceLabels(
 
 // ── Naming a record in a CSV cell ──────────────────────────────────────────
 
-/** A name as compared: trimmed, runs of spaces collapsed, case-folded (the same folding as the SQL below). */
+/**
+ * A name as compared in JavaScript: trimmed, each run of whitespace
+ * (JavaScript's \s) one space, case-folded by toLowerCase. nameKeySql takes
+ * the same whitespace in SQL, but its case-folding is Postgres' lower(), which
+ * differs on a few capitals (İ, a word-final Σ; in a C-locale database every
+ * capital outside ASCII). A match decided in SQL therefore folds both of its
+ * sides with nameKeySql, never this on one side and that on the other. Where
+ * rows read with nameKeySql are then compared with this (resolveReferenceNames,
+ * the grid CSV's duplicate check), both folds have to agree, so such a capital
+ * can make a name be missed, never matched by one fold alone.
+ */
 export function nameKey(v: string): string {
   return v.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-const folded = (e: SQL): SQL<string> => sql<string>`lower(regexp_replace(btrim((${e})::text), '\\s+', ' ', 'g'))`;
+/**
+ * What nameKey takes as whitespace, spelled out for Postgres: exactly
+ * JavaScript's \s, the set trim() strips. Postgres' own \s and [[:space:]]
+ * follow the database's locale and differ by platform (glibc and musl leave
+ * out the no-break spaces U+00A0, U+2007, U+202F and U+FEFF, musl U+1680 too
+ * and adds U+0085, the C locale has ASCII alone), so a name pasted with a
+ * no-break space never matched its stored self (spec 172 security review,
+ * onboarding#0).
+ * tests/behaviour/ascend-onboarding.test.ts compares every code point.
+ */
+const NAME_SPACES = String.raw`[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+`;
+
+/**
+ * A name as compared in SQL: each run of NAME_SPACES one space, the ends
+ * trimmed after that (so a leading or trailing no-break space goes too),
+ * case-folded by lower(). Onboarding (lib/programmes/onboarding.ts) and the
+ * roster match of an account request (lib/approvals/account-requests.ts) fold
+ * both the stored name and the one asked about with it, so the same text
+ * always matches itself. No index is built on this expression.
+ */
+export const nameKeySql = (e: SQLWrapper): SQL<string> => sql<string>`lower(btrim(regexp_replace((${e})::text, ${NAME_SPACES}, ' ', 'g'), ' '))`;
+/** resolveReferenceNames' name for it. */
+const folded = nameKeySql;
 
 /** Names looked up per query: a bind parameter each, well under Postgres' 65,535. */
 const NAME_LOOKUP_CHUNK = 10_000;

@@ -49,6 +49,15 @@ export function normalisePhone(raw: string): string | null {
 
 const year = z.coerce.number().int().min(1950).max(2100);
 
+/**
+ * A person's name as stored, by the grid, a CSV and onboarding alike: each run
+ * of whitespace one space, the ends trimmed. JavaScript's \s, the characters
+ * admin/references.ts nameKey and nameKeySql fold, so a name pasted from Word
+ * or a spreadsheet with a no-break space (U+00A0, U+202F, U+2007) or a U+FEFF
+ * is stored as it reads (spec 172 security review, onboarding#0).
+ */
+const personName = z.preprocess((v) => (typeof v === "string" ? v.replace(/\s+/g, " ") : v), z.string().trim().min(2).max(160));
+
 /** The logins a participant may hold: a member (an ASCEND leader) or a teacher (a headmaster also in RTT); never an admin's. */
 export const ASCEND_LOGIN_ROLES: RoleName[] = ["member", "teacher"];
 
@@ -120,7 +129,7 @@ export const ascendParticipantsEntity: AdminEntity = {
     .object({
       // Optional: a profile can exist before her login does (BQ-22).
       userId: z.string().uuid().optional().nullable(),
-      fullName: z.string().trim().min(2).max(160),
+      fullName: personName,
       hindiName: z.string().trim().max(160).optional().nullable(),
       phone: z
         .preprocess(

@@ -8,7 +8,12 @@
 //              whose name an unlinked profile already has, is refused
 //              (ambiguousName). A conflict -- the login and the name and phone
 //              point at different profiles, a profile linked to another login
-//              -- is refused, never guessed.
+//              -- is refused, never guessed. One function folds both sides:
+//              Postgres folds the row's name and the stored ones alike with
+//              admin/references.ts nameKeySql (matchKey), so a name pasted
+//              with a no-break space, or with a capital JavaScript and Postgres
+//              lower-case differently (İ, a final Σ), matches her stored self
+//              (a new name is also stored with plain spaces: the grid's schema).
 //   never      overwrites a stored profile, changes an existing login's role,
 //              or reactivates a profile, a login or an enrolment. A new login
 //              is a `member`; programme roles stay in the Programme staff grid.
@@ -22,10 +27,12 @@
 //   rows       checked first with the participants grid's own rules (its
 //              schema, fill-in and entityRowProblems), writing nothing. Each
 //              valid row is then applied in its own transaction, all or
-//              nothing: advisory locks on her e-mail and folded name serialise
-//              two uploads of one person, the lookups are made again under
-//              them, and a failure after her login was made removes the login
-//              again (lib/accounts.ts). One bad row never stops the others.
+//              nothing: advisory locks on her e-mail and her name as matched
+//              serialise two uploads of one person, the lookups are made again
+//              under them, and a failure after her login was made removes the
+//              login again (lib/accounts.ts). One bad row never stops the
+//              others: a cell holding a NUL (U+0000), which a Postgres text
+//              cannot hold, refuses its line before any query (nulColumn).
 //   audit      `ascend_onboarding.row` in each row's transaction, with
 //              `admin.user.create` for a new login; one
 //              `ascend_onboarding.bulk_import` with the counts at the end
@@ -37,7 +44,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import Papa from "papaparse";
-import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ascendParticipants, cohorts, programmeEnrolments, programmes, users } from "@gml/db/schema";
@@ -47,7 +54,7 @@ import { entityFilledColumns, entityRowProblems } from "@/admin/access";
 import { unescapeFormulaCell } from "@/admin/csv-safety";
 import { issueLine } from "@/admin/issues";
 import { problemsText, type Translate } from "@/admin/labels";
-import { nameKey, resolveReferenceNames } from "@/admin/references";
+import { nameKeySql, resolveReferenceNames } from "@/admin/references";
 import type { RowLookups } from "@/admin/types";
 import { coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
@@ -112,6 +119,7 @@ export type OnboardingResult = {
 type Deps = { db: Db; admin: SupabaseClient };
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Line = { line: number; cells: Record<string, string> };
+/** `name` is her name as matched (matchKey). */
 type ValidRow = { line: number; fullName: string; email: string | null; name: string; phone: string | null; data: Record<string, unknown> };
 
 /** A refusal of one row, said with onboarding.error.<key>; `detail` is what Supabase said, passed on. */
@@ -124,9 +132,6 @@ class RowRefused extends Error {
     super(key);
   }
 }
-
-/** A name as compared, in SQL: the folding of admin/references.ts nameKey. */
-const folded = (e: SQL | typeof ascendParticipants.fullName): SQL<string> => sql<string>`lower(regexp_replace(btrim(${e}), '\\s+', ' ', 'g'))`;
 
 function tally(rows: readonly RowReport[]): Record<RowOutcome, number> {
   const counts: Record<RowOutcome, number> = { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 0, error: 0 };
@@ -177,6 +182,32 @@ function readFile(t: Translate, tData: Translate, csv: string): { lines: Line[] 
 }
 
 /**
+ * A name as matched: its nameKeySql, worked out by Postgres. The stored names
+ * are folded by the same function, so the row, the lock it takes and the
+ * profiles it is compared with all agree, and the same text always matches
+ * itself. nameKey (JavaScript) takes the same whitespace but not the same
+ * capitals: toLowerCase and lower() disagree on İ and a word-final Σ, and in a
+ * C-locale database on every capital outside ASCII, so such a name once never
+ * matched its stored profile (spec 172 security review, SX-ONB follow-up).
+ */
+async function matchKey(conn: DbOrTx, name: string): Promise<string> {
+  const { rows } = await conn.execute<{ key: string }>(sql`SELECT ${nameKeySql(sql`${name}`)} AS key`);
+  return rows[0]!.key;
+}
+
+/**
+ * The first column of a line whose cell holds a NUL (U+0000), or undefined.
+ * Nothing on the way drops one (Papa, the cell's trim, the name's whitespace),
+ * and a Postgres text cannot hold one, so a query carrying it fails: the
+ * lookup of the file's places or the name's match (matchKey) would stop the
+ * whole file. Such a line is refused before any query instead (spec 172
+ * security review, SX-ONB follow-up 2).
+ */
+function nulColumn(cells: Record<string, string>): string | undefined {
+  return ONBOARDING_COLUMNS.find((column) => typeof cells[column] === "string" && cells[column].includes("\u0000"));
+}
+
+/**
  * Each line checked with the grid's own rules, writing nothing: the rows to
  * apply, and the lines refused, each with its sentence.
  */
@@ -191,6 +222,7 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
   // The place names the file uses, one query per column.
   const wanted: Record<string, Set<string>> = {};
   for (const { cells } of lines) {
+    if (nulColumn(cells)) continue; // refused below; its places are not looked up
     for (const [column, field] of Object.entries(PLACE_FIELD)) {
       const v = cell(cells, column);
       if (v && !isUuid(v)) (wanted[field] ??= new Set()).add(v);
@@ -207,6 +239,11 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
     const fullName = cell(cells, "fullName");
     const email = cell(cells, "email").toLowerCase() || null;
     const refuse = (message: string) => void errors.push({ line, fullName, email, outcome: "error", message });
+    const nul = nulColumn(cells);
+    if (nul) {
+      refuse(t("onboarding.error.nulCharacter", { column: nul }));
+      continue;
+    }
     if (email && !EMAIL.test(email)) {
       refuse(t("onboarding.error.emailInvalid"));
       continue;
@@ -261,7 +298,7 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
       continue;
     }
 
-    const name = nameKey(String(data.fullName));
+    const name = await matchKey(deps.db, String(data.fullName));
     const phone = typeof data.phone === "string" ? data.phone : null;
     const earlier = valid.find((r) => (email && r.email === email) || (phone && r.phone === phone && r.name === name));
     if (earlier) {
@@ -314,8 +351,10 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
   let foundId: string | null = null;
   try {
     return await deps.db.transaction(async (tx) => {
-      // Two uploads of one person wait for each other. Sorted, so two rows that
-      // share a lock take theirs in one order and never wait in a cycle.
+      // Two uploads of one person wait for each other: the name is her name as
+      // matched (matchKey), so two spellings the match takes for one name share
+      // a lock. Sorted, so two rows that share a lock take theirs in one order
+      // and never wait in a cycle.
       const keys = [`onboard:name:${row.name}`, ...(row.email ? [`onboard:email:${row.email}`] : [])].sort();
       for (const key of keys) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
 
@@ -338,7 +377,7 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
         ? await tx
             .select(profileColumns)
             .from(ascendParticipants)
-            .where(and(eq(folded(ascendParticipants.fullName), row.name), eq(ascendParticipants.phone, row.phone)))
+            .where(and(eq(nameKeySql(ascendParticipants.fullName), row.name), eq(ascendParticipants.phone, row.phone)))
             .for("update")
         : [];
       if (byKey.length > 1) throw new RowRefused("twoProfiles");
@@ -351,7 +390,7 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
         const [near] = await tx
           .select({ id: ascendParticipants.id })
           .from(ascendParticipants)
-          .where(and(eq(folded(ascendParticipants.fullName), row.name), isNull(ascendParticipants.userId)))
+          .where(and(eq(nameKeySql(ascendParticipants.fullName), row.name), isNull(ascendParticipants.userId)))
           .limit(1);
         if (near) throw new RowRefused("ambiguousName");
       }

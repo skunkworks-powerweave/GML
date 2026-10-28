@@ -8,13 +8,22 @@
 //     an unknown column, a column named like a password, no rows or more than
 //     200 refuse it whole, and nothing is written;
 //   - each line is checked with the participants grid's own rules, and its
-//     error is said in the admin's language (en, hi, bo);
+//     error is said in the admin's language (en, hi, bo); a cell holding a
+//     NUL (U+0000), which a Postgres text cannot hold, refuses its own line by
+//     its column, and never the file;
 //   - matching is by e-mail, else by name and phone, never by a name alone; a
 //     conflict is refused, never guessed; a stored profile, an existing
 //     login's role, an inactive profile and a withdrawn enrolment are never
 //     changed; a new login is an active `member` with must_change_password;
 //   - uploading the file again changes nothing, and two uploads of it at once
 //     make one login, one profile and one enrolment per person;
+//   - a name is compared by one function on both sides, nameKeySql in
+//     Postgres, which takes as whitespace exactly what JavaScript's \s takes:
+//     so a name pasted with a no-break space (U+00A0, U+202F, U+2007) or a
+//     U+FEFF, new or stored before names were cleaned, and a name with a
+//     capital that JavaScript and Postgres lower-case differently (İ, a final
+//     Σ), is matched, enrolled once per programme and seen by the near-match;
+//     a new name is stored with each run of spaces as one space;
 //   - a row is all or nothing: a failure after its login was made removes the
 //     login again, and the report says so;
 //   - the generated password appears in no report, audit row, log line or
@@ -25,6 +34,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { React, request, resetRequest, form, outcome, closeAppDb, renderSync, webRequire } from "./_auth-harness.ts";
 import { needsDatabase, DATABASE_URL, tag } from "./_harness.js";
@@ -216,6 +226,51 @@ test("each refused line is said in the admin's language, by the grid's own rules
   }
   assert.notDeepEqual(seen.en, seen.hi);
   assert.notDeepEqual(seen.en, seen.bo);
+});
+
+test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses only its own line, by its column; the other lines are applied", { skip }, async () => {
+  const w = await world("onb-nul");
+  const { checkOnboardingFile } = await lib();
+  const good = `Padma Lhamo ${w.t}`;
+  const ph = phone();
+  // Each of these once reached Postgres: the name in its match, the place in
+  // the lookup of the file's places (both stopped the whole file), the e-mail
+  // and the designation in the row's own transaction.
+  const lines = [
+    [`Dolma\u0000Angmo ${w.t}`, "", phone(), "na", "", "", ""],
+    [good, "", ph, "na", "", "", ""],
+    [`Stanzin Dolkar ${w.t}`, "", phone(), "school", `${w.schoolName}\u0000`, "", ""],
+    [`Tsering Yangzom ${w.t}`, `tsering\u0000.${w.t}@example.test`, phone(), "na", "", "", ""],
+    [`Rigzin Angmo ${w.t}`, "", phone(), "na", "", "", "Head\u0000master"],
+  ];
+  const refused = (locale: Locale) =>
+    (["fullName", "school", "email", "designation"] as const).map((column, n) => [[2, 4, 5, 6][n], msg(locale, "admin.onboarding.error.nulCharacter", { column })]);
+  // Her name alone, beside a good line.
+  resetRequest();
+  request.locale = "en";
+  const nameOnly = await checkOnboardingFile(await deps(), admin, csvOf(lines.slice(0, 2)));
+  assert.deepEqual([nameOnly.error, nameOnly.valid, nameOnly.errors.map((e) => [e.line, e.message])], [null, 1, refused("en").slice(0, 1)], "a name holding a NUL");
+  const csv = csvOf(lines);
+  for (const locale of ["en", "hi", "bo"] as const) {
+    resetRequest();
+    request.locale = locale;
+    const r = await checkOnboardingFile(await deps(), admin, csv);
+    assert.equal(r.error, null);
+    assert.equal(r.valid, 1, `${locale}: the good line is still valid`);
+    assert.deepEqual(r.errors.map((e) => [e.line, e.message]), refused(locale), `${locale}: each line with a NUL, by its column`);
+  }
+  const creates = authCreates().length;
+  const r = await onboard(w.cohort, csv);
+  assert.equal(r.error, null);
+  assert.deepEqual(
+    r.rows.map((x) => [x.line, x.outcome === "error" ? x.message : x.outcome]),
+    [...refused("en"), [3, "created_profile"]].sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 0, unchanged: 0, error: 4 });
+  assert.equal(authCreates().length, creates, "no login was made");
+  const { rows } = await pg.query("SELECT full_name FROM ascend_participants WHERE full_name LIKE $1 OR phone = $2", [`%${w.t}%`, `+91${ph}`]);
+  assert.deepEqual(rows, [{ full_name: good }], "the good line's profile, and no other");
+  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 1);
 });
 
 test("a file of one column, or with a column that has no name, is refused in the admin's language", { skip }, async () => {
@@ -530,6 +585,216 @@ test("concurrency: two uploads of one file at once make one login, one profile a
     assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name = $1", [`${name} ${w.t}`]), 1, name);
   }
   assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 3);
+});
+
+// ── a name written with another space ────────────────────────────────────────
+
+/**
+ * The spaces a name pasted from Word, a spreadsheet or a web page carries:
+ * JavaScript's \s takes each, Postgres' own \s (bound to the database's
+ * locale) does not. The plain space first, as the control: a pure-ASCII name
+ * behaves as it always did.
+ */
+const SPACES = [
+  ["ascii", " "],
+  ["nbsp", "\u00a0"],
+  ["nnbsp", "\u202f"],
+  ["figure", "\u2007"],
+  ["bom", "\ufeff"],
+] as const;
+
+test("the same whitespace on both sides: Postgres folds exactly the characters nameKey (JavaScript's \\s) folds, and a whole name the same way", { skip }, async () => {
+  const { nameKey, nameKeySql } = await import("../../apps/web/src/admin/references.ts");
+  const { db } = await deps();
+  // Every code point a Postgres text can hold (no NUL, no surrogate), between
+  // two letters. Two ranges, not a guard in the WHERE: chr() of a surrogate is
+  // an error, and Postgres promises no order for the conditions of a WHERE.
+  const { rows } = await db.execute<{ i: number }>(
+    sql`SELECT i FROM (SELECT generate_series(1, 55295) UNION ALL SELECT generate_series(57344, 1114111)) AS g(i) WHERE ${nameKeySql(sql`'a' || chr(g.i) || 'b'`)} = 'a b' ORDER BY i`,
+  );
+  const inPostgres = rows.map((r) => Number(r.i).toString(16));
+  const inJs: string[] = [];
+  const nameKeyDisagrees: string[] = [];
+  for (let i = 1; i <= 0x10ffff; i++) {
+    if (i >= 0xd800 && i <= 0xdfff) continue;
+    const c = String.fromCodePoint(i);
+    const space = /\s/.test(c);
+    if (space) inJs.push(i.toString(16));
+    if ((nameKey(`a${c}b`) === "a b") !== space) nameKeyDisagrees.push(i.toString(16));
+  }
+  assert.deepEqual(nameKeyDisagrees, [], "nameKey folds JavaScript's whitespace and nothing else");
+  assert.ok(inJs.includes("a0") && inJs.includes("202f") && inJs.includes("2007") && inJs.includes("feff"), "the no-break spaces are whitespace to JavaScript");
+  assert.deepEqual(inPostgres, inJs, "Postgres folds the same characters as whitespace (hex code points)");
+
+  // Whole names: runs, ends, case. ASCII letters only: on some other capitals
+  // lower() and toLowerCase() differ, which is why a match folds both sides
+  // with nameKeySql (the capitals test below).
+  const names = [
+    "Dolma Angmo",
+    "  dolma   ANGMO ",
+    "\u00a0Dolma\u00a0Angmo\u00a0",
+    "\ufeffDolma \u202f\u2007Angmo\t",
+    " \t Dolma\n\r\nAngmo \u3000",
+    "\u2028Dolma\u205fAngmo\u2029",
+    "\u00a0\u00a0",
+  ];
+  const values = sql.join(names.map((x, n) => sql`(${n}::int, ${x}::text)`), sql`, `);
+  const { rows: folded } = await db.execute<{ k: string }>(sql`SELECT ${nameKeySql(sql`v.x`)} AS k FROM (VALUES ${values}) AS v(n, x) ORDER BY v.n`);
+  assert.deepEqual(folded.map((r) => r.k), names.map(nameKey));
+  assert.deepEqual(names.map(nameKey), ["dolma angmo", "dolma angmo", "dolma angmo", "dolma angmo", "dolma angmo", "dolma angmo", ""]);
+});
+
+test("a name pasted with a no-break space is her name: the file again changes nothing, her e-mail links that profile, a second cohort is refused", { skip }, async (t) => {
+  for (const [label, sp] of SPACES) {
+    await t.test(label, async () => {
+      const w = await world(`onb-sp-${label}`);
+      const ph = phone();
+      const said = async (cohortId: string, csv: string) => (await onboard(cohortId, csv)).rows.map((x) => (x.outcome === "error" ? x.message : x.outcome));
+      const pasted = csvOf([[`Dolma${sp}Angmo ${w.t}`, "", ph, "na", "", "", ""]]);
+      assert.deepEqual(await said(w.cohort, pasted), ["created_profile"], label);
+      assert.deepEqual(await said(w.cohort, pasted), ["unchanged"], `${label}: the same file again`);
+      const withEmail = csvOf([[`Dolma Angmo ${w.t}`, w.email("dolma"), ph, "na", "", "", ""]]);
+      assert.deepEqual(await said(w.cohort, withEmail), ["created_login"], `${label}: a plain space and her e-mail`);
+      assert.deepEqual(
+        await said(w.otherCohort, pasted),
+        [msg("en", "admin.onboarding.error.otherOpenEnrolment", { cohort: `C1 ${w.t}` })],
+        `${label}: another cohort of the programme`,
+      );
+      const { rows } = await pg.query(
+        "SELECT p.full_name, u.email, (SELECT count(*)::int FROM programme_enrolments e WHERE e.ascend_participant_id = p.id) AS enrolments FROM ascend_participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.phone = $1",
+        [`+91${ph}`],
+      );
+      assert.deepEqual(rows, [{ full_name: `Dolma Angmo ${w.t}`, email: w.email("dolma"), enrolments: 1 }], `${label}: one profile, stored with a plain space, holding her login and one enrolment`);
+    });
+  }
+});
+
+test("a profile stored before names were cleaned, a no-break space inside it and at its ends, is matched by name and phone and seen by the near-match; a place is named the same way", { skip }, async (t) => {
+  for (const [label, sp] of SPACES) {
+    await t.test(label, async () => {
+      const w = await world(`onb-old-${label}`);
+      const ph = phone();
+      const one = async (q: string, p: unknown[]) => (await pg.query(q, p)).rows[0].id as string;
+      // As an upload stored them before: the spaces as pasted, the ends too.
+      const stored = `${sp}Dolma${sp}Angmo ${w.t}${sp}`;
+      const her = await one("INSERT INTO ascend_participants (full_name, phone, institution_kind) VALUES ($1, $2, 'na') RETURNING id", [stored, `+91${ph}`]);
+      await one("INSERT INTO ascend_participants (full_name, institution_kind) VALUES ($1, 'na') RETURNING id", [`Stanzin${sp}${sp}Dolkar ${w.t}`]);
+      const school = await one(
+        "INSERT INTO schools (zone_id, name, code) SELECT zone_id, $2, $3 FROM schools WHERE id = $1 RETURNING id",
+        [w.school, `Old${sp}School ${w.t}${sp}`, `o${w.t.slice(-11)}`],
+      );
+      const r = await onboard(
+        w.cohort,
+        csvOf([
+          [`Dolma Angmo ${w.t}`, w.email("dolma"), ph, "na", "", "", ""], // 2: her stored profile, by name and phone
+          [`Stanzin Dolkar ${w.t}`, w.email("stanzin"), "", "na", "", "", ""], // 3: a name alone, an unlinked profile has it
+          [`Padma ${w.t}`, "", phone(), "school", `old school ${w.t}`, "", ""], // 4: the school by its name
+        ]),
+      );
+      const lines = byLine(r.rows);
+      assert.deepEqual(
+        [2, 3, 4].map((l) => (lines.get(l)!.outcome === "error" ? lines.get(l)!.message : lines.get(l)!.outcome)),
+        ["created_login", msg("en", "admin.onboarding.error.ambiguousName"), "created_profile"],
+        `${label}: ${JSON.stringify(r.rows)}`,
+      );
+      const { rows: profiles } = await pg.query("SELECT id, full_name, user_id IS NOT NULL AS linked FROM ascend_participants WHERE phone = $1", [`+91${ph}`]);
+      assert.deepEqual(profiles, [{ id: her, full_name: stored, linked: true }], `${label}: her login is on her stored profile, which is not rewritten`);
+      assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE school_id = $1", [school]), 1, `${label}: the school was found by its name`);
+      assert.deepEqual(
+        (await onboard(w.otherCohort, csvOf([[`Dolma Angmo ${w.t}`, "", ph, "na", "", "", ""]]))).rows.map((x) => x.message),
+        [msg("en", "admin.onboarding.error.otherOpenEnrolment", { cohort: `C1 ${w.t}` })],
+        `${label}: another cohort of the programme`,
+      );
+      assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE ascend_participant_id = $1", [her]), 1);
+    });
+  }
+});
+
+// ── a name with a capital the two languages lower-case differently ───────────
+
+/**
+ * Capitals that JavaScript's toLowerCase and Postgres' lower() fold apart: İ
+ * (U+0130) is "i" and a combining dot to one and "i" to the other (on
+ * en_US.UTF-8), a word-final Σ is ς to one and σ to the other, and in a
+ * C-locale database lower() leaves every capital outside ASCII as it is. Each
+ * name below is written the same way everywhere it appears, so what is tested
+ * holds in any locale: the same text always matches itself. A plain capital
+ * first, as the control.
+ */
+const CAPITALS = [
+  ["ascii", "Ilkay"],
+  ["dotted-I", "İlkay"],
+  ["final-sigma", "ΝΙΚΟΛΑΣ"],
+] as const;
+
+test("a name with a capital JavaScript and Postgres lower-case differently is her name: the file again changes nothing, her e-mail links that profile, a second cohort is refused, the near-match sees it", { skip }, async (t) => {
+  for (const [label, first] of CAPITALS) {
+    await t.test(label, async () => {
+      // Lower case: the tag is in her e-mail, which onboarding lower-cases.
+      const w = await world(`onb-cap-${label.toLowerCase()}`);
+      const ph = phone();
+      const name = `${first} Dolma ${w.t}`;
+      const said = async (cohortId: string, csv: string) => (await onboard(cohortId, csv)).rows.map((x) => (x.outcome === "error" ? x.message : x.outcome));
+      const file = csvOf([[name, "", ph, "na", "", "", ""]]);
+      assert.deepEqual(await said(w.cohort, file), ["created_profile"], label);
+      assert.deepEqual(await said(w.cohort, file), ["unchanged"], `${label}: the same file again`);
+      assert.deepEqual(await said(w.cohort, csvOf([[name, w.email("dolma"), ph, "na", "", "", ""]])), ["created_login"], `${label}: with her e-mail`);
+      assert.deepEqual(
+        await said(w.otherCohort, file),
+        [msg("en", "admin.onboarding.error.otherOpenEnrolment", { cohort: `C1 ${w.t}` })],
+        `${label}: another cohort of the programme`,
+      );
+      const { rows } = await pg.query(
+        "SELECT p.full_name, u.email, (SELECT count(*)::int FROM programme_enrolments e WHERE e.ascend_participant_id = p.id) AS enrolments FROM ascend_participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.phone = $1",
+        [`+91${ph}`],
+      );
+      assert.deepEqual(rows, [{ full_name: name, email: w.email("dolma"), enrolments: 1 }], `${label}: one profile, holding her login and one enrolment`);
+      // A name alone, which an unlinked profile has.
+      await w.profile(`${first} Angmo`);
+      assert.deepEqual(
+        await said(w.cohort, csvOf([[`${first} Angmo ${w.t}`, w.email("angmo"), "", "na", "", "", ""]])),
+        [msg("en", "admin.onboarding.error.ambiguousName")],
+        `${label}: a name alone`,
+      );
+    });
+  }
+});
+
+test("an upload waits for another of the same name under the lock its match takes: her name as Postgres folds it", { skip }, async (t) => {
+  const { nameKeySql } = await import("../../apps/web/src/admin/references.ts");
+  const { db } = await deps();
+  for (const [label, first] of CAPITALS) {
+    await t.test(label, async () => {
+      const w = await world(`onb-lock-${label.toLowerCase()}`);
+      const ph = phone();
+      const name = `${first} Padma ${w.t}`;
+      const { rows: folded } = await db.execute<{ key: string }>(sql`SELECT ${nameKeySql(sql`${name}`)} AS key`);
+      // Another upload of her: it holds the lock onboarding takes for her name
+      // (lib/programmes/onboarding.ts, applyRow) and has just made her profile.
+      const other = new Client({ connectionString: DATABASE_URL });
+      await other.connect();
+      let upload: Promise<string[]> | null = null;
+      try {
+        await other.query("BEGIN");
+        await other.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`onboard:name:${folded[0]!.key}`]);
+        await other.query("INSERT INTO ascend_participants (full_name, phone, institution_kind) VALUES ($1, $2, 'na')", [name, `+91${ph}`]);
+        let settled = false;
+        upload = onboard(w.cohort, csvOf([[name, "", ph, "na", "", "", ""]])).then((r) => {
+          settled = true;
+          return r.rows.map((x) => (x.outcome === "error" ? String(x.message) : x.outcome));
+        });
+        await new Promise((r) => setTimeout(r, 1000));
+        assert.equal(settled, false, `${label}: the upload waits for the other one`);
+        await other.query("COMMIT");
+        assert.deepEqual(await upload, ["enrolled"], `${label}: and then finds the profile it made`);
+      } finally {
+        await other.query("ROLLBACK").catch(() => undefined);
+        await upload?.catch(() => undefined);
+        await other.end();
+      }
+      assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE phone = $1", [`+91${ph}`]), 1, `${label}: one profile`);
+    });
+  }
 });
 
 // ── failure and secrets ──────────────────────────────────────────────────────
