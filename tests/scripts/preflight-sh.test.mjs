@@ -542,3 +542,45 @@ test("Own cert: with nothing in docker/certs, preflight says nothing about it", 
   const r = run({ envFile: PUBLIC_DOMAIN });
   assert.ok(!/docker\/certs/.test(r.out), r.out);
 });
+
+// ── APP_URL ──────────────────────────────────────────────────────────────────
+//
+// APP_URL decides whether the session cookie is Secure and whether both CSPs
+// carry upgrade-insecure-requests: isSecureOrigin (apps/web/src/lib/supabase/
+// cookies.ts) lets it win whenever it is set. Caddy serves the site only over
+// https, so an APP_URL that is not https:// on a public DOMAIN is always a
+// mistake, and nothing said so: preflight passed it and the site came up with
+// a session cookie a plain-http request sends in cleartext.
+
+const appUrlFail = (out) => /^\s+FAIL\s+APP_URL[^\n]*\r?\n\s+fix: [^\n]*$/m.exec(out)?.[0];
+
+test("APP_URL: an origin that is not https:// on a public DOMAIN is a FAIL naming the origin to set", () => {
+  for (const url of ["http://lms.gml-lms.org", "http://localhost:3001", "lms.gml-lms.org"]) {
+    const r = run({ envFile: { ...PUBLIC_DOMAIN, APP_URL: url } });
+    const fail = appUrlFail(r.out);
+    assert.ok(fail, `expected a FAIL for APP_URL=${url}:\n${r.out}`);
+    assert.match(fail, /APP_URL=https:\/\/lms\.gml-lms\.org/, "the fix names the origin to set");
+    assert.match(fail, /Secure/, "and says what an http origin costs");
+    assert.notEqual(r.status, 0);
+  }
+});
+
+test("APP_URL: https:// passes on a public DOMAIN, in any letter case, as isSecureOrigin reads it", () => {
+  for (const url of ["https://lms.gml-lms.org", "HTTPS://lms.gml-lms.org/"]) {
+    const r = run({ envFile: { ...PUBLIC_DOMAIN, APP_URL: url } });
+    assert.ok(line(r.out, "PASS", /APP_URL/), r.out);
+    assert.ok(!line(r.out, "FAIL", /APP_URL/), r.out);
+  }
+});
+
+test("APP_URL: unset passes, because compose then uses https://$DOMAIN", () => {
+  const r = run({ envFile: PUBLIC_DOMAIN });
+  assert.ok(line(r.out, "PASS", /APP_URL .*https:\/\/lms\.gml-lms\.org/), r.out);
+  assert.ok(!line(r.out, "FAIL", /APP_URL/), r.out);
+});
+
+test("APP_URL: with DOMAIN=localhost an http:// origin is only a WARN", () => {
+  const r = run({ envFile: { DOMAIN: "localhost", APP_URL: "http://localhost:3000" } });
+  assert.ok(line(r.out, "WARN", /APP_URL/), r.out);
+  assert.ok(!line(r.out, "FAIL", /APP_URL/), r.out);
+});
