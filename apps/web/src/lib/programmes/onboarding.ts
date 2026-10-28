@@ -8,7 +8,11 @@
 //              whose name an unlinked profile already has, is refused
 //              (ambiguousName). A conflict -- the login and the name and phone
 //              point at different profiles, a profile linked to another login
-//              -- is refused, never guessed.
+//              -- is refused, never guessed. One folding on both sides: the
+//              row's name by admin/references.ts nameKey, the stored one by
+//              nameKeySql, which take the same characters as whitespace, so a
+//              name pasted with a no-break space matches (a new name is also
+//              stored with plain spaces: the grid's schema).
 //   never      overwrites a stored profile, changes an existing login's role,
 //              or reactivates a profile, a login or an enrolment. A new login
 //              is a `member`; programme roles stay in the Programme staff grid.
@@ -37,7 +41,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import Papa from "papaparse";
-import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ascendParticipants, cohorts, programmeEnrolments, programmes, users } from "@gml/db/schema";
@@ -47,7 +51,7 @@ import { entityFilledColumns, entityRowProblems } from "@/admin/access";
 import { unescapeFormulaCell } from "@/admin/csv-safety";
 import { issueLine } from "@/admin/issues";
 import { problemsText, type Translate } from "@/admin/labels";
-import { nameKey, resolveReferenceNames } from "@/admin/references";
+import { nameKey, nameKeySql, resolveReferenceNames } from "@/admin/references";
 import type { RowLookups } from "@/admin/types";
 import { coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
@@ -124,9 +128,6 @@ class RowRefused extends Error {
     super(key);
   }
 }
-
-/** A name as compared, in SQL: the folding of admin/references.ts nameKey. */
-const folded = (e: SQL | typeof ascendParticipants.fullName): SQL<string> => sql<string>`lower(regexp_replace(btrim(${e}), '\\s+', ' ', 'g'))`;
 
 function tally(rows: readonly RowReport[]): Record<RowOutcome, number> {
   const counts: Record<RowOutcome, number> = { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 0, error: 0 };
@@ -338,7 +339,7 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
         ? await tx
             .select(profileColumns)
             .from(ascendParticipants)
-            .where(and(eq(folded(ascendParticipants.fullName), row.name), eq(ascendParticipants.phone, row.phone)))
+            .where(and(eq(nameKeySql(ascendParticipants.fullName), row.name), eq(ascendParticipants.phone, row.phone)))
             .for("update")
         : [];
       if (byKey.length > 1) throw new RowRefused("twoProfiles");
@@ -351,7 +352,7 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
         const [near] = await tx
           .select({ id: ascendParticipants.id })
           .from(ascendParticipants)
-          .where(and(eq(folded(ascendParticipants.fullName), row.name), isNull(ascendParticipants.userId)))
+          .where(and(eq(nameKeySql(ascendParticipants.fullName), row.name), isNull(ascendParticipants.userId)))
           .limit(1);
         if (near) throw new RowRefused("ambiguousName");
       }

@@ -21,6 +21,9 @@
 //   - a CSV names the school, State and login (its designation column is the
 //     text itself), reports each bad line in the user's language, and reports a repeated person (by name and
 //     phone, whichever way the number was written) by line;
+//   - a name is stored as it reads, in the grid and a CSV: each run of
+//     whitespace (JavaScript's \s, no-break spaces included) is one space and
+//     the ends are trimmed, so the same CSV again is reported as already there;
 //   - training observations are a read-only list: nobody writes them in the grid;
 //   - every grid speaks English, Hindi and Bhoti.
 //
@@ -386,6 +389,44 @@ test("a CSV names school, State and login, takes the designation as text, report
       assert.ok(second.errors[0]?.message.includes(msg("en", "adminData.dbError.participantLoginTaken")), JSON.stringify(second.errors));
     } finally {
       request.locale = "en";
+      await f.cleanup();
+    }
+  });
+});
+
+test("a name is stored as it reads: each run of spaces, no-break ones too, is one space and the ends go, in the grid and a CSV", { skip }, async () => {
+  const { importCsv } = await csv();
+  await withClient(async (c) => {
+    const t = tag("as-name");
+    const f = fixture(c, t);
+    try {
+      const w = await places(f, t);
+      as(w.admin, "programme_admin");
+      const named = async (like: string) => (await c.query(`SELECT id, full_name FROM ascend_participants WHERE full_name LIKE $1 ORDER BY full_name`, [like])).rows as Array<{ id: string; full_name: string }>;
+
+      // The grid: a name pasted from Word, and one typed with a plain space, which is kept as typed.
+      const made = await create("ascend-participants", { fullName: `\u00a0Dolma\u00a0\u00a0Angmo \u202f${t}\u2007`, institutionKind: "na" });
+      assert.equal(made.ok, true, JSON.stringify(made));
+      const [dolma] = await named(`Dolma% ${t}`);
+      assert.equal(dolma?.full_name, `Dolma Angmo ${t}`);
+      assert.equal((await create("ascend-participants", { fullName: `Lobzang Tsering ${t}`, institutionKind: "na" })).ok, true);
+      assert.deepEqual((await named(`Lobzang% ${t}`)).map((r) => r.full_name), [`Lobzang Tsering ${t}`]);
+      // An edit stores it the same way.
+      const edited = await update("ascend-participants", dolma!.id, { fullName: `Dolma\ufeffAngmo\t ${t}`, institutionKind: "na" });
+      assert.equal(edited.ok, true, JSON.stringify(edited));
+      assert.deepEqual((await named(`Dolma% ${t}`)).map((r) => r.full_name), [`Dolma Angmo ${t}`]);
+
+      // A CSV: stored with plain spaces, so the same file again is reported as already there, not added twice.
+      const file = ["fullName,phone,institutionKind", `Tsering\u202fDolkar\u00a0 ${t},9876500011,na`].join("\n");
+      const first = await importCsv("ascend-participants", file);
+      assert.equal(first.inserted, 1, JSON.stringify(first));
+      assert.deepEqual((await named(`Tsering% ${t}`)).map((r) => r.full_name), [`Tsering Dolkar ${t}`]);
+      const again = await importCsv("ascend-participants", file);
+      assert.equal(again.inserted, 0, JSON.stringify(again));
+      assert.deepEqual(again.errors.map((e) => e.row), [2], JSON.stringify(again.errors));
+      assert.match(again.errors[0]!.message, /looks like a record already/);
+      assert.equal((await named(`Tsering% ${t}`)).length, 1);
+    } finally {
       await f.cleanup();
     }
   });

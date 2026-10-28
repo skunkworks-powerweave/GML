@@ -591,12 +591,35 @@ export async function referenceLabels(
 
 // ── Naming a record in a CSV cell ──────────────────────────────────────────
 
-/** A name as compared: trimmed, runs of spaces collapsed, case-folded (the same folding as the SQL below). */
+/**
+ * A name as compared: trimmed, each run of whitespace (JavaScript's \s) one
+ * space, case-folded. nameKeySql is the same folding in SQL.
+ */
 export function nameKey(v: string): string {
   return v.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-const folded = (e: SQL): SQL<string> => sql<string>`lower(regexp_replace(btrim((${e})::text), '\\s+', ' ', 'g'))`;
+/**
+ * What nameKey takes as whitespace, spelled out for Postgres: exactly
+ * JavaScript's \s, the set trim() strips. Postgres' own \s and [[:space:]]
+ * follow the database's locale and differ by platform (glibc and musl leave
+ * out the no-break spaces U+00A0, U+2007, U+202F and U+FEFF, musl U+1680 too
+ * and adds U+0085, the C locale has ASCII alone), so a name pasted with a
+ * no-break space never matched its stored self (spec 172 security review,
+ * onboarding#0).
+ * tests/behaviour/ascend-onboarding.test.ts compares every code point.
+ */
+const NAME_SPACES = String.raw`[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+`;
+
+/**
+ * nameKey in SQL, for a stored name: each run of NAME_SPACES one space, the
+ * ends trimmed after that (so a leading or trailing no-break space goes too),
+ * case-folded. Onboarding matches profiles with it (lib/programmes/onboarding.ts).
+ * No index is built on this expression.
+ */
+export const nameKeySql = (e: SQL | PgColumn): SQL<string> => sql<string>`lower(btrim(regexp_replace((${e})::text, ${NAME_SPACES}, ' ', 'g'), ' '))`;
+/** resolveReferenceNames' name for it. */
+const folded = nameKeySql;
 
 /** Names looked up per query: a bind parameter each, well under Postgres' 65,535. */
 const NAME_LOOKUP_CHUNK = 10_000;
