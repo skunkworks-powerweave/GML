@@ -47,7 +47,7 @@ const directive = (csp: string, name: string) =>
 test("the content policy permits inline and eval'd script from the package's own origin, and nothing else does", async () => {
   const { buildCsp, buildScormContentCsp } = await import("../../apps/web/src/lib/csp.ts");
   const { SCORM_SANDBOX } = await import("../../apps/web/src/lib/scorm/sandbox.ts");
-  const csp = buildScormContentCsp();
+  const csp = buildScormContentCsp(true);
   assert.equal(directive(csp, "script-src"), "script-src 'self' 'unsafe-inline' 'unsafe-eval'");
   assert.doesNotMatch(csp, /nonce-|strict-dynamic/, "a nonce would make browsers ignore 'unsafe-inline'");
   assert.equal(directive(csp, "default-src"), "default-src 'self'", "no third-party host: a package cannot phone home");
@@ -59,7 +59,7 @@ test("the content policy permits inline and eval'd script from the package's own
   assert.match(SCORM_SANDBOX, /\ballow-same-origin\b/, "without it the SCO cannot reach window.parent.API");
   assert.doesNotMatch(SCORM_SANDBOX, /allow-top-navigation/, "content must not navigate the app away");
   // The application's own policy is untouched.
-  const app = buildCsp("n");
+  const app = buildCsp("n", true);
   assert.doesNotMatch(directive(app, "script-src"), /unsafe-inline|unsafe-eval/);
 });
 
@@ -141,6 +141,29 @@ test("a learner who may launch the package gets its file, typed from the allowli
 
     const spaced = await get(pkgId, ["my lesson.html"]);
     assert.equal(spaced.status, 200, "a decoded name with a space is found");
+  });
+});
+
+test("the content policy upgrades insecure requests behind https only, by the rule the proxy's policy follows", { skip }, async () => {
+  await withContent(async ({ w, pkgId }) => {
+    signIn(w.teacher);
+    const env = process.env as Record<string, string | undefined>;
+    const saved = env.APP_URL;
+    const upgrades = async (appUrl: string | undefined, headers: Record<string, string> = {}) => {
+      if (appUrl === undefined) delete env.APP_URL;
+      else env.APP_URL = appUrl;
+      const res = await get(pkgId, ["index.html"], headers);
+      assert.equal(res.status, 200);
+      return (res.headers.get("content-security-policy") ?? "").split(";").map((d) => d.trim()).includes("upgrade-insecure-requests");
+    };
+    try {
+      assert.equal(await upgrades("https://lms.goldenmilelearning.org"), true, "production over https");
+      assert.equal(await upgrades(undefined, { "x-forwarded-proto": "https" }), true, "no APP_URL: Caddy's forwarded protocol");
+      assert.equal(await upgrades("http://localhost:3101"), false, "plain http has no https to upgrade to (tests/behaviour/csp.test.ts)");
+    } finally {
+      if (saved === undefined) delete env.APP_URL;
+      else env.APP_URL = saved;
+    }
   });
 });
 

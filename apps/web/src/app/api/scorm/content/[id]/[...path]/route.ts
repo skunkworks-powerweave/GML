@@ -24,6 +24,7 @@ import { NextResponse } from "next/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
 import { buildScormContentCsp } from "@/lib/csp";
+import { isSecureOrigin } from "@/lib/supabase/cookies";
 import { scormContentType } from "@/lib/scorm/files";
 import { servableFile } from "@/lib/scorm/store";
 import { openScormObject, singleRange } from "@/lib/scorm/storage";
@@ -57,7 +58,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const headers = new Headers({
     "Content-Type": contentType,
-    "Content-Security-Policy": buildScormContentCsp(),
+    "Content-Security-Policy": buildScormContentCsp(isSecureOrigin(process.env.APP_URL, req.headers.get("x-forwarded-proto"))),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy":

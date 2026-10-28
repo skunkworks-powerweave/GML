@@ -205,7 +205,7 @@ test("the CSP troubleshooting row points at the code that sets the CSP", () => {
   assert.match(row, /apps\/web\/src\/lib\/csp\.ts/);
   assert.match(row, /buildCsp/);
   assert.match(read("apps/web/src/lib/csp.ts"), /export function buildCsp\(/, "the named function must exist");
-  assert.match(read("apps/web/src/proxy.ts"), /buildCsp\(nonce\)/, "and the proxy must be what sends it");
+  assert.match(read("apps/web/src/proxy.ts"), /buildCsp\(nonce, secure\)/, "and the proxy must be what sends it");
   assert.match(read("docker/Caddyfile"), /DO NOT reintroduce a CSP here/, "and the Caddyfile must still refuse one");
 });
 
