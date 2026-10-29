@@ -252,8 +252,9 @@ it stays open to her although Kargil does not teach it.
    signs in with it and lands on Settings to choose her own.
 5. **One login at a time** (`superadmin`). **People & Accounts → Create an
    account**: e-mail, full name, role Member and an initial password (type one or
-   **Generate**; it is shown in plain text in the form so it can be read out, and
-   nowhere afterwards). Sign in as that person in the private window: the app
+   **Generate**; it is shown in plain text in the form so it can be read out or
+   noted before **Create account**, and nowhere afterwards: the form empties for
+   the next account). Sign in as that person in the private window: the app
    shows Settings with "Choose your own password to continue" and a locked menu;
    she enters the initial password and her own twice, and her Home opens. Back as
    admin, give her a programme role (**All tables → Programme staff → Add new**:
