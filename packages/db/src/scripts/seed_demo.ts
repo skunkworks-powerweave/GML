@@ -444,11 +444,11 @@ export async function main(): Promise<void> {
        SELECT p.id, $2, 45, 'video', 'scheduled' FROM mentor_pairings p JOIN mentors m ON m.id = p.mentor_id WHERE m.name = 'Dr. Anjali Bhatt' AND p.teacher_id = $1`,
       [teacher.tsering, at(6, "16:00")],
     );
-    // The pairing's counters, as the mentorship actions keep them (booked or held, not cancelled or missed).
+    // The pairing's counters, as the mentorship actions keep them (booked or held, not cancelled or missed; the last one held).
     await db.query(
       `UPDATE mentor_pairings p SET
          meetings_count = (SELECT count(*)::int FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed')),
-         last_meeting_at = (SELECT max(m.scheduled_at) FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed'))
+         last_meeting_at = (SELECT max(m.scheduled_at) FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed') AND m.scheduled_at <= now())
        WHERE p.teacher_id = $1`,
       [teacher.tsering],
     );

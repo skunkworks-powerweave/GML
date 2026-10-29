@@ -364,7 +364,7 @@
     "pairingTitle": "ལམ་སྟོན་པའི་ཟུང་འབྲེལ།",
     "mentorLabel": "ལམ་སྟོན་པ།",
     "mentorLabelBase": "{base} · ལམ་སྟོན་པ།",
-    "meetings": "ཚོགས་འདུ་ {count}",
+    "meetings": "{count, plural, other {ཚོགས་འདུ་ #}}",
     "noMentor": "ད་དུང་ལམ་སྟོན་པ་ཟུང་འབྲེལ་བྱས་མེད།",
     "cyclesTitle": "ཉེ་ཆར་གྱི་བལྟ་ཞིབ་སྐོར།",
     "cyclesTitleCount": "ཉེ་ཆར་གྱི་བལྟ་ཞིབ་སྐོར། ({count})",
@@ -425,7 +425,7 @@
       "ended": "མཇུག་རྫོགས།"
     },
     "started": "འགོ་བཙུགས་ {date}",
-    "meetings": "ཚོགས་འདུ་ {count}",
+    "meetings": "{count, plural, other {ཚོགས་འདུ་ #}}",
     "lastMeeting": "· མཐའ་མ་ {date}"
   },
   "resource": {

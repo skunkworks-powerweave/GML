@@ -19,7 +19,7 @@
       "ended": "समाप्त"
     },
     "empty": "इस फ़िल्टर से कोई जोड़ी मेल नहीं खाती।",
-    "meetings": "{count} बैठकें",
+    "meetings": "{count, plural, one {# बैठक} other {# बैठकें}}",
     "lastMeeting": "· पिछली {date}",
     "pagesLabel": "जोड़ियों के पृष्ठ",
     "range": "{total} में से {first}–{last} दिखाई जा रही हैं",
