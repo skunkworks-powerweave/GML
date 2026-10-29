@@ -19,7 +19,7 @@
       "ended": "Ended"
     },
     "empty": "No pairings match this filter.",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "lastMeeting": "· last {date}",
     "pagesLabel": "Pairing pages",
     "range": "Showing {first}–{last} of {total}",

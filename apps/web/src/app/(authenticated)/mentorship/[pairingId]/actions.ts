@@ -37,7 +37,7 @@ import { actorFrom, assertCanAccessPairing, pairingClosed } from "@/lib/authz";
 import { assertSectionGate } from "@/lib/gates";
 import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
-import { countedMeeting } from "@/lib/mentor-meetings";
+import { countedMeeting, lastHeldMeetingAt } from "@/lib/mentor-meetings";
 
 /**
  * The two people on a pairing, as users, for notify(). Either may be null: a
@@ -79,7 +79,7 @@ async function recountMeetings(tx: Parameters<Parameters<typeof db.transaction>[
     .update(mentorPairings)
     .set({
       meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${counted})`,
-      lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${counted})`,
+      lastMeetingAt: lastHeldMeetingAt,
     })
     .where(eq(mentorPairings.id, pairingId));
 }
@@ -175,14 +175,10 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
       .update(mentorPairings)
       .set({
         meetingsCount: sql`${mentorPairings.meetingsCount} + 1`,
-        // GREATEST, not an assignment. "Last meeting" means the most recent
-        // one, and this used to be set unconditionally to whatever date was
-        // submitted -- so back-filling a meeting from three months ago moved
-        // the pairing's "last meeting" backwards to it. The dashboard's
-        // stale-pairing view reads this column, so a mentor doing the
-        // conscientious thing and recording a missed entry made their pairing
-        // look neglected.
-        lastMeetingAt: sql`GREATEST(COALESCE(${mentorPairings.lastMeetingAt}, ${scheduledAt}), ${scheduledAt})`,
+        // The latest meeting HELD, not the date just submitted: back-filling an
+        // old meeting must not move it backwards, and a booking for next week
+        // is not the last meeting (UAT M4; GREATEST made it so).
+        lastMeetingAt: lastHeldMeetingAt,
       })
       .where(eq(mentorPairings.id, pairingId));
   });
