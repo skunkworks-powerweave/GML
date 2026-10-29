@@ -182,7 +182,9 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 
 1. Tsering (teacher): Home ("What's next"), **RTT Training** (Phase 2 is "Your
    phase", three subjects; **CPA in mathematics** has its webinar with a **Join**
-   link), **My teaching**, **My observations** (the Observation section password,
+   link; **Reading comprehension** has a module with two lessons to **Mark done**,
+   a required reading and the quiz "Reading comprehension: check your
+   understanding", which Home counts as an open quiz until she takes it), **My teaching**, **My observations** (the Observation section password,
    `sectionPasswords.observation` in the accounts file): cycle OBS-2026-001,
    Nominated.
 2. Dr. Anjali Bhatt (mentor): **My mentees** (the Mentorship section password,
