@@ -43,9 +43,11 @@ takes about a minute plus the build). The script:
 
 1. starts the `gml-demo` stack;
 2. runs the app's migrations and its own seed (Ladakh geography, ten schools and
-   teachers, RTT phases and content, observation and mentoring forms, grade scales);
-3. creates the demo cast and data (`pnpm --filter @gml/db seed:demo`), refusing
-   anything that is not localhost;
+   teachers, RTT phases, terms and subjects, observation and mentoring forms,
+   grade scales; no RTT learning material);
+3. creates the demo cast and data (`pnpm --filter @gml/db seed:demo`), Reading
+   comprehension's learning material included, refusing anything that is not
+   localhost;
 4. builds the web app and serves it on http://localhost:3000.
 
 Options: `--dev` serves `next dev` instead of a production build; `--no-app`
@@ -56,14 +58,30 @@ Passwords for every demo account, and the three section passwords (Observation,
 Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
 (git-ignored). They are generated on each `--reset`; nothing else records them.
 
+## Before presenting
+
+1. `bash scripts/demo/up.sh --reset` from a checkout of
+   `integration/redesign-programmes` at its final commit, with the demo documents
+   of the same checkout open. It writes fresh passwords.
+2. Open `workspace/demo/accounts.json` on this machine only; never copy a
+   password into a slide, a chat or a document.
+3. Sign in once as `superadmin`, open **Audit log**, and unlock it with the Audit
+   log section password from `accounts.json` (read it from the file; never write
+   the value down). This confirms the reset restored the section passwords.
+4. Skip each account's tour once, and do step 3.1 of the script on the laptop
+   (the phone cards of the admin tables have no Take attendance).
+5. Have the generated password of step 12.5 noted before pressing **Create
+   account**: the form empties afterwards.
+
 ## Browser tests
 
 `tests/e2e` drives a real browser through the roles and the journeys of
 [DEMO-SCRIPT.md](DEMO-SCRIPT.md) (specs 01 and 02 read only, on a phone and on
 desktop; 03 to 05 write to the data on desktop; 06 then opens their screens on a
-phone). The journeys of the approved rules (PLAN section 9.3 in
-`specs/172-programme-foundation/approved-rules/`) are being added to it on the
-integration branch (task E2E). It expects the app on http://localhost:3000 and
+phone). It covers the journeys of the approved rules (PLAN section 9.3 in
+`specs/172-programme-foundation/approved-rules/`): 119 tests, which passed twice
+on the final integration commit (`specs/172-programme-foundation/test-evidence.md`).
+It expects the app on http://localhost:3000 and
 the accounts file above, and it needs a fresh `--reset` every time (and another
 before a presentation):
 
@@ -145,7 +163,13 @@ script.
 - Designations are free text (ZEO, Headmaster, Principal); the seed writes no
   rows to the old designations list.
 - The base seed's mentor pairings and observation cycles OBS-2026-001 to 008;
-  the observer is assigned to 001 to 004; a meeting next week for Tsering's pairing.
+  the observer is assigned to 001 to 004; a meeting next week for Tsering's
+  pairing, so her card reads "1 meeting" with no last date until a meeting is
+  held.
+- No demo school has a school type, so the trainer-certification warning fires
+  for every demo teacher (an open question for the owner).
+- Only demo data: nothing here reaches a hosted project, and no migration adds
+  any of it.
 
 ## Troubleshooting
 

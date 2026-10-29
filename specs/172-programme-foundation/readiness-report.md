@@ -44,7 +44,7 @@ The owner's approvals AP-A to AP-M (23 Oct) were built on `feat/programme-founda
 
 Every fixed defect was checked again on screen and holds (LC-D2, M1, M2, WT-05, M3, M4 with MEN-D4, WT-09, WT-04). No gate or E2E test failed in the counted V, and nothing was rerun. The 9.4 exit criteria hold, except that DOC-I's feature list still has the out-of-date status lines the UAT names (WT-14), and this document set reaches integration only with the lead's next P6 merge (`test-evidence.md`, "Exit criteria").
 
-**The rows the approved rules and the fixes changed, after V.** The tests named passed in all three behaviour runs on both final commits; "E2E" names the browser specs that walk the row, which passed twice on e77bf2f.
+**The rows the approved rules and the fixes changed, after V.** The tests named passed on both final commits (the governance tests in gate 4, the behaviour tests in all three runs of gate 5); "E2E" names the browser specs that walk the row, which passed twice on e77bf2f.
 
 | Row(s) | What changed | Built in | Tests | Category after V |
 |---|---|---|---|---|
