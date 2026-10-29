@@ -365,7 +365,7 @@
     "pairingTitle": "Mentor pairing",
     "mentorLabel": "mentor",
     "mentorLabelBase": "{base} · mentor",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "noMentor": "No mentor paired yet.",
     "cyclesTitle": "Recent observation cycles",
     "cyclesTitleCount": "Recent observation cycles ({count})",
@@ -426,7 +426,7 @@
       "ended": "Ended"
     },
     "started": "Started {date}",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "lastMeeting": "· last {date}"
   },
   "resource": {

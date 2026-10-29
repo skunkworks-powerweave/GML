@@ -365,7 +365,7 @@
     "pairingTitle": "मेंटर जोड़ी",
     "mentorLabel": "मेंटर",
     "mentorLabelBase": "{base} · मेंटर",
-    "meetings": "{count} बैठकें",
+    "meetings": "{count, plural, one {# बैठक} other {# बैठकें}}",
     "noMentor": "अभी कोई मेंटर जोड़ा नहीं गया है।",
     "cyclesTitle": "हाल के अवलोकन चक्र",
     "cyclesTitleCount": "हाल के अवलोकन चक्र ({count})",
@@ -426,7 +426,7 @@
       "ended": "समाप्त"
     },
     "started": "शुरुआत {date}",
-    "meetings": "{count} बैठकें",
+    "meetings": "{count, plural, one {# बैठक} other {# बैठकें}}",
     "lastMeeting": "· पिछली {date}"
   },
   "resource": {

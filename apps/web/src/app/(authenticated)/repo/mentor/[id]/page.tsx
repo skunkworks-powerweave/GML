@@ -297,6 +297,7 @@ export default async function RepoMentorDetailPage({
                                   date: new Date(p.lastMeetingAt).toLocaleDateString(intl, {
                                     day: "numeric",
                                     month: "short",
+                                    timeZone: "Asia/Kolkata",
                                   }),
                                 })}
                               </span>

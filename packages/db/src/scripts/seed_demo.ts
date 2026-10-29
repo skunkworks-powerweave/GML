@@ -237,6 +237,92 @@ export async function main(): Promise<void> {
       [drassWebinar, teacher.fatima, ids.progadmin, at(-6, "12:15")],
     );
 
+    // ── RTT learning material: Reading comprehension ───────────────────────
+    // The base seed writes none, so Rinchen's Session material and Tsering's subject page, My RTT
+    // progress and quiz were empty. These are the rows the RTT Modules, RTT Lessons and RTT
+    // Readings tables and /admin/quizzes write: a reading is a link (admin/entities/rtt-readings.ts),
+    // the quiz is live with its questions, as the quiz editor leaves it. No progress or quiz
+    // results: nobody has done anything yet, and none counts as a teacher's RTT evidence.
+    const readingSubject = await subject("Reading comprehension");
+    const readingModule = await one(
+      `INSERT INTO rtt_modules (rtt_subject_id, sequence, title, description, learning_objectives) VALUES ($1, 1, $2, $3, $4) RETURNING id`,
+      [
+        readingSubject,
+        "Reading for meaning in Classes 3 to 5",
+        "Moving from reading the words aloud to understanding the passage, when English is the children's second or third language.",
+        "Plan a short talk before reading, in the children's home language.\nAsk questions that need thinking, not only finding a word.\nUse a retelling to see what a child has understood.",
+      ],
+    );
+    await db.query(`INSERT INTO rtt_lessons (rtt_module_id, sequence, title, body_md) VALUES ($1, 1, $2, $3), ($1, 2, $4, $5)`, [
+      readingModule,
+      "Talk before you read",
+      "Before the children open the book, talk for five minutes about the topic of the passage: the apricot harvest, a yak on the summer pasture, a winter journey over the pass. Let them answer in Ladakhi, Hindi or English. Write three new English words on the board and ask what each is called at home.\n\nChildren who already know what a passage is about understand far more of it.",
+      "Retell it in your own words",
+      "After reading, ask the children in pairs to retell the passage to each other in any language, then to share one sentence in English with the class.\n\nListen for two things: do they tell the events in order, and do they say who did what? A child who retells the story well in Ladakhi has understood it, even while her English is still growing.",
+    ]);
+    await db.query(`INSERT INTO rtt_readings (rtt_subject_id, sequence, title, external_url) VALUES ($1, 1, $2, $3)`, [
+      readingSubject,
+      "Reading comprehension: an overview (Wikipedia)",
+      "https://en.wikipedia.org/wiki/Reading_comprehension",
+    ]);
+    const readingQuiz = await one(
+      `INSERT INTO quizzes (slug, title, rtt_subject_id, pass_threshold, active) VALUES ('reading-comprehension-check', $1, $2, 60, true) RETURNING id`,
+      ["Reading comprehension: check your understanding", readingSubject],
+    );
+    const questions: Array<[prompt: string, options: string[], correctIndex: number, explanation: string]> = [
+      [
+        "A Class 4 passage is about the apricot harvest. What is the most useful thing to do before the children open the book?",
+        [
+          "Ask them to copy the passage into their notebooks",
+          "Talk for a few minutes, in their home language too, about what they already know of the harvest",
+          "Read the passage aloud twice without stopping",
+          "Give a spelling test on the new words",
+        ],
+        1,
+        "Children who already know what a passage is about understand far more of it. Talking first, in Ladakhi, Hindi or English, builds that knowledge.",
+      ],
+      [
+        "Which question checks understanding, not only memory?",
+        [
+          "What was the name of the girl in the story?",
+          "How many yaks were in the field?",
+          "Why do you think the shepherd went back for the lamb?",
+          "Which word comes after 'mountain' in line 3?",
+        ],
+        2,
+        "A why-question asks the child to think about the passage. The others can be answered by finding one word.",
+      ],
+      [
+        "After reading, a child retells the story well in Ladakhi but cannot yet say it in English. What does this tell you?",
+        [
+          "She has understood the story; her spoken English is still growing",
+          "She has not understood the story",
+          "She should read it aloud again until she can retell it in English",
+          "The passage was too easy for her",
+        ],
+        0,
+        "Understanding a text and speaking English are different skills. A good retelling in any language shows that she understood.",
+      ],
+      [
+        "Classes 3 and 5 share one room. Which plan keeps both groups thinking about the same passage?",
+        [
+          "Class 5 reads silently while Class 3 waits",
+          "The teacher reads aloud and no one answers questions",
+          "Class 3 copies the new words from the board for the whole period",
+          "Class 3 answers who and what questions; Class 5 answers why and what next questions",
+        ],
+        3,
+        "One passage with questions at two levels keeps every child working on meaning, as a multigrade school needs.",
+      ],
+    ];
+    for (const [i, [prompt, options, correctIndex, explanation]] of questions.entries()) {
+      // options is jsonb: sent as JSON text, since pg would send a JS array as a Postgres array.
+      await db.query(
+        `INSERT INTO quiz_questions (quiz_id, sequence, prompt, options, correct_index, explanation) VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
+        [readingQuiz, i + 1, prompt, JSON.stringify(options), correctIndex, explanation],
+      );
+    }
+
     // ── certification, programme roles, session duties ─────────────────────
     const certification = await one(
       `INSERT INTO certifications (user_id, teacher_id, kind, certified_on, certified_by_user_id, certificate_number, notes)
@@ -358,11 +444,11 @@ export async function main(): Promise<void> {
        SELECT p.id, $2, 45, 'video', 'scheduled' FROM mentor_pairings p JOIN mentors m ON m.id = p.mentor_id WHERE m.name = 'Dr. Anjali Bhatt' AND p.teacher_id = $1`,
       [teacher.tsering, at(6, "16:00")],
     );
-    // The pairing's counters, as the mentorship actions keep them (booked or held, not cancelled or missed).
+    // The pairing's counters, as the mentorship actions keep them (booked or held, not cancelled or missed; the last one held).
     await db.query(
       `UPDATE mentor_pairings p SET
          meetings_count = (SELECT count(*)::int FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed')),
-         last_meeting_at = (SELECT max(m.scheduled_at) FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed'))
+         last_meeting_at = (SELECT max(m.scheduled_at) FROM mentor_meetings m WHERE m.pairing_id = p.id AND m.status NOT IN ('cancelled', 'missed') AND m.scheduled_at <= now())
        WHERE p.teacher_id = $1`,
       [teacher.tsering],
     );

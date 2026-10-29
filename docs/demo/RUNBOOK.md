@@ -134,6 +134,11 @@ script.
   EVS" webinar in eight days (Dawa trains). "Multigrade teaching in Drass", a
   subject of the Drass zone only, with a held webinar where the programme admin
   marked Fatima Bano present.
+- RTT learning material, on "Reading comprehension" only: the module "Reading
+  for meaning in Classes 3 to 5" with two lessons, one required reading (a link)
+  and the live quiz "Reading comprehension: check your understanding" (four
+  questions, pass mark 60%). Nobody has marked anything done or taken the quiz,
+  so Home counts one open quiz for Tsering, Rinchen and Padma.
 - Rinchen's indigenous-trainer certification (GML-IT-2026-001). Only Stanzin's
   role reviews submissions; Prof. Iqbal's and Rinchen's do not.
 - Tsering's unsent lesson plan "Fractions, Grade 4, Term 2", with one lesson.

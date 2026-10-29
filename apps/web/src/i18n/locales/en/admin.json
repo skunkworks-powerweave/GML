@@ -916,6 +916,7 @@
     },
     "sample": "A sample file",
     "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
+    "enrolledInCohort": "Enrolled in this cohort",
     "error": {
       "emailOrPhone": "Give an email address or a phone number.",
       "emailInvalid": "That email address is not valid.",

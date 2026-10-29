@@ -350,8 +350,10 @@ test.describe.serial("ASCEND journey", () => {
     await mark("Padma Lhamo", "Late", "40");
     await mark("Phuntsog Wangyal", "Absent", "30");
     await page.getByRole("button", { name: "Save attendance" }).click();
-    // Its own sentence (ce7163f), not the generic "could not be read".
-    await expect(page.getByRole("alert").filter({ hasText: "Minutes count only for someone marked Present or Late. Clear the minutes of anyone else, or change their mark. Nothing was saved." })).toBeVisible();
+    // Its own sentence (ce7163f), not the generic "could not be read", naming the row at fault; the sheet keeps what was typed (UAT TR-D3).
+    await expect(page.getByRole("alert").filter({ hasText: "Minutes count only for someone marked Present or Late. Clear the minutes of Phuntsog Wangyal, or change their mark. Nothing was saved." })).toBeVisible();
+    await expect(sheetRow(page, "Phuntsog Wangyal").getByRole("radio", { name: "Absent", exact: true })).toBeChecked();
+    await expect(sheetRow(page, "Phuntsog Wangyal").getByLabel(/Minutes attended/)).toHaveValue("30");
     await page.goto(page.url().split("?")[0]!);
     await expect(page.getByTestId("attendance-tally")).toHaveText("0 present · 0 late · 0 absent · 0 excused · 3 not marked");
 

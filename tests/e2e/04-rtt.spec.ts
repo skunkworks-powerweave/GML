@@ -39,8 +39,9 @@ test.describe.serial("RTT journeys", () => {
     await expect(mine).toHaveCount(1);
     await expect(mine).toContainText(/phase 2 \/ 3/i);
     await expect(mine).toContainText("3 subjects");
+    // The subject cards: the open-assessments card links a quiz's subject by the same name.
     for (const subject of ["Reading comprehension", "CPA in mathematics", "Activity-based EVS"]) {
-      await expect(page.getByRole("link", { name: new RegExp(subject) })).toBeVisible();
+      await expect(page.locator('a.card[href^="/rtt/subject/"]').filter({ hasText: subject })).toBeVisible();
     }
 
     await page.getByRole("link", { name: /CPA in mathematics/ }).click();
@@ -211,7 +212,7 @@ test.describe.serial("RTT journeys", () => {
   test("tsering: the attendance the programme admin took shows on her subject page", async ({ page }) => {
     await signIn(page, "tsering");
     await page.goto("/rtt");
-    await page.getByRole("link", { name: /Reading comprehension/ }).click();
+    await page.locator('a.card[href^="/rtt/subject/"]').filter({ hasText: "Reading comprehension" }).click();
     const row = page.locator("tbody tr").filter({ hasText: READING });
     await expect(row).toContainText("Present");
     await expect(page.getByText("not taken yet")).toHaveCount(0);

@@ -19,7 +19,7 @@
       "ended": "མཇུག་རྫོགས།"
     },
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་ཟུང་འབྲེལ་གཅིག་ཀྱང་མེད།",
-    "meetings": "ཚོགས་འདུ་ {count}",
+    "meetings": "{count, plural, other {ཚོགས་འདུ་ #}}",
     "lastMeeting": "· མཐའ་མ་ {date}",
     "pagesLabel": "ཟུང་འབྲེལ་གྱི་ཤོག་ངོས།",
     "range": "{total} ལས་ {first}–{last} སྟོན་བཞིན་ཡོད།",

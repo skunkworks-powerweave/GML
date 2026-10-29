@@ -15,6 +15,8 @@
 //     conflict is refused, never guessed; a stored profile, an existing
 //     login's role, an inactive profile and a withdrawn enrolment are never
 //     changed; a new login is an active `member` with must_change_password;
+//   - the report, its summary and the audit count as enrolled every row that
+//     enrolled her, whatever else it did (a new login is created and enrolled);
 //   - uploading the file again changes nothing, and two uploads of it at once
 //     make one login, one profile and one enrolment per person;
 //   - a name is compared by one function on both sides, nameKeySql in
@@ -266,7 +268,7 @@ test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses 
     r.rows.map((x) => [x.line, x.outcome === "error" ? x.message : x.outcome]),
     [...refused("en"), [3, "created_profile"]].sort((a, b) => Number(a[0]) - Number(b[0])),
   );
-  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 0, unchanged: 0, error: 4 });
+  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 1, unchanged: 0, error: 4 });
   assert.equal(authCreates().length, creates, "no login was made");
   const { rows } = await pg.query("SELECT full_name FROM ascend_participants WHERE full_name LIKE $1 OR phone = $2", [`%${w.t}%`, `+91${ph}`]);
   assert.deepEqual(rows, [{ full_name: good }], "the good line's profile, and no other");
@@ -283,7 +285,7 @@ test("a file of one column, or with a column that has no name, is refused in the
     assert.deepEqual(one, {
       error: null,
       valid: 0,
-      errors: [{ line: 1, fullName: "", email: null, outcome: "error", message: msg(locale, "adminData.import.parse.UndetectableDelimiter", { delimiter: "','" }) }],
+      errors: [{ line: 1, fullName: "", email: null, outcome: "error", enrolled: false, message: msg(locale, "adminData.import.parse.UndetectableDelimiter", { delimiter: "','" }) }],
     });
     // A trailing comma, or a blank column a spreadsheet kept: named by its place, since it has no name.
     const unnamed = await checkOnboardingFile(await deps(), admin, csvOf([["Pema", "", phone(), "na", ""]], "fullName,email,phone,institutionKind,"));
@@ -388,7 +390,8 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
   said(12, "ambiguousName");
   said(13, "profileHasOtherLogin");
   said(14, "repeatsLine", { line: "2" });
-  assert.deepEqual(r.counts, { created_login: 2, created_profile: 1, linked: 1, enrolled: 0, unchanged: 0, error: 9 });
+  // Each applied line enrolled her, whatever else it did.
+  assert.deepEqual(r.counts, { created_login: 2, created_profile: 1, linked: 1, enrolled: 4, unchanged: 0, error: 9 });
   assert.equal(r.ok, false);
 
   // A new person with an e-mail: an active member login, marked for a password change, confirmed, linked, enrolled.
@@ -479,6 +482,7 @@ test("enrolment: open in another cohort is refused by name; withdrawn in this co
     fullName: `Lobzang ${w.t}`,
     email: w.email("lobzang"),
     outcome: "error",
+    enrolled: false,
     message: msg("en", "admin.onboarding.error.otherOpenEnrolment", { cohort: `C2 ${w.t}` }),
   });
   assert.equal(authCreates().length, creates, "refused before any login is made for her");
@@ -487,6 +491,7 @@ test("enrolment: open in another cohort is refused by name; withdrawn in this co
     fullName: `Chosdon ${w.t}`,
     email: null,
     outcome: "unchanged",
+    enrolled: false,
     message: msg("en", "admin.onboarding.error.alreadyInCohort", { status: msg("en", "admin.cohort.status.withdrawn") }),
   });
   const { rows } = await pg.query("SELECT ascend_participant_id AS p, status FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]);
@@ -543,7 +548,7 @@ test("the same file again changes nothing", { skip }, async () => {
     [`Nawang ${w.t}`, w.email("nawang"), "", "na", "", "", ""],
   ]);
   const first = await onboard(w.cohort, csv);
-  assert.deepEqual(first.counts, { created_login: 2, created_profile: 1, linked: 0, enrolled: 0, unchanged: 0, error: 0 }, JSON.stringify(first.rows));
+  assert.deepEqual(first.counts, { created_login: 2, created_profile: 1, linked: 0, enrolled: 3, unchanged: 0, error: 0 }, JSON.stringify(first.rows));
   const snapshot = async () => ({
     users: await count("SELECT count(*) AS n FROM users WHERE email LIKE $1", [`%${w.t}%`]),
     profiles: await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name LIKE $1", [`%${w.t}`]),
@@ -554,9 +559,42 @@ test("the same file again changes nothing", { skip }, async () => {
   const again = await onboard(w.cohort, csv);
   assert.ok(again.ok);
   assert.deepEqual(again.rows.map((x) => x.outcome), ["unchanged", "unchanged", "unchanged"]);
+  assert.deepEqual(again.counts, { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 3, error: 0 });
   assert.deepEqual(await snapshot(), before);
   assert.deepEqual(before, { users: 2, profiles: 3, enrolments: 3 });
   assert.equal(authCreates().length, creates);
+});
+
+// UAT ONB-D1 / PL-02: a new person whose login was made and who was enrolled
+// was reported as "Login created" only, and the summary and the audit counted
+// 0 enrolled: each row had one outcome, and "enrolled" was the last choice.
+test("the report counts every row that enrolled her, whatever else it did: a new person is created and enrolled, an existing one enrolled", { skip }, async () => {
+  const w = await world("onb-count");
+  const ph = [phone(), phone(), phone()];
+  await w.profile("Phuntsog", { phone: ph[1] });
+  const padma = await w.profile("Padma", { phone: ph[2] });
+  await pg.query("INSERT INTO programme_enrolments (programme_id, cohort_id, ascend_participant_id) VALUES ($1, $2, $3)", [w.programme, w.cohort, padma]);
+  const r = await onboard(
+    w.cohort,
+    csvOf([
+      [`Dolkar ${w.t}`, w.email("dolkar"), ph[0]!, "na", "", "", ""], // 2: a new person with an e-mail
+      [`Phuntsog ${w.t}`, "", ph[1]!, "na", "", "", ""], // 3: his stored profile, by name and phone
+      [`Padma ${w.t}`, "", ph[2]!, "na", "", "", ""], // 4: already in this cohort
+      [`No Contact ${w.t}`, "", "", "na", "", "", ""], // 5: neither e-mail nor phone
+    ]),
+  );
+  // Created, linked, unchanged and errors stay one per row; enrolled counts every row that enrolled her.
+  assert.deepEqual(r.counts, { created_login: 1, created_profile: 0, linked: 0, enrolled: 2, unchanged: 1, error: 1 }, JSON.stringify(r.rows));
+  const enrolledHere = msg("en", "admin.onboarding.enrolledInCohort");
+  assert.deepEqual(r.rows.map((x) => [x.line, x.outcome, x.enrolled, x.message]), [
+    [2, "created_login", true, enrolledHere],
+    [3, "enrolled", true, enrolledHere],
+    [4, "unchanged", false, msg("en", "admin.onboarding.error.alreadyInCohort", { status: msg("en", "admin.cohort.status.active") })],
+    [5, "error", false, msg("en", "admin.onboarding.error.emailOrPhone")],
+  ]);
+  const { rows: [summary] } = await pg.query("SELECT metadata FROM audit_log WHERE action = 'ascend_onboarding.bulk_import' AND entity_id = $1", [w.cohort]);
+  assert.deepEqual(summary.metadata, { rows: 4, ...r.counts }, "the audit row's counts are the report's");
+  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 3);
 });
 
 test("concurrency: two uploads of one file at once make one login, one profile and one enrolment per person", { skip }, async () => {
@@ -816,6 +854,7 @@ test("a row is all or nothing: a failure after its login was made removes the lo
       fullName: `Dechen ${w.t}`,
       email,
       outcome: "error",
+      enrolled: false,
       message: msg("en", "admin.onboarding.error.rowFailed", { outcome: msg("en", "admin.users.actions.nothingCreated") }),
     },
   ]);

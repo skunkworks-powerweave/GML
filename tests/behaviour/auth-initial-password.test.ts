@@ -121,6 +121,19 @@ test("an account an administrator creates must change its password before using 
   });
   await signInThroughApp(email, initial);
   assert.equal(await proxyRedirect("/dashboard"), "/settings?password=required", "every page sends them to Settings first");
+  // A form sent from a page opened before the flag was set (a Server Action) is sent
+  // to Settings by a page load: a redirect makes Next forward the action back to the
+  // page and the person sees "An unexpected response" (UAT LC-D2).
+  {
+    const { NextRequest } = webRequire("next/server") as typeof import("next/server");
+    const { default: proxy } = await proxyModule();
+    const cookie = Object.entries(request.cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+    const res = await proxy(
+      new NextRequest("http://0.0.0.0:3000/dashboard", { method: "POST", headers: { cookie, "next-action": "0".repeat(42) }, body: "[]" }),
+    );
+    assert.equal(res.headers.get("location"), null, "a form post is not redirected");
+    assert.equal(res.headers.get("x-action-redirect"), "/settings?password=required;replace", "it is sent to Settings by a page load");
+  }
   assert.equal(await proxyRedirect("/observation/123"), "/settings?password=required");
   // The teaching-records sections too: a login made by approving an account
   // request carries the same flag, and /teaching and /attendance had no proxy

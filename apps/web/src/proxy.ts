@@ -285,6 +285,19 @@ export default async function proxy(request: NextRequest) {
   const policy = matchPolicy(nextUrl.pathname);
   if (!policy) return response;
 
+  // A Server Action (a form sent from a page that was already open) carries
+  // Next-Action, and must not be refused the way a page view is. Rewritten to
+  // /forbidden or redirected to /login, it arrives at a page that has no such
+  // action, and Next 16 forwards it with a fetch to the page that has it -- here
+  // again, refused again, with no end: one click from a stale page opened
+  // thousands of connections to this server for five minutes (UAT LC-D2).
+  // Instead tell the client router where to go, as an action's own redirect()
+  // does (x-action-redirect); the page load that follows meets the rules below
+  // like any other.
+  const isAction = request.headers.has("next-action");
+  const sendAction = (target: URL, status: number) =>
+    carryCookies(response, new NextResponse(null, { status, headers: { "x-action-redirect": `${target.pathname}${target.search};replace` } }));
+
   // Spec 150 -- the 401-vs-403 split. Preserved verbatim across the move from
   // Auth.js to Supabase: only the way the session is established changed.
   //
@@ -301,6 +314,7 @@ export default async function proxy(request: NextRequest) {
     target.search = "";
     target.searchParams.set("from", nextUrl.pathname + (nextUrl.search ?? ""));
     target.searchParams.set("next", nextUrl.pathname);
+    if (isAction) return sendAction(target, 401);
     return carryCookies(response, NextResponse.redirect(target));
   }
 
@@ -314,6 +328,7 @@ export default async function proxy(request: NextRequest) {
     const target = nextUrl.clone();
     target.pathname = "/settings";
     target.search = "?password=required";
+    if (isAction) return sendAction(target, 403);
     return carryCookies(response, NextResponse.redirect(target));
   }
 
@@ -335,6 +350,8 @@ export default async function proxy(request: NextRequest) {
   // fetch and monitoring probes see the right code without scraping the body --
   // a default rewrite would return 200.
   if (policy.roles && !hasAnyRole(effectiveRole, policy.roles)) {
+    // Back to the page itself: reloaded, it gets the 403 view below.
+    if (isAction) return sendAction(nextUrl, 403);
     const target = nextUrl.clone();
     target.pathname = "/forbidden";
     target.search = "";

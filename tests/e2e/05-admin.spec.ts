@@ -418,9 +418,10 @@ test.describe.serial("Administrator journeys", () => {
     const line = (report: Locator, name: string) => report.locator("tr[data-outcome]").filter({ hasText: name });
 
     const first = await upload();
-    await expect(first.getByRole("status")).toHaveText("1 created, 0 linked, 0 enrolled, 1 unchanged, 1 with errors");
+    await expect(first.getByRole("status")).toHaveText("1 created, 0 linked, 1 enrolled, 1 unchanged, 1 with errors");
     await expect(line(first, ONBOARDED.name)).toHaveAttribute("data-outcome", "created_login");
     await expect(line(first, ONBOARDED.name)).toContainText("Login created");
+    await expect(line(first, ONBOARDED.name)).toContainText("Enrolled in this cohort");
     await expect(line(first, "Phuntsog Wangyal")).toHaveAttribute("data-outcome", "unchanged");
     await expect(line(first, "Phuntsog Wangyal")).toContainText("Already in this cohort (Active)");
     await expect(line(first, "Demo No Contact")).toHaveAttribute("data-outcome", "error");

@@ -8,7 +8,8 @@
 // cohort's webinar adds the minutes each one attended (FLOW-7).
 //
 // GML administrators record and correct it here (spec 172, AP-D; the action
-// checks again, ./actions.ts). A trainer or an assistant staffed on the session
+// checks again, ./actions.ts); a refused save comes back as typed, with the
+// reason (./sheet-form.tsx). A trainer or an assistant staffed on the session
 // reads the same sheet, with no form: each row's mark, minutes and who took it.
 // One column at phone width: a teacher's name, then her four choices (or her
 // mark), which wrap under it.
@@ -27,7 +28,7 @@ import { placeLabel } from "@/lib/rtt/scope";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 import type { VisibleParticipant } from "@/lib/programmes/visibility";
 import { cohortRoster, cohortSession, maxMinutes, takesMinutes } from "@/lib/training/attendance";
-import { saveAttendanceAction } from "./actions";
+import { SheetForm, SheetInput } from "./sheet-form";
 
 export const dynamic = "force-dynamic";
 
@@ -47,14 +48,12 @@ const CHOSEN: Record<string, { bg: string; ink: string }> = {
   excused: { bg: "var(--paper-2)", ink: "var(--ink-2)" },
 };
 
-const ERRORS = new Set(["not_on_roster", "invalid", "cancelled", "minutes_not_attended"]);
-
 export default async function AttendanceSessionPage({
   params,
   searchParams,
 }: {
   params: Promise<{ rttSessionId: string }>;
-  searchParams: Promise<{ saved?: string; error?: string }>;
+  searchParams: Promise<{ saved?: string }>;
 }) {
   // A malformed id is a session that does not exist, not a Postgres 500.
   const id = uuidOrNotFound((await params).rttSessionId);
@@ -79,7 +78,6 @@ export default async function AttendanceSessionPage({
   const tally = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
   for (const r of roster) tally[r.status ?? "unmarked"] += 1;
   const saved = sp.saved !== undefined && /^\d+$/.test(sp.saved) ? Number(sp.saved) : null;
-  const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const when = (d: Date) =>
     new Date(d).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
   // Whatever of where she works, her designation and her training language she may be shown (lib/programmes/visibility.ts).
@@ -110,7 +108,7 @@ export default async function AttendanceSessionPage({
   const card = (
     <section className="card card-hi">
       <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
-        <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t("marking.rosterTitle", { count: roster.length })}</h2>
+        <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t(cohort ? "marking.rosterTitleCohort" : "marking.rosterTitle", { count: roster.length })}</h2>
         <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
           {cohort
             ? t("marking.rosterIntroCohort", { cohort: cohort.cohortLabel })
@@ -151,7 +149,7 @@ export default async function AttendanceSessionPage({
                           cursor: "pointer",
                         }}
                       >
-                        <input type="radio" name={`status:${r.key}`} value={status} defaultChecked={chosen} />
+                        <SheetInput type="radio" name={`status:${r.key}`} value={status} defaultChecked={chosen} />
                         {t(`attendance.${status}`)}
                       </label>
                     );
@@ -161,7 +159,7 @@ export default async function AttendanceSessionPage({
                   <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-2)" }}>
                     {t("marking.minutes")}
                     <span style={{ color: "var(--ink-3)" }}>{t("marking.minutesHint")}</span>
-                    <input
+                    <SheetInput
                       type="number"
                       name={`minutes:${r.key}`}
                       inputMode="numeric"
@@ -230,14 +228,6 @@ export default async function AttendanceSessionPage({
             {t("marking.saved", { count: saved })}
           </p>
         ) : null}
-        {error ? (
-          <p
-            role="alert"
-            style={{ margin: 0, padding: "8px 12px", background: "var(--rust-soft)", color: "var(--rust)", borderRadius: "var(--r-2)", fontSize: 12 }}
-          >
-            {t(`marking.error.${error}`)}
-          </p>
-        ) : null}
 
         <p style={{ margin: 0, fontSize: 12, color: "var(--ink-2)" }} data-testid="attendance-tally">
           {t("marking.tally", tally)}
@@ -248,7 +238,7 @@ export default async function AttendanceSessionPage({
         ) : roster.length === 0 ? (
           <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t(rtt ? "marking.noTeachers" : "marking.noEnrolments")}</p>
         ) : canEdit ? (
-          <form action={saveAttendanceAction} style={{ display: "grid", gap: 12 }}>
+          <SheetForm style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="rttSessionId" value={session.id} />
             {card}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -260,7 +250,7 @@ export default async function AttendanceSessionPage({
               </SubmitButton>
               <span style={{ fontSize: 11, color: "var(--ink-3)", flex: "1 1 200px" }}>{t("marking.allPresentHint")}</span>
             </div>
-          </form>
+          </SheetForm>
         ) : (
           card
         )}

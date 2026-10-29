@@ -407,3 +407,25 @@ Nothing to review. The designations table left the admin tables (designation is 
 - `adminData`: `entities.ascend-participants.columns.designationId`
 - `adminData`: `entities.ascend-participants.help.designationId`
 - `training`: `takeAttendance`
+
+## Strings added or changed by the UAT fixes (29 October 2026)
+
+The fixes after the user acceptance test of `70b137b` (branches `task/uat-attendance`, `task/uat-onboarding` and `task/uat-mentoring`) add 2 keys and reword 4, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `admin` | `onboarding.enrolledInCohort` | Enrolled in this cohort |
+| `rtt` | `marking.rosterTitleCohort` | Participants ({count}) |
+
+### Reworded keys
+
+The Hindi and Bhoti values were drafted again with the English. They are draft-unreviewed again.
+
+| Namespace | Key | English now |
+|---|---|---|
+| `rtt` | `marking.error.minutes_not_attended` | Minutes count only for someone marked Present or Late. Clear the minutes of {names}, or change their mark. Nothing was saved. |
+| `mentorship` | `list.meetings` | {count, plural, one {# meeting} other {# meetings}} |
+| `repo` | `teacher.meetings` | {count, plural, one {# meeting} other {# meetings}} |
+| `repo` | `mentor.meetings` | {count, plural, one {# meeting} other {# meetings}} |
