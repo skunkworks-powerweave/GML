@@ -165,6 +165,41 @@ for (const [prefix, allow] of EXPECTED) {
   });
 }
 
+// A form sent from an open page (a Server Action POST, Next-Action header) that the
+// proxy refuses must be neither rewritten nor redirected: either sends it to a page
+// that lacks the action, and Next 16 forwards it back here, refused again, without
+// end (UAT LC-D2). The client router is told where to go instead (x-action-redirect).
+async function runAction(path: string, who: string): Promise<Outcome | string> {
+  const { NextRequest } = webRequire("next/server") as typeof import("next/server");
+  const { default: proxy } = await import("../../apps/web/src/proxy.ts");
+  const cookie = cookieFor.get(who);
+  const headers: Record<string, string> = { "next-action": "0".repeat(42) };
+  if (cookie) headers.cookie = cookie;
+  const res = await proxy(new NextRequest(`http://0.0.0.0:3000${path}`, { method: "POST", headers, body: "[]" }));
+  if (res.headers.get("location") || res.headers.get("x-middleware-rewrite")) return `refused like a page view (${res.status})`;
+  const to = res.headers.get("x-action-redirect");
+  if (to === null) return res.status === 200 && res.headers.get("x-middleware-next") === "1" ? "pass" : `other ${res.status}`;
+  const [target, kind] = to.split(";");
+  const at = new URL(target, "http://0.0.0.0:3000");
+  if (kind === "replace" && res.status === 401 && at.pathname === "/login" && at.searchParams.get("from") === path) return "login";
+  if (kind === "replace" && res.status === 403 && target === path) return "forbidden";
+  return `x-action-redirect ${res.status} ${to}`;
+}
+
+test("a refused form post is sent back to a page load, never rewritten or redirected (UAT LC-D2)", async () => {
+  const wrong: Array<{ path: string; who: string; expected: string; actual: string }> = [];
+  for (const [prefix, allow] of EXPECTED) {
+    for (const path of [prefix, `${prefix}/some/page?x=1`]) {
+      for (const who of WHO) {
+        const actual = await runAction(path, who);
+        const expected = expectedOutcome(allow, who);
+        if (actual !== expected) wrong.push({ path, who, expected, actual });
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test(`an unrecognised role claim ("${UNKNOWN_ROLE}") never passes a roles-restricted prefix`, async () => {
   const passed: string[] = [];
   for (const [prefix, allow] of EXPECTED) {
