@@ -310,7 +310,7 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `ascend_onboarding.row` | One row of an onboarding upload that passed validation was applied. Written in the row's own transaction, with the login, profile and enrolment the row created or matched. `entity_type` `ascend_participant`, `entity_id` the participant's profile | `line` (the line of the file), `cohortId`, `profile` ("created" / "matched"), `login` ("created" / "linked" / "existing" / "none"), `enrolment` ("created" / "existing") |
-| `ascend_onboarding.bulk_import` | An onboarding upload finished: one summary row after all its rows. `entity_type` `cohort`, `entity_id` the cohort | `rows`, `created_login`, `created_profile`, `linked`, `enrolled`, `unchanged`, `error` (how many rows ended in each outcome) |
+| `ascend_onboarding.bulk_import` | An onboarding upload finished: one summary row after all its rows. `entity_type` `cohort`, `entity_id` the cohort | `rows`, `created_login`, `created_profile`, `linked`, `enrolled`, `unchanged`, `error` (how many rows ended in each outcome, except `enrolled`: every row that enrolled her in the cohort, so a row that created her login and enrolled her counts in both) |
 
 ## system_settings.* — platform-wide tunables (spec 124)
 
