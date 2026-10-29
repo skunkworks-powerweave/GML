@@ -332,7 +332,9 @@ export type AttendanceChange =
 
 export type MarkResult =
   | { ok: true; changed: number; counts: Record<AttendanceStatus, number>; changes: AttendanceChange[] }
-  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" | "invalid" | "minutes_not_attended" };
+  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" | "invalid" }
+  // `rows`: every enrolment whose minutes were refused (lib/training/attendance.ts).
+  | { ok: false; error: "minutes_not_attended"; rows: string[] };
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
   Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;

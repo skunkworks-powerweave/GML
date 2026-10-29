@@ -496,7 +496,7 @@ test("an active rule and the last write complete the enrolment at commit: the ad
       // The last mark, on the real attendance sheet, saved by an administrator (AP-D).
       signIn({ id: w.admin, role: "programme_admin" });
       const { saveAttendanceAction } = await import("../../apps/web/src/app/(authenticated)/attendance/[rttSessionId]/actions.ts");
-      assert.deepEqual(await outcome(() => saveAttendanceAction(form({ rttSessionId: s2, intent: "save", [`status:${byMark}`]: "present" }))), {
+      assert.deepEqual(await outcome(() => saveAttendanceAction(undefined, form({ rttSessionId: s2, intent: "save", [`status:${byMark}`]: "present" }))), {
         kind: "redirect",
         location: `/attendance/${s2}?saved=1`,
       });

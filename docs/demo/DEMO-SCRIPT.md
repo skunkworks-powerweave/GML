@@ -100,8 +100,9 @@ when a step shows it:
    Padma late, 40 minutes; Phuntsog absent. **Save attendance**: "Saved: 3 marks
    changed", and each row says "Marked by Demo Programme Admin" and the time.
    (Minutes count only with Present or Late; minutes on an Absent row refuse the
-   whole form: "Minutes count only for someone marked Present or Late. Clear the
-   minutes of anyone else, or change their mark. Nothing was saved.")
+   whole form, which stays as typed and names the row: "Minutes count only for
+   someone marked Present or Late. Clear the minutes of Phuntsog Wangyal, or
+   change their mark. Nothing was saved.")
 2. Stanzin (trainer): **Training** lists only his three ASCEND sessions.
    **Webinar 1 → View attendance**: the same marks, with no radios and no Save:
    "Attendance is recorded and corrected by GML administrators. This is a

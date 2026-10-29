@@ -13,7 +13,8 @@
 // A webinar's mark also carries the minutes she attended (FLOW-7): whole
 // minutes, 0 to the session's length (600 when it has none), or none. They are
 // kept only on a present or late mark, as progress.ts adds them up -- so minutes
-// typed for a row that ends up without one are refused, not dropped.
+// typed for a row that ends up without one are refused, not dropped, and the
+// refusal lists every such row.
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
@@ -201,10 +202,12 @@ export async function markCohortAttendance(
 
   const wanted = new Map(input.marks);
   if (input.fillPresent) for (const r of roster) if (r.onRoster && !wanted.has(r.enrolmentId)) wanted.set(r.enrolmentId, "present");
+  const unattended: string[] = [];
   for (const [id, m] of withMinutes ? (input.minutes ?? []) : []) {
     const status = wanted.get(id);
-    if (m !== null && !(status && ATTENDED.includes(status))) return { ok: false, error: "minutes_not_attended" };
+    if (m !== null && !(status && ATTENDED.includes(status))) unattended.push(id);
   }
+  if (unattended.length) return { ok: false, error: "minutes_not_attended", rows: unattended };
   if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
   // Locked and inserted in a fixed order, as markAttendance does; the same shortcut for a mark a concurrent

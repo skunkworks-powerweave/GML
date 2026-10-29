@@ -474,6 +474,7 @@
     "cancelled": "This session was cancelled; attendance is not taken.",
     "tally": "{present} present · {late} late · {absent} absent · {excused} excused · {unmarked} not marked",
     "rosterTitle": "Teachers ({count})",
+    "rosterTitleCohort": "Participants ({count})",
     "rosterIntroPlace": "Every active teacher at a school in {place}, where this subject is taught.",
     "rosterIntroWhole": "Every active teacher: this subject is taught across the whole programme.",
     "noTeachers": "No active teacher works where this subject is taught.",
@@ -490,7 +491,7 @@
     "error": {
       "not_on_roster": "One of those teachers is not on this session's roster. Nothing was saved.",
       "invalid": "That form could not be read. Nothing was saved.",
-      "minutes_not_attended": "Minutes count only for someone marked Present or Late. Clear the minutes of anyone else, or change their mark. Nothing was saved.",
+      "minutes_not_attended": "Minutes count only for someone marked Present or Late. Clear the minutes of {names}, or change their mark. Nothing was saved.",
       "cancelled": "This session was cancelled. Nothing was saved."
     },
     "rosterIntroCohort": "{cohort}: everyone enrolled, and anyone already marked here.",
