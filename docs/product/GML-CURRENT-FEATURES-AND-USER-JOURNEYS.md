@@ -80,12 +80,12 @@ Each login has one **account type**: Super Admin, Programme Admin, Teacher, Ment
 
 *Result:* My RTT progress shows her lessons, quizzes and attendance.
 
-**Journey 2: A teacher transferring from Kargil to Leh**
+**Journey 2: Fatima Bano transferring from Drass to Kargil**
 
-1. An admin records the transfer: new school, year left, year started.
-2. Both postings stay on her profile with their years.
+1. An admin records her transfer from GMS Drass to GHS Kargil: new school, year left, year started.
+2. Both postings stay on her profile with their years. Her RTT enrolment is untouched.
 3. Her quiz results, attendance, observations and mentoring records stay with her.
-4. Her subjects now follow the Leh school. A Kargil-only subject she had already started stays open, marked "Started at an earlier school", so she can finish it. Kargil-only subjects she never touched disappear.
+4. Her subjects now follow the Kargil school. "Multigrade teaching in Drass", a Drass-only subject she had started by attending its webinar, stays open, marked "Started at an earlier school", so she can finish it. Drass-only subjects she never touched disappear.
 
 *Result:* full school history; new learning follows the current school, and started learning can be finished.
 
@@ -191,22 +191,23 @@ The owner's 23 October approvals also cover free-text designation, trainer revie
 - Should the demo schools get a school type (TR-D10)? Today none has one, so the certification warning fires for every demo teacher and the case without a warning cannot be shown.
 - The audit log shows Programme and Super Admins that a teacher has an unsent lesson plan, with its subject, grade and term, although they cannot read the plan. Options: (a) leave those details out of the log while the plan is unsent; (b) hide those log rows while the plan is unsent; (c) accept it.
 
-**Faults that wait until after the demo.** The other ten medium faults wait, in the order of the acceptance-test report's "Can wait" list. Each is open.
+**Faults that wait until after the demo.** The other ten medium faults wait, with the low faults the acceptance-test report groups with them, in the order of its "Can wait" list. Each is open.
 
-- On a phone, Take attendance and Revoke appear only inside Edit row, below the whole form (M5). Some wide tables on a phone also cut off columns, the Help button covers part of Sign off, the self-paced player runs under the tab bar, and a mentor who also trains has seven tabs, whose Menu tab is cut off on phones narrower than 390 dots (low faults on the same list).
 - When two admins edit the same row, the second save silently undoes the first (M6).
 - An admin can verify a corrected consent form she uploaded herself (M7, an owner decision above).
 - An admin cannot file a correction to a received or verified consent form on screen (M8).
 - A quiz can be made live with no questions (M9).
+- A copied sign-in cookie still works for up to 15 minutes after sign-out. Using it needs a stolen cookie (access D2, a low fault).
 - The RTT group page, its downloads and the reports count no RTT sessions and no trainers (M10).
 - Users shows a locked login as an ordinary active account (M11).
 - The marks list counts an absent student as marked (M12).
-- The audit log page cuts off details, shows people as codes and gives times in UTC (M13).
 - The RTT Phases table also lists ASCEND's phases and cannot add one for ASCEND (M14).
+- On a phone, Take attendance and Revoke appear only inside Edit row, below the whole form (M5). Some wide tables on a phone also cut off columns, the Help button covers part of Sign off, the self-paced player runs under the tab bar, and a mentor who also trains has seven tabs, whose Menu tab is cut off on phones narrower than 390 dots (low faults on the same list).
+- The audit log page cuts off details, shows people as codes and gives times in UTC (M13). System settings and the quiz history also give times in UTC (low faults on the same list).
 
 **Known small faults, open.** None blocks the final check. Each is open.
 
-- The acceptance test's other low and cosmetic faults: wording, refusal messages, layout and accessibility. They wait, in the report's order.
+- The acceptance test's other low and cosmetic faults: wording, refusal messages, layout and accessibility. They wait after the faults above, in the report's order.
 - The audit log's view of unsent plans: see the owner decisions above.
 - Names: invisible characters (a zero-width space, a soft hyphen) and letters composed another way in Unicode are not folded, so such a name can still make a second profile in onboarding. In the admin tables' CSV import, a place or link name with a Turkish dotted İ or a Greek final sigma is refused as "no record named that", never matched wrongly. Closing it needs a wider name fold.
 - A WhatsApp clip that a kept login sent while she was still a teacher, attached to nothing, stays open to her by its address. No page lists it. Closing it needs a record of the role she sent it as.
@@ -214,7 +215,7 @@ The owner's 23 October approvals also cover free-text designation, trainer revie
 - The database check does not confirm that the required triggers, such as the one that deletes a deleted teacher's unsent plans, exist and are switched on. Closing it needs a new check.
 - One database update (`_post/027`) was changed in place before release. A test or demo database that ran an earlier version keeps the earlier functions until it is reset. Nothing has been run on the live database.
 - The programme branch alone (`b515574`) keeps two faults that the redesigned version fixes (`e77bf2f`): the Forbidden page's Go home link is hard to read, and Create account keeps the starting password in the form. The redesigned version is the one demonstrated.
-- Left by the fixes: on an ASCEND sheet, the rare refusal for someone not on the list still says "teachers" (only for a hand-made request or two admins saving at once). After a refused save, the coloured label beside each mark still shows the saved mark, while the selected button and the minutes show what was typed, and the row at fault is not highlighted (the message names her). In Hindi, a pairing with no meetings takes the singular word. The Create account form needs JavaScript.
+- Left by the fixes: on an ASCEND sheet, the rare refusal for someone not on the list still says "teachers" (only for a hand-made request or two admins saving at once). After a refused save, the coloured label beside each mark still shows the saved mark, while the selected button and the minutes show what was typed, and the row at fault is not highlighted (the message names her). In Hindi, a pairing with no meetings takes the singular word.
 - Also left by the fixes: two style rules in `globals.css` stay as they are. `.gml-btn-ink` is no longer needed, and the heading-weight rule can still override a heading's own weight. No committed test checks the demo's learning material or a minutes box left with the cursor in it when Enter is pressed; the on-screen check after the fixes covered both.
 - Cosmetic: every RTT reading on the subject page carries a "PDF" badge, the seeded web link included (visible in demo step 8.1), and the consent retention page's back link has no arrow.
 
