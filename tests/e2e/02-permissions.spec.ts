@@ -3,7 +3,7 @@
 // and duties. Signed out, everything sends her to sign in. Then what the
 // approved rules (AP-C, AP-E, AP-F, AP-M) close off: the locked login, a
 // reviewer's queue, a trainer's material, a teacher's unsent lesson plan.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { account, outcomeOf, signIn, type Key } from "./support";
 
 type Outcome = "shown" | "gated" | "forbidden" | "not_found";
@@ -58,6 +58,12 @@ test("dawa (kept login): the teacher's pages answer 403, Training answers 200", 
     // Refused whichever way the page says it: the status, or the /forbidden page it sends her to.
     expect(res?.status() === 403 || new URL(page.url()).pathname === "/forbidden", `${path} is refused`).toBe(true);
   }
+  // The way back is readable: Go home's text keeps its own colour on its teal, at rest and hovered (WT-09).
+  await page.goto("/forbidden");
+  const home = page.getByTestId("forbidden-page").getByRole("link", { name: "Go home" });
+  await expect.poll(() => contrastOf(home), "Go home at rest: text against its background").toBeGreaterThanOrEqual(4.5);
+  await home.hover();
+  await expect.poll(() => contrastOf(home), "Go home hovered: text against its background").toBeGreaterThanOrEqual(4.5);
   expect((await page.goto("/training"))?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Training");
   await expect(page.locator("li[data-session-id]").filter({ hasText: "Activity-based EVS: live webinar" })).toContainText("Trainer");
@@ -83,6 +89,22 @@ test("karma (training observer): the material page of the webinar she observes a
   await expect(page.getByRole("link", { name: "Session material" })).toHaveCount(0);
   expect(await outcomeOf(page, `/training/material/${id}`)).toBe("not_found");
 });
+
+/** WCAG contrast ratio of an element's computed text colour against its own background; 1 when they are the same. */
+function contrastOf(el: Locator): Promise<number> {
+  return el.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const luminance = (rgb: string) => {
+      const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+        const s = Number(v) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  });
+}
 
 /** A fresh browser for another person: it shares nothing with the page under test. */
 async function as(browser: Browser, key: Key): Promise<{ page: Page; close: () => Promise<void> }> {

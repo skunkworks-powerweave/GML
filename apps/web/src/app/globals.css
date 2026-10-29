@@ -155,8 +155,12 @@ html[lang="bo"] body { font-size: 15.5px; line-height: 1.7; }
 
 button { font-family: inherit; cursor: pointer; }
 input, textarea, select { font-family: inherit; }
-a { color: var(--indigo); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* In the base layer, so a link's own text utility (text-white on a link styled
+   as a button) wins: unlayered, this beat every Tailwind utility (WT-09). */
+@layer base {
+  a { color: var(--indigo); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 
 /* Keyboard focus: one teal ring everywhere. :where() keeps it at zero

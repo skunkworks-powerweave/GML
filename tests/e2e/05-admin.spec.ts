@@ -83,6 +83,9 @@ test.describe.serial("Administrator journeys", () => {
     const created = page.getByRole("status").filter({ hasText: `Created ${NEWBIE.email}.` });
     await expect(created).toBeVisible();
     await expect(created).toContainText("they will be asked to choose their own when they first sign in");
+    // The form is ready for the next account: her starting password left with her (WT-04).
+    // Its length, not its value, so a failure never prints the password.
+    await expect.poll(async () => (await password.inputValue()).length, "the password box is empty after a create").toBe(0);
     const listed = page.locator("div, li, tr").filter({ hasText: NEWBIE.email }).filter({ hasText: "Member" }).last();
     await expect(listed).toContainText("never signed in");
   });

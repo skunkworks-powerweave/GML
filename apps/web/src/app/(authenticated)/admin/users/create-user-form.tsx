@@ -51,12 +51,21 @@ export function CreateUserForm({
   unlinkedTeachers: Person[];
   unlinkedMentors: Person[];
 }) {
-  const [state, formAction, pending] = useActionState<UserActionState | undefined, FormData>(
-    createUserAction,
-    undefined,
-  );
   const [password, setPassword] = useState("");
   const [linkKind, setLinkKind] = useState<"" | "teacher" | "mentor">("");
+  const [state, formAction, pending] = useActionState<UserActionState | undefined, FormData>(
+    async (prev, formData) => {
+      const next = await createUserAction(prev, formData);
+      // React's reset after the action clears only the uncontrolled fields; without
+      // this the next account silently got the same starting password (WT-04).
+      if (next.ok) {
+        setPassword("");
+        setLinkKind("");
+      }
+      return next;
+    },
+    undefined,
+  );
   const t = useTranslations("admin.client");
 
   // The list is filtered here for convenience only. The action re-checks what
