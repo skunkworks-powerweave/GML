@@ -8,6 +8,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { randomInt } from "node:crypto";
 import "./_ui.js"; // the @/ alias and server-only stub for lib/teaching
 import { needsDatabase, withClient, tag } from "./_harness.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
@@ -40,15 +41,15 @@ test("Nyoma 2022-2023 then Leh 2023-present: both postings kept, RTT records unt
       const { nyoma, leh, admin, teacher } = await world(f, t);
       const klass = await f.row("classes", { school_id: nyoma, grade: 5, stage: "primary" });
       await f.row("teacher_classes", { teacher_id: teacher, class_id: klass });
-      // An RTT attendance mark taken while she was at Nyoma.
-      const phase = (await c.query("SELECT id FROM phases WHERE programme_id = '00000000-0000-0000-0000-000000000101' ORDER BY sequence LIMIT 1")).rows[0]?.id;
-      let session: string | null = null;
-      if (phase) {
-        const term = await f.row("terms", { phase_id: phase, name: `T ${t}`, sequence: 900 + Math.floor(Math.random() * 99) });
-        const subject = await f.row("rtt_subjects", { term_id: term, name: `S ${t}` });
-        session = await f.row("rtt_sessions", { rtt_subject_id: subject, sequence: 1, title: `Session ${t}` });
-        await f.row("rtt_attendance", { rtt_session_id: session, teacher_id: teacher, status: "present" });
-      }
+      // An RTT attendance mark taken while she was at Nyoma, under an RTT phase of
+      // her own (phases.programme_id defaults to RTT). Borrowing whatever RTT phase
+      // existed put this term under another file's phase and broke that file's
+      // cleanup in a parallel run (V, gate 5 on 9788498).
+      const phase = await f.row("phases", { label: `TR ${t}`.slice(0, 24), sequence: 4_000_000 + randomInt(1_000_000_000) });
+      const term = await f.row("terms", { phase_id: phase, name: `T ${t}`, sequence: 900 + Math.floor(Math.random() * 99) });
+      const subject = await f.row("rtt_subjects", { term_id: term, name: `S ${t}` });
+      const session = await f.row("rtt_sessions", { rtt_subject_id: subject, sequence: 1, title: `Session ${t}` });
+      await f.row("rtt_attendance", { rtt_session_id: session, teacher_id: teacher, status: "present" });
       assert.equal((await myClassLinks(appDb(), teacher)).length, 1);
 
       const db = appDb();
@@ -69,10 +70,8 @@ test("Nyoma 2022-2023 then Leh 2023-present: both postings kept, RTT records unt
       assert.equal((await c.query("SELECT school_id FROM teachers WHERE id = $1", [teacher])).rows[0].school_id, leh);
       const opened = (await c.query("SELECT created_by_user_id FROM teacher_postings WHERE id = $1", [result.openedPostingId])).rows[0];
       assert.equal(opened.created_by_user_id, admin, "who transferred her is recorded");
-      if (session) {
-        const marks = await c.query("SELECT status FROM rtt_attendance WHERE teacher_id = $1", [teacher]);
-        assert.deepEqual(marks.rows, [{ status: "present" }], "her RTT record stays hers across the transfer");
-      }
+      const marks = await c.query("SELECT status FROM rtt_attendance WHERE teacher_id = $1", [teacher]);
+      assert.deepEqual(marks.rows, [{ status: "present" }], "her RTT record stays hers across the transfer");
       assert.deepEqual(await myClassLinks(db, teacher), [], "the old school's class is no longer hers");
     } finally {
       await f.cleanup();
