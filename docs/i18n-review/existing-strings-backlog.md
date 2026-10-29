@@ -408,6 +408,30 @@ Nothing to review. The designations table left the admin tables (designation is 
 - `adminData`: `entities.ascend-participants.help.designationId`
 - `training`: `takeAttendance`
 
+## Strings added or changed by the lead's fixes and the security fixes (27 and 28 October 2026)
+
+The section above was counted at `6ae7e9e`. After it, the lead's change after wave 6 (`226ae22`) and two of the fixes for the gate-9 security review (`task/sx-scope`: `f6c6bd5`, `778cba3`; `task/sx-onb`: `baa96be`) add 3 keys and reword 3, in en, hi and bo. This branch received them in `a9835a6` and `a4ab8a2`. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+How the lists were made: every key of the en, hi and bo bundles was flattened at `62b8018` (this file's first list) and at `70b137b` (before the UAT fixes) and compared. The three languages have identical key sets.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `admin` | `onboarding.error.nulCharacter` | The {column} cell holds a hidden null character (U+0000), which cannot be saved. Retype that cell. |
+| `adminData` | `deleteEffects.triggers.unsentPlans` | the lesson plans she never sent, with their lessons |
+| `adminData` | `validation.outlineProgrammeOnly` | Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue. |
+
+### Reworded keys
+
+The Hindi and Bhoti values were drafted again with the English. They are draft-unreviewed again.
+
+| Namespace | Key | English now |
+|---|---|---|
+| `adminData` | `deleteEffects.unlinks.course_outlines.owner_teacher_id` | her lesson plans sent for approval (left with no owner) |
+| `adminData` | `entities.course-outlines.help.ownerTeacherId` | Empty: the programme's outline, the only kind added or edited here. A teacher's own lesson plan names her; she writes it on her Teaching pages. |
+| `adminData` | `entities.rtt-subjects.help.zoneId` | Or one zone only. Teachers see the subjects of their own district and zone. A subject a teacher has started stays with her, marked "Started at an earlier school", after a transfer or when the subject is moved to another place. |
+
 ## Strings added or changed by the UAT fixes (29 October 2026)
 
 The fixes after the user acceptance test of `70b137b` (branches `task/uat-attendance`, `task/uat-onboarding` and `task/uat-mentoring`) add 2 keys and reword 4, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
