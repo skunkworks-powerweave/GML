@@ -106,8 +106,11 @@ Stanzin Padma,,+919812345678,,na,,,,,,Headmaster,,2015,2038,9,hi
 `;
 
 export type RowOutcome = "created_login" | "created_profile" | "linked" | "enrolled" | "unchanged" | "error";
-/** One line of the report. It has no password field because no password exists outside one call. */
-export type RowReport = { line: number; fullName: string; email: string | null; outcome: RowOutcome; message: string | null };
+/**
+ * One line of the report. It has no password field because no password exists outside one call.
+ * `enrolled`: this row enrolled her in the cohort, whatever its outcome (a new login can be enrolled too).
+ */
+export type RowReport = { line: number; fullName: string; email: string | null; outcome: RowOutcome; enrolled: boolean; message: string | null };
 export type OnboardingResult = {
   ok: boolean;
   /** Why the whole file was refused (nothing was written); null when its rows were applied. */
@@ -135,7 +138,11 @@ class RowRefused extends Error {
 
 function tally(rows: readonly RowReport[]): Record<RowOutcome, number> {
   const counts: Record<RowOutcome, number> = { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 0, error: 0 };
-  for (const r of rows) counts[r.outcome] += 1;
+  // One outcome per row, except `enrolled`: every row that enrolled her, so a row can count as created and enrolled.
+  for (const r of rows) {
+    if (r.outcome !== "enrolled") counts[r.outcome] += 1;
+    if (r.enrolled) counts.enrolled += 1;
+  }
   return counts;
 }
 
@@ -173,6 +180,7 @@ function readFile(t: Translate, tData: Translate, csv: string): { lines: Line[] 
         fullName: "",
         email: null,
         outcome: "error" as const,
+        enrolled: false,
         message: parseErrorText(tData, e),
       })),
     };
@@ -238,7 +246,7 @@ async function checkLines(deps: Deps, actor: Actor, t: Translate, tData: Transla
   for (const { line, cells } of lines) {
     const fullName = cell(cells, "fullName");
     const email = cell(cells, "email").toLowerCase() || null;
-    const refuse = (message: string) => void errors.push({ line, fullName, email, outcome: "error", message });
+    const refuse = (message: string) => void errors.push({ line, fullName, email, outcome: "error", enrolled: false, message });
     const nul = nulColumn(cells);
     if (nul) {
       refuse(t("onboarding.error.nulCharacter", { column: nul }));
@@ -338,11 +346,12 @@ function brokenUnique(err: unknown): string | null {
 
 /** One valid row, applied in its own transaction: all of it, or nothing. */
 async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programmeId: string }, row: ValidRow, t: Translate): Promise<RowReport> {
-  const report = (outcome: RowOutcome, message: string | null = null): RowReport => ({
+  const report = (outcome: RowOutcome, message: string | null = null, enrolled = false): RowReport => ({
     line: row.line,
     fullName: row.fullName,
     email: row.email,
     outcome,
+    enrolled,
     message,
   });
   /** The login this row made, to remove again if the row fails after it. */
@@ -475,7 +484,13 @@ async function applyRow(deps: Deps, actor: Actor, cohort: { id: string; programm
               : enrolled.length
                 ? "enrolled"
                 : "unchanged";
-      return report(outcome, existing ? t("onboarding.error.alreadyInCohort", { status: t(`cohort.status.${existing.status}`) }) : null);
+      // The message says what became of her enrolment here, beside the outcome.
+      const enrolment = enrolled.length
+        ? t("onboarding.enrolledInCohort")
+        : existing
+          ? t("onboarding.error.alreadyInCohort", { status: t(`cohort.status.${existing.status}`) })
+          : null;
+      return report(outcome, enrolment, enrolled.length > 0);
     });
   } catch (caught) {
     const left = newLogin ? await rollbackNewAccount(deps.admin, deps.db, newLogin) : "ok";
