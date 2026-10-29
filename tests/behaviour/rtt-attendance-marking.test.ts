@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { signIn, outcome, form, closeAppDb, type TestUser } from "./_server-actions.js";
+import { signIn, outcome, form, closeAppDb, type Outcome, type TestUser } from "./_server-actions.js";
 import { render, withAppRouter, request, decodeEntities, openingTags, attr, SRC_DIR } from "./_ui.js";
 import { needsDatabase } from "./_harness.js";
 import { rttWorld, type RttWorld } from "./_rtt-world.js";
@@ -45,6 +45,8 @@ const actions = () => import("../../apps/web/src/app/(authenticated)/attendance/
 
 const text = (html: string) =>
   decodeEntities(html.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
+/** A refused save's reason, as the action returns it with the post (./sheet-form.tsx), or how it ended instead. */
+const why = (o: Outcome) => (o.kind === "returned" ? (o.value as { message: string }).message : JSON.stringify(o));
 
 type World = RttWorld & {
   superAdmin: TestUser;
@@ -117,7 +119,7 @@ async function save(who: TestUser, sessionId: string, marks: Record<string, stri
   const { saveAttendanceAction } = await actions();
   const fields: Record<string, string> = { rttSessionId: sessionId, intent };
   for (const [teacherId, status] of Object.entries(marks)) fields[`status:${teacherId}`] = status;
-  return outcome(() => saveAttendanceAction(form(fields)));
+  return outcome(() => saveAttendanceAction(undefined, form(fields)));
 }
 
 async function marks(w: World, sessionId: string) {
@@ -149,7 +151,7 @@ test("only programme admins and super admins open /attendance and any session, a
     signIn(null);
     const { saveAttendanceAction } = await actions();
     assert.deepEqual(
-      await outcome(() => saveAttendanceAction(form({ rttSessionId: sessionId, [`status:${w.teacherId}`]: "present" }))),
+      await outcome(() => saveAttendanceAction(undefined, form({ rttSessionId: sessionId, [`status:${w.teacherId}`]: "present" }))),
       { kind: "redirect", location: "/login" },
       "signed out",
     );
@@ -158,7 +160,9 @@ test("only programme admins and super admins open /attendance and any session, a
       const list = await listHtml(who);
       assert.equal(list.kind, "returned", `${who.role} opens the list`);
       assert.ok(String((list as { value: unknown }).value).includes(`href="/attendance/${sessionId}"`), "which links the session");
-      assert.ok(rosterIds(await sessionHtml(who, sessionId)).includes(w.teacherId), `${who.role} opens the session`);
+      const sheet = await sessionHtml(who, sessionId);
+      assert.ok(rosterIds(sheet).includes(w.teacherId), `${who.role} opens the session`);
+      assert.match(text(sheet), /Teachers \(\d+\)/, "an RTT sheet lists teachers (a cohort's lists participants)");
     }
   });
 });
@@ -227,7 +231,7 @@ test("a trainer staffed on a session views its attendance read-only; nobody but 
       assert.deepEqual(await renderSession(trainer.who, sessionId), { kind: "notFound" }, "revoked: the sheet is gone on the next request");
 
       await w.c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [sessionId]);
-      assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=cancelled` });
+      assert.equal(why(await save(w.admin, sessionId, { [w.teacherId]: "present" })), "This session was cancelled. Nothing was saved.");
       assert.match(text(await sessionHtml(w.admin, sessionId)), /This session was cancelled; attendance is not taken\./);
     } finally {
       await w.c.query(`DELETE FROM rtt_attendance WHERE rtt_session_id = $1`, [sessionId]);
@@ -291,9 +295,15 @@ test("a session's roster is the active teachers where its subject is taught", { 
     // The roster is enforced on the server: a teacher from elsewhere cannot be
     // marked by editing the form, and the save is refused whole.
     const r = await save(w.admin, zone.sessionId, { [w.teacherId]: "present", [w.otherDistrict.teacherId]: "present" });
-    assert.deepEqual(r, { kind: "redirect", location: `/attendance/${zone.sessionId}?error=not_on_roster` });
+    // The refusal says why and hands back both marks as posted, for the sheet to show again (UAT TR-D3).
+    assert.deepEqual(r, {
+      kind: "returned",
+      value: {
+        message: "One of those teachers is not on this session's roster. Nothing was saved.",
+        fields: { [`status:${w.teacherId}`]: "present", [`status:${w.otherDistrict.teacherId}`]: "present" },
+      },
+    });
     assert.equal((await marks(w, zone.sessionId)).size, 0, "nothing was saved");
-    assert.match(text(await sessionHtml(w.admin, zone.sessionId, { error: "not_on_roster" })), /not on this session's roster/);
 
     // Someone marked here who has since left the roster is still shown, flagged.
     await w.c.query(
@@ -403,14 +413,8 @@ test("Mark all present marks everyone left unmarked present, and keeps the choic
 test("a crafted post is refused: an unknown status, a malformed id, a session that does not exist", { skip }, async () => {
   await withWorld(async (w) => {
     const { sessionId } = await w.sessionFor("zone");
-    assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "asleep" }), {
-      kind: "redirect",
-      location: `/attendance/${sessionId}?error=invalid`,
-    });
-    assert.deepEqual(await save(w.admin, sessionId, { "not-a-uuid": "present" }), {
-      kind: "redirect",
-      location: `/attendance/${sessionId}?error=invalid`,
-    });
+    assert.equal(why(await save(w.admin, sessionId, { [w.teacherId]: "asleep" })), "That form could not be read. Nothing was saved.");
+    assert.equal(why(await save(w.admin, sessionId, { "not-a-uuid": "present" })), "That form could not be read. Nothing was saved.");
     assert.equal((await marks(w, sessionId)).size, 0);
     assert.deepEqual(await save(w.admin, randomUUID(), { [w.teacherId]: "present" }), { kind: "notFound" });
     assert.deepEqual(await renderSession(w.admin, "nope"), { kind: "notFound" });
@@ -539,7 +543,7 @@ test("SEC-7: an admin never marks her own row, on the page, in the action or thr
         assert.ok(ids.includes(colleague.teacherId), `${who.role}: the others are on the roster`);
         assert.equal(ids.includes(w.teacherId), who !== w.admin, `${who.role}: her own row is ${who === w.admin ? "off" : "on"} the roster`);
       }
-      assert.deepEqual(await save(w.admin, sessionId, { [w.teacherId]: "present" }), { kind: "redirect", location: `/attendance/${sessionId}?error=not_on_roster` });
+      assert.equal(why(await save(w.admin, sessionId, { [w.teacherId]: "present" })), "One of those teachers is not on this session's roster. Nothing was saved.");
       assert.equal((await save(w.admin, sessionId, {}, "all_present")).kind, "redirect");
       const done = await marks(w, sessionId);
       assert.equal(done.has(w.teacherId), false, "nor through Mark all present");

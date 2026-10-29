@@ -355,7 +355,7 @@ test("each administrator's write path completes her at its commit -- the attenda
       for (const e of [bySheet, byPhaseGrid, byPhaseCsv, byApproval]) assert.deepEqual(await w.completions(e), [], "nobody meets it yet");
 
       signIn(w.admin);
-      assert.deepEqual(await outcome(() => saveAttendanceAction(form({ rttSessionId: s2, intent: "save", [`status:${bySheet}`]: "present" }))), {
+      assert.deepEqual(await outcome(() => saveAttendanceAction(undefined, form({ rttSessionId: s2, intent: "save", [`status:${bySheet}`]: "present" }))), {
         kind: "redirect",
         location: `/attendance/${s2}?saved=1`,
       });
