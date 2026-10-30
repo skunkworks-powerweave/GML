@@ -381,8 +381,11 @@ bash scripts/preflight.sh   # read-only; exits non-zero on a blocking failure
 
 **Run `preflight.sh` yourself, and fix every FAIL before deploying.** It is the
 only thing that checks the host toolchain, the pooler port (§10), the Storage
-upload limit (§2.2c), that the `DOMAIN` A record points at *this* instance, and
-that ports 80 and 443 are free. `deploy.sh` does **not** run it: it fails when
+upload limit (§2.2c), that the `DOMAIN` A record points at *this* instance,
+that `APP_URL`, when set, is an `https://` origin on a public `DOMAIN` (it
+decides the session cookie's Secure flag and the CSP's
+`upgrade-insecure-requests`; spec 172, 174e2ea), and that ports 80 and 443 are
+free. `deploy.sh` does **not** run it: it fails when
 80 and 443 are already bound, which is true of every later deploy.
 
 `deploy.sh` runs: host-toolchain and `.env` checks → the SM-5 restore-drill

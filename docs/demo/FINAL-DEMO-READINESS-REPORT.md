@@ -1,21 +1,173 @@
 # GOLDENMILE LMS — FINAL DEMO READINESS REPORT
 
-20 October 2026. Spec 172 (RTT + ASCEND programme foundation) and the frontend redesign, integrated on local branches. Nothing has been pushed, merged into `main`, deployed, or run against the production Supabase project.
+29 October 2026: the final verification of the owner's approved rules (AP-A to AP-M), after the security review's fixes and an acceptance test of every feature. Spec 172 (RTT + ASCEND programme foundation) and the frontend redesign, integrated on local branches. Nothing has been pushed, merged into `main`, deployed, or run against the production Supabase project. The report of 20 October follows, kept for the record.
 
-## Pending final verification (V)
+## Final verification (V), 29 October 2026
 
-Everything below this section is the report of 20 October. Since then the owner's approvals AP-A to AP-M (23 Oct) have been built on `feat/programme-foundation` (waves 1 to 5, to 6ae7e9e) and ported to `integration/redesign-programmes`; the demo script and runbook describe that build. This report is not yet updated for it: the final verification (V, `specs/172-programme-foundation/approved-rules/PLAN.md` section 9) will record here, with no figure given before it runs:
+The full record, with every log path, is `specs/172-programme-foundation/test-evidence.md`, "Final verification (V)". The decisions behind it are `specs/172-programme-foundation/approved-rules/PLAN.md` section 17 (L-27 to L-43).
 
-- the new date, and the final feat and integration commits;
-- the three verdicts (local demo, real-service staging, production) and why;
-- section 3's checks on both final commits, as PLAN section 9.1 lists them: migrate twice, the catalog check with the four new invariants, typecheck, lint, build, governance (186 to 191 included), scripts, the behaviour suite three runs in a row, the upgrade check, the backfill rehearsal on the upgraded baseline, the static checks, and the security review;
-- section 4's role-by-role results, with the personas the approved rules added (`dawa`, a kept login; `nawang`, a locked one) and the changed journeys (administrators take attendance; Stanzin views it and reviews);
-- section 5's browser E2E totals, twice from fresh resets, with the additions of PLAN section 9.3;
-- the hand check of the new screens on desktop and phone (PLAN section 9.1, gate 11);
-- section 6 rewritten: the business decisions of 20 October are now the owner's approvals (`specs/172-programme-foundation/decisions.md`), and six questions stay open there;
-- section 7's remaining risks, with the external approvals of PLAN section 8 listed as open.
+### Verdicts
 
-## Verdicts
+| Question | Answer | Why |
+|---|---|---|
+| **Local demo readiness** | **YES** | On integration **e77bf2f**: every check of PLAN 9.1 passed on both final commits; the browser suite passed 119 of 119 twice, each time from a fresh reset, on real Supabase Auth and Storage running locally; the acceptance test's critical defect and its four before-the-demo mediums are fixed and were checked again on screen. The demo script's corrections are in this document set (DOC-F part 2), which reaches the integration checkout with the lead's next P6 merge: present from that checkout. Synthetic data on this machine only |
+| **Real-service staging demo readiness** | **NO** | No hosted staging environment exists (P0-02). The demo runs on real Supabase Auth and Storage, but in a local stack on this machine |
+| **Production readiness** | **NO** | Nothing is pushed or released. PLAN section 8's external approvals are all open, IT has not run the catalog check on production, nothing was rehearsed on a copy of production, CI has never run, twelve questions wait for the owner, and the acceptance test's ten open mediums wait for a decision on which come first (section 10 below) |
+
+### 1. The final commits
+
+| | Branch | Commit | Where |
+|---|---|---|---|
+| **Final integrated commit (the demo)** | `integration/redesign-programmes` | **e77bf2f** | local only |
+| Feature branch (spec 172 without the redesign) | `feat/programme-foundation` | **b515574** | local only |
+
+Integration is the feature branch plus the redesigned screens, and two acceptance-test fixes that touch only those screens (the Go home button and the Create account form, task/uat-ui; PLAN L-43).
+
+### 2. How the final verification ran
+
+- **The security fixes first (28 and 29 Oct).** The security review of everything built since 23 Oct (gate 9) found seven faults, four medium and three low; all are fixed, reviewed and checked again (SX-SQL, SX-ONB, SX-ID, SX-SCOPE: merges 6a7215b, 35826ac, d24eac2, b5f9524). A second review of those fixes found two lows and no medium.
+- **Attempt 1** (feat 198577a, integration 9788498): feat passed; integration's behaviour runs had seven failures, one a test that borrowed another test's data (fixed in 81abba0, not a product fault) and six crashes when the machine ran out of memory. Not counted.
+- **Attempt 2** (feat 81abba0, integration 70b137b): feat passed; the computer was restarted part way through integration. Not counted.
+- **The acceptance test** (integration 70b137b, section 6): testers used every feature as real people would.
+- **The counted run** (feat b515574, integration e77bf2f), after the acceptance test's fixes: sections 3 to 8.
+
+### 3. Checks on the final commits (PLAN 9.1)
+
+Each branch on a clean checkout, against fresh local databases. No check failed and nothing was rerun.
+
+| # | Check | feat **b515574** | integration **e77bf2f** (the demo) |
+|---|---|---|---|
+| 1 | Migrations on an empty database, then a second run that must apply nothing | PASS | PASS |
+| 2 | Catalog check: schema manifest, RLS on every table, no public policies, API grants or PUBLIC EXECUTE, 9 invariants | PASS, manifest match, every invariant 0 | PASS, manifest match, every invariant 0 |
+| 3 | Typecheck (4 packages), lint, production build (the placeholder `DATABASE_URL` CI uses) | PASS, 0 warnings | PASS, 0 warnings |
+| 4 | Governance and permission rules; scripts | 1,708 tests: 1,706 pass, 0 fail, 2 skip; 145 / 145 | 1,712 tests: 1,710 pass, 0 fail, 2 skip; 145 / 145 |
+| 5 | Behaviour tests on real Postgres, three runs in a row | 3 x (1,912 tests: 1,882 pass, 0 fail, 30 skip) | 3 x (1,952 tests: 1,922 pass, 0 fail, 30 skip) |
+| 6 | Upgrade check from production's code (`origin/main`): migrated twice, existing rows kept, equal to a fresh schema, the old tests pass on it | PASS, 47 / 47 | PASS, 47 / 47 |
+| 7 | Rehearsal of enrolling existing teachers in RTT | PASS on seeded data: 10 active teachers, 10 enrolled; two runs change nothing | not applicable |
+| 8 | Static checks (no attendance-marking capability; consent deletion off in every shipped configuration; no password in any audit row, report or log) | PASS | PASS |
+| 9 | Security review | met: 7 findings fixed; 2 lows from the second review, 1 fixed and 1 open | not applicable |
+| 10 | Browser E2E, twice | not applicable | **119 / 119, twice** |
+| 11 | The new screens by hand, desktop and phone | not applicable | 12 of 12 views fit, no sideways scrolling |
+
+**Skipped, and why:** 2 governance tests need runtime files under `workspace/`, which a clean checkout does not have; 25 video-transcode tests need ffmpeg, which is not installed on this machine (CI installs it); 4 worker-shutdown tests need SIGTERM, which Windows cannot send; 1 readiness check would reach the network.
+
+**Not run anywhere:** CI (nothing is pushed), hosted staging, production, a copy of production's data.
+
+### 4. Role by role (browser, real local Auth and Storage)
+
+Every account signs in through the real login form, sees its own navigation, keeps its session on reload, is refused what it should not reach (pages and API), and signs out (specs 01 and 02, on a phone and on a laptop); then its journeys run. Every row passed in both runs.
+
+| Role (demo account) | Journeys verified | Specs |
+|---|---|---|
+| Super Admin (`superadmin`) | Approves attempt 2; records Tashi's completion only with a reason; the cohort CSV, the reports and Home agree; creates a login; the Programmes panel's selector; the retention dry run; signs out | 01, 02, 03, 05, 06 |
+| Programme Admin (`progadmin`) | Verifies consent; takes Webinar 1 and Reading comprehension attendance (minutes on an absent row refused); uploads Phuntsog's paper consent; finds Tsering's sent plan in Approvals; transfers Fatima (both postings and her started learning kept); the enrolment form's refusal; a new participant; a new teacher enrolled in RTT at once; Phuntsog's designation; turns Demo B's rule on, completes Sonam by a mark and revokes it; onboards three rows | 01, 02, 03, 04, 05, 06 |
+| Teacher (`tsering`) | RTT phase and subjects, the Join link, My teaching, her observation cycle; sends her unsent plan; sees the attendance the admin took; her draft is hidden from the mentor, the observer and the admin | 01, 02, 04 |
+| Mentor (`anjali`) | Mentorship behind its password; logs a past meeting and sets its outcome | 01, 02, 04, 06 |
+| Classroom observer (`observer`) | His four cycles | 01, 02, 04 |
+| Trainer (`stanzin`, member) | Reviews Tashi's attempt 1 and requests changes; his three sessions; the read-only sheet; `/approvals` | 01, 02, 03, 06 |
+| Assistant trainer (`deachen`, member) | His two sessions; a read-only sheet without consent status; `/attendance` refused | 01, 02, 03, 06 |
+| Indigenous trainer (`rinchen`, teacher + certified) | Her webinar's sheet, read only and without her own row; its session material | 01, 02, 04, 06 |
+| Volunteer (`karma`, member) | Observes Rinchen's webinar; five-part feedback, read-only once sent; the material page is not found for her | 01, 02, 04, 06 |
+| ASCEND participant (`tashi`, member) | Consent upload; task draft, file, answer, link, send; attempt 2; her own designation; state kept after reload and a fresh sign-in | 01, 02, 03, 06 |
+| Multi-role: teacher + ASCEND participant (`padma`) | Teacher pages plus My programmes | 01, 02, 04, 06 |
+| Multi-role: mentor + RTT trainer (`iqbal`) | Mentorship plus Training, the CPA webinar's sheet | 01, 02, 04, 06 |
+| Kept login (`dawa`, closed teacher record, RTT trainer) | Training only; the teacher's pages answer 403 | 01, 02 |
+| Locked login (`nawang`, her only role revoked) | Sign-in refused in words | 02 |
+| New member login, and an onboarded person | First sign-in lands on Settings; Training after a programme role; the onboarded person cannot sign in until an admin sets a first password | 05 |
+| Signed out | Every area sends to sign-in; API 401 | 02 |
+
+### 5. Browser E2E totals
+
+Integration **e77bf2f**, production build, Playwright with Chromium, one worker, no retries, each run from a fresh `bash scripts/demo/up.sh --reset --no-app`.
+
+| Project | Spec | Tests | Run 1 | Run 2 |
+|---|---|---|---|---|
+| phone (Pixel 7) | 01 roles | 14 | 14 pass | 14 pass |
+| phone | 02 permissions | 18 | 18 pass | 18 pass |
+| desktop (1366 × 900) | 01 roles | 14 | 14 pass | 14 pass |
+| desktop | 02 permissions | 18 | 18 pass | 18 pass |
+| desktop | 03 ASCEND journey | 15 | 15 pass | 15 pass |
+| desktop | 04 RTT journeys | 14 | 14 pass | 14 pass |
+| desktop | 05 administration and onboarding | 13 | 13 pass | 13 pass |
+| phone-pages (Pixel 7) | 06 the journeys' screens on a phone | 13 | 13 pass | 13 pass |
+| **Total** | | **119** | **119 pass, 5.7 min** | **119 pass, 5.4 min** |
+
+No failures, skips or flaky tests. 119 is the 94 of 20 October plus the approved rules' journeys (PLAN 9.3).
+
+### 6. The acceptance test and its fixes
+
+Testers used every feature on integration 70b137b, on the local demo, and a second tester checked each problem (`D:/GML/.tmp/uat/UAT-REPORT.md`).
+
+- **33 features:** 7 pass, 26 pass with issues, 0 fail. All 12 demo sections ran: 9 in full, 3 in part.
+- **Defects:** 1 critical, 0 high, 14 medium, 69 low, 18 cosmetic; 14 reports turned out not to be faults.
+- **The critical one (LC-D2):** a form sent from a page its sender could no longer use made the app pass the request back to itself for about five minutes, using up connections and memory for everyone. Fixed: a refused form now gets a normal page load (Forbidden, sign-in or Settings) (e4b1fc0, with a second test in 29fad53).
+- **Fixed before the demo:** M1, the demo data had no RTT learning material; M2, a refused attendance save wiped every mark typed; M3, the onboarding report said "0 enrolled"; M4, a mentor's card called next week's meeting the last one, and "1 meetings"; "Teachers (3)" on an ASCEND sheet; and on integration the unreadable Go home button and the password left in the Create account form.
+- **Waiting until after the demo, each open,** in the acceptance test's order (section 7, "Can wait"): data safety and rules: M6, M7, M8, M9, access D2; wrong figures: M10, M11, M12, M14; phone paths and layout: M5, RL-D1, OBS-D7, LC-D8, ONB-D3, ONB-D9, PL-01, OBS-D6, CNT-D9 and the phone cards' missing columns; the audit log and times: M13, SA-D7, CNT-D5; then the other lows, the cosmetic items and housekeeping.
+
+**Each fixed defect, checked again on screen** (laptop and phone, after the final build):
+
+| Defect | Result |
+|---|---|
+| LC-D2: a refused form loops | Fixed: the Forbidden page in about 0.2 s; signed out, the sign-in page; nothing saved; no connections piled up |
+| M1: no RTT learning material | Fixed: Rinchen's session material shows the module, two lessons and the reading; Tsering's Home counts the open quiz, which she can take and pass |
+| M2: a refused attendance save wipes the marks | Fixed: the marks stay as typed, the message names Phuntsog, nothing is saved; after clearing her minutes the save goes through |
+| WT-05: "Teachers (3)" on an ASCEND sheet | Fixed: "Participants (3)", in Hindi and Bhoti too; an RTT sheet still says "Teachers" |
+| M3: "0 enrolled" | Fixed: "1 created, 0 linked, 1 enrolled, 1 unchanged, 1 with errors"; the CSV report and the audit row agree |
+| M4 and MEN-D4: a future "last" meeting; "1 meetings" | Fixed: "1 meeting" with no last date on a fresh demo; "2 meetings · last 26 Oct" after a held meeting |
+| WT-09: the unreadable Go home button | Fixed: white on teal, 4.91:1, 6.91:1 hovered |
+| WT-04: the password left in the form | Fixed: the form is empty after Create account |
+
+### 7. The new screens by hand (gate 11)
+
+| Screen | Persona | Laptop (1366 × 900) | Phone (Pixel 7) |
+|---|---|---|---|
+| The read-only attendance sheet | `stanzin` | fits | fits |
+| `/approvals` | `stanzin` | fits | fits |
+| Tashi's completion block on the cohort page | `superadmin` | fits (the Reason box's label is cut off, CMP-D3) | fits |
+| Consent retention | `superadmin` | fits (the back link has no arrow) | fits |
+| Onboarding and its report | `progadmin` | fits | fits; two report columns scroll inside their card |
+| Tashi's designation | `tashi` | fits | fits |
+
+No page scrolled sideways. Screenshots: `D:/GML/.tmp/v-handcheck-uf/`. The hard-coded "PDF" tag on every RTT reading, already listed by the acceptance test (RL-D9), shows again on the new seeded web link. The one new fault is cosmetic: the retention page's back link has no arrow.
+
+### 8. Exit criteria (PLAN 9.4)
+
+| Criterion | Met | Evidence |
+|---|---|---|
+| Every gate of 9.1 on both final commits | Yes | Section 3. The backfill rehearsal used seeded data, not production's |
+| E2E passes twice | Yes | Section 5 |
+| No open critical, high or medium security finding | Yes | All seven review findings fixed; the open items are lows (PLAN section 17.2). The acceptance test's ten open mediums are product faults, listed in section 6 |
+| The documents describe the result and nothing as released | Yes, once this set (`task/doc-f2`) and the product documents' part 2 (`task/doc-i2`, e8a9cd9 and d6af758) are both merged | Until then the integration branch's feature list still has out-of-date status lines (WT-14); the product documents' part 2 rewrites them |
+| PLAN section 8's items listed as open | Yes | Section 9 |
+
+### 9. Open items
+
+- **Questions for the owner (twelve, `specs/172-programme-foundation/decisions.md`).** The six from the build (an RTT cycle, excused absences, late joiners, minimising a profile after 90 days, an old consent after its original is deleted, programme-scoped admins), and six from the acceptance test and the security review: may the admin who filed a first paper consent form verify it (M7; demo step 1.3 does it); should a blank form entered on a teacher's behalf say so (OBS-D2); should attempt 2 start with attempt 1's answer (ASC-D2); should marking a future session warn (SET-D6); should the demo schools get a school type (TR-D10); should the audit log keep showing admins an unsent plan's subject, grade and term. The options are in PLAN section 17.1. None blocks the demo.
+- **Known lows** (PLAN section 17.2; none blocks the exit criteria): the audit log's view of unsent plans; invisible characters in names; a kept login's old generic WhatsApp clips; a hidden null character in a data table's CSV; the catalog check does not look for triggers; `_post/027` edited before release; the feature branch's two unfixed acceptance-test lows; the lows the fixes left; two cosmetic faults.
+- **The acceptance test's can-wait list** (section 6).
+- **External approvals (PLAN section 8), all open:** the owner's approval to migrate production (which enrols every active teacher in RTT); hosted staging and real-service E2E (P0-02); push, CI, merge and deploy (P0-01, P0-03, P0-05, P0-09); GML's retention policy and a legal review before any consent original is deleted; reviewed Hindi and Bhoti (Tashi); e-mail delivery for activation; deleting DR copies after a retention run; GML's definition of an RTT cycle; programme-scoped admins (BQ-29).
+
+### 10. What a release still needs
+
+1. The external approvals above, starting with what a merge to `main` deploys (P0-01) and a hosted staging (P0-02).
+2. IT's read-only catalog check on production (P0-06), expecting `appFunctionsExecutableByPublic` at 4 before the release, and the RTT backfill preview the owner must see.
+3. A rehearsal on a restored production dump, then the owner's written approval to migrate production (`specs/172-programme-foundation/release-runbook.md`).
+4. A first CI run, once the branch may be pushed.
+5. The owner's answers to the twelve questions, or acceptance of the defaults built.
+6. A decision on which of the acceptance test's open mediums (M5 to M14) and lows are fixed before release, and the known lows recorded or closed.
+7. The release itself, by the runbook, in a window with a CSV freeze and a fresh backup.
+
+### 11. State at handover (29 October, 19:33 IST)
+
+- Integration e77bf2f was built, and the demo data was reset fresh at 19:32 IST (`D:/GML/.tmp/uat/reset-20261029-193250.log`). On this machine the app runs on port 3101, because another project holds port 3000; the runbook's commands use 3000. Here, reset with `bash scripts/demo/up.sh --reset --no-app`, then serve the existing build on 3101 (`PORT=3101`, `APP_URL=http://localhost:3101`), as the E2E runs did. Never stop what listens on 3000.
+- The passwords are in `workspace/demo/accounts.json` of `D:\GML\gml-integration` (git-ignored), written by that reset.
+- Before presenting: the checklist in `docs/demo/RUNBOOK.md`, "Before presenting".
+
+## The report of 20 October (kept for the record)
+
+Everything below is the report of 20 October, before the owner's approvals were built. Its section 6 ("Business decisions waiting for you") was answered by the approvals AP-A to AP-M of 23 October (`specs/172-programme-foundation/decisions.md`); its commits, checks and counts are superseded by the final verification above.
+
+## Verdicts on 20 October
 
 | Question | Answer | Why |
 |---|---|---|
