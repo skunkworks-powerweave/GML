@@ -42,7 +42,7 @@ The owner's approvals AP-A to AP-M (23 Oct) were built on `feat/programme-founda
 | 10 | Browser E2E | n/a | 119 / 119 twice (5.7 and 5.4 min) |
 | 11 | New screens by hand | n/a | 6 screens on desktop and phone, no sideways scroll (`D:/GML/.tmp/v-handcheck-uf/`) |
 
-Every fixed defect was checked again on screen and holds (LC-D2, M1, M2, WT-05, M3, M4 with MEN-D4, WT-09, WT-04). No gate or E2E test failed in the counted V, and nothing was rerun. The 9.4 exit criteria hold, except that DOC-I's feature list still has the out-of-date status lines the UAT names (WT-14), and this document set reaches integration only with the lead's next P6 merge (`test-evidence.md`, "Exit criteria").
+Every fixed defect was checked again on screen and holds (LC-D2, M1, M2, WT-05, M3, M4 with MEN-D4, WT-09, WT-04). No gate or E2E test failed in the counted V, and nothing was rerun. The 9.4 exit criteria hold once this document set (DOC-F part 2, `task/doc-f2`) and DOC-I part 2 (`task/doc-i2`, e8a9cd9 and d6af758) both reach integration with the lead's next P6 merge. DOC-I part 2 rewrites the feature list's out-of-date status lines the UAT names (WT-14); until it is merged they stay (`test-evidence.md`, "Exit criteria").
 
 **The rows the approved rules and the fixes changed, after V.** The tests named passed on both final commits (the governance tests in gate 4, the behaviour tests in all three runs of gate 5); "E2E" names the browser specs that walk the row, which passed twice on e77bf2f.
 

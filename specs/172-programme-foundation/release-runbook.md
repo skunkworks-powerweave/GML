@@ -42,7 +42,7 @@ For IT and DevOps. One page per schema release R1–R7 of spec 172; the same ste
   - once a meeting has been cancelled under 0050, no image older than 0050;
   - once any consent original has been deleted under retention, no image older than the approved-rules release (0051);
   - once any completion rule is active, no image older than the approved-rules release.
-  Below the floor, fix forward instead. Above it, an image older than the approved-rules release still lets trainers mark attendance again and shows draft lesson plans to staff again: policy and privacy regressions, not data loss, so the owner must agree before that rollback.
+  Below the floor, fix forward instead. Above it, an image older than the approved-rules release still lets trainers mark attendance again, shows draft lesson plans to staff again, and lets a kept login stream the videos she uploaded as a teacher again: policy and privacy regressions, not data loss, so the owner must agree before that rollback. The database rules of `_post/027` (a lapse judged over what she was recorded on) and `_post/028` (the trigger `teachers_drop_draft_plans`) stay in force under any image.
 - **The data is wrong:** stop. Restoring the backup from step 5 loses every write since. That is the owner's decision, never a script's. For the RTT backfill there is a narrower manual undo (below).
 
 ## The approved-rules release (0051, `_post/023` to `_post/028`)
@@ -130,7 +130,7 @@ SELECT ap.id, ap.full_name, ap.designation, d.label
 The rehearsal for the approved-rules release, on staging only, never on production. Nothing here has been run: there is no staging (P0-02) and no production dump has been available (P0-06).
 
 1. Restore a fresh production dump on staging (README-deploy §7) and deploy the image production runs.
-2. Run the catalog check (step 1) and save its output, `rttBackfillPreview` included. `appFunctionsExecutableByPublic` reads more than production's 4 here: the dump is restored with `--no-acl` (README-deploy §7), which leaves every function runnable by PUBLIC until this release's `_post/always/002` runs.
+2. Run the catalog check (step 1) and save its output, `rttBackfillPreview` included. `appFunctionsExecutableByPublic` reads more than production's 4 here: the dump is restored with `--no-acl` (README-deploy §7), which leaves the functions that production's own `_post/always/002` does not cover (it re-revokes only those of `_post/001` to `004` and `013`) runnable by PUBLIC until this release's `_post/always/002` runs.
 3. Take the CSV freeze and the backup as for the real release (steps 4 and 5), then deploy the release (step 6) and save every NOTICE line (step 7). Compare `_post/024`'s counts with the preview, as in step 7. `_post/always/002` prints one NOTICE for each function the restore left open. Deploy the same release a second time: it must apply nothing and print no `_post/always/002` NOTICE.
 4. Run the catalog check again: manifest match, every invariant 0 (`activeTeachersWithoutRttEnrolment`, `inactiveTeachersWithOpenRttEnrolment`, `designationsNotCarriedOver`, `completionsLiveTwice` and `appFunctionsExecutableByPublic` included).
 5. Run the backfill by hand once (above): `closed`, `enrolled` and `withdrawn` must be 0.

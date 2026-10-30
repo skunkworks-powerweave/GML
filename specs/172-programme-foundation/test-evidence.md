@@ -48,7 +48,7 @@ feat 81abba0 (06:39 to 07:38 IST, `gate-logs/v2-feat-summary.txt`): gates 1 to 6
 
 ### The acceptance test (29 Oct, after the reboot): integration 70b137b
 
-Every feature and the demo script were tested by hand on the local demo (http://localhost:3101 on this machine, a production build, synthetic data, 14 logins), each problem checked by a second tester. Report: `D:/GML/.tmp/uat/UAT-REPORT.md`; run record: `D:/GML/.tmp/lead-scripts/uat-result.json`.
+Every feature and the demo script were tried in a browser the way real people would use them, through the testers' scripted steps (their Playwright specs, archived in `D:/GML/.tmp/uat/specs-archive/uat/`), on the local demo (http://localhost:3101 on this machine, a production build, synthetic data, 14 logins), each problem checked by a second tester. Report: `D:/GML/.tmp/uat/UAT-REPORT.md`; run record: `D:/GML/.tmp/lead-scripts/uat-result.json`.
 
 - **33 features:** 7 pass, 26 pass with issues, 0 fail. All 12 demo sections ran: 9 passed in full, 3 in part.
 - **Defects:** 144 problem reports, merged to 1 critical, 0 high, 14 medium, 69 low, 18 cosmetic (not sent to a verifier) and 14 refuted.
@@ -128,7 +128,7 @@ Re-check specs whose own expectations or locators were wrong were corrected and 
 | 5 Onboarding page and report | progadmin | fits, overflow 0: "1 created, 0 linked, 1 enrolled, 1 unchanged, 0 with errors" (`5-onboarding-page-desktop.png`, `5-onboarding-report-desktop.png`) | fits, overflow 0; the report's Outcome and Message columns scroll inside their card (ONB-D3, ONB-D9) (`5-onboarding-page-phone.png`, `5-onboarding-report-phone.png`) |
 | 6 Tashi's designation form | tashi | fits, overflow 0: "Your designation", ZEO, Save (`6-profile-designation-desktop.png`) | fits, overflow 0 (`6-profile-designation-phone.png`) |
 
-The re-check found two new cosmetic faults (known low i): every RTT reading on the subject page carries a hard-coded "PDF" badge, the seeded Wikipedia link included, and the consent retention page's back link has no arrow.
+The re-check found the UAT's cosmetic RL-D9 again on the new seeded link: every RTT reading on the subject page carries a hard-coded "PDF" badge, the Wikipedia link included. Its one new fault is cosmetic: the consent retention page's back link has no arrow. Both are known low i.
 
 **Failures in the counted V:** none. No gate failed, no E2E test failed, and nothing was rerun. Commit memory at the start of the browser work: 23.5 of 33.6 GB. The demo was reset at 19:32 IST and left running on :3101 (`D:/GML/.tmp/uat/reset-20261029-193250.log`).
 
@@ -141,8 +141,10 @@ The re-check found two new cosmetic faults (known low i): every RTT reading on t
 | Every gate in 9.1, on both final commits | Yes | The counted V above: gates 1 to 8 on b515574 and e77bf2f, 9 by L-35, 10 and 11 on e77bf2f. Gate 7 rehearses on seeded data only |
 | E2E passes twice | Yes | 119 / 119 twice on e77bf2f |
 | No open critical, high or medium security finding | Yes | Gate 9: the 7 findings are fixed; the delta review left 2 lows (one fixed, one known low b); the UAT-fix review's 3 mediums and 1 low are fixed. The UAT's ten open mediums (M5 to M14) are product defects, not security findings; M7 touches the no-self-review rule and is an open owner question |
-| DOC-F and DOC-I describe the result, name commits and tests, and describe nothing as released | Yes for DOC-F, with this part 2 once it is merged (the lead's next P6 merge); in part for DOC-I | DOC-I's feature list (integration only) still has the out-of-date status lines the UAT names (WT-14) |
+| DOC-F and DOC-I describe the result, name commits and tests, and describe nothing as released | Yes, once DOC-F part 2 (`task/doc-f2`) and DOC-I part 2 (`task/doc-i2`, e8a9cd9 and d6af758) are both merged (the lead's next P6 merge) | Until then integration's feature list (DOC-I) still has the out-of-date status lines the UAT names (WT-14). DOC-I part 2 rewrites them: its section 5 names b515574, e77bf2f and the UAT, and the Markdown no longer has 6ae7e9e, "not yet been updated" or "have not been walked" |
 | Section 8's items listed as open, not done | Yes | `release-readiness.md`, PLAN section 17 |
+
+The commits after V (DOC-F part 2, DOC-I part 2 and the P6 merge that carries them) change documents only. The governance and scripts suites, which read these documents, passed on each branch: `task/doc-f2` governance 1,708 tests, 1,706 pass, 0 fail, 2 skip, and scripts 145 / 145 (`D:/GML/.tmp/doc-f2-fix/gov.log`, `scripts.log`); `task/doc-i2` governance 1,712 tests, 1,710 pass, 0 fail, 2 skip, and scripts 145 / 145 (`D:/GML/.tmp/doc-i2/governance.log`, `scripts.log`). The lead re-runs both on the merged integration head. The counted V on b515574 and e77bf2f (L-42) stands for these commits.
 
 ### Verdicts
 

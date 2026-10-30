@@ -60,7 +60,7 @@ so if asked:
 - **A kept login cannot open the videos she uploaded as a teacher** (classroom,
   observation and mentorship videos); an administrator retrieves one for her.
   Dawa, in section 11, is such a login.
-- **A completion lapses only through her own records.** If a correction to her
+- **An automatic completion lapses only through her own records.** If a correction to her
   marks, phase records or attempts breaks what she was completed on, her block
   warns that the requirements are no longer met, and the completion stays until
   an admin revokes it. Changing the rule or its requirements, or cancelling,
@@ -80,7 +80,7 @@ so if asked:
    tasks, consent and phases; below it **Trainers and assistants**, the people
    allocated to each session. Each row's **Reason** box reads only "Reason
    (required for either ou…": its label is cut off; just type the reason when a
-   step needs one (5.1, 6.3).
+   step needs one (5.1; 6.3's revoke box is another one, "Why it is revoked").
 3. **Phuntsog Wangyal** has no e-mail and no login ("No login is linked to this
    participant"). Open his page from the roster and, under **Upload a paper
    consent form**, choose ASCEND and any PDF. It shows as Received; **Open the
@@ -201,8 +201,9 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
    **Session material** shows the subject's material, read only: the module
    "Reading for meaning in Classes 3 to 5" with its learning objectives, its two
    lessons ("Talk before you read", "Retell it in your own words") and the
-   reading "Reading comprehension: an overview (Wikipedia)". Tsering's subject
-   page shows Present.
+   reading "Reading comprehension: an overview (Wikipedia)". (Presenter note:
+   the reading opens Wikipedia, an outside site; do not click it if the room is
+   offline. The same holds at 8.1.) Tsering's subject page shows Present.
 3. Prof. Iqbal: **Training** lists the CPA webinar with **View attendance**.
 4. Karma (a volunteer training observer): **Training → Observe the training** →
    Rinchen's form: Delivery, Pedagogy, Content, Participant engagement,
@@ -322,4 +323,5 @@ it stays open to her although Kargil does not teach it.
 - The acceptance test's faults that were not fixed before the demo are listed in
   `docs/demo/FINAL-DEMO-READINESS-REPORT.md` (section 6, "Waiting until after
   the demo"). Do not claim the admin tables work on a phone, the audit log is
-  easy to read, or the RTT group page's figures are right.
+  easy to read, the RTT group page's figures are right, or that Users shows a
+  locked login as locked (M11: it lists Nawang as an active Member, step 12.4).

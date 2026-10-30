@@ -81,7 +81,7 @@ Where the approvals left room, the build took the conservative default below (`a
 2. The eligibility warning appears when a certification is saved in the grid (certifications have no CSV import). It warns unless the teacher is active, at a school recorded as government, in Ladakh (state `LA`). An unknown school type also warns. It never blocks.
 
 **G: consent** (task G, 8abf5c3)
-1. Received or verified forms stay locked for the participant (SEC-4). The authorised correction is an administrator's upload, which supersedes the old form and is audited with `supersedes`. Another administrator verifies it (SEC-7). This is unchanged.
+1. Received or verified forms stay locked for the participant (SEC-4). The authorised correction is an administrator's upload, which supersedes the old form and is audited with `supersedes`. Another administrator verifies it (SEC-7). This is unchanged. Not yet enforced: the admin who uploaded a correction can verify it herself (UAT M7, open; open question 7 below, PLAN section 17.1 OD-1).
 2. Retention keeps the consent row, its status and its verification fields, the profile and the enrolments. It deletes the stored file, its original filename and the review note.
 3. The gate is the environment variable `CONSENT_ORIGINAL_DELETION=enabled`, set by IT only after written approval. It is not an admin setting.
 4. There is no schedule. Deletion is a manual super-admin batch of at most 100 forms, taken from the dry run's ids and re-checked under lock.
@@ -148,7 +148,7 @@ Raised by the acceptance test of 29 Oct (`D:/GML/.tmp/uat/UAT-REPORT.md`) and th
 
 ### Known lows left open
 
-None blocks `approved-rules/PLAN.md` 9.4. Each is in PLAN section 17.2 with what closing it needs: (a) the audit log shows administrators an unsent plan's subject, grade and term (question 12); (b) name folding ignores invisible format characters and Unicode composition; (c) a kept login's generic WhatsApp clips from her teacher days stay reachable to her by id; (d) a NUL in a grid CSV link-name or duplicate-key cell gives a generic error for the whole file (nothing is written); (e) the catalog check does not look for required triggers; (f) `_post/027` was edited in place before release, so a scratch or demo database that applied an earlier one needs a reset; (g) `feat/programme-foundation` alone keeps two UAT lows that only the integration branch fixes (L-43); (h) the lows the UAT fixes left; (i) two cosmetic faults the post-fix re-check found.
+None blocks `approved-rules/PLAN.md` 9.4. Each is in PLAN section 17.2 with what closing it needs: (a) the audit log shows administrators an unsent plan's subject, grade and term (question 12); (b) name folding ignores invisible format characters and Unicode composition; (c) a kept login's generic WhatsApp clips from her teacher days stay reachable to her by id; (d) a NUL in a grid CSV link-name or duplicate-key cell gives a generic error for the whole file (nothing is written); (e) the catalog check does not look for required triggers; (f) `_post/027` was edited in place before release, so a scratch or demo database that applied an earlier one needs a reset; (g) `feat/programme-foundation` alone keeps two UAT lows that only the integration branch fixes (L-43); (h) the lows the UAT fixes left; (i) two cosmetic faults the post-fix re-check found (one of them the UAT's RL-D9, seen again).
 
 ## Earlier proposals (superseded or settled by the table above)
 

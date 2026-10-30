@@ -56,20 +56,24 @@ below).
 
 Passwords for every demo account, and the three section passwords (Observation,
 Mentorship, Admin audit), are written to `workspace/demo/accounts.json`
-(git-ignored). They are generated on each `--reset`; nothing else records them.
+(git-ignored). Account passwords are new on each `--reset`; the section passwords
+are kept in `workspace/demo/.env` (git-ignored) and written again to `accounts.json`.
 
 ## Before presenting
 
 1. `bash scripts/demo/up.sh --reset` from a checkout of
    `integration/redesign-programmes` at its final commit, with the demo documents
-   of the same checkout open. It writes fresh passwords.
+   of the same checkout open. It writes fresh account passwords.
 2. Open `workspace/demo/accounts.json` on this machine only; never copy a
    password into a slide, a chat or a document.
-3. Sign in once as `superadmin`, open **Audit log**, and unlock it with the Audit
-   log section password from `accounts.json` (read it from the file; never write
-   the value down). This confirms the reset restored the section passwords.
-4. Skip each account's tour once, and do step 3.1 of the script on the laptop
-   (the phone cards of the admin tables have no Take attendance).
+3. Sign in once as `superadmin`, open **Management → Audit log** (or **More →
+   Audit log**), and unlock it with `sectionPasswords.admin` from `accounts.json`
+   (read it from the file; never write the value down). This confirms the reset
+   restored the section passwords.
+4. Skip each account's tour once. Do not mark anything before presenting: steps
+   1.1, 2.2 and 3.1 expect Webinar 1 unmarked. During the demo, do step 3.1 on
+   the laptop, not on a phone (the phone cards of the admin tables have no Take
+   attendance).
 5. Have the generated password of step 12.5 noted before pressing **Create
    account**: the form empties afterwards.
 

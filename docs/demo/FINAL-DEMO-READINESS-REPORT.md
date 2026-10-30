@@ -128,7 +128,7 @@ Testers used every feature on integration 70b137b, on the local demo, and a seco
 | Onboarding and its report | `progadmin` | fits | fits; two report columns scroll inside their card |
 | Tashi's designation | `tashi` | fits | fits |
 
-No page scrolled sideways. Screenshots: `D:/GML/.tmp/v-handcheck-uf/`. Two new cosmetic faults: the hard-coded "PDF" tag on every RTT reading, the seeded web link included, and the retention page's back link with no arrow.
+No page scrolled sideways. Screenshots: `D:/GML/.tmp/v-handcheck-uf/`. The hard-coded "PDF" tag on every RTT reading, already listed by the acceptance test (RL-D9), shows again on the new seeded web link. The one new fault is cosmetic: the retention page's back link has no arrow.
 
 ### 8. Exit criteria (PLAN 9.4)
 
@@ -137,7 +137,7 @@ No page scrolled sideways. Screenshots: `D:/GML/.tmp/v-handcheck-uf/`. Two new c
 | Every gate of 9.1 on both final commits | Yes | Section 3. The backfill rehearsal used seeded data, not production's |
 | E2E passes twice | Yes | Section 5 |
 | No open critical, high or medium security finding | Yes | All seven review findings fixed; the open items are lows (PLAN section 17.2). The acceptance test's ten open mediums are product faults, listed in section 6 |
-| The documents describe the result and nothing as released | Yes for the feature-branch documents once this set is merged; in part for the product documents | The integration branch's feature list still has out-of-date status lines (WT-14) |
+| The documents describe the result and nothing as released | Yes, once this set (`task/doc-f2`) and the product documents' part 2 (`task/doc-i2`, e8a9cd9 and d6af758) are both merged | Until then the integration branch's feature list still has out-of-date status lines (WT-14); the product documents' part 2 rewrites them |
 | PLAN section 8's items listed as open | Yes | Section 9 |
 
 ### 9. Open items
@@ -159,7 +159,7 @@ No page scrolled sideways. Screenshots: `D:/GML/.tmp/v-handcheck-uf/`. Two new c
 
 ### 11. State at handover (29 October, 19:33 IST)
 
-- Integration e77bf2f was built, and the demo data was reset fresh at 19:32 IST (`D:/GML/.tmp/uat/reset-20261029-193250.log`). On this machine the app runs on port 3101, because another project holds port 3000; the runbook's commands use 3000.
+- Integration e77bf2f was built, and the demo data was reset fresh at 19:32 IST (`D:/GML/.tmp/uat/reset-20261029-193250.log`). On this machine the app runs on port 3101, because another project holds port 3000; the runbook's commands use 3000. Here, reset with `bash scripts/demo/up.sh --reset --no-app`, then serve the existing build on 3101 (`PORT=3101`, `APP_URL=http://localhost:3101`), as the E2E runs did. Never stop what listens on 3000.
 - The passwords are in `workspace/demo/accounts.json` of `D:\GML\gml-integration` (git-ignored), written by that reset.
 - Before presenting: the checklist in `docs/demo/RUNBOOK.md`, "Before presenting".
 
