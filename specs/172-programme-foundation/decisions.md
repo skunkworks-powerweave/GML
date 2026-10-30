@@ -32,7 +32,7 @@ The GML team's answers (team feature update, 21 Oct) and the owner's product dec
 
 ## Decisions taken while implementing AP-A..AP-M
 
-Where the approvals left room, the build took the conservative default below (`approved-rules/PLAN.md` section 7). Each one can be reversed in a small change. The lead decisions made between waves (PLAN sections 12 to 16) are folded in where they changed what was built; the purely procedural ones (gates, test isolation, commit trailers, E2E wording) stay in the plan. Everything below is built on `feat/programme-foundation` (6ae7e9e, local, not pushed) unless it says otherwise; commits are the task merges.
+Where the approvals left room, the build took the conservative default below (`approved-rules/PLAN.md` section 7). Each one can be reversed in a small change. The lead decisions made between waves and after the final checks (PLAN sections 12 to 17) are folded in where they changed what was built; the purely procedural ones (gates, test isolation, commit trailers, E2E wording) stay in the plan. Everything below is built on `feat/programme-foundation` (b515574 after the gate-9 security fixes and the UAT fixes; local, not pushed) unless it says otherwise; commits are the task merges.
 
 **A: RTT enrolment** (task A, a086017)
 1. Eligible means every **active** `teachers` row. Every enrolment goes to RTT-ALL (there are no intake cohorts).
@@ -52,7 +52,7 @@ Where the approvals left room, the build took the conservative default below (`a
 4. The exception is audited three ways: the postings page card, `keptSubjectIds` in the transfer and correction audit rows, and the evidence rows themselves.
 5. **"Kept" means started, and outside her current place** (`keptRttSubjects` in `apps/web/src/lib/rtt/scope.ts`; L-15). It is not "started at another school": a teacher who never moved also sees "Started at an earlier school" on `/rtt`, and her postings page lists the subject under "Learning kept from earlier postings", when an administrator re-scopes a subject she started to another district or zone. This stands as built.
 
-**C: one login, many responsibilities** (task C, 323aec7)
+**C: one login, many responsibilities** (task C, 323aec7; SX-ID d24eac2)
 1. A kept login acts as `member`.
 2. The ASCEND grant is an **active participant profile**, in any enrolment status.
 3. A `member` is locked only when every responsibility she held has ended. A new login, or one whose only role starts in the future, stays open.
@@ -60,6 +60,7 @@ Where the approvals left room, the build took the conservative default below (`a
 5. A locked login is not a WhatsApp sender. My programmes needs an active profile, and so does handing in her own consent form (L-2, E1 d1370cd); viewing her earlier documents is unchanged.
 6. There is no "locked" chip in the admin pages.
 7. Programme roles are revoked, never deleted: the `programme-staff` grid refuses a delete in words and points to Revoke (L-3, DE c2208f7). The paragraph on BQ-20 below says what that means for the lock.
+8. A kept login no longer opens the classroom, observation and mentorship videos she uploaded as a teacher or mentor, and being their uploader no longer waives a section password for her: the uploader shortcut applies only to the five pre-spec-172 roles, or to the generic WhatsApp clips credited to her (L-30, SX-ID d24eac2). An administrator retrieves a recording for her; reactivating her record restores her access. A generic WhatsApp clip she sent while still a teacher stays reachable to her by id (known low c, PLAN section 17.2).
 
 **D: attendance** (task D, bec84f9)
 1. Trainer and assistant duties get `attendance.view`. The assistant sees the assistant projection, without consent status. Observers and support see no sheet. A volunteer gets exactly her duty's rights.
@@ -80,7 +81,7 @@ Where the approvals left room, the build took the conservative default below (`a
 2. The eligibility warning appears when a certification is saved in the grid (certifications have no CSV import). It warns unless the teacher is active, at a school recorded as government, in Ladakh (state `LA`). An unknown school type also warns. It never blocks.
 
 **G: consent** (task G, 8abf5c3)
-1. Received or verified forms stay locked for the participant (SEC-4). The authorised correction is an administrator's upload, which supersedes the old form and is audited with `supersedes`. Another administrator verifies it (SEC-7). This is unchanged.
+1. Received or verified forms stay locked for the participant (SEC-4). The authorised correction is an administrator's upload, which supersedes the old form and is audited with `supersedes`. Another administrator verifies it (SEC-7). This is unchanged. Not yet enforced: the admin who uploaded a correction can verify it herself (UAT M7, open; open question 7 below, PLAN section 17.1 OD-1).
 2. Retention keeps the consent row, its status and its verification fields, the profile and the enrolments. It deletes the stored file, its original filename and the review note.
 3. The gate is the environment variable `CONSENT_ORIGINAL_DELETION=enabled`, set by IT only after written approval. It is not an admin setting.
 4. There is no schedule. Deletion is a manual super-admin batch of at most 100 forms, taken from the dry run's ids and re-checked under lock.
@@ -91,22 +92,22 @@ Where the approvals left room, the build took the conservative default below (`a
 1. Free text, 1 to 120 characters, trimmed, stored as written. The designations grid is removed. The table and `designation_id` stay until a later contract release; every designation write (grid, CSV, her own edit) clears `designation_id`, and the catalog check's `designationsNotCarriedOver` counts a listed designation left without text (L-1).
 2. A participant edits only her own designation, on `/programmes/profile`, audited without values.
 
-**I: bulk onboarding** (task I, 9ecc86e)
+**I: bulk onboarding** (task I, 9ecc86e; SX-ONB 35826ac)
 1. Tracking programmes only, one cohort per upload, at most 200 rows.
-2. Matching is by e-mail, else by folded name and phone. A name alone never matches.
+2. Matching is by e-mail, else by folded name and phone. A name alone never matches. The fold is one whitespace fold, the same in JavaScript and SQL (`nameKey` / `nameKeySql` over `NAME_SPACES`), for onboarding, the grid CSV and an account request's roster match, so a name pasted with a no-break space matches her stored profile; new names are stored with plain spaces, and no stored name was migrated (L-29, SX-ONB 35826ac). Invisible format characters and Unicode composition are not folded (known low b).
 3. Onboarding never overwrites a profile, changes an existing login's role or reactivates anyone.
 4. Each row needs an e-mail or a phone. A row without e-mail gets a profile and an enrolment, and no login.
 5. A new login gets the system role `member` only. Programme roles stay in the Programme staff grid and its CSV.
 6. Activation is the existing per-person "Set password" at handover, followed by a forced change at first sign-in. One-time recovery links (`generateLink`) are rejected, because link previews consume them.
 7. The page is linked from `/admin/programmes`, beside consent and reports, not from the admin hub (L-24).
 
-**J: completion** (tasks J1 cc23af1, J2 13e3c22, J3 6994192, J4 6be2e8f, and the lead's follow-up LA 61343d5)
+**J: completion** (tasks J1 cc23af1, J2 13e3c22, J3 6994192, J4 6be2e8f, the lead's follow-up LA 61343d5, and SX-SQL 6a7215b)
 1. Rules list explicit items: phases, tasks and sessions. Rules start inactive, the attendance default is 80%, and no migration seeds a rule. GML configures the ASCEND rule; the demo seed's rules are demo data.
 2. Closing rules complete the enrolment. Cycle rules record a completion beside an open enrolment. RTT rules never close (CHECK), and RTT phase items are refused.
 3. Attendance counts present or late, over the listed sessions that are not cancelled and apply to her cohort. Every listed session must have been held. Excused counts as not attended. There is no exemption for late joiners. The arithmetic is in integers: 80% of 7 sessions needs 6.
 4. Only `active` enrolments complete automatically. An administrator's own enrolment never does.
 5. Completion is once per rule. A revoked automatic completion is never recorded again automatically under that rule. Another active rule she meets can still complete her, including at the reopen's commit after an administrator's completion filed under no rule is revoked (L-20).
-6. A correction after completion sets a "lapsed" warning and writes an audit row, and never undoes the completion. An admin then revokes it (which reopens the enrolment, with a reason) or keeps it. A lapse that no write could see is flagged by the nightly sweep within a day (`_post/026`, L-14), and the app's own writers lock the enrolment first.
+6. Lapses come only from corrections to her own records. A completion keeps what counted for her when it was recorded: every listed phase, her cohort's listed tasks and her cohort's listed sessions that were held (`evidence.requirements`, `_post/027`). It lapses only when a correction to her own records (a mark, a phase record, an attempt) means those items are no longer met, judged by her own records alone; changing the rule, its items or its sessions (cancelling, un-cancelling or rescheduling one) never flags anyone (L-27, SX-SQL 6a7215b). A lapse sets a "lapsed" warning and writes an audit row with the figures of what she was recorded on, and never undoes the completion. An admin then revokes it (which reopens the enrolment, with a reason) or keeps it. A lapse that no write could see is flagged by the nightly sweep within a day (`_post/026`, L-14, judged the same way since `_post/027`), and the app's own writers lock the enrolment first. Refusing session edits while a rule lists the session was rejected: an admin must be able to cancel a session that did not take place.
 7. The admin override needs a reason for both outcomes, and `completed` writes a completion row. In the grid, nobody changes her own enrolment's status, and a move into or out of an outcome needs a newly typed reason. The cohort page's reason label says so (L-5).
 8. The completion date is the date it is recorded (IST). Completion never writes `certifications`.
 9. The rule guards run inside every write's transaction, grid and CSV alike: two overlapping closing rules are never both on, a task or session an ON rule lists keeps its cohort, and a rule that asks for attendance but lists no session is not turned on (L-18). Accepted, with no data at risk: a requirement added by a grid create or CSV insert at the instant its rule is turned on, and a lock-order deadlock between a CSV and a grid edit of the same rules, which Postgres detects and aborts visibly.
@@ -115,11 +116,12 @@ Where the approvals left room, the build took the conservative default below (`a
 
 **L:** places are attributed to the current place, as built. The rule figures (attendance against the rule, the completion date and method) come from one SQL function, `completion_rule_status`, through `completionStatus` (`apps/web/src/lib/programmes/completion.ts`); Home and the reports count completed enrolments by status, which automatic closures set, so Completions agrees everywhere. The Home panel's consent figure counts general consents too: that change is integration-only (task L, 8672962 and 8363daa on `integration/redesign-programmes`), not on this branch.
 
-**M: draft privacy** (tasks M 48f8df1, RG2 abec9ae, RS 85eccb2)
+**M: draft privacy** (tasks M 48f8df1, RG2 abec9ae, RS 85eccb2, SX-SCOPE b5f9524)
 1. A draft is a plan with `approval_status = 'draft'`, that is, never sent. Admins are excluded from it too, in the pages and in the admin grids.
 2. Programme outlines are unchanged. Session drafts are out of scope; their copy is corrected instead.
 3. A session that uses a lesson from a draft plan shows a sentence instead of the lesson.
 4. `/repo/subjects` counts and `/repo/resources` subject lists, which were always empty, were fixed on the way (L-4).
+5. Deleting a teacher deletes her unsent plans and their lessons, so a draft never becomes a programme outline that all staff can read (`_post/028`, trigger `teachers_drop_draft_plans`); the delete's confirmation names them, and the trigger is never dropped by hand. A plan she sent stays, with no owner. Changing a session's teacher re-runs the secret-link check, and administrators cannot write a plan's owner through the course-outlines grid or CSV (L-31, SX-SCOPE b5f9524). The audit log still shows administrators that a teacher has an unsent plan, with its subject, grade and term (known low a; open question 12 below).
 
 **Grid messages.** A grid delete refused by a foreign key or a 0051 constraint says the constraint's own sentence, and a refused delete of her own closed enrolment says why (L-8, RG2). `completion_rule_items_rule_fk` maps to `dbError.completionItemLink` like the other requirement links (L-10, J2 875b241, merged in 13e3c22); `admin-db-errors-programme-rules` raises it among the mapped constraints (L-21, LB a3efe42).
 
@@ -134,6 +136,19 @@ They do not block the build; the defaults above apply until they are answered.
 4. Should the rest of the profile be minimised after the 90 days?
 5. Is an old verified consent still valid on re-enrolment after its original was deleted?
 6. Should programme admins be scoped to their programmes (BQ-29)?
+
+Raised by the acceptance test of 29 Oct (`D:/GML/.tmp/uat/UAT-REPORT.md`) and the security review; the options are in `approved-rules/PLAN.md` section 17.1:
+
+7. May the admin who filed a first paper consent form also verify it (UAT M7)? Today she may, and demo step 1.3 does it; she may also verify a correction she uploaded, which G item 1 says another admin does.
+8. Should a blank form entered on a teacher's behalf say so, as the filled one does (OBS-D2)?
+9. Should attempt 2 start with attempt 1's answer filled in (ASC-D2)? Today it starts empty.
+10. Should marking a session that has not happened yet warn (SET-D6)? Today it is allowed, and such marks count only once the session is held.
+11. Should the demo schools get a school type, so the trainer-certification warning can be shown both firing and not (TR-D10)?
+12. Should the audit log keep showing administrators an unsent plan's subject, grade and term (known low a)?
+
+### Known lows left open
+
+None blocks `approved-rules/PLAN.md` 9.4. Each is in PLAN section 17.2 with what closing it needs: (a) the audit log shows administrators an unsent plan's subject, grade and term (question 12); (b) name folding ignores invisible format characters and Unicode composition; (c) a kept login's generic WhatsApp clips from her teacher days stay reachable to her by id; (d) a NUL in a grid CSV link-name or duplicate-key cell gives a generic error for the whole file (nothing is written); (e) the catalog check does not look for required triggers; (f) `_post/027` was edited in place before release, so a scratch or demo database that applied an earlier one needs a reset; (g) `feat/programme-foundation` alone keeps two UAT lows that only the integration branch fixes (L-43); (h) the lows the UAT fixes left; (i) two cosmetic faults the post-fix re-check found (one of them the UAT's RL-D9, seen again).
 
 ## Earlier proposals (superseded or settled by the table above)
 

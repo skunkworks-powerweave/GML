@@ -1,42 +1,72 @@
 # Readiness report 172 (requirement by requirement)
 
-> The demo sprint (19–20 Oct) and its final status are in [`docs/demo/FINAL-DEMO-READINESS-REPORT.md`](../../docs/demo/FINAL-DEMO-READINESS-REPORT.md); this file is the requirement-by-requirement record as of 18 Oct.
+> The demo sprint (19–20 Oct) and its final status are in [`docs/demo/FINAL-DEMO-READINESS-REPORT.md`](../../docs/demo/FINAL-DEMO-READINESS-REPORT.md); this file is the requirement-by-requirement record as of 18 Oct, with the final verification of 29 Oct (V, the next section) on top: where they differ for a row, V's table wins.
 
 Code: `feat/programme-foundation` at `17a2986` (local, not pushed), and the local redesign integration branch `integration/redesign-programmes`. Baseline reconciliation: an independent read-only review of all 93 rows of `plan.md` §C.2 at `39a70df`, updated here for every change made since (the `Since 39a70df` column).
 
 **Verified** means: the behaviour tests named in the row pass on a freshly migrated local Postgres, and for the flows marked *browser*, the flow was walked through in a real browser (desktop and phone width) against a local, isolated stack (fake Auth and Storage, local database). It does **not** mean CI, staging or production evidence: none exists yet. **Production readiness is not claimed.**
 
-| Category | Rows |
-|---|---|
-| 1. Implemented and verified | 61 |
-| 2. Implemented, not yet verified | 9 |
-| 3. Blocked by a business decision | 12 |
-| 4. Blocked by DevOps or infrastructure | 3 |
-| 5. Deferred with approval (the approved plan's deferred list) | 4 |
-| 6. Not yet implemented (open engineering) | 0 |
-| 7. Needs no change (already supported) | 4 |
-| **Total** | **93** |
+| Category | Rows on 18 Oct | Rows after V (29 Oct) |
+|---|---|---|
+| 1. Implemented and verified | 61 | 68 |
+| 2. Implemented, not yet verified | 9 | 8 |
+| 3. Blocked by a business decision | 12 | 6 |
+| 4. Blocked by DevOps or infrastructure | 3 | 3 |
+| 5. Deferred with approval (the approved plan's deferred list) | 4 | 4 |
+| 6. Not yet implemented (open engineering) | 0 | 0 |
+| 7. Needs no change (already supported) | 4 | 4 |
+| **Total** | **93** | **93** |
 
-## Pending final verification (V)
+The rows that moved are in the next section's table; the sections below still list each row where it stood on 18 Oct.
 
-The rows below are as of 18 Oct. The owner's approvals AP-A to AP-M (23 Oct) have since been built on `feat/programme-foundation` (to 6ae7e9e; `tasks.md`, "Approved rules sprint"), and several rows' evidence, blocker or category changes with them. The final verification (V, `approved-rules/PLAN.md` section 9) will record, for each row below, its category after the final runs, its evidence and its tests, and then the category counts; no count is given before it runs.
+## Final verification (V)
 
-| Row(s) | What changed | Built in | Tests V cites |
+The owner's approvals AP-A to AP-M (23 Oct) were built on `feat/programme-foundation` in waves 1 to 5, the gate-9 security review's seven findings were fixed (SX-SQL, SX-ONB, SX-ID, SX-SCOPE), and an acceptance test (UAT) of every feature was followed by its fixes (`tasks.md`; `approved-rules/PLAN.md` section 17). V then ran on 29 Oct. The full record, with every log, is `test-evidence.md`, "Final verification (V)"; in brief:
+
+- **Attempt 1** (feat 198577a, integration 9788498): feat green; integration's behaviour runs had 7 failures, 1 a test-isolation defect (fixed in 81abba0) and 6 crashes at the machine's memory limit (environmental). Not counted.
+- **Attempt 2** (feat 81abba0, integration 70b137b, `--concurrency 4`): feat gates 1 to 6 green; integration cut off after one behaviour run when the PC was rebooted. Not counted.
+- **The UAT** on integration 70b137b (`D:/GML/.tmp/uat/UAT-REPORT.md`): 33 features, 7 pass, 26 pass with issues, 0 fail; 1 critical (LC-D2, fixed in e4b1fc0 and tested again in 29fad53), 14 medium, 69 low. M1 to M4 were fixed before the demo (2919a09, 1ed0f69, 6734fcd, b515574), with WT-05, MEN-D4, and on integration WT-09 and WT-04 (e77bf2f); M5 to M14 and the lows wait, each open.
+- **The counted V** (PLAN L-42), feat **b515574** and integration **e77bf2f** (`D:/GML/.tmp/lead-scripts/uat-fixes-final-result.json`; logs `D:/GML/.tmp/lead-scripts/gate-logs/v4-*`):
+
+| # | Gate (PLAN 9.1) | feat b515574 | integration e77bf2f |
 |---|---|---|---|
-| IA-03, TA-03 | An inactive teacher or mentor record denies only its own pages (AP-C) | C | `role-deactivation-live-grants`, `proxy-kept-login`, `ui-nav-inactive-record`, `test_186` |
-| IA-06 | Bulk onboarding with no passwords (AP-I; F2-07) | I | `ascend-onboarding`, `test_190` |
-| TP-05, PM-04, TR-13 | Every active teacher has an RTT enrolment (AP-A; F2-05) | A | `rtt-enrolment-backfill`, `catalog-check` |
-| PH-04 | Learning started before a transfer stays open (AP-B; RT-08) | B | `rtt-transfer-continuity` |
-| TA-02, TA-08, TR-02, AE-03 | Attendance by administrators only; trainers and assistants read (AP-D) | D | `rtt-attendance-marking`, `cohort-attendance`, `training-access`, `test_188` |
-| TA-04 | The eligibility warning on a certification (AP-F) | F2 | `admin-certifications` |
-| TA-10 | Session material for the trainer (AP-F; RT-21) | F1 | `training-material` |
-| TR-05 | Trainers review when the flag is ticked (AP-E; AS-13) | E1, E2, F1 | `approvals-trainer-review`, `approvals-queue`, `approvals-badge` |
-| TR-08 | Unsent plans private to their author (AP-M; DF-01) | M, RG2, RS | `teaching-draft-privacy`, `admin-draft-plans-grid`, `repo-subject-counts`, `test_187` |
-| TR-11, TR-12, AE-08 | Automatic completion by configured rules; a reason for both outcomes (AP-J) | J1, J2, J3, J4, LA | `completion-rules-sql`, `worker-completion-sweep`, `admin-completion-rules`, `programme-auto-completion`, `programme-completion`, `test_191` |
-| AP-04, AR-01 | Free-text designation; the designations table leaves the grids and the completion tables join them (AP-H, AP-J) | H, J2 | `admin-ascend-participants`, `admin-completion-rules`, `admin-entities` |
-| AP-07, SC-01 | Consent retention behind the legal gate, off (AP-G) | G | `consent-retention`, `test_189` |
-| AR-04 | Consent wording in English; hi and bo stay unreviewed drafts (AP-K) | J4 | `programmes-participant`, `i18n-bundles` |
-| DM-02, SC-03 | The catalog check's RTT, designation and completion invariants (QR-03) | S0, A, H | `catalog-check` |
+| 1 | Migrate twice | pass; the second run applies nothing | pass; the same |
+| 2 | Catalog check | manifest match; no RLS gap, public policy, API grant or PUBLIC EXECUTE; all 9 invariants 0 | the same |
+| 3 | Typecheck, lint, build | pass, 0 warnings | pass, 0 warnings |
+| 4 | Governance; scripts | 1,708 tests: 1,706 pass, 0 fail, 2 skip; 145 / 145 | 1,712 tests: 1,710 pass, 0 fail, 2 skip; 145 / 145 |
+| 5 | Behaviour, three runs | 3 x (1,912 tests: 1,882 pass, 0 fail, 30 skip) | 3 x (1,952 tests: 1,922 pass, 0 fail, 30 skip) |
+| 6 | Upgrade check from `origin/main` | PASS, 47 / 47 | PASS, 47 / 47 |
+| 7 | Backfill rehearsal | preview 10 / 10 / 0 / 0; two runs 0 / 0 / 0 / 0 (seeded data only) | n/a |
+| 8 | Static checks | pass | pass |
+| 9 | Security review | met (PLAN L-35) | n/a |
+| 10 | Browser E2E | n/a | 119 / 119 twice (5.7 and 5.4 min) |
+| 11 | New screens by hand | n/a | 6 screens on desktop and phone, no sideways scroll (`D:/GML/.tmp/v-handcheck-uf/`) |
+
+Every fixed defect was checked again on screen and holds (LC-D2, M1, M2, WT-05, M3, M4 with MEN-D4, WT-09, WT-04). No gate or E2E test failed in the counted V, and nothing was rerun. The 9.4 exit criteria hold once this document set (DOC-F part 2, `task/doc-f2`) and DOC-I part 2 (`task/doc-i2`, e8a9cd9 and d6af758) both reach integration with the lead's next P6 merge. DOC-I part 2 rewrites the feature list's out-of-date status lines the UAT names (WT-14); until it is merged they stay (`test-evidence.md`, "Exit criteria").
+
+**The rows the approved rules and the fixes changed, after V.** The tests named passed on both final commits (the governance tests in gate 4, the behaviour tests in all three runs of gate 5); "E2E" names the browser specs that walk the row, which passed twice on e77bf2f.
+
+| Row(s) | What changed | Built in | Tests | Category after V |
+|---|---|---|---|---|
+| IA-03, TA-03 | An inactive teacher or mentor record denies only its own pages (AP-C); a kept login no longer streams the videos she uploaded as a teacher (L-30) | C, SX-ID | `role-deactivation-live-grants`, `proxy-kept-login`, `ui-nav-inactive-record`, `test_186`; E2E 01, 02 (dawa, nawang) | 1 (unchanged); BQ-20 is settled by AP-C |
+| IA-06 | Bulk onboarding with no passwords (AP-I; F2-07); one name fold in JavaScript and SQL (L-29); the report counts enrolments (UAT M3) | I, SX-ONB, task/uat-onboarding | `ascend-onboarding`, `test_190`; E2E 05 | 3 → 1 (BQ-39 settled by AP-I) |
+| TP-05, PM-04 | Every active teacher has an RTT enrolment (AP-A; F2-05) | A | `rtt-enrolment-backfill`, `catalog-check`; E2E 05 | 3 → 1 (BQ-02/03 settled by AP-A) |
+| TR-13 | New records carry an enrolment, and now every active teacher has one (AP-A) | A | `rtt-enrolment-backfill`, `programme-reports` | 3 → 2: attributing earlier classroom records by the enrolment's date window (D.5, BQ-41) is not tested |
+| PH-04 | Learning started before a transfer stays open (AP-B; RT-08) | B | `rtt-transfer-continuity`; E2E 04 (Fatima) | 1 (unchanged) |
+| TA-02, TA-08, TR-02, AE-03 | Attendance by administrators only; trainers and assistants read (AP-D); a refused save keeps what was typed (UAT M2) | D, task/uat-attendance | `rtt-attendance-marking`, `cohort-attendance`, `training-access`, `test_188`; E2E 03, 04, 06 | 1 (unchanged); BQ-16 settled by AP-D |
+| TA-04 | The eligibility warning on a certification (AP-F) | F2 | `admin-certifications` | 1 (unchanged) |
+| TA-10 | Session material for the trainer (AP-F; RT-21) | F1 | `training-material`, `training-access`; E2E 02, 04 | 3 → 1 (BQ-40 settled by AP-F) |
+| TR-05 | Trainers review when the flag is ticked (AP-E; AS-13) | E1, E2, F1 | `approvals-trainer-review`, `approvals-queue`, `approvals-badge`; E2E 02, 03 | 2 → 1 (BQ-17 settled by AP-E) |
+| TR-08 | Unsent plans private to their author (AP-M; DF-01), also when she is deleted, her session is moved or an owner is typed into the grid (L-31) | M, RG2, RS, SX-SCOPE | `teaching-draft-privacy`, `admin-draft-plans-grid`, `repo-subject-counts`, `test_187`; E2E 02, 04 | 3 → 1 (BQ-31 settled by AP-M). The audit log still shows admins an unsent plan's slot (known low a) |
+| TR-11, TR-12, AE-08 | Automatic completion by configured rules; a reason for both outcomes (AP-J); a lapse only from her own records (L-27) | J1, J2, J3, J4, LA, SX-SQL | `completion-rules-sql`, `worker-completion-sweep`, `admin-completion-rules`, `programme-auto-completion`, `programme-completion`, `test_191`; E2E 03, 05 | 1 (unchanged); BQ-25 settled by AP-J; GML's RTT cycle is still to be defined (PLAN section 8) |
+| AP-04, AR-01 | Free-text designation; the designations table leaves the grids and the completion tables join them (AP-H, AP-J) | H, J2 | `admin-ascend-participants`, `admin-completion-rules`, `admin-entities`; E2E 03, 05 | 1 (unchanged) |
+| AP-07 | Consent retention behind the legal gate, off (AP-G) | G | `consent-retention`, `test_189`; E2E 05 | 1 (unchanged) |
+| SC-01 | The same | G | the same | 3 (unchanged): deleting originals waits for GML's retention policy and a legal review; the storage restore drill (QR-06) needs staging |
+| AR-04 | Consent wording in English; hi and bo stay unreviewed drafts (AP-K) | J4 | `programmes-participant`, `i18n-bundles` | 2 (unchanged): Tashi's review |
+| DM-02 | The catalog check's RTT, designation and completion invariants (QR-03) | S0, A, H | `catalog-check` | 4 (unchanged): IT's run on production (P0-06) |
+| SC-03 | Every app function is taken from PUBLIC on every deploy, and the catalog check fails while PUBLIC may run one (`appFunctionsExecutableByPublic`, L-28); RLS on every table as before | SX-SQL | `catalog-check`, `function-privileges-every-deploy`; V gate 2 on both commits | 2 → 1. Production reads 4 before this release and 0 after its first deploy (`release-runbook.md`) |
+
+**Verdicts.** The local demo is ready on integration e77bf2f (`docs/demo/FINAL-DEMO-READINESS-REPORT.md`). **Production readiness is not claimed:** nothing is pushed, merged or deployed, CI has never run, and a release still needs PLAN section 8's external approvals, IT's catalog check on production and a rehearsal on a restored dump, the owner's answers to the twelve open questions in `decisions.md`, a decision on the UAT's open mediums (M5 to M14) and lows, and the known lows of PLAN section 17.2 recorded or closed (`release-readiness.md`).
 
 ## 1. Implemented and verified
 

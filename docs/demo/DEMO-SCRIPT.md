@@ -10,15 +10,19 @@ Programmes panel, the new navigation). `feat/programme-foundation` alone has the
 
 Tip: use one normal browser window and one private window, so two people can be
 signed in at once (an admin and a participant, say). An account's first visits
-open a four-step tour; **Skip tour** closes it. Steps marked 📱 are worth
-showing on a phone (or the browser's phone view): every page works at 390 px.
+open a four-step tour; **Skip tour** closes it. Sign-in takes 1 to 3 seconds.
+The programme admin's sidebar must be scrolled to reach **All tables**; Home's
+**All tables** tile is quicker. Steps marked 📱 are worth showing on a phone (or
+the browser's phone view): the screens were checked at 412 px (a Pixel 7), and
+those checked at 360 px fit too, except Prof. Iqbal's seven-tab phone bar, whose
+Menu tab is cut off below 390 px (it can still be tapped).
 
-The browser suite in `tests/e2e` (`03-ascend`, `04-rtt`, `05-admin`) walks the
-earlier version of this script, with what each screen must show; run it on a
-fresh reset, then reset again before presenting. The steps the approved rules
-changed or added (AP-A to AP-M, `specs/172-programme-foundation/approved-rules/PLAN.md`
-section 9.3) are being added to it on the integration branch (task E2E); until
-the final verification records them passing, rehearse those steps by hand first.
+The browser suite in `tests/e2e` (`03-ascend`, `04-rtt`, `05-admin`, with `01`
+and `02` for roles and permissions and `06` for the phone pages) walks this
+script, the steps the approved rules changed or added included (AP-A to AP-M,
+`specs/172-programme-foundation/approved-rules/PLAN.md` section 9.3): 119 tests,
+which passed twice on the final integration commit (`test-evidence.md`, "Final
+verification (V)"). Run it on a fresh reset, then reset again before presenting.
 Menu names depend on the role: a teacher's and a super admin's first item is
 **Home**, everyone else's is **Dashboard**; both are the page at `/dashboard`.
 
@@ -47,6 +51,21 @@ when a step shows it:
 - The participant's consent wording is shown in English. Hindi and Bhoti are
   machine drafts, not reviewed.
 
+Since the security review of 29 Oct (`approved-rules/PLAN.md` section 17), say
+so if asked:
+
+- **Deleting a teacher deletes her unsent lesson plans**, with their lessons;
+  the delete's confirmation says so. A draft never becomes a programme outline
+  that other staff can read.
+- **A kept login cannot open the videos she uploaded as a teacher** (classroom,
+  observation and mentorship videos); an administrator retrieves one for her.
+  Dawa, in section 11, is such a login.
+- **An automatic completion lapses only through her own records.** If a correction to her
+  marks, phase records or attempts breaks what she was completed on, her block
+  warns that the requirements are no longer met, and the completion stays until
+  an admin revokes it. Changing the rule or its requirements, or cancelling,
+  restoring or moving a session, never flags anyone.
+
 ## 1. The programme admin sets the scene (5 min) — `progadmin`
 
 1. **Dashboard**: the Programmes panel, with ASCEND chosen to begin with (the
@@ -59,11 +78,14 @@ when a step shows it:
 2. **Programmes → ASCEND 0.1** (cohort page): the roster (Padma Lhamo, Phuntsog
    Wangyal, Tashi Palmo, in name order) with each one's sessions attended, required
    tasks, consent and phases; below it **Trainers and assistants**, the people
-   allocated to each session.
+   allocated to each session. Each row's **Reason** box reads only "Reason
+   (required for either ou…": its label is cut off; just type the reason when a
+   step needs one (5.1; 6.3's revoke box is another one, "Why it is revoked").
 3. **Phuntsog Wangyal** has no e-mail and no login ("No login is linked to this
    participant"). Open his page from the roster and, under **Upload a paper
    consent form**, choose ASCEND and any PDF. It shows as Received; **Open the
-   consent forms** and verify it there.
+   consent forms** and verify it there. (Presenter note: whether the admin who
+   filed a form may also verify it is an open question for the owner.)
 4. **All tables → Programme enrolments** (under Programmes): the form takes a
    teacher for RTT or an ASCEND participant for ASCEND, never the wrong kind.
    Try a teacher in ASCEND: "ASCEND enrols ASCEND participants, not teachers…"
@@ -95,8 +117,11 @@ when a step shows it:
 
 ## 3. Attendance: the administrator marks, the trainers read (6 min) 📱 — `progadmin`, then `stanzin` and `deachen`
 
-1. Programme admin: **All tables → RTT sessions → Webinar 1 → Take attendance**:
-   the sheet lists the cohort's three participants. Tashi present, 55 minutes;
+1. Programme admin, on the laptop: **All tables → RTT Sessions → Webinar 1 →
+   Take attendance** (ASCEND's sessions are in this table too; **Mark training
+   attendance** lists RTT sessions only). On a phone the table's cards show no
+   Take attendance: open **Edit row** and scroll to its foot instead. The sheet
+   lists the cohort's three participants, under "Participants (3)". Tashi present, 55 minutes;
    Padma late, 40 minutes; Phuntsog absent. **Save attendance**: "Saved: 3 marks
    changed", and each row says "Marked by Demo Programme Admin" and the time.
    (Minutes count only with Present or Late; minutes on an Absent row refuse the
@@ -145,18 +170,21 @@ when a step shows it:
    allocation as CSV**: who trained and assisted at each session.
 3. **Programmes → Programme reports**: one row per programme, cohort and phase;
    filter by district or zone; for ASCEND 0.1 Active 2, Completed 1, 1 session
-   held, "2 of 3" attended of possible, tasks "1 of 3": the cohort page's and the
-   CSV's figures, and Home's Programmes panel shows the same.
+   held, "2 of 3" attended of possible, tasks "1 of 3" (scroll the table sideways
+   to see the tasks column): the cohort page's and the CSV's figures. Home's
+   Programmes panel (ASCEND) counts both ASCEND groups, demo B too: Active 3,
+   Cohorts running 2, Sessions held 3, Attendance 3 of 5, Completions 1.
 
 ## 6. Automatic completion, live (5 min) — `progadmin`
 
 Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 1 completed, present at the first of two held sessions, unmarked at the second.
 
-1. **All tables → Completion rules → Demo B completion**: tick **On** and save.
+1. **All tables → Completion rules → Demo B completion**: **Edit**, set **On** to
+   yes, **Save changes**.
    On the cohort page her block no longer says automatic completion is off, and
    reads "Required sessions attended: 1 of 2", below the 80% the rule needs.
-2. **All tables → RTT sessions → Demo B session 2 → Take attendance**: Sonam
+2. **All tables → RTT Sessions → Demo B session 2 → Take attendance**: Sonam
    present, **Save attendance**. Back on the cohort page: "Completed automatically
    on <today>", and Home's Completions goes up by 1.
 3. **Revoke completion**, with a reason: "Completion revoked."; her enrolment is
@@ -165,13 +193,17 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 
 ## 7. RTT: the indigenous trainer, a volunteer, the attendance (6 min) — `progadmin`, `rinchen`, `tsering`, `iqbal`, `karma`
 
-1. Programme admin: **All tables → RTT sessions → Reading comprehension: live
+1. Programme admin: **All tables → RTT Sessions → Reading comprehension: live
    webinar → Take attendance**: Tsering present, Fatima late, **Save attendance**.
 2. Rinchen: her teacher pages (**My teaching**, **RTT Training**) plus
    **Training**: the "Reading comprehension: live webinar" where she is the
    trainer. **View attendance** shows the marks read only (never her own row);
-   **Session material** shows the subject's modules, lessons and readings, read
-   only. Tsering's subject page shows Present.
+   **Session material** shows the subject's material, read only: the module
+   "Reading for meaning in Classes 3 to 5" with its learning objectives, its two
+   lessons ("Talk before you read", "Retell it in your own words") and the
+   reading "Reading comprehension: an overview (Wikipedia)". (Presenter note:
+   the reading opens Wikipedia, an outside site; do not click it if the room is
+   offline. The same holds at 8.1.) Tsering's subject page shows Present.
 3. Prof. Iqbal: **Training** lists the CPA webinar with **View attendance**.
 4. Karma (a volunteer training observer): **Training → Observe the training** →
    Rinchen's form: Delivery, Pedagogy, Content, Participant engagement,
@@ -185,15 +217,20 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
    phase", three subjects; **CPA in mathematics** has its webinar with a **Join**
    link; **Reading comprehension** has a module with two lessons to **Mark done**,
    a required reading and the quiz "Reading comprehension: check your
-   understanding", which Home counts as an open quiz until she takes it), **My teaching**, **My observations** (the Observation section password,
+   understanding", which Home counts as an open quiz until she takes it; the
+   reading carries a "PDF" tag although it is a web link, a known cosmetic
+   fault), **My teaching**, **My observations** (the Observation section password,
    `sectionPasswords.observation` in the accounts file): cycle OBS-2026-001,
    Nominated.
 2. Dr. Anjali Bhatt (mentor): **My mentees** (the Mentorship section password,
-   `sectionPasswords.mentorship`): five pairings (Rinchen's is In review) →
-   Tsering's: the meeting next week (4:00 pm, by video call, 45 min); **+ Log
-   meeting** with a past date and **Save meeting** (it shows Held and the count
-   goes from 1 to 2 meetings); **Mark as missed** (the count drops back) and
-   **Mark as held**.
+   `sectionPasswords.mentorship`): five pairings. Rinchen's is in review: its
+   card's chip says "review", in lower case, where the filter above says "In
+   review" (a known wording fault). Tsering's card reads "1 meeting" with no
+   last date, since her one meeting is next week's. Open Tsering's: the meeting
+   next week (4:00 pm, by video call, 45 min); **+ Log meeting** with a past date and
+   **Save meeting** (it shows Held and the count goes from 1 to 2 meetings; back
+   on **My mentees** her card reads "2 meetings · last <that date>");
+   **Mark as missed** (the count drops back) and **Mark as held**.
 3. Lobzang Tundup (observer): **Observation cycles** (the Observation section
    password): the four cycles assigned to him, OBS-2026-001 to 004.
 
@@ -241,17 +278,22 @@ it stays open to her although Kargil does not teach it.
    and the forms are listed as "Still taking part". The consent queue and Home's
    consent figure are unchanged.
 3. **Auto-enrolment.** **All tables → Teachers → Add new**: a new teacher at any
-   school. She is at once on the RTT-ALL cohort page, her row under **All tables
-   → Programme enrolments** has the source "added automatically with the
-   teacher", and Home's RTT Active enrolments goes up by 1.
+   school. She is at once in the **All RTT participants** group (code RTT-ALL),
+   her row under **All tables → Programme enrolments** has the source "added
+   automatically with the teacher", and Home's RTT Active enrolments goes up
+   by 1. (Show her row only: that group page's session and attendance figures
+   read 0 for RTT, a known fault waiting to be fixed.)
 4. **Bulk onboarding.** **Programmes → Onboard participants**: choose ASCEND 0.1
-   and download **A sample file**. Upload three rows: a new person with an
+   and press **Download sample**. Upload three rows: a new person with an
    e-mail, Phuntsog (matched by his name and phone, no e-mail), and a row with
-   neither e-mail nor phone. The report shows the new person's login created and
-   her enrolment, Phuntsog found by his name and phone and left unchanged
-   ("Already in this cohort"), and the bad row refused in words ("Give an email
-   address or a phone number."); uploading the same file again changes nothing. The new person cannot sign in: nobody knows
-   her password. On **People & Accounts**, **Set password** on her account; she
+   neither e-mail nor phone. The report reads "1 created, 0 linked, 1 enrolled,
+   1 unchanged, 1 with errors": the new person's row says "Login created" and
+   "Enrolled in this cohort", Phuntsog is found by his name and phone and left
+   unchanged ("Already in this cohort (Active)"), and the bad row is refused in
+   words ("Give an email address or a phone number."); uploading the same file
+   again changes nothing ("0 created, 0 linked, 0 enrolled, 2 unchanged, 1 with
+   errors"). The new person cannot sign in: nobody knows her password. On
+   **Users** (People & Accounts on Home), **Set password** on her account; she
    signs in with it and lands on Settings to choose her own.
 5. **One login at a time** (`superadmin`). **People & Accounts → Create an
    account**: e-mail, full name, role Member and an initial password (type one or
@@ -274,6 +316,12 @@ it stays open to her although Kargil does not teach it.
   teacher in RTT, needs the owner's approval after IT's checks.
 - Deleting consent originals stays switched off until GML's retention policy and
   a legal review approve it.
-- Hindi and Bhoti are machine drafts, not reviewed. Six questions are still open
-  for the owner (`specs/172-programme-foundation/decisions.md`); the demo shows
-  the defaults built for them.
+- Hindi and Bhoti are machine drafts, not reviewed. Twelve questions are still
+  open for the owner (`specs/172-programme-foundation/decisions.md`), six of them
+  from the acceptance test and the security review; the demo shows the defaults
+  built for them.
+- The acceptance test's faults that were not fixed before the demo are listed in
+  `docs/demo/FINAL-DEMO-READINESS-REPORT.md` (section 6, "Waiting until after
+  the demo"). Do not claim the admin tables work on a phone, the audit log is
+  easy to read, the RTT group page's figures are right, or that Users shows a
+  locked login as locked (M11: it lists Nawang as an active Member, step 12.4).
