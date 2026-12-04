@@ -58,6 +58,7 @@ import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/authz";
 import { reviewTeachBack, type ReviewError } from "@/lib/rtt/teach-back";
 import { publicUrl } from "@/lib/safe-redirect";
+import { sameOrigin } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +106,10 @@ export async function POST(
   request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here; the upload
+  // routes already refuse it (production release audit SEC-WEB-04).
+  if (!sameOrigin(request)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

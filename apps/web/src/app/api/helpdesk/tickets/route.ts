@@ -49,6 +49,7 @@ import { auth } from "@/auth";
 import { recordAudit } from "@/lib/audit";
 import { publicIssues, readJsonBody } from "@/lib/api-json";
 import { rateLimit } from "@/lib/rate-limit";
+import { sameOrigin } from "@/lib/request-body";
 import { helpFor } from "@/lib/help";
 import { notifyLocalized } from "@/lib/notify-localized";
 
@@ -92,6 +93,10 @@ async function takeRateLimitedAuditSlot(userId: string): Promise<boolean> {
 }
 
 export async function POST(req: Request) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here; the upload
+  // routes already refuse it (production release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
