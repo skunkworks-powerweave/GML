@@ -17,6 +17,7 @@
 // the event staff read the record for (SM-1: attributable).
 
 import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/request-body";
 import { db } from "@gml/db";
 import { requireApiSession } from "@/lib/api-guards";
 import { readJsonBody } from "@/lib/api-json";
@@ -41,6 +42,10 @@ async function finishAuditAllowed(userId: string): Promise<boolean> {
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here (production
+  // release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const gate = await requireApiSession();
   if (gate.response) return gate.response;
   const viewer = { id: gate.session.user.id, role: gate.session.user.role };

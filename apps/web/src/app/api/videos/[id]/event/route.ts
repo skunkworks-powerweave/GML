@@ -22,6 +22,7 @@
 //              is deliberate -- see lib/authz.ts on not confirming existence.
 
 import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/request-body";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { actorFrom, assertCanAccessVideo, videoGateRequired } from "@/lib/authz";
@@ -46,6 +47,10 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here (production
+  // release audit SEC-WEB-04).
+  if (!sameOrigin(request)) return new NextResponse(null, { status: 204 });
   const session = await auth();
   const actor = actorFrom(session);
   if (!actor) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

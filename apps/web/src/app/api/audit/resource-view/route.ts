@@ -30,6 +30,7 @@
 // for the same reason.
 
 import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/request-body";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { recordAudit } from "@/lib/audit";
@@ -60,6 +61,10 @@ const BodySchema = z
   });
 
 export async function POST(req: Request): Promise<Response> {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here (production
+  // release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return new NextResponse(null, { status: 204 });
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

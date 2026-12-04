@@ -30,6 +30,7 @@
 // 400 { error: "empty_patch" } for a valid body that changes nothing.
 
 import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/request-body";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@gml/db";
@@ -93,6 +94,10 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here (production
+  // release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
