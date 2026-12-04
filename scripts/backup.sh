@@ -27,6 +27,10 @@
 
 set -euo pipefail
 
+# Dumps hold every account and learner record: readable by this account only.
+# The cron line, deploy.sh and restore.sh all run as the checkout's owner.
+umask 077
+
 cd "$(dirname "$0")/.."
 [ -f .env ] && set -a && . ./.env && set +a
 

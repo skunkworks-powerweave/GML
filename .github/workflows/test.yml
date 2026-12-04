@@ -23,6 +23,12 @@ on:
   # publishes any image, so a release is never built from an untested commit.
   workflow_call:
 
+# Read-only token: no job here writes to the repository or a registry (the
+# image builds are push: false). release.yml grants packages: write to its own
+# publishing job only.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

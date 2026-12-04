@@ -59,6 +59,7 @@ docker/certs/*
 *.p12
 *.pfx
 *.dump
+*.dump.gz
 *.sql.gz
 *.sqlite
 backups/

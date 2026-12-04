@@ -53,3 +53,14 @@ Makefile
 #                                   meta/_journal.json as real files on disk)
 #   apps/web/public/**             (served by the standalone server)
 #   docker/**                      (Caddyfile is bind-mounted, but keep the dir)
+
+# Keys and database dumps an operator might drop into a checkout (the same
+# patterns as .gitignore). None belongs in an image layer.
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.dump
+**/*.dump.gz
+**/*.sql.gz
+**/backups
