@@ -116,8 +116,10 @@ export function rateLimitKeyForIp(ip: string): string {
   // to different prefixes.
   const [head, tail] = ip.split("::", 2);
   const h = head ? head.split(":") : [];
-  const tailLength = tail ? tail.split(":").length : 0;
-  const parts = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - tailLength)).fill("0")];
+  const t = tail ? tail.split(":") : [];
+  // An embedded IPv4 tail (::ffff:a.b.c.d, 64:ff9b::a.b.c.d) is two groups.
+  const tailGroups = t.length + (t.at(-1)?.includes(".") ? 1 : 0);
+  const parts = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - tailGroups)).fill("0"), ...t];
   return parts.slice(0, 4).map((p) => p.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }
 

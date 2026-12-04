@@ -124,6 +124,12 @@ test("the /64 key is the same however the address is written", () => {
   assert.equal(rateLimitKeyForIp("2001:0db8:0000:0000:0000:0000:0000:0001"), "2001:db8:0:0::/64");
   assert.equal(rateLimitKeyForIp("2001:db8:1:2::"), "2001:db8:1:2::/64");
   assert.equal(rateLimitKeyForIp("::1"), "0:0:0:0::/64");
+  // Groups after "::" that fall in the first four stay in the key: Caddy writes
+  // the peer in RFC 5952 form, which compresses the first run of zeros.
+  assert.equal(rateLimitKeyForIp("2600::abcd:1:2:3:4"), "2600:0:0:abcd::/64");
+  assert.equal(rateLimitKeyForIp("2600:0:0:abcd::1"), "2600:0:0:abcd::/64");
+  assert.equal(rateLimitKeyForIp("2001:db8::2:3:4:5:6"), "2001:db8:0:2::/64");
+  assert.equal(rateLimitKeyForIp("1::2:3:4:5:1.2.3.4"), "1:0:2:3::/64", "an embedded IPv4 tail is two groups");
 });
 
 test("IPv4 and the unknown marker are keyed as they are", () => {
