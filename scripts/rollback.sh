@@ -15,7 +15,7 @@
 #
 # CANNOT: the database. Migrations are forward-only by design and there are no
 #         down-sections. If a migration is the problem, restoring the database
-#         from a backup is the procedure (see README-deploy.md, "Restoring"),
+#         from a backup is the procedure (see README-deploy.md §7, "Restoring for real"),
 #         and it is a deliberate, destructive act with data loss between the
 #         backup and now — not something a script should do on your behalf.
 #
@@ -77,7 +77,7 @@ log "confirming"
 echo
 echo "  This will stop ${ROLL} and restart it from the ':previous' image."
 echo "  The DATABASE IS NOT TOUCHED. If a migration is the problem, this will"
-echo "  not help — see README-deploy.md, 'Restoring from backup'."
+echo "  not help — see README-deploy.md §7, 'Restoring for real'."
 echo
 read -r -p "  Type 'rollback' to continue: " confirm
 [ "${confirm}" = "rollback" ] || fail "aborted"
