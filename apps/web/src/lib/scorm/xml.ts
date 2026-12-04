@@ -139,9 +139,3 @@ export const childrenNamed = (el: XmlElement, local: string) => el.children.filt
 
 /** The first direct child with this local name. */
 export const childNamed = (el: XmlElement, local: string) => el.children.find((c) => c.local === local);
-
-/** An attribute by local name ("scormtype" finds "adlcp:scormtype"), matched exactly. */
-export function attrLocal(el: XmlElement, local: string): string | undefined {
-  for (const [k, v] of el.attrs) if (localOf(k) === local) return v;
-  return undefined;
-}

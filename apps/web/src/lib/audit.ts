@@ -80,13 +80,6 @@ export function getAuditDegradedCount(): number {
   return auditDegradedCount;
 }
 
-// Test-only reset hook. Exported so the spec-167 governance / integration
-// tests can isolate the counter between runs without exposing a setter to
-// production callers.
-export function __resetAuditDegradedCountForTests(): void {
-  auditDegradedCount = 0;
-}
-
 /**
  * Insert one audit row. Returns `true` if the row was committed, `false` if
  * the insert blew up (DB down, schema mismatch, network partition).

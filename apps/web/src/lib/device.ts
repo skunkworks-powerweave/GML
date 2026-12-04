@@ -25,5 +25,3 @@ export async function getDeviceType(): Promise<DeviceType> {
     /android|iphone|ipod|ipad|opera mini|iemobile|blackberry|windows phone/.test(ua);
   return isMobileUa ? "mobile" : "desktop";
 }
-
-export const DEVICE_COOKIE_NAME = COOKIE_NAME;

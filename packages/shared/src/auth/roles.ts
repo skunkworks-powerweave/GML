@@ -74,6 +74,3 @@ export const LEGACY_ROLES = ["teacher", "observer", "mentor", ...ADMIN_ROLES] as
  * own-only or nothing until a grant says otherwise.
  */
 export const STAFF_ROLES = ["observer", "mentor", ...ADMIN_ROLES] as const satisfies readonly RoleName[];
-
-/** Every role. Use where a surface really is open to all authenticated users. */
-export const ALL_ROLES = ROLES;

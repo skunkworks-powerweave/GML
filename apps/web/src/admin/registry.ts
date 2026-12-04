@@ -139,5 +139,3 @@ export const ADMIN_ENTITIES: Record<string, AdminEntity> = {
   states: statesEntity,
   "ascend-participants": ascendParticipantsEntity, // SM-9 piiAudited:true
 };
-
-export type AdminEntitySlug = keyof typeof ADMIN_ENTITIES;

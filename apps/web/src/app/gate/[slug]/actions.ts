@@ -18,7 +18,7 @@ import { safeInternalPath } from "@/lib/safe-redirect";
 // anyone, ever -- while nav.ts rendered a padlock badge for it and
 // /admin/gates offered a rotate button. `tkt` and `ttt` remain accepted
 // because they are still members of the section_gate_slug enum, but nothing
-// routes to them (see GATED_PREFIXES).
+// routes to them.
 const VALID: GateSlug[] = ["mentorship", "observation", "admin", "tkt", "ttt"];
 
 export type GateState = { error?: string };
