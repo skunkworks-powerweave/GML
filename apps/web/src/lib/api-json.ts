@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import type { ZodError } from "zod";
+import { readCapped } from "@/lib/request-body";
 
 // Reading a route handler's JSON body, and answering when it is wrong.
 //
@@ -27,13 +28,23 @@ export function invalidJson(): NextResponse {
  * An empty body is malformed too, unless the route opts in with `allowEmpty`
  * (then it reads as `{}`): only a route whose every field is optional should.
  */
+/**
+ * The most a JSON body may be unless a route asks for more: the 1 MB a server
+ * action may send. Reading stops there, so an oversized body costs no memory
+ * beyond it and is never handed to zod (production release review: these
+ * routes read whatever the proxy forwarded, up to 10 MB).
+ */
+export const MAX_JSON_BODY_BYTES = 1024 * 1024;
+
 export async function readJsonBody(
   req: Request,
-  { allowEmpty = false }: { allowEmpty?: boolean } = {},
+  { allowEmpty = false, maxBytes = MAX_JSON_BODY_BYTES }: { allowEmpty?: boolean; maxBytes?: number } = {},
 ): Promise<{ body: unknown; response?: never } | { body?: never; response: NextResponse }> {
   let raw: string;
   try {
-    raw = await req.text();
+    const bytes = await readCapped(req, maxBytes);
+    if (bytes === null) return { response: NextResponse.json({ error: "too_large" }, { status: 413 }) };
+    raw = new TextDecoder().decode(bytes);
   } catch {
     return { response: invalidJson() };
   }

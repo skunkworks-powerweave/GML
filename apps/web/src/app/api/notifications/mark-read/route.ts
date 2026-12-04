@@ -35,13 +35,16 @@ import { notifications } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { recordAudit } from "@/lib/audit";
 import { publicUrl } from "@/lib/safe-redirect";
-import { sameOrigin } from "@/lib/request-body";
+import { readCapped, sameOrigin } from "@/lib/request-body";
+import { publicIssues } from "@/lib/api-json";
 
 export const dynamic = "force-dynamic";
 
 // Body parser tolerates: no body, empty body, `{}`, or `{ ids: [...] }`.
+const MAX_IDS = 500;
+const MAX_BODY_BYTES = 64 * 1024;
 const BodySchema = z.object({
-  ids: z.array(z.string().uuid()).max(500).optional(),
+  ids: z.array(z.string().uuid()).max(MAX_IDS).optional(),
 });
 
 export async function POST(req: Request) {
@@ -56,7 +59,12 @@ export async function POST(req: Request) {
   const userId = session.user.id;
 
   // Tolerate empty / non-JSON bodies — HTML form posts arrive with no payload.
-  const raw = await req.text();
+  // Bounded: 500 uuids are about 20 KB. An unbounded body, or an array of
+  // millions of ids, made zod 3 exhaust memory before .max(500) refused it
+  // (advisory GHSA-mrhx-c7xc-m3w5; production release review).
+  const bytes = await readCapped(req, MAX_BODY_BYTES);
+  if (bytes === null) return NextResponse.json({ error: "too_large" }, { status: 413 });
+  const raw = new TextDecoder().decode(bytes);
   let body: unknown = {};
   if (raw.trim().length > 0) {
     try {
@@ -66,10 +74,14 @@ export async function POST(req: Request) {
       body = {};
     }
   }
+  const rawIds = (body as { ids?: unknown } | null)?.ids;
+  if (Array.isArray(rawIds) && rawIds.length > MAX_IDS) {
+    return NextResponse.json({ error: "validation_failed", issues: [{ path: ["ids"], message: `at most ${MAX_IDS}` }] }, { status: 400 });
+  }
   const parsed = BodySchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "validation_failed", issues: parsed.error.issues },
+      { error: "validation_failed", issues: publicIssues(parsed.error) },
       { status: 400 },
     );
   }
