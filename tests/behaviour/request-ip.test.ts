@@ -21,7 +21,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isIP } from "node:net";
-import { clientIpFrom, UNKNOWN_IP } from "../../apps/web/src/lib/request-ip.js";
+import { clientIpFrom, rateLimitKeyForIp, UNKNOWN_IP } from "../../apps/web/src/lib/request-ip.js";
 
 const REAL = "203.0.113.7";
 
@@ -105,4 +105,29 @@ test("IPv6 peers are accepted; an IPv4-mapped peer collapses to its IPv4 form", 
   // such peer would mask to the same audit prefix and share one rate-limit key
   // shape with nothing else.
   assert.equal(clientIpFrom(new Headers({ "x-real-ip": "::ffff:203.0.113.7" })), REAL);
+});
+
+// SEC-WEB-01 (production release audit): the limiters keyed on the full IPv6
+// address, and one subscriber holds a whole /64, so every attempt could come
+// from a fresh counter. rateLimitKeyForIp keys IPv6 on its /64 and leaves IPv4
+// and UNKNOWN_IP as they are.
+test("an IPv6 client keeps one rate-limit counter across its whole /64", () => {
+  const a = rateLimitKeyForIp(clientIpFrom(viaCaddy(null, "2001:db8:1:2:aaaa:bbbb:cccc:1")));
+  const b = rateLimitKeyForIp(clientIpFrom(viaCaddy(null, "2001:db8:1:2:dddd:eeee:ffff:2")));
+  assert.equal(a, "2001:db8:1:2::/64");
+  assert.equal(b, a, "two addresses in one /64 must share a counter");
+  assert.notEqual(rateLimitKeyForIp("2001:db8:1:3::1"), a, "the next /64 is a different client");
+});
+
+test("the /64 key is the same however the address is written", () => {
+  assert.equal(rateLimitKeyForIp("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(rateLimitKeyForIp("2001:0db8:0000:0000:0000:0000:0000:0001"), "2001:db8:0:0::/64");
+  assert.equal(rateLimitKeyForIp("2001:db8:1:2::"), "2001:db8:1:2::/64");
+  assert.equal(rateLimitKeyForIp("::1"), "0:0:0:0::/64");
+});
+
+test("IPv4 and the unknown marker are keyed as they are", () => {
+  assert.equal(rateLimitKeyForIp(REAL), REAL);
+  assert.equal(rateLimitKeyForIp(clientIpFrom(viaCaddy(null, "::ffff:203.0.113.9"))), "203.0.113.9");
+  assert.equal(rateLimitKeyForIp(UNKNOWN_IP), UNKNOWN_IP);
 });

@@ -64,7 +64,7 @@ import { db } from "@gml/db";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
-import { clientIp } from "@/lib/request-ip";
+import { clientIpForRateLimit } from "@/lib/request-ip";
 import { mustChangePassword } from "@/lib/password-policy";
 import { effectiveRole } from "@/lib/training/access";
 
@@ -372,7 +372,7 @@ type SignInCharges = Array<{ bucket: string; id: string; windowStart: string }>;
 /** Fails CLOSED: a limiter that cannot count answers "unavailable". */
 async function signInAllowed(email: string): Promise<SignInCharges | "limited" | "unavailable"> {
   try {
-    const ip = await clientIp();
+    const ip = await clientIpForRateLimit();
     const addressKey = { bucket: "sign-in:address", id: ip };
     const address = await rateLimit({ ...addressKey, limit: SIGN_IN_PER_ADDRESS, windowMs: SIGN_IN_WINDOW_MS });
     if (!address.ok) return "limited";

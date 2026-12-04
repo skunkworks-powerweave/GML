@@ -24,7 +24,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@gml/db";
 import { schools } from "@gml/db/schema";
 import { rateLimit } from "@/lib/rate-limit";
-import { clientIp } from "@/lib/request-ip";
+import { clientIpForRateLimit } from "@/lib/request-ip";
 import { isUuid } from "@/lib/ids";
 import {
   ACCOUNT_REQUEST_ROLES,
@@ -105,7 +105,7 @@ export async function requestAccountAction(
   try {
     const limited = await rateLimit({
       bucket: "account-request:address",
-      id: await clientIp(),
+      id: await clientIpForRateLimit(),
       limit: REQUESTS_PER_ADDRESS,
       windowMs: WINDOW_MS,
     });

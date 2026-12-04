@@ -98,3 +98,30 @@ export function clientIpFrom(h: HeaderReader): string {
 export async function clientIp(): Promise<string> {
   return clientIpFrom(await headers());
 }
+
+/**
+ * The rate-limit key for an address from clientIpFrom(): an IPv4 address as it
+ * is, an IPv6 address as its /64. One subscriber is normally handed a whole /64
+ * (often more), so a limiter keyed on the full IPv6 address gave a single
+ * client 2^64 fresh counters for sign-in, gate-password and reset-mail guesses
+ * (production release audit SEC-WEB-01). UNKNOWN_IP passes through unchanged.
+ *
+ *   203.0.113.7          -> 203.0.113.7
+ *   2001:db8:1:2:3:4:5:6 -> 2001:db8:1:2::/64
+ *   2001:db8::1          -> 2001:db8:0:0::/64
+ */
+export function rateLimitKeyForIp(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  // Expand the :: shorthand first, or 2001:db8::1 and 2001:db8:0:0::1 would key
+  // to different prefixes.
+  const [head, tail] = ip.split("::", 2);
+  const h = head ? head.split(":") : [];
+  const tailLength = tail ? tail.split(":").length : 0;
+  const parts = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - tailLength)).fill("0")];
+  return parts.slice(0, 4).map((p) => p.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/** clientIp(), keyed for a rate limiter (see rateLimitKeyForIp). */
+export async function clientIpForRateLimit(): Promise<string> {
+  return rateLimitKeyForIp(await clientIp());
+}
