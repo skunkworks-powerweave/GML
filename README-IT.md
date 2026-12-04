@@ -49,9 +49,9 @@ container went, that is the answer, at the source.
 #    and jq. Copy-paste commands in README-deploy.md 2.5; log out and back in
 #    afterwards so the docker group takes effect.
 
-# 1. Supabase: create the Pro project, then do the three dashboard steps in
-#    README-deploy.md 2.2. Nobody can sign in until the first one is done, and
-#    no real lesson video uploads until the third.
+# 1. Supabase: create the Pro project, then do the seven dashboard steps a) to g)
+#    in README-deploy.md 2.2. Nobody can sign in until a) is done, no real lesson
+#    video uploads until c), and deploy.sh's auth check fails until d) (sign-up off).
 
 # 2. Pull the release onto the instance
 git clone <repo> gml-lms && cd gml-lms   # the repo root IS the app root
