@@ -632,8 +632,12 @@ Healthy output:
 
 ```json
 { "ok": true, "app": true, "db": true, "storage": true, "migrations": true,
-  "migrationsApplied": 52, "migrationsExpected": 52 }
+  "migrationsApplied": 52, "migrationsExpected": 52, "whatsapp": "off",
+  "ts": "2026-12-04T10:00:00.000Z" }
 ```
+
+`whatsapp` is `off`, `partial` or `on` and is not part of `ok`. With
+`HEALTH_DEBUG=1` the body also carries a `details` object.
 
 `/api/health` returns **503** when anything is false. It used to return 200 with
 `ok:false`, which meant the Docker healthcheck and the deploy script both called

@@ -10,8 +10,8 @@ Hard requirements: Postgres backend; section-level rotatable passwords; audit lo
 
 ## Plan + Ledger
 
-- **Plan** (authoritative): [`../PLAN.md`](../PLAN.md) (canonical at `C:\Users\himan\.claude\plans\c-users-himan-onedrive-desktop-gml-clas-noble-eagle.md`)
-- **Append-only ledger**: [`../PROGRESS.md`](../PROGRESS.md). Spec is only CLOSED when its ledger entry exists.
+- **Plan** (authoritative): `../PLAN.md`, one level above this repository and not part of it (canonical at `C:\Users\himan\.claude\plans\c-users-himan-onedrive-desktop-gml-clas-noble-eagle.md`)
+- **Append-only ledger**: `../PROGRESS.md`, also outside this repository. Spec is only CLOSED when its ledger entry exists.
 - **Status board**: at the top of `PROGRESS.md`.
 
 ## Specs (spec-kit)
@@ -89,7 +89,7 @@ deployed differs in ways worth knowing:
 ## Locked-in decisions (do not re-litigate without explicit sign-off)
 
 1. Postgres (not MariaDB / MySQL / MongoDB) — non-negotiable.
-2. Custom build (not Frappe / CourseLit / Open edX / Canvas) — see [`../PLAN.md` § "LMS base evaluation"](../PLAN.md).
+2. Custom build (not Frappe / CourseLit / Open edX / Canvas) — see `../PLAN.md` § "LMS base evaluation" (outside this repository).
 3. WhatsApp Business Cloud API is the **primary** low-bandwidth video path.
 4. Hosting: single AWS EC2 instance running `docker compose`, with Supabase for Postgres/Auth/Storage. (Superseded the original 'Cloud VPS' decision when MinIO withdrew their public Docker images and the self-hosted stack became unbootable.)
 5. v1 scope is FULL: quizzes, SCORM, seed data, en/hi/bo i18n.
