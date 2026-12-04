@@ -9,8 +9,8 @@
 
 | Item | Where | What it contains |
 |---|---|---|
-| The application | the repository, tag `v1.0.0-rc.1` | Next.js web app, video worker, database migrations, container definitions |
-| Container images | `ghcr.io/skunkworks-powerweave/gml-app`, `gml-worker`, `gml-migrate`, tagged `1.0.0-rc.1` | Built by CI from the tag, after the full test gate passed |
+| The application | the repository, the latest `v1.0.0-rc.N` tag | Next.js web app, video worker, database migrations, container definitions |
+| Container images | `ghcr.io/skunkworks-powerweave/gml-app`, `gml-worker`, `gml-migrate`, tagged with the release version (e.g. `1.0.0-rc.2`) | Built by CI from the tag, after the full test gate passed. They are the tested record of the release: `deploy.sh` builds its images on the server from the same tag and does not pull these |
 | **This document** | `docs/handover/IT-HANDOVER.md` | Environments, CI/CD, what IT sets up, first-deploy checks, who does what |
 | IT quick reference | `README-IT.md` | The 5-step deploy, environment variables, WhatsApp Business setup, day-to-day admin, logs, backups, data retention, troubleshooting |
 | Full deployment guide | `README-deploy.md` | Supabase and AWS setup step by step, first deploy, clearing demo data, loading programme data, upgrading, rolling back, verifying, backup and restore, secrets, cost |
@@ -45,9 +45,10 @@ tag v1.2.3 (same commit) ─► release ─► publish ─► staging
 Actions → deploy → Run workflow (production, v1.2.3) ─► reviewer approves ─► PRODUCTION
 ```
 
+- **Unconfirmed: a Jenkins job on `main`.** Earlier planning notes (`specs/172-programme-foundation/release-runbook.md`, rule 2; release-readiness item P0-01) record that an external Jenkins job, "GML-Staging", builds `main` after every merge. Nothing in this repository defines or triggers it. Until IT confirms what that job deploys, and to which server and database, treat a merge to `main` as a possible deploy: merge only inside a release window, after the runbook's backup and catalog-check steps. If the job does not exist, record that and remove this note.
 - **A deploy** runs the documented upgrade on the server over SSH: `git fetch --tags`, check out the tag, `./scripts/deploy.sh`. Then it checks `/api/health` through the public URL.
 - **`deploy.sh` protects the running site.** Migrations run before anything serving is touched, and if a migration or build fails the previous containers keep serving. If the new containers then fail their health or smoke checks, the job fails and the site is left on the new version; `./scripts/rollback.sh` returns to the previous images.
-- **Rollback** is a deliberate act on the server: `./scripts/rollback.sh` restarts the previous images. It never touches the database; migrations only move forward (`README-deploy.md` 4).
+- **Rollback** is a deliberate act on the server: `./scripts/rollback.sh` restarts the previous images. It never touches the database; migrations only move forward (`README-deploy.md` 4). It also does not check the **rollback floors**: once data that a newer migration introduced exists, an older image must not serve it (the list is in `specs/172-programme-foundation/release-runbook.md`, "If something goes wrong"). Check them before rolling back.
 - **Production** takes only final versions, never an `-rc`, and only a hand-started run that a named reviewer approves.
 
 ## 4. What IT sets up
@@ -57,7 +58,7 @@ Actions → deploy → Run workflow (production, v1.2.3) ─► reviewer approve
 1. **AWS.** Create the instance and its data volume, then prepare it (`README-deploy.md` 2.4, 2.5). Point the domain's DNS at it and open ports 80 and 443.
 2. **Supabase.** Create the project and do the three dashboard steps (`README-deploy.md` 2.1, 2.2). Outbound email is optional but needed for password reset (2.3).
 3. **The first deploy, by hand, on the server** (`README-IT.md`, 5-step deploy): `git clone`, fill `.env` (every required key is marked), `bash scripts/preflight.sh`, `./scripts/deploy.sh`. Keep the section passwords the seed prints; they are shown once.
-4. **Backups.** Add the `backup.sh` cron and schedule the weekly restore drill (`README-deploy.md` 7). **From the second deploy on, `deploy.sh` refuses to run without a restore drill in the last 30 days.**
+4. **Backups.** Add the `backup.sh` cron and schedule the weekly restore drill (`README-deploy.md` 7). **From the second deploy on, `deploy.sh` refuses to run without a restore drill in the last 30 days.** When no drill has passed in the last 7 days (`DRILL_REFRESH_DAYS`), `deploy.sh` first takes a database-only backup and runs the drill itself (`DEPLOY_AUTO_DRILL=0` turns this off), so the server needs the PostgreSQL client or Docker for it (`README-deploy.md` 7).
 5. **A deploy account for CI.** On the server, a user that owns the checkout and can run Docker, with an SSH key made only for this, authorised for that user.
 6. **The GitHub environment.** Repository → Settings → Environments → `staging` or `production`:
 

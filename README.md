@@ -43,8 +43,9 @@ pnpm --filter @gml/db migrate
 pnpm --filter @gml/web dev          # http://localhost:3000
 ```
 
-There is no local Postgres, Redis or MinIO to run. Point `DATABASE_URL` and the
-Supabase keys at a project — a free one is fine for development.
+Point `DATABASE_URL` and the Supabase keys at a project; a free one is fine for
+development. For a complete local stack with demonstration data, see
+`scripts/demo/up.sh` and `docs/demo/`.
 
 ## Tests
 
@@ -67,8 +68,7 @@ it is not evidence that anything works. `pnpm test:behaviour` is.
 ## Status
 
 Deployed against Supabase. See [`docs/verification.md`](docs/verification.md)
-for what has been observed working and what has not, and
-[`../PROGRESS.md`](../PROGRESS.md) for the ledger.
+for what has been observed working and what has not.
 
 ## License
 

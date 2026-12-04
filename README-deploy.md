@@ -407,7 +407,9 @@ The failure is in the acceptance checks, not the rollout.
 **Before the second deploy, prove the backups work:** install the backup tools
 and run `bash scripts/backup.sh && bash scripts/restore.sh` once by hand (§7).
 From the second deploy on, `deploy.sh` refuses to run without a passing restore
-drill less than 30 days old.
+drill less than 30 days old. A deploy that finds no passing drill from the last
+7 days runs the database backup and the drill itself first (§7, "The deploy
+runs the drill when one is due"), with the same tools.
 
 **Write down the section-gate passwords the seed prints.** They are shown once;
 only the hash is stored. You can rotate them later at `/admin/gates`.
@@ -597,6 +599,11 @@ re-running `docker compose run --rm --no-deps migrate` will not repeat them
 ./scripts/rollback.sh
 ```
 
+**Check the rollback floors first.** `rollback.sh` accepts any `:previous`
+image, but once data that a newer migration introduced exists, an older image
+must not serve it: the list (0045, 0047, 0050, 0051) is in
+`specs/172-programme-foundation/release-runbook.md`, "If something goes wrong".
+
 Restarts `app` and `worker` from the `:previous` image, leaving running any
 service the last release did not change. It asks for confirmation, and refuses
 when every `:previous` is the image already running -- nothing would change.
@@ -625,7 +632,7 @@ Healthy output:
 
 ```json
 { "ok": true, "app": true, "db": true, "storage": true, "migrations": true,
-  "migrationsApplied": 25, "migrationsExpected": 25 }
+  "migrationsApplied": 52, "migrationsExpected": 52 }
 ```
 
 `/api/health` returns **503** when anything is false. It used to return 200 with
@@ -894,10 +901,10 @@ access-token hook is a site nobody can log into.
 
 ## 8. Secrets
 
-`.env` at mode `600` is the baseline. **AWS SSM Parameter Store** (SecureString,
-pulled at boot by the deploy script) is the recommended upgrade — it keeps
-secrets off the instance disk and gives you rotation and an audit trail without
-adding a service.
+`.env` at mode `600` is the baseline. **AWS SSM Parameter Store** (SecureString)
+is the recommended upgrade: it keeps secrets off the instance disk and gives you
+rotation and an audit trail without adding a service. The deploy script does not
+read SSM today; adopting it means writing `.env` from SSM before `deploy.sh` runs.
 
 `SUPABASE_SECRET_KEY` is the one that matters most: it bypasses RLS entirely and
 can create, ban and delete accounts. It must never reach a browser.

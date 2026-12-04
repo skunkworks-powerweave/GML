@@ -313,7 +313,9 @@ its own. A failed drill stamps `"result": "failed"` with the reason.
 **When the gate arms.** `deploy.sh` refuses to deploy when that stamp is
 missing, older than 30 days, or records a failure, on every deploy **except a
 host's first deploy**, when nothing can have been backed up yet. So right after
-the first deploy, run `bash scripts/backup.sh && bash scripts/restore.sh` once
+the first deploy (or let the next deploy do it: with no passing drill from the
+last 7 days, `deploy.sh` runs a database backup and the drill itself first),
+run `bash scripts/backup.sh && bash scripts/restore.sh` once
 by hand, or the second deploy will be refused. The gate is also skipped if
 `NODE_ENV` is exported as anything other than `production`; do not do that on
 the production box.
