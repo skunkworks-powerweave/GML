@@ -28,6 +28,8 @@ import { hasAnyRole } from "@gml/shared/auth/roles";
 import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
 import { FormSchemaSchema } from "@/lib/forms/schema";
+import { MAX_JSON_BODY_BYTES } from "@/lib/api-json";
+import { readCapped } from "@/lib/request-body";
 import { getTranslations } from "next-intl/server";
 import { issueMessage } from "@/admin/issues";
 import type { Translate } from "@/admin/labels";
@@ -90,7 +92,12 @@ export async function PUT(
     return NextResponse.json({ error: "invalid_id" }, { status: 400 });
   }
 
-  const raw = await req.text();
+  // Bounded: the seeded forms are a few KB each. Without a cap a body up to
+  // Caddy's 25 MB reached zod 3, whose array check walks every element even
+  // past .max() (GHSA-mrhx-c7xc-m3w5; production release review).
+  const bytes = await readCapped(req, MAX_JSON_BODY_BYTES);
+  if (bytes === null) return NextResponse.json({ error: "too_large" }, { status: 413 });
+  const raw = new TextDecoder().decode(bytes);
   if (!raw.trim()) {
     return NextResponse.json(
       { error: "empty_body", message: "Request body is empty." },

@@ -279,6 +279,9 @@ test("mark-read: an oversized body is 413 and an ids array past 500 is refused b
       const tooMany = await read(await POST(send("POST", "/api/notifications/mark-read", JSON.stringify({ ids: many }))));
       assert.equal(tooMany.status, 400);
       assert.equal(tooMany.body.error, "validation_failed");
+      // The route's own message, not zod's "Array must contain at most 500
+      // element(s)": the count is checked before zod walks the array.
+      assert.deepEqual(tooMany.body.issues, [{ path: ["ids"], message: "at most 500" }]);
       assert.ok(tooMany.length < 500, "the refusal does not echo the ids");
       const fine = await read(await POST(send("POST", "/api/notifications/mark-read", JSON.stringify({ ids: [randomUUID()] }))));
       assert.equal(fine.status, 200);
