@@ -18,11 +18,12 @@
 // PDF view 502'd, and the failure was indistinguishable from storage being down.
 
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@gml/db";
 import { resources } from "@gml/db/schema";
 import { LEGACY_ROLES } from "@gml/shared/auth/roles";
 import { requireApiRole } from "@/lib/api-guards";
+import { isUuid } from "@/lib/ids";
 import { recordAudit } from "@/lib/audit";
 import { storage, BUCKETS } from "@/lib/video/storage";
 
@@ -39,10 +40,15 @@ export async function GET(
   const gate = await requireApiRole(LEGACY_ROLES);
   if (gate.response) return gate.response;
 
+  // A malformed id is a resource that does not exist, not a Postgres error
+  // (HTTP 500). An admin's deactivation hides the resource from every viewer
+  // page, so the bytes go with it (production release audit SEC-WEB-06).
+  if (!isUuid(id)) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
   const [res] = await db
     .select({ id: resources.id, name: resources.name, fileKey: resources.fileKey, kind: resources.kind })
     .from(resources)
-    .where(eq(resources.id, id))
+    .where(and(eq(resources.id, id), eq(resources.active, true)))
     .limit(1);
 
   // Reading material is programme-wide by design -- any of the roles above may
