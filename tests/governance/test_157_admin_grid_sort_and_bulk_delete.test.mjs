@@ -30,7 +30,7 @@
 //   - actions.ts imports `inArray` and `recordAudit`.
 //   - actions.ts exports `bulkDeleteAction`.
 //   - actions.ts gates with `requireRole(mutateRolesFor(entity))`.
-//   - actions.ts uses `db.transaction(async (tx) => ` for the DELETE.
+//   - actions.ts uses `db.transaction(async (tx) => ` (or actorTransaction, which opens one) for the DELETE.
 //   - actions.ts audits `admin.row.bulk_delete` AFTER the transaction.
 //   - actions.ts metadata carries `count` and `ids`.
 //   - bulk-toolbar.tsx is `"use client"`.
@@ -263,8 +263,8 @@ test("spec 157 — bulkDeleteAction wraps the DELETE in db.transaction and uses 
   const code = stripComments(read(ACTIONS_PATH));
   assert.match(
     code,
-    /db\.transaction\(\s*async\s*\(\s*tx\s*\)\s*=>/,
-    "bulkDeleteAction must wrap the DELETE in db.transaction(async (tx) => { ... })",
+    /(?:db\.transaction\(|actorTransaction\(\s*[\w.]+,)\s*async\s*\(\s*tx\s*\)\s*=>/,
+    "bulkDeleteAction must wrap the DELETE in db.transaction(async (tx) => { ... }) (or actorTransaction)",
   );
   assert.match(
     code,
@@ -285,7 +285,7 @@ test("spec 157 — recordAudit('admin.row.bulk_delete') fires AFTER the transact
   const fnIdx = src.indexOf("bulkDeleteAction");
   assert.ok(fnIdx >= 0, "bulkDeleteAction must be defined");
   const tail = src.slice(fnIdx);
-  const txStart = tail.search(/db\.transaction\(\s*async\s*\(\s*tx\s*\)\s*=>/);
+  const txStart = tail.search(/(?:db\.transaction\(|actorTransaction\(\s*[\w.]+,)\s*async\s*\(\s*tx\s*\)\s*=>/);
   assert.ok(txStart >= 0, "db.transaction call must be present in bulkDeleteAction");
   const auditIdx = tail.search(/recordAudit\(\s*\{[\s\S]*?action:\s*"admin\.row\.bulk_delete"/);
   assert.ok(auditIdx >= 0, "recordAudit('admin.row.bulk_delete') must be present");

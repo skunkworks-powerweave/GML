@@ -153,10 +153,11 @@
   "schools": {
     "metaTitle": "སློབ་གྲྭ།",
     "title": "སློབ་གྲྭ།",
-    "intro": "སླེ་དང་ཀར་གིལ་རྫོང་ཁག་གི་གཞུང་གི་སློབ་གྲྭ་ {count}། ཐིག་ཕྲེང་གང་རུང་ལ་མནན་ནས་དེའི་འཛིན་གྲྭ། དགེ་རྒན། དུས་ཚོད་བཅས་ལ་གཟིགས་རོགས།",
+    "intro": "སླེ་དང་ཀར་གིལ་རྫོང་ཁག་གི་{count, plural, other {སློབ་གྲྭ་ #}}། ཐིག་ཕྲེང་གང་རུང་ལ་མནན་ནས་དེའི་འཛིན་གྲྭ། དགེ་རྒན། དུས་ཚོད་བཅས་ལ་གཟིགས་རོགས།",
     "searchLabel": "མིང་ཐོག་ནས་སློབ་གྲྭ་འཚོལ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་སློབ་གྲྭ་མེད།",
-    "cardCounts": "དགེ་རྒན་ {teachers} · འཛིན་གྲྭ་ {classes} · དུས་ཚོད་ {sessions}"
+    "cardCounts": "དགེ་རྒན་ {teachers} · འཛིན་གྲྭ་ {classes} · དུས་ཚོད་ {sessions}",
+    "cardCountsPlural": "{teachers, plural, other {དགེ་རྒན་ #}} · {classes, plural, other {འཛིན་གྲྭ་ #}} · {sessions, plural, other {དུས་ཚོད་ #}}"
   },
   "teachers": {
     "metaTitle": "དགེ་རྒན།",
@@ -364,13 +365,48 @@
     "pairingTitle": "ལམ་སྟོན་པའི་ཟུང་འབྲེལ།",
     "mentorLabel": "ལམ་སྟོན་པ།",
     "mentorLabelBase": "{base} · ལམ་སྟོན་པ།",
-    "meetings": "ཚོགས་འདུ་ {count}",
+    "meetings": "{count, plural, other {ཚོགས་འདུ་ #}}",
     "noMentor": "ད་དུང་ལམ་སྟོན་པ་ཟུང་འབྲེལ་བྱས་མེད།",
     "cyclesTitle": "ཉེ་ཆར་གྱི་བལྟ་ཞིབ་སྐོར།",
     "cyclesTitleCount": "ཉེ་ཆར་གྱི་བལྟ་ཞིབ་སྐོར། ({count})",
     "noCycles": "ད་དུང་བལྟ་ཞིབ་སྐོར་གཅིག་ཀྱང་མེད།",
     "lockedMentorship": "ལམ་སྟོན་གྱི་ཞིབ་ཕྲ་ས་ཁོངས་གསང་ཨང་གི་རྒྱབ་ཏུ་ཡོད། <link>སྒོ་འབྱེད →</link>",
-    "lockedObservation": "བལྟ་ཞིབ་ཀྱི་ལོ་རྒྱུས་ས་ཁོངས་གསང་ཨང་གི་རྒྱབ་ཏུ་ཡོད། <link>སྒོ་འབྱེད →</link>"
+    "lockedObservation": "བལྟ་ཞིབ་ཀྱི་ལོ་རྒྱུས་ས་ཁོངས་གསང་ཨང་གི་རྒྱབ་ཏུ་ཡོད། <link>སྒོ་འབྱེད →</link>",
+    "currentSchool": "ད་ལྟའི་སློབ་གྲྭ།",
+    "schoolType": "སློབ་གྲྭའི་རིགས།",
+    "management": {
+      "government": "གཞུང་གི",
+      "private": "སྒེར་གྱི"
+    },
+    "gradesTaught": "སྟོན་པའི་འཛིན་རིམ།",
+    "loginEmail": "ནང་འཛུལ་གྱི་ཡིག་ཟམ།",
+    "noLogin": "ད་དུང་ནང་འཛུལ་མེད།",
+    "postingsTitle": "ལས་གནས་ཀྱི་ལོ་རྒྱུས།",
+    "managePostings": "ལས་གནས་འཛིན་སྐྱོང་།",
+    "present": "ད་ལྟ།",
+    "yearsToConfirm": "ལོ་ངེས་གཏན་བྱེད་དགོས།",
+    "participationTitle": "ལས་གཞི།",
+    "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}། {date} ལ་ལེགས་གྲུབ།",
+    "volunteer": "རང་འགུལ་ཞབས་ཞུ་བ།",
+    "revoked": "ཕྱིར་བསྡུས།",
+    "enrolmentStatus": {
+      "active": "ལས་ཀ་བྱེད་བཞིན།",
+      "paused": "མཚམས་བཞག",
+      "withdrawn": "ཕྱིར་བུད།",
+      "completed": "ལེགས་གྲུབ།",
+      "not_completed": "མ་གྲུབ།"
+    },
+    "staffRole": {
+      "trainer": "སྦྱོང་བརྡར་བ།",
+      "assistant_trainer": "སྦྱོང་བརྡར་བའི་ལག་རོགས།",
+      "indigenous_trainer": "ས་གནས་སྦྱོང་བརྡར་བ།",
+      "training_observer": "སྦྱོང་བརྡར་ལྟ་རྟོག་པ།",
+      "support": "རོགས་རམ།"
+    },
+    "certification": {
+      "indigenous_trainer": "ལག་འཁྱེར་ཐོབ་པའི་ས་གནས་སྦྱོང་བརྡར་བ།"
+    }
   },
   "mentor": {
     "metaTitle": "ལམ་སྟོན་པ།",
@@ -390,7 +426,7 @@
       "ended": "མཇུག་རྫོགས།"
     },
     "started": "འགོ་བཙུགས་ {date}",
-    "meetings": "ཚོགས་འདུ་ {count}",
+    "meetings": "{count, plural, other {ཚོགས་འདུ་ #}}",
     "lastMeeting": "· མཐའ་མ་ {date}"
   },
   "resource": {

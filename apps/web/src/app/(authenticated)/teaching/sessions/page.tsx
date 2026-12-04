@@ -13,6 +13,7 @@ import { actorFrom } from "@/lib/visibility";
 import { myTeacher } from "@/lib/teaching";
 import { activeSubjects, lessonChoices, myLinks, todayInProgramme } from "@/lib/teaching/records";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Icon } from "@/components/nav/Icon";
 import { ActionForm } from "../_components/ActionForm";
 import {
   Card,
@@ -56,11 +57,11 @@ type Row = {
 function SessionList({ t, rows, fmt, empty }: { t: Translate; rows: Row[]; fmt: (d: string) => string; empty: string }) {
   if (rows.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
       {rows.map((s) => (
-        <li key={s.id} style={listRow}>
+        <li key={s.id} style={{ ...listRow, position: "relative" }}>
           <div style={{ minWidth: 0 }}>
-            <Link href={`/teaching/sessions/${s.id}`} style={{ fontWeight: 600, color: "var(--ink)", overflowWrap: "anywhere" }}>
+            <Link href={`/teaching/sessions/${s.id}`} className="gml-stretched" style={{ fontWeight: 600, color: "var(--ink)", overflowWrap: "anywhere" }}>
               {s.topic || t("sessions.untitled")}
             </Link>
             <div style={mutedText}>
@@ -74,9 +75,14 @@ function SessionList({ t, rows, fmt, empty }: { t: Translate; rows: Row[]; fmt: 
                 .join(" · ")}
             </div>
           </div>
-          <div style={wrapRow}>
-            <span className={`chip ${STATUS_CHIP[s.status] ?? ""}`}>{t(`sessionStatus.${s.status}`)}</span>
-            <StateChip t={t} state={s.state} />
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <div style={wrapRow}>
+              <span className={`chip ${STATUS_CHIP[s.status] ?? ""}`}>{t(`sessionStatus.${s.status}`)}</span>
+              <StateChip t={t} state={s.state} />
+            </div>
+            <span style={{ display: "inline-flex", color: "var(--ink-4)" }}>
+              <Icon name="chevRight" size={16} />
+            </span>
           </div>
         </li>
       ))}

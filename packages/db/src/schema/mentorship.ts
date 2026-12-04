@@ -3,6 +3,7 @@
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -18,6 +19,8 @@ import { sql } from "drizzle-orm";
 import { feedbackAudienceEnum, feedbackKindEnum, pairingStatusEnum } from "./enums";
 import { teachers } from "./geography";
 import { users } from "./identity";
+import { programmeEnrolments } from "./enrolments";
+import { videoSubmissions } from "./videos";
 
 export const mentors = pgTable(
   "mentors",
@@ -52,6 +55,8 @@ export const mentorPairings = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true, mode: "date" }),
     status: pairingStatusEnum("status").notNull().default("active"),
+    // spec 172 (AR-04): the programme enrolment this pairing belongs to, when recorded.
+    enrolmentId: uuid("enrolment_id").references(() => programmeEnrolments.id, { onDelete: "restrict" }),
     conceptNote: text("concept_note"),
     // v2 (spec 020): quarter strip + cached counters
     currentQuarter: smallint("current_quarter"),
@@ -102,12 +107,29 @@ export const mentorMeetings = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     pairingId: uuid("pairing_id").notNull().references(() => mentorPairings.id, { onDelete: "restrict" }), // 0031: was cascade
     scheduledAt: timestamp("scheduled_at", { withTimezone: true, mode: "date" }).notNull(),
+    // Free text from before spec 172; kept for an older image. duration_minutes is the typed value (AR-04).
     durationMin: text("duration_min"),
+    durationMinutes: smallint("duration_minutes"),
+    // scheduled -> held | missed; cancelled is kept, never deleted (spec 172, AR-05).
+    status: varchar("status", { length: 16 }).notNull().default("scheduled"),
+    mode: varchar("mode", { length: 16 }),
+    menteePresent: boolean("mentee_present"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
+    cancelledByUserId: uuid("cancelled_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    cancelReason: varchar("cancel_reason", { length: 240 }),
     notes: text("notes"),
-    recordingVideoId: uuid("recording_video_id"), // FK to video_submissions (spec 022)
+    recordingVideoId: uuid("recording_video_id"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
-  (t) => [index("mentor_meetings_pairing_idx").on(t.pairingId, t.scheduledAt)],
+  (t) => [
+    index("mentor_meetings_pairing_idx").on(t.pairingId, t.scheduledAt),
+    // 0050: a real FK at last; a recording that is deleted leaves the meeting.
+    foreignKey({ name: "mentor_meetings_recording_fk", columns: [t.recordingVideoId], foreignColumns: [videoSubmissions.id] }).onDelete("set null"),
+    check("mentor_meetings_status_check", sql`${t.status} IN ('scheduled', 'held', 'missed', 'cancelled')`),
+    check("mentor_meetings_mode_check", sql`${t.mode} IS NULL OR ${t.mode} IN ('in_person', 'phone', 'video')`),
+    check("mentor_meetings_duration_check", sql`${t.durationMinutes} IS NULL OR ${t.durationMinutes} BETWEEN 1 AND 600`),
+    check("mentor_meetings_cancel_check", sql`(${t.status} = 'cancelled') = (${t.cancelledAt} IS NOT NULL)`),
+  ],
 );
 
 export const feedbackForms = pgTable(

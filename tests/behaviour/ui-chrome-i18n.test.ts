@@ -135,7 +135,9 @@ test("F134: Tibetan tab labels are set larger than 10px", async () => {
   }
   request.locale = "en";
   const en = await render(h(BottomTabs, { role: "teacher" }));
-  assert.match(attr(openingTags(en, "a")[0], "style") ?? "", /font-size:10px/, "English keeps its size: six tabs have to fit");
+  assert.match(attr(openingTags(en, "a")[0], "style") ?? "", /font-size:11px/, "English is the design's 11px on the five redesigned tabs");
+  const six = await render(h(BottomTabs, { role: "mentor" }));
+  assert.match(attr(openingTags(six, "a")[0], "style") ?? "", /font-size:10px/, "English keeps 10px where six tabs have to fit");
 });
 
 test("F134: the queue pill's and the gate badge's tooltips are in the user's language", async () => {

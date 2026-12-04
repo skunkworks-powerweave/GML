@@ -15,20 +15,21 @@ import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
 import type { AdminDb, AdminEntity, RowLookups } from "@/admin/types";
 import { exportColumnKeys } from "@/admin/export-columns";
-import { entityFilledColumns, entityRowProblems, exportRolesFor } from "@/admin/access";
+import { entityFilledColumns, entityRowProblems, exportRolesFor, inScope } from "@/admin/access";
 import { CSV_EXPORT_OPTIONS, unescapeFormulaCell } from "@/admin/csv-safety";
 import { eq, getTableColumns, inArray, sql, type AnyColumn } from "drizzle-orm";
 import { describeWriteError } from "@/admin/db-errors";
 import { issueLine } from "@/admin/issues";
 import { adminMessage, problemsText, type Translate } from "@/admin/labels";
-import { MutationRefused, updateAudit } from "@/admin/audit-image";
+import { auditRowLabel, MutationRefused, updateAudit } from "@/admin/audit-image";
 import { acceptsNull, coerceFormValues, unwrapShape } from "@/admin/zod-shape";
 import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
+import { actorTransaction } from "@/admin/actor-transaction";
 import { requireRole } from "@/lib/guards";
 import { getActiveGrant } from "@/lib/gates";
-import { referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
-import { withAudit } from "@/lib/audit";
+import { nameKeySql, referenceFields, resolveReferenceNames, type RefContext } from "@/admin/references";
+import { recordAuditTx, withAudit, type AuditInput } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 
 /**
@@ -127,6 +128,14 @@ function sameRecord(key: readonly string[], a: Record<string, unknown>, b: Recor
  * each with the sentence to report (AdminEntity.duplicateKey). Stored rows are
  * read by the key's first field, in chunks, so a large roster costs a few
  * queries rather than one per line.
+ *
+ * They are read by nameKeySql (admin/references.ts), which takes as
+ * whitespace exactly what keyText does, so a name stored with a no-break space
+ * is read. Its case-folding is Postgres' lower(), which differs from
+ * toLowerCase on a few capitals (İ, a final Σ), so a stored row is read when
+ * its fold equals a line's value as keyText folds it or as nameKeySql folds
+ * it: the same text is always read, and keyText decides below (spec 172
+ * security review, SX-ONB follow-up).
  */
 async function likelyDuplicates(
   t: Translate,
@@ -136,16 +145,19 @@ async function likelyDuplicates(
 ): Promise<Map<number, string>> {
   const columns = getTableColumns(entity.table) as Record<string, AnyColumn>;
   const firstField = key[0]!;
-  const wanted = [...new Set(rows.map((r) => keyText(r.data[firstField])).filter(Boolean))];
+  const wanted = [...new Set(rows.map((r) => r.data[firstField]).filter((v) => keyText(v) !== "").map(String))];
   const stored = new Map<string, Array<Record<string, unknown>>>();
   for (let start = 0; start < wanted.length; start += ID_LOOKUP_CHUNK) {
+    const chunk = wanted.slice(start, start + ID_LOOKUP_CHUNK);
+    const read = [...new Set(chunk.map(keyText)), ...chunk.map((v) => nameKeySql(sql`${v}`))];
     const found = (await db
       .select(Object.fromEntries(["id", ...key].map((f) => [f, columns[f]!])) as never)
       .from(entity.table as never)
       .where(
-        inArray(
-          sql`lower(regexp_replace(btrim(${columns[firstField]!}::text), '\\s+', ' ', 'g'))`,
-          wanted.slice(start, start + ID_LOOKUP_CHUNK),
+        // A row outside the entity's scope is no record to match (nor to name by its id).
+        inScope(
+          entity,
+          inArray(nameKeySql(columns[firstField]!), read),
         ),
       )) as Array<Record<string, unknown>>;
     for (const r of found) {
@@ -214,9 +226,11 @@ export async function exportCsv(slug: string): Promise<Response> {
   // export is dangerous in a different way -- someone analyses it believing it
   // is complete -- so the response says so explicitly in a header AND in a
   // final CSV row, because whoever opens the file in Excel will not see headers.
+  // The rows the grid shows (AdminEntity.rowScope): a teacher's unsent plan is not exported.
   const rows = (await db
     .select()
     .from(entity.table as never)
+    .where(inScope(entity))
     .limit(EXPORT_ROW_LIMIT + 1)) as Record<string, unknown>[];
 
   const truncated = rows.length > EXPORT_ROW_LIMIT;
@@ -289,8 +303,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
   const entity = getEntityOrThrow(slug);
   const session = await requireRole(mutateRolesFor(entity));
   const t = await translator();
+  if (entity.noImport) return { ok: false, inserted: 0, updated: 0, skipped: 0, errors: [{ row: -1, message: t("import.disabled") }] };
   // The columns the server sets itself on each row it writes (AdminEntity.writeStamp).
-  const stamp = (op: "create" | "update") => entity.writeStamp?.({ userId: session.user.id, op }) ?? {};
+  const stamp =(op: "create" | "update", change?: { before: Record<string, unknown>; after: Record<string, unknown> }) =>
+    entity.writeStamp?.({ userId: session.user.id, op, ...change }) ?? {};
 
   const parsed = Papa.parse<Record<string, string>>(csv, {
     header: true,
@@ -346,7 +362,8 @@ export async function importCsv(slug: string, csv: string): Promise<{
   // in place; a row with an unknown id is inserted under that id, so
   // importing the same file twice does not duplicate it either. The rows the
   // file names are read first: an update is checked against the row it
-  // changes (below).
+  // changes (below). A row outside the entity's scope (a teacher's unsent
+  // plan) is not found, so its id is refused as a new row's taken key.
   const idOf = (raw: Record<string, string>) =>
     hasIdColumn ? raw.id?.trim().toLowerCase() || undefined : undefined;
   const named = [...new Set(parsed.data.map(idOf).filter((id): id is string => Boolean(id && UUID_RE.test(id))))];
@@ -355,7 +372,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
     const found = (await db
       .select()
       .from(entity.table as never)
-      .where(inArray(idCol as never, named.slice(start, start + ID_LOOKUP_CHUNK) as never[]))) as Array<
+      .where(inScope(entity, inArray(idCol as never, named.slice(start, start + ID_LOOKUP_CHUNK) as never[])))) as Array<
       Record<string, unknown>
     >;
     for (const r of found) existing.set(String(r.id), r);
@@ -465,7 +482,7 @@ export async function importCsv(slug: string, csv: string): Promise<{
     // (a cycle's observer must be a live observer account). An update is
     // judged against the row it changes, so a stored value the file does not
     // change (an observer deactivated since) does not refuse it.
-    const problems = await entityRowProblems(entity, valid, before, undefined, lookups);
+    const problems = await entityRowProblems(entity, valid, before, undefined, lookups, session.user.id);
     if (problems) {
       errors.push({ row: line, message: problemsText(t, problems).summary });
       continue;
@@ -519,9 +536,20 @@ export async function importCsv(slug: string, csv: string): Promise<{
   const newRows = validRows.filter((r) => !r.id);
   const idRows = validRows.filter((r) => r.id);
 
+  // An entity flagged auditInTransaction gets one audit row per imported record,
+  // written in that record's own savepoint: a row cannot land without it.
+  const auditRow = async (sp: Parameters<typeof recordAuditTx>[0], input: Omit<AuditInput, "entityType">) => {
+    if (entity.auditInTransaction) await recordAuditTx(sp, { ...input, entityType: entity.slug });
+  };
+  const created = (id: unknown, data: Record<string, unknown>): Omit<AuditInput, "entityType"> => ({
+    action: "admin.row.create",
+    entityId: String(id),
+    metadata: { op: "import", row: auditRowLabel(entity, data) },
+  });
+
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) =>
+      actorTransaction(session.user.id, async (tx) =>
         // The numbers the rows move (a student's attendance: its session's
         // counts), brought up to date in the same transaction
         // (admin/derived-counts.ts): the rows as the file gives them, and as
@@ -550,31 +578,53 @@ export async function importCsv(slug: string, csv: string): Promise<{
                   const [before] = (await sp
                     .select()
                     .from(entity.table as never)
-                    .where(eq(idCol as never, row.id!))
+                    .where(inScope(entity, eq(idCol as never, row.id!)))
                     .for("update")) as Record<string, unknown>[];
                   // Checked above as a new row or as a change to this one; a row
                   // that appeared or vanished since is refused, not guessed at.
                   if (!before) {
                     if (row.update) throw new MutationRefused(t("write.rowGone"));
                     await sp.insert(entity.table as never).values({ ...row.data, ...stamp("create"), id: row.id } as never);
+                    await auditRow(sp, created(row.id, row.data));
                     inserted += 1;
                     return;
                   }
                   if (!row.update) {
                     throw new MutationRefused(t("import.addedMeanwhile"));
                   }
+                  // Judged above against the row as read before this
+                  // transaction. A row another write has changed since is
+                  // judged again as it now is, so the file does not overwrite
+                  // that change unseen (her own outcome, recorded meanwhile: AP-J).
+                  if (JSON.stringify(before) !== JSON.stringify(existing.get(row.id!))) {
+                    const again = entity.formSchema.safeParse({ ...storedFormValues(entity.formFields, shape, before, carried), ...row.data });
+                    if (!again.success) {
+                      const issue = again.error.issues[0];
+                      throw new MutationRefused(issue ? issueLine(t, issue) : t("import.invalidRow"));
+                    }
+                    const whole = { ...(again.data as Record<string, unknown>), ...row.data };
+                    const problems = await entityRowProblems(entity, whole, before, sp as unknown as AdminDb, lookups, session.user.id);
+                    if (problems) throw new MutationRefused(problemsText(t, problems).summary);
+                  }
                   // As the grid's edit: a hand-typed minute equal to the stored
                   // time keeps its seconds.
                   const next = keepStoredPrecision(before, row.data);
-                  const reason = entity.guardMutation?.("update", before, { ...before, ...next });
+                  const reason = await entity.guardMutation?.("update", before, { ...before, ...next }, sp as unknown as AdminDb, {
+                    id: session.user.id,
+                  });
                   if (reason) throw new MutationRefused(adminMessage(t, reason));
                   // A file of ids alone changes nothing, and UPDATE needs a column.
                   if (Object.keys(next).length > 0) {
                     await sp
                       .update(entity.table as never)
-                      .set({ ...next, ...stamp("update") } as never)
+                      .set({ ...next, ...stamp("update", { before, after: { ...before, ...next } }) } as never)
                       .where(eq(idCol as never, row.id!));
                   }
+                  await auditRow(sp, {
+                    action: "admin.row.update",
+                    entityId: row.id!,
+                    metadata: { op: "import", row: auditRowLabel(entity, row.data), ...updateAudit(entity, before, next) },
+                  });
                   updated += 1;
                   if (updates.length < IMPORT_AUDITED_UPDATES) {
                     updates.push({ id: row.id, ...updateAudit(entity, before, next) });
@@ -592,7 +642,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
               const chunk = newRows.slice(start, start + chunkSize);
               try {
                 await tx.transaction(async (sp) => {
-                  await sp.insert(entity.table as never).values(chunk.map((r) => ({ ...r.data, ...stamp("create") })) as never);
+                  const rows = await (sp.insert(entity.table as never).values(chunk.map((r) => ({ ...r.data, ...stamp("create") })) as never) as unknown as {
+                    returning: () => Promise<Array<Record<string, unknown>>>;
+                  }).returning();
+                  for (const r of rows) await auditRow(sp, created(r.id, r));
                 });
                 inserted += chunk.length;
                 continue;
@@ -602,7 +655,10 @@ export async function importCsv(slug: string, csv: string): Promise<{
               for (const row of chunk) {
                 try {
                   await tx.transaction(async (sp) => {
-                    await sp.insert(entity.table as never).values({ ...row.data, ...stamp("create") } as never);
+                    const [one] = await (sp.insert(entity.table as never).values({ ...row.data, ...stamp("create") } as never) as unknown as {
+                      returning: () => Promise<Array<Record<string, unknown>>>;
+                    }).returning();
+                    await auditRow(sp, created(one?.id, one ?? row.data));
                   });
                   inserted += 1;
                 } catch (err) {

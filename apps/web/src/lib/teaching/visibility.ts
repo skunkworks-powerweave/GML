@@ -2,7 +2,8 @@ import "server-only";
 
 // What of the Repository (/repo) and quick find (/api/quickfind) the viewer may
 // read. A TEACHER sees her own records only; every other role keeps the
-// programme-wide view it had.
+// programme-wide view it had, except a teacher's unsent draft plan, which is
+// hers alone (sharedOutline, spec 172 AP-M).
 //
 //   her profile      her own teachers row (lib/teaching myTeacher)
 //   her school       the school on that row, without other teachers' rosters
@@ -22,24 +23,27 @@ import "server-only";
 //
 // Every predicate here returns `undefined` for a viewer with the wide view (no
 // restriction, so admin SQL is unchanged) and DENY_ALL -- never `undefined` --
-// when a teacher owns nothing of that kind. Design:
+// when a teacher owns nothing of that kind. Outlines are the exception: the
+// wide view is `sharedOutline`, never `undefined`. Design:
 // docs/superpowers/specs/2026-09-28-teaching-records-design.md ("Privacy: the
 // Repository for teachers"). Executed in tests/behaviour/repo-privacy-*.test.ts.
 
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { classes, courseOutlines, learners, mentorPairings, mentors, schools, sessions, teachers } from "@gml/db/schema";
+import { classes, courseOutlines, learners, mentorPairings, mentors, schools, sessions, sharedOutline, teachers } from "@gml/db/schema";
+import { STAFF_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { DENY_ALL, type Actor, type Db } from "@/lib/visibility";
 import { myClassLinks, myTeacher, type ClassLink, type MyTeacher } from "./index";
 
 export type RepoScope =
-  /** Admins, mentors, observers: the programme-wide view. */
+  /** STAFF_ROLES (admins, mentors, observers): the programme-wide view. */
   | { own: false }
-  /** A teacher: her own records. `teacher` is null when she has no active teachers row. */
+  /** A teacher: her own records. `teacher` is null when she has no active teachers row, or for any other role. */
   | { own: true; teacher: MyTeacher | null; links: ClassLink[] };
 
 /** The viewer's Repository scope, resolved once per request. */
 export async function repoScope(db: Db, actor: Actor): Promise<RepoScope> {
-  if (actor.role !== "teacher") return { own: false };
+  if (hasAnyRole(actor.role, STAFF_ROLES)) return { own: false };
+  // A teacher sees her own records. Any other role owns none (myTeacher is null), so every predicate denies.
   const teacher = await myTeacher(db, actor);
   const links = teacher ? await myClassLinks(db, teacher.id) : [];
   return { own: true, teacher, links };
@@ -93,9 +97,9 @@ export function learnersWhere(scope: RepoScope, classId?: string): SQL | undefin
   return and(eq(learners.active, true), isNull(learners.deletedAt), or(...perLink));
 }
 
-/** Course outlines: approved programme outlines, and her own plans in any state. */
+/** Course outlines: approved programme outlines, and her own plans in any state. Staff: all but other teachers' drafts. */
 export function outlinesWhere(scope: RepoScope): SQL | undefined {
-  if (!scope.own) return undefined;
+  if (!scope.own) return sharedOutline;
   const id = ownId(scope);
   const programme = and(isNull(courseOutlines.ownerTeacherId), eq(courseOutlines.approvalStatus, "approved"))!;
   return id ? or(programme, eq(courseOutlines.ownerTeacherId, id)) : programme;
@@ -134,7 +138,7 @@ export function mayOpenClass(scope: RepoScope, classId: string): boolean {
 }
 
 export function mayOpenOutline(scope: RepoScope, outline: { ownerTeacherId: string | null; approvalStatus: string }): boolean {
-  if (!scope.own) return true;
+  if (!scope.own) return outline.ownerTeacherId == null || outline.approvalStatus !== "draft";
   if (outline.ownerTeacherId == null) return outline.approvalStatus === "approved";
   return outline.ownerTeacherId === ownId(scope);
 }

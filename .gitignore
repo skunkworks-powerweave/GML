@@ -50,3 +50,19 @@ next-env.d.ts
 docker/certs/*
 !docker/certs/README.md
 !docker/certs/tls.caddy.example
+
+# Keys, certificates' private halves and database dumps an operator might drop
+# into a checkout. None belongs in the repository (the public CA bundle,
+# docker/supabase-ca.crt, is a .crt and stays tracked).
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.dump.gz
+*.sql.gz
+*.sqlite
+backups/
+supabase/.temp/
+.envrc
+.npmrc

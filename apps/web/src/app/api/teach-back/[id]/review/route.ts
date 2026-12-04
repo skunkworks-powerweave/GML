@@ -29,6 +29,7 @@
 //   POST (unknown id)         → 404 {error:"not_found"}
 //   POST (not playable)       → 409 {error:"not_playable"}
 //   POST (not her mentee)     → 403 {error:"forbidden"}   a mentor decides her own mentees' only
+//   POST (her own clip)       → 403 {error:"own_request"}  nobody decides her own teach-back
 //   POST (no/odd decision)    → 400 {error:"invalid_decision"}
 //   POST (changes, no text)   → 422 {error:"feedback_required"}
 //   POST (decided already)    → 409 {error:"already_reviewed"}
@@ -57,6 +58,7 @@ import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/authz";
 import { reviewTeachBack, type ReviewError } from "@/lib/rtt/teach-back";
 import { publicUrl } from "@/lib/safe-redirect";
+import { sameOrigin } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +70,7 @@ const REFUSAL: Record<ReviewError, { error: string; status: number }> = {
   not_found: { error: "not_found", status: 404 },
   not_playable: { error: "not_playable", status: 409 },
   not_allowed: { error: "forbidden", status: 403 },
+  own_request: { error: "own_request", status: 403 },
   feedback_required: { error: "feedback_required", status: 422 },
   already_reviewed: { error: "already_reviewed", status: 409 },
 };
@@ -103,6 +106,10 @@ export async function POST(
   request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here; the upload
+  // routes already refuse it (production release audit SEC-WEB-04).
+  if (!sameOrigin(request)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

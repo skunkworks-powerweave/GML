@@ -155,8 +155,7 @@ export type Rung = (typeof LADDER)[number];
 /** The master playlist's file name; its variants are v0.m3u8, v1.m3u8, ... beside it. */
 export const MASTER_PLAYLIST = "master.m3u8";
 
-/** Rendition `i`'s media playlist and first segment, as the encode below names them. */
-export const variantPlaylist = (i: number) => `v${i}.m3u8`;
+/** Rendition `i`'s first segment, as the encode below names it (its playlist is v<i>.m3u8). */
 export const variantFirstSegment = (i: number) => `v${i}_00000.ts`;
 
 /**

@@ -28,15 +28,15 @@ const DEFAULT_PREFS: SettingsFormValues = {
   uiLanguage: "en",
 };
 
-// Role chip color tokens mirror the topbar palette (spec 027). Keeps the
-// account row visually consistent with the rest of the chrome. The role's
-// name is role.* in the user's language, as in the topbar.
+// Role chip color tokens (spec 027). The redesign shows every known role in
+// the one teal chip (chip-indigo); a role not listed here gets the neutral
+// .chip. The role's name is role.* in the user's language, as in the topbar.
 const ROLE_COLORS: Record<string, string> = {
-  super_admin: "chip-saffron",
-  programme_admin: "chip-saffron",
+  super_admin: "chip-indigo",
+  programme_admin: "chip-indigo",
   mentor: "chip-indigo",
-  teacher: "chip-lichen",
-  observer: "chip-rust",
+  teacher: "chip-indigo",
+  observer: "chip-indigo",
 };
 
 export default async function SettingsPage() {
@@ -46,7 +46,7 @@ export default async function SettingsPage() {
   const userId = session.user.id;
   const passwordRequired = session.user.mustChangePassword === true;
   const email = session.user.email ?? "—";
-  const role = session.user.role ?? "teacher";
+  const role = session.user.role ?? "member";
   const t = await getTranslations("home.settings");
   const tNav = await getTranslations("nav");
   const tRole = await getTranslations("role");
@@ -81,7 +81,7 @@ export default async function SettingsPage() {
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>
           {t("title")}
         </h1>
-        <p style={{ color: "var(--ink-3)", marginTop: 4, fontSize: 13, maxWidth: 640 }}>
+        <p style={{ color: "var(--ink-3)", marginTop: 4, fontSize: 14, maxWidth: 640 }}>
           {t("intro")}
         </p>
       </div>
@@ -122,10 +122,11 @@ export default async function SettingsPage() {
         <section
           style={{
             display: "grid",
-            // Two cards a row where they fit, one on a phone: a fixed
-            // "1fr 1fr" left each card ~130px there and clipped its buttons.
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
-            gap: 18,
+            // One column of cards at every width. minmax(0, 1fr), not 1fr: a
+            // fixed "1fr 1fr" left each card ~130px on a phone and clipped
+            // its buttons, and a bare 1fr track grows to its widest content.
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: 16,
             marginBottom: 24,
           }}
         >
@@ -140,10 +141,12 @@ export default async function SettingsPage() {
 
         <footer
           style={{
-            fontSize: 11,
-            color: "var(--ink-3)",
-            borderTop: "1px solid var(--line)",
-            paddingTop: 12,
+            fontSize: 13.5,
+            color: "var(--amber-text)",
+            background: "var(--amber-tint)",
+            padding: "14px 18px",
+            borderRadius: "var(--r-3)",
+            border: "1px solid var(--line)",
             marginTop: 8,
           }}
         >

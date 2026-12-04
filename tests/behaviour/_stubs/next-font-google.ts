@@ -18,3 +18,6 @@ export const Geist = loader("Geist");
 export const Geist_Mono = loader("Geist_Mono");
 export const Noto_Sans_Devanagari = loader("Noto_Sans_Devanagari");
 export const Noto_Serif_Tibetan = loader("Noto_Serif_Tibetan");
+export const Instrument_Sans = loader("Instrument_Sans");
+export const Newsreader = loader("Newsreader");
+export const JetBrains_Mono = loader("JetBrains_Mono");

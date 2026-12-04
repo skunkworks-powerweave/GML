@@ -104,7 +104,30 @@
       "uploadLessonVideo": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए पाठ का वीडियो अपलोड करें",
       "submitPostForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकन-पश्चात फॉर्म जमा करें",
       "openQuizzes": "{count, plural, one {# खुली क्विज़} other {# खुली क्विज़}}",
-      "fillObserverForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकनकर्ता फॉर्म भरें"
+      "fillObserverForm": "{count, plural, one {# चक्र} other {# चक्रों}} के लिए अवलोकनकर्ता फॉर्म भरें",
+      "trainingSessions": "{count, plural, one {# प्रशिक्षण सत्र जिसमें आप नियुक्त हैं} other {# प्रशिक्षण सत्र जिनमें आप नियुक्त हैं}}",
+      "consentNone": "अपना सहमति पत्र भेजें",
+      "consentRejected": "आपका भेजा हुआ सहमति पत्र स्वीकार नहीं किया गया: उसे फिर से भेजें",
+      "taskStart": "अपना कार्य शुरू करें: {title}",
+      "taskDraft": "अपना कार्य पूरा करके भेजें: {title}",
+      "taskChanges": "आपके कार्य में बदलाव माँगे गए हैं: {title}",
+      "nextSession": "अगला सत्र: {title}, {date}"
+    },
+    "programmes": {
+      "title": "कार्यक्रम",
+      "filter": "कार्यक्रम",
+      "all": "सभी कार्यक्रम",
+      "show": "दिखाएँ",
+      "activeEnrolments": "सक्रिय नामांकन",
+      "cohortsRunning": "चल रहे समूह",
+      "sessionsHeld": "हुए सत्र (पिछले 30 दिन)",
+      "attendance": "उपस्थिति",
+      "attendanceValue": "{possible} में से {attended}",
+      "attendanceHint": "संभव में से उपस्थित",
+      "consentWaiting": "सत्यापन की प्रतीक्षा में सहमति पत्र",
+      "attemptsWaiting": "समीक्षा की प्रतीक्षा में असाइनमेंट प्रयास",
+      "completions": "दर्ज की गई पूर्णताएँ",
+      "notPerCohort": "RTT सत्र समूह के अनुसार नहीं होते"
     },
     "fieldMap": {
       "title": "क्षेत्रीय कार्य",
@@ -114,6 +137,13 @@
       "leh": "लेह",
       "kargilMap": "कारगिल",
       "lehMap": "लेह"
+    },
+    "quick": {
+      "label": "त्वरित कार्य",
+      "markAttendance": "उपस्थिति दर्ज करें"
+    },
+    "continue": {
+      "label": "सीखना जारी रखें"
     }
   },
   "inbox": {
@@ -357,8 +387,10 @@
       "zoomHint": "बड़े अक्षरों के लिए अपने ब्राउज़र का ज़ूम इस्तेमाल करें: कंप्यूटर पर Ctrl और +, या फ़ोन पर दो उँगलियों से फैलाएँ।",
       "highContrast": "उच्च कंट्रास्ट",
       "highContrastHint": "अक्षर और रेखाएँ गहरी करता है; तेज़ रोशनी में देखना आसान।",
+      "highContrastHelp": "अक्षर और रेखाएँ गहरी करता है — तेज़ रोशनी में देखना आसान।",
       "reducedMotion": "कम एनिमेशन",
       "reducedMotionHint": "बदलाव के प्रभाव और चलती पट्टियाँ बंद करता है।",
+      "reducedMotionHelp": "बदलाव के प्रभाव और एनिमेशन वाले हिस्से बंद करता है।",
       "privacy": "गोपनीयता",
       "watermarkTitle": "वीडियो पर आपके नाम का वॉटरमार्क लगता है",
       "watermarkBody": "हमेशा चालू, हर देखने वाले के लिए। अगर स्क्रीन की रिकॉर्डिंग साझा की जाए, तो इससे पता चलता है कि कौन देख रहा था।",

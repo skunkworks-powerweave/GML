@@ -153,10 +153,11 @@
   "schools": {
     "metaTitle": "विद्यालय",
     "title": "विद्यालय",
-    "intro": "लेह और कारगिल ज़िलों के {count} सरकारी विद्यालय। किसी भी पंक्ति पर क्लिक करके उसकी कक्षाएँ, शिक्षक और सत्र देखें।",
+    "intro": "लेह और कारगिल ज़िलों के {count, plural, other {# विद्यालय}}। किसी भी पंक्ति पर क्लिक करके उसकी कक्षाएँ, शिक्षक और सत्र देखें।",
     "searchLabel": "नाम से विद्यालय खोजें",
     "empty": "इस फ़िल्टर से कोई विद्यालय नहीं मिला।",
-    "cardCounts": "{teachers} शिक्षक · {classes} कक्षाएँ · {sessions} सत्र"
+    "cardCounts": "{teachers} शिक्षक · {classes} कक्षाएँ · {sessions} सत्र",
+    "cardCountsPlural": "{teachers, plural, one {# शिक्षक} other {# शिक्षक}} · {classes, plural, =0 {# कक्षाएँ} one {# कक्षा} other {# कक्षाएँ}} · {sessions, plural, one {# सत्र} other {# सत्र}}"
   },
   "teachers": {
     "metaTitle": "शिक्षक",
@@ -364,13 +365,48 @@
     "pairingTitle": "मेंटर जोड़ी",
     "mentorLabel": "मेंटर",
     "mentorLabelBase": "{base} · मेंटर",
-    "meetings": "{count} बैठकें",
+    "meetings": "{count, plural, one {# बैठक} other {# बैठकें}}",
     "noMentor": "अभी कोई मेंटर जोड़ा नहीं गया है।",
     "cyclesTitle": "हाल के अवलोकन चक्र",
     "cyclesTitleCount": "हाल के अवलोकन चक्र ({count})",
     "noCycles": "अभी कोई चक्र नहीं है।",
     "lockedMentorship": "मेंटरशिप का विवरण सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>",
-    "lockedObservation": "अवलोकन इतिहास सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>"
+    "lockedObservation": "अवलोकन इतिहास सेक्शन पासवर्ड से सुरक्षित है। <link>अनलॉक करें →</link>",
+    "currentSchool": "वर्तमान विद्यालय",
+    "schoolType": "विद्यालय का प्रकार",
+    "management": {
+      "government": "सरकारी",
+      "private": "निजी"
+    },
+    "gradesTaught": "पढ़ाई जाने वाली कक्षाएँ",
+    "loginEmail": "लॉगिन ईमेल",
+    "noLogin": "अभी कोई लॉगिन नहीं",
+    "postingsTitle": "पदस्थापन का इतिहास",
+    "managePostings": "पदस्थापन प्रबंधित करें",
+    "present": "वर्तमान",
+    "yearsToConfirm": "वर्ष पुष्टि होने बाकी",
+    "participationTitle": "कार्यक्रम",
+    "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}: {date} को पूर्ण",
+    "volunteer": "स्वयंसेवक",
+    "revoked": "रद्द",
+    "enrolmentStatus": {
+      "active": "सक्रिय",
+      "paused": "रोका गया",
+      "withdrawn": "वापस लिया",
+      "completed": "पूर्ण",
+      "not_completed": "अपूर्ण"
+    },
+    "staffRole": {
+      "trainer": "प्रशिक्षक",
+      "assistant_trainer": "सहायक प्रशिक्षक",
+      "indigenous_trainer": "स्वदेशी प्रशिक्षक",
+      "training_observer": "प्रशिक्षण पर्यवेक्षक",
+      "support": "सहयोग"
+    },
+    "certification": {
+      "indigenous_trainer": "प्रमाणित स्वदेशी प्रशिक्षक"
+    }
   },
   "mentor": {
     "metaTitle": "मेंटर",
@@ -390,7 +426,7 @@
       "ended": "समाप्त"
     },
     "started": "शुरुआत {date}",
-    "meetings": "{count} बैठकें",
+    "meetings": "{count, plural, one {# बैठक} other {# बैठकें}}",
     "lastMeeting": "· पिछली {date}"
   },
   "resource": {

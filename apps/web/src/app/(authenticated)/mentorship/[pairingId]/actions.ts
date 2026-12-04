@@ -26,7 +26,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@gml/db";
 import { mentorPairings, mentorMeetings, mentors, teachers, videoSubmissions } from "@gml/db/schema";
 import { notifyLocalized } from "@/lib/notify-localized";
@@ -37,6 +37,7 @@ import { actorFrom, assertCanAccessPairing, pairingClosed } from "@/lib/authz";
 import { assertSectionGate } from "@/lib/gates";
 import { recordAudit } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
+import { countedMeeting, lastHeldMeetingAt } from "@/lib/mentor-meetings";
 
 /**
  * The two people on a pairing, as users, for notify(). Either may be null: a
@@ -62,6 +63,25 @@ function meetingWhen(d: Date, intl: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/**
+ * The pairing's cached counters, recomputed from the meetings that count
+ * (lib/mentor-meetings). Recomputed rather than stepped, so cancelling and the
+ * outcome toggle can be repeated in any order and stay right.
+ */
+async function recountMeetings(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], pairingId: string) {
+  const counted = sql`${mentorMeetings.pairingId} = ${pairingId} AND ${countedMeeting}`;
+  // Lock the pairing first: a meeting logged at the same moment (which bumps this row) then
+  // commits before the count below is taken, instead of being missed by its snapshot.
+  await tx.select({ id: mentorPairings.id }).from(mentorPairings).where(eq(mentorPairings.id, pairingId)).for("update");
+  await tx
+    .update(mentorPairings)
+    .set({
+      meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${counted})`,
+      lastMeetingAt: lastHeldMeetingAt,
+    })
+    .where(eq(mentorPairings.id, pairingId));
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +115,7 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
     redirect(`/mentorship/${pairingId}?error=invalid_meeting_time`);
   }
 
+  const modeRaw = String(formData.get("mode") ?? "");
   // A WHOLE NUMBER OF MINUTES. The field was free text, so "forty" was stored
   // and rendered as "fortym". Optional; when given, 1..600.
   if (durationMinRaw.length > 0) {
@@ -139,6 +160,10 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
         pairingId,
         scheduledAt,
         durationMin: durationMinRaw.length > 0 ? durationMinRaw : null,
+        // spec 172 (AR-04): the typed value; a meeting logged after the fact was held.
+        durationMinutes: durationMinRaw.length > 0 ? Number(durationMinRaw) : null,
+        status: scheduledAt.getTime() <= Date.now() ? "held" : "scheduled",
+        mode: MEETING_MODES.has(modeRaw) ? modeRaw : null,
         notes: notes.length > 0 ? notes : null,
       })
       .returning({ id: mentorMeetings.id });
@@ -150,14 +175,10 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
       .update(mentorPairings)
       .set({
         meetingsCount: sql`${mentorPairings.meetingsCount} + 1`,
-        // GREATEST, not an assignment. "Last meeting" means the most recent
-        // one, and this used to be set unconditionally to whatever date was
-        // submitted -- so back-filling a meeting from three months ago moved
-        // the pairing's "last meeting" backwards to it. The dashboard's
-        // stale-pairing view reads this column, so a mentor doing the
-        // conscientious thing and recording a missed entry made their pairing
-        // look neglected.
-        lastMeetingAt: sql`GREATEST(COALESCE(${mentorPairings.lastMeetingAt}, ${scheduledAt}), ${scheduledAt})`,
+        // The latest meeting HELD, not the date just submitted: back-filling an
+        // old meeting must not move it backwards, and a booking for next week
+        // is not the last meeting (UAT M4; GREATEST made it so).
+        lastMeetingAt: lastHeldMeetingAt,
       })
       .where(eq(mentorPairings.id, pairingId));
   });
@@ -216,11 +237,11 @@ export async function logMeetingAction(formData: FormData): Promise<void> {
 // left.
 //
 // AN UPCOMING MEETING IS CANCELLED, and the other party is told
-// (meeting.cancelled). A meeting whose time has passed is REMOVED from the
-// record -- a mistaken entry -- and nobody is told it was "cancelled": it
-// either happened or never did.
+// (meeting.cancelled). A meeting whose time has passed -- a mistaken entry --
+// is cancelled too and kept on the record (spec 172 soft cancel), but nobody is
+// told it was "cancelled": it either happened or never did.
 //
-// ONLY ONCE CONFIRMED. The delete is permanent, and the page offered it as a
+// ONLY ONCE CONFIRMED. It cannot be undone, and the page offered it as a
 // single button on a touch-first product. Without `confirm=1` nothing changes
 // and the page is sent back asking (?confirmCancel=<id>); the page's own
 // buttons only link to that question.
@@ -255,7 +276,7 @@ export async function cancelMeetingAction(formData: FormData): Promise<void> {
     ? await db
         .select({ id: mentorMeetings.id, scheduledAt: mentorMeetings.scheduledAt, recordingVideoId: mentorMeetings.recordingVideoId })
         .from(mentorMeetings)
-        .where(and(eq(mentorMeetings.id, meetingId), eq(mentorMeetings.pairingId, pairingId)))
+        .where(and(eq(mentorMeetings.id, meetingId), eq(mentorMeetings.pairingId, pairingId), ne(mentorMeetings.status, "cancelled")))
         .limit(1)
     : [];
   if (!meeting) redirect(`/mentorship/${pairingId}?error=meeting_not_found`);
@@ -273,16 +294,15 @@ export async function cancelMeetingAction(formData: FormData): Promise<void> {
   const upcoming = new Date(meeting.scheduledAt).getTime() > Date.now();
 
   await db.transaction(async (tx) => {
-    await tx.delete(mentorMeetings).where(eq(mentorMeetings.id, meetingId));
-    // Recomputed from the meetings that remain, not decremented blind: the
-    // cached counters are what the list page and the dashboard read.
+    // KEPT, NOT DELETED (spec 172, AR-05): the meeting stays on the record as
+    // cancelled, with who and when, and leaves every count.
+    const reason = String(formData.get("reason") ?? "").trim().slice(0, 240);
     await tx
-      .update(mentorPairings)
-      .set({
-        meetingsCount: sql`(SELECT count(*)::int FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId})`,
-        lastMeetingAt: sql`(SELECT max(${mentorMeetings.scheduledAt}) FROM ${mentorMeetings} WHERE ${mentorMeetings.pairingId} = ${pairingId})`,
-      })
-      .where(eq(mentorPairings.id, pairingId));
+      .update(mentorMeetings)
+      .set({ status: "cancelled", cancelledAt: new Date(), cancelledByUserId: actor.id, cancelReason: reason || null })
+      .where(and(eq(mentorMeetings.id, meetingId), ne(mentorMeetings.status, "cancelled")));
+    // The cached counters are what the list page reads.
+    await recountMeetings(tx, pairingId);
   });
 
   void recordAudit({
@@ -551,3 +571,60 @@ export async function addCommitmentAction(formData: FormData): Promise<void> {
 
   revalidatePath(`/mentorship/${pairingId}`);
 }
+
+// ---------------------------------------------------------------------------
+// Held or missed (spec 172, AR-05): a meeting whose time has passed is held
+// unless the mentor says it was missed, and whether the mentee came. A
+// cancelled meeting is not reopened here. Form fields: pairingId, meetingId,
+// outcome ("held" | "missed"), menteePresent ("yes" | "no", optional).
+// ---------------------------------------------------------------------------
+
+export async function setMeetingOutcomeAction(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+  const actor = actorFrom(session);
+  if (!actor) redirect("/login");
+  const pairingId = String(formData.get("pairingId") ?? "").trim();
+  const meetingId = String(formData.get("meetingId") ?? "").trim();
+  const outcome = String(formData.get("outcome") ?? "");
+  if (!isUuid(pairingId) || !isUuid(meetingId) || (outcome !== "held" && outcome !== "missed")) {
+    redirect(`/mentorship/${isUuid(pairingId) ? pairingId : ""}?error=invalid_meeting`);
+  }
+  if (!hasAnyRole(actor.role, ["mentor", "programme_admin", "super_admin"])) {
+    redirect(`/mentorship/${pairingId}?error=meetings_mentor_only`);
+  }
+  await assertSectionGate(actor.id, "mentorship", "/mentorship");
+  const pairing = await assertCanAccessPairing(actor, pairingId);
+  if (pairingClosed(pairing)) redirect(`/mentorship/${pairingId}?error=pairing_closed`);
+  const present = String(formData.get("menteePresent") ?? "");
+  // A missed meeting leaves the pairing's counters (and a held one rejoins
+  // them), so they are recomputed with the status, in one transaction.
+  const changed = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(mentorMeetings)
+      .set({ status: outcome, menteePresent: present === "yes" ? true : present === "no" ? false : sql`${mentorMeetings.menteePresent}` })
+      .where(
+        and(
+          eq(mentorMeetings.id, meetingId),
+          eq(mentorMeetings.pairingId, pairingId),
+          ne(mentorMeetings.status, "cancelled"),
+          lte(mentorMeetings.scheduledAt, new Date()),
+        ),
+      )
+      .returning({ id: mentorMeetings.id });
+    if (row) await recountMeetings(tx, pairingId);
+    return row;
+  });
+  if (!changed) redirect(`/mentorship/${pairingId}?error=meeting_not_found`);
+  void recordAudit({
+    action: "mentor.meeting.outcome_recorded",
+    entityType: "mentor_meeting",
+    entityId: meetingId,
+    metadata: { pairingId, outcome },
+  });
+  revalidatePath(`/mentorship/${pairingId}`);
+  redirect(`/mentorship/${pairingId}`);
+}
+
+/** The ways a meeting is held (mentor_meetings_mode_check). */
+const MEETING_MODES: ReadonlySet<string> = new Set(["in_person", "phone", "video"]);

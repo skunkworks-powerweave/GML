@@ -5,7 +5,8 @@
     "assessment": "Marks",
     "teach_back": "Teach-back",
     "observation_signoff": "Observation sign-off",
-    "account_request": "Account request"
+    "account_request": "Account request",
+    "assignment_submission": "Assignment"
   },
   "notify": {
     "submitted": "{kind} waiting for approval: {title}",
@@ -38,7 +39,8 @@
     "open": "Open request",
     "openRecord": "Open the record",
     "missingItem": "This record no longer exists",
-    "someone": "someone no longer on the system"
+    "someone": "someone no longer on the system",
+    "unnamed": "someone whose name is not recorded"
   },
   "detail": {
     "metaTitle": "Approval request",
@@ -61,7 +63,8 @@
     "none": "Not given",
     "emailHasLogin": "This email address already has a login. Approving will be refused: reject the request, and tell them to sign in or reset their password.",
     "loginCreated": "Approved: the login was created.",
-    "reason": "Reason for rejecting"
+    "reason": "Reason for rejecting",
+    "attempt": "The attempt"
   },
   "actions": {
     "notSignedIn": "Your sign-in has ended. Sign in again, then decide.",
@@ -70,6 +73,7 @@
     "not_pending": "This request has already been decided.",
     "comment_required": "Write a comment: say what needs to change, or why it is not approved.",
     "decision_not_allowed": "This kind of request cannot take that decision.",
+    "own_request": "You sent this request yourself, so you cannot decide it. Another approver has to.",
     "not_found": "This request no longer exists.",
     "already_pending": "This is already waiting for a decision.",
     "failed": "The decision could not be saved. Try again.",

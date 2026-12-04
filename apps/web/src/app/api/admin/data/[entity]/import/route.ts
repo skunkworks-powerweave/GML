@@ -5,6 +5,7 @@ import { ADMIN_ENTITIES } from "@/admin/registry";
 import { entityGateOpen } from "@/admin/access";
 import { importCsv } from "@/app/(authenticated)/admin/data/[entity]/csv";
 import { requireApiRole } from "@/lib/api-guards";
+import { sameOrigin } from "@/lib/request-body";
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
@@ -29,6 +30,10 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ entity: string }> }) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here; the upload
+  // routes already refuse it (production release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   const { entity } = await ctx.params;
 
   const registered = Object.prototype.hasOwnProperty.call(ADMIN_ENTITIES, entity)

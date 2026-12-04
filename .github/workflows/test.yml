@@ -23,14 +23,28 @@ on:
   # publishes any image, so a release is never built from an untested commit.
   workflow_call:
 
+# Read-only token: no job here writes to the repository or a registry (the
+# image builds are push: false). release.yml grants packages: write to its own
+# publishing job only.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# GitHub runners are UTC; production (docker-compose.yml) and every local run of
+# this suite use Asia/Kolkata. A few pages read the process's local time.
+env:
+  TZ: Asia/Kolkata
+
+# Last green runs took 2, 13 and 5 minutes; a hung test must not hold a runner
+# for the 360-minute default.
 jobs:
   static:
     name: lint · typecheck · build · governance
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       # packages/db/src/client.ts builds a pg Pool at import time and now THROWS
       # on a missing DATABASE_URL rather than silently inventing one, so the
@@ -76,6 +90,7 @@ jobs:
   behaviour:
     name: behavioural tests (real Postgres)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     # A REAL DATABASE. The governance suite reads source files and regex-matches
     # their text; not one of its assertions can observe a runtime behaviour. This
     # job is where things are actually executed.
@@ -138,9 +153,46 @@ jobs:
         env:
           GML_REQUIRE_FFMPEG: "1"
 
+  upgrade:
+    name: upgrade a populated database (spec 172)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # CI above migrates from EMPTY. Production is never empty: this job migrates
+    # main (what production runs), seeds it, upgrades to this commit twice, and
+    # checks existing rows, the resulting schema and main's own tests on it.
+    services:
+      postgres:
+        image: postgres:16.4-alpine
+        env:
+          POSTGRES_USER: gml
+          POSTGRES_PASSWORD: gml
+          POSTGRES_DB: gml_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gml -d gml_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gml:gml@127.0.0.1:5432/gml_ci?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the baseline is origin/main
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Upgrade check
+        run: bash scripts/upgrade-check.sh origin/main
+
   images:
     name: container images
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4

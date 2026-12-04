@@ -31,7 +31,7 @@
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   attendanceStatusEnum,
@@ -44,6 +44,7 @@ import {
   users,
   zones,
 } from "@gml/db/schema";
+import { loginLabel, projectParticipant, type Viewer, type VisibleParticipant } from "../programmes/visibility";
 import { teachersIn, type Place } from "./scope";
 import type { AttendanceStatus } from "./progress";
 
@@ -112,6 +113,8 @@ export type MarkingSessionRow = {
   scheduledAt: Date | null;
   type: string | null;
   durationMin: number | null;
+  /** scheduled | held | cancelled (a cancelled session takes no new marks). */
+  status: string;
   subjectId: string;
   subjectName: string;
   subjectActive: boolean;
@@ -150,6 +153,7 @@ async function sessionRows(db: Db, where: SQL | undefined, order: SQL[]): Promis
       scheduledAt: rttSessions.scheduledAt,
       type: rttSessions.type,
       durationMin: rttSessions.durationMin,
+      status: rttSessions.status,
       subjectId: rttSubjects.id,
       subjectName: rttSubjects.name,
       subjectActive: rttSubjects.active,
@@ -231,6 +235,7 @@ export async function markingSession(db: Db, sessionId: string): Promise<Marking
       scheduledAt: rttSessions.scheduledAt,
       type: rttSessions.type,
       durationMin: rttSessions.durationMin,
+      status: rttSessions.status,
       subjectId: rttSubjects.id,
       subjectName: rttSubjects.name,
       subjectActive: rttSubjects.active,
@@ -248,21 +253,29 @@ export async function markingSession(db: Db, sessionId: string): Promise<Marking
 
 export type RosterEntry = {
   teacherId: string;
-  fullName: string;
-  hindiName: string | null;
-  schoolName: string;
-  zoneName: string;
+  /** What `viewer` may see of her (lib/programmes/visibility.ts); the rest is not here. */
+  who: VisibleParticipant;
   /** The mark taken, or null while none is. */
   status: AttendanceStatus | null;
   markedAt: Date | null;
-  /** Who took the mark: the account's name, else its email; null when unknown (a grid row, a deleted account). */
+  /** Who took the mark: the account's name (an admin is shown its email when it has none); null when unknown (a grid row, a deleted account). */
   markedBy: string | null;
   /** False for someone marked here who is no longer an active teacher of the subject's place. */
   onRoster: boolean;
 };
 
-/** The session's roster (see the header), school by school. */
-export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" | "place">): Promise<RosterEntry[]> {
+/**
+ * The session's roster (see the header), school by school, as `viewer` may see
+ * it. `exceptUserId`: whoever marks is never on her own roster (an admin too), so she
+ * can neither see an editable row for herself nor mark it (spec 172 plan E.9
+ * B: no self-marking).
+ */
+export async function sessionRoster(
+  db: Db,
+  session: Pick<MarkingSession, "id" | "place">,
+  viewer: Viewer,
+  exceptUserId?: string,
+): Promise<RosterEntry[]> {
   const inRoster = rosterWhere(session.place);
   const rows = await db
     .select({
@@ -273,7 +286,7 @@ export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" |
       zoneName: zones.name,
       status: rttAttendance.status,
       markedAt: rttAttendance.markedAt,
-      markedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      markedBy: loginLabel(viewer),
       onRoster: sql<boolean>`(${inRoster})`,
     })
     .from(teachers)
@@ -281,16 +294,47 @@ export async function sessionRoster(db: Db, session: Pick<MarkingSession, "id" |
     .innerJoin(zones, eq(zones.id, schools.zoneId))
     .leftJoin(rttAttendance, and(eq(rttAttendance.teacherId, teachers.id), eq(rttAttendance.rttSessionId, session.id)))
     .leftJoin(users, eq(users.id, rttAttendance.markedByUserId))
-    .where(or(inRoster, isNotNull(rttAttendance.id)))
+    .where(
+      and(
+        or(inRoster, isNotNull(rttAttendance.id)),
+        exceptUserId ? sql`${teachers.userId} IS DISTINCT FROM ${exceptUserId}::uuid` : undefined,
+      ),
+    )
     .orderBy(asc(schools.name), asc(teachers.fullName), asc(teachers.id));
-  return rows.map((r) => ({ ...r, onRoster: Boolean(r.onRoster) }));
+  // Designation, training language and consent are ASCEND's: an RTT teacher has none.
+  return rows.map((r) => ({
+    teacherId: r.teacherId,
+    who: projectParticipant(viewer, {
+      name: { en: r.fullName, hi: r.hindiName },
+      institution: r.schoolName,
+      place: r.zoneName,
+      designation: null,
+      trainingLanguage: null,
+      consent: null,
+    }),
+    status: r.status,
+    markedAt: r.markedAt,
+    markedBy: r.markedBy,
+    onRoster: Boolean(r.onRoster),
+  }));
 }
 
 // ── marking ──────────────────────────────────────────────────────────────────
 
+/**
+ * One mark a save wrote, for its audit row: whose (a teacher at an RTT session,
+ * an enrolment at a cohort's), what it was before (null: no mark) and what it is
+ * now, and a webinar's minutes before and after.
+ */
+export type AttendanceChange =
+  | { teacherId: string; from: AttendanceStatus | null; to: AttendanceStatus }
+  | { enrolmentId: string; from: AttendanceStatus | null; to: AttendanceStatus; minutesFrom?: number | null; minutesTo?: number | null };
+
 export type MarkResult =
-  | { ok: true; changed: number; counts: Record<AttendanceStatus, number> }
-  | { ok: false; error: "not_found" | "not_on_roster" };
+  | { ok: true; changed: number; counts: Record<AttendanceStatus, number>; changes: AttendanceChange[] }
+  | { ok: false; error: "not_found" | "not_on_roster" | "cancelled" | "invalid" }
+  // `rows`: every enrolment whose minutes were refused (lib/training/attendance.ts).
+  | { ok: false; error: "minutes_not_attended"; rows: string[] };
 
 const emptyCounts = (): Record<AttendanceStatus, number> =>
   Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;
@@ -299,7 +343,9 @@ const emptyCounts = (): Record<AttendanceStatus, number> =>
  * Save marks for a session as `actorId`. `marks` maps a teacher to the status
  * chosen for her; with `fillPresent`, every roster teacher left out of it is
  * marked present ("Mark all present"). Only rows whose status changes are
- * written; `changed` counts them, and `counts` what they were changed to.
+ * written; `changed` counts them, `counts` what they were changed to, and
+ * `changes` lists each. Pass the transaction the audit row is written in: the
+ * marks it may change are locked until it ends.
  */
 export async function markAttendance(
   db: Db,
@@ -308,11 +354,15 @@ export async function markAttendance(
     marks: ReadonlyMap<string, AttendanceStatus>;
     fillPresent?: boolean;
     actorId: string;
+    /** The marker's own login: her own row is off her roster, so a mark for it is refused, whatever her role. */
+    exceptUserId?: string;
   },
 ): Promise<MarkResult> {
   const session = await markingSession(db, input.sessionId);
   if (!session) return { ok: false, error: "not_found" };
-  const roster = await sessionRoster(db, session);
+  if (session.status === "cancelled") return { ok: false, error: "cancelled" };
+  // Ids and flags only: nothing of the roster is shown from here.
+  const roster = await sessionRoster(db, session, "support", input.exceptUserId);
   const known = new Set(roster.map((r) => r.teacherId));
   for (const teacherId of input.marks.keys()) {
     if (!known.has(teacherId)) return { ok: false, error: "not_on_roster" };
@@ -322,13 +372,26 @@ export async function markAttendance(
   if (input.fillPresent) {
     for (const r of roster) if (r.onRoster && !wanted.has(r.teacherId)) wanted.set(r.teacherId, "present");
   }
-  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts() };
+  if (wanted.size === 0) return { ok: true, changed: 0, counts: emptyCounts(), changes: [] };
 
+  // Existing rows are locked by id and new ones inserted by key, so two admins saving one sheet wait on each other
+  // rather than deadlock.
+  // shortcut: a mark first written by a concurrent save after this read says `from: null` in this save's audit.
+  const before = new Map(
+    (
+      await db
+        .select({ teacherId: rttAttendance.teacherId, status: rttAttendance.status })
+        .from(rttAttendance)
+        .where(and(eq(rttAttendance.rttSessionId, session.id), inArray(rttAttendance.teacherId, [...wanted.keys()])))
+        .orderBy(rttAttendance.id)
+        .for("update")
+    ).map((r) => [r.teacherId, r.status]),
+  );
   const markedAt = new Date();
   const written = await db
     .insert(rttAttendance)
     .values(
-      [...wanted].map(([teacherId, status]) => ({
+      [...wanted].sort(([a], [b]) => a.localeCompare(b)).map(([teacherId, status]) => ({
         rttSessionId: session.id,
         teacherId,
         status,
@@ -346,10 +409,11 @@ export async function markAttendance(
       // An unchanged mark keeps who took it and when.
       setWhere: sql`${rttAttendance.status} IS DISTINCT FROM excluded.status`,
     })
-    .returning({ status: rttAttendance.status });
+    .returning({ teacherId: rttAttendance.teacherId, status: rttAttendance.status });
 
   const counts = emptyCounts();
   for (const w of written) counts[w.status] += 1;
-  return { ok: true, changed: written.length, counts };
+  const changes = written.map((w) => ({ teacherId: w.teacherId!, from: before.get(w.teacherId) ?? null, to: w.status }));
+  return { ok: true, changed: written.length, counts, changes };
 }
 

@@ -48,7 +48,24 @@
     "approvals": "Approvals",
     "attendanceMarking": "Mark training attendance",
     "grading": "Grading",
-    "studentProgress": "Student progress"
+    "studentProgress": "Student progress",
+    "home": "Home",
+    "myTeaching": "My teaching",
+    "rttTraining": "RTT Training",
+    "schoolsClasses": "Schools & Classes",
+    "peopleAccounts": "People & Accounts",
+    "programmes": "Observation & mentoring",
+    "management": "Management",
+    "more": "More",
+    "teachingShort": "Teaching",
+    "peopleShort": "People",
+    "rttShort": "RTT",
+    "loginAccounts": "Login accounts",
+    "collapseMenu": "Collapse menu",
+    "expandMenu": "Expand menu",
+    "training": "Training",
+    "myProgrammes": "My programmes",
+    "adminProgrammes": "Programmes"
   },
   "navSection": {
     "programme": "Programme",
@@ -121,14 +138,32 @@
     "rubrics": "Rubrics",
     "scales": "Grade scales",
     "details": "Details",
-    "trail": "Breadcrumb"
+    "trail": "Breadcrumb",
+    "training": "Training",
+    "observe": "Observe",
+    "profile": "My profile",
+    "assignments": "My tasks",
+    "postings": "Postings",
+    "consent": "Consent forms",
+    "programmes": "Programmes",
+    "certifications": "Certifications",
+    "revoke": "Revoke",
+    "submissions": "Assignment attempts",
+    "cohorts": "Cohorts",
+    "participants": "Participants",
+    "reports": "Reports",
+    "programmeStaff": "Programme staff",
+    "material": "Session material",
+    "retention": "Retention",
+    "onboarding": "Onboard participants"
   },
   "role": {
     "super_admin": "Super Admin",
     "programme_admin": "Programme Admin",
     "mentor": "Mentor",
     "observer": "Observer",
-    "teacher": "Teacher"
+    "teacher": "Teacher",
+    "member": "Member"
   },
   "action": {
     "save": "Save",
@@ -192,7 +227,8 @@
     "whatsNext": "What's next",
     "today": "Today",
     "confidentiality": "Confidentiality",
-    "reminderForViewer": "Reminder for every viewer."
+    "reminderForViewer": "Reminder for every viewer.",
+    "reviewApprovals": "Review approvals"
   },
   "language": {
     "english": "English",

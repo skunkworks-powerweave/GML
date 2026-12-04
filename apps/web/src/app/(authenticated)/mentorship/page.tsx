@@ -16,6 +16,7 @@ import { mentorPairings, mentors, teachers } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { actorFrom, pairingVisibilityFilter } from "@/lib/authz";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { lastHeldMeetingAt } from "@/lib/mentor-meetings";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,7 @@ export default async function MentorshipListPage({
         status: mentorPairings.status,
         currentQuarter: mentorPairings.currentQuarter,
         meetingsCount: mentorPairings.meetingsCount,
-        lastMeetingAt: mentorPairings.lastMeetingAt,
+        lastMeetingAt: lastHeldMeetingAt,
         startedAt: mentorPairings.startedAt,
         mentorName: mentors.name,
         mentorBase: mentors.baseLocation,
@@ -238,7 +239,7 @@ export default async function MentorshipListPage({
                     {p.lastMeetingAt ? (
                       <span>
                         {t("list.lastMeeting", {
-                          date: new Date(p.lastMeetingAt).toLocaleDateString(intl, { day: "numeric", month: "short" }),
+                          date: new Date(p.lastMeetingAt).toLocaleDateString(intl, { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }),
                         })}
                       </span>
                     ) : null}

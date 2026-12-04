@@ -40,7 +40,10 @@ import type { CookieOptions } from "@supabase/ssr";
 /** Twelve hours: a school day, then sign in again. */
 export const SESSION_COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60;
 
-/** Is the site served over https? */
+/**
+ * Is the site served over https? Also decides whether the CSP carries
+ * upgrade-insecure-requests (lib/csp.ts), so the two cannot disagree.
+ */
 export function isSecureOrigin(appUrl: string | undefined, forwardedProto: string | null | undefined): boolean {
   const configured = appUrl?.trim();
   if (configured) return configured.toLowerCase().startsWith("https://");

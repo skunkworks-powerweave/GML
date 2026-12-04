@@ -324,7 +324,7 @@ export default async function WhatsappIngestLogPage({
             className="rounded-md border border-neutral-300 px-2 py-1"
           />
         </label>
-        <button type="submit" className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white">
+        <button type="submit" className="rounded-md bg-teal hover:bg-teal-deep px-3 py-1.5 text-sm text-white">
           {t("whatsappLog.filters.submit")}
         </button>
         {(sp.parsing || sp.from || sp.to) && (

@@ -202,20 +202,45 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
   }
 });
 
+/** Every anchor a step's selector names ("[data-help-anchor='a'], [data-help-anchor='b']"). */
+const stepAnchors = (target: string) => [...target.matchAll(/data-help-anchor='([^']+)'/g)].map((m) => m[1]!);
+
 test("F128: on a phone the tour points at the bottom tabs, which carry the sidebar's anchors", async () => {
   const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
   const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
   for (const [role, expected] of [
     ["mentor", ["nav-mentorship", "nav-observation", "nav-repo"]],
-    ["teacher", ["nav-rtt", "nav-observation", "nav-uploads"]],
+    // The Goldenmile tabs (2026-10): Home, Teaching, RTT, Inbox, More.
+    ["teacher", ["nav-rtt", "nav-teaching", "nav-more"]],
     ["programme_admin", ["nav-repo"]],
+    // Home, Approvals, Schools, People, More.
+    ["super_admin", ["nav-repo", "nav-users", "nav-more"]],
   ] as const) {
     const html = await render(h(BottomTabs, { role }));
     const anchors = [...html.matchAll(/data-help-anchor="([^"]+)"/g)].map((m) => m[1]);
     assert.equal(new Set(anchors).size, anchors.length, `${role}: an anchor on two tabs would spotlight whichever comes first`);
     for (const a of expected) assert.ok(anchors.includes(a), `${role}: the ${a} tab must carry its anchor`);
-    const targets = (FTUX_TOURS as Record<string, Array<{ target: string }>>)[role].map((s) => s.target.match(/'([^']+)'/)![1]);
+    const targets = (FTUX_TOURS as Record<string, Array<{ target: string }>>)[role].flatMap((s) => stepAnchors(s.target));
     for (const a of expected) assert.ok(targets.includes(a), `${role}: ${a} is a step of this role's tour`);
+  }
+});
+
+test("the redesigned tours (teacher, super admin) have a target on a phone AND on a desktop at every step", async () => {
+  // A step names its desktop item and, where a phone has no tab for it, the
+  // More tab that leads there; querySelector takes the first on the page.
+  const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
+  const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
+  const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
+  for (const role of ["teacher", "super_admin"] as const) {
+    const anchorsIn = (html: string) => new Set([...html.matchAll(/data-help-anchor="([^"]+)"/g)].map((m) => m[1]));
+    const phone = anchorsIn(await render(h(BottomTabs, { role })));
+    const desktop = anchorsIn(await render(h(Sidebar, { role })));
+    for (const step of (FTUX_TOURS as Record<string, Array<{ target: string; key: string }>>)[role]) {
+      const named = stepAnchors(step.target).filter((a) => a !== "topbar-help");
+      if (named.length === 0) continue; // the help button: in both shells (MobileHelpFAB, Topbar)
+      assert.ok(named.some((a) => phone.has(a)), `${role}/${step.key}: nothing on the phone's tab bar to point at (${named})`);
+      assert.ok(desktop.has(named[0]!), `${role}/${step.key}: the desktop sidebar must have ${named[0]}, the step's first target`);
+    }
   }
 });
 
@@ -236,15 +261,133 @@ test("every first-run tour points only at navigation its own role has", async ()
   // here", pointed at a My mentees item observers do not have. And the
   // mentor's "Pending video reviews" step pointed at the Video library.
   const { FTUX_TOURS } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
-  const { NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
+  const { NAV_BY_ROLE, PRIMARY_NAV } = await import("../../apps/web/src/config/nav.ts");
   for (const [role, steps] of Object.entries(FTUX_TOURS)) {
-    const anchors = new Set(NAV_BY_ROLE[role as keyof typeof NAV_BY_ROLE].flatMap((s) => s.items.map((i) => `nav-${i.id}`)));
+    // The navigation the role's sidebar renders: PRIMARY_NAV for the two
+    // redesigned roles (teacher, super_admin), NAV_BY_ROLE for the others.
+    const primary = PRIMARY_NAV[role as keyof typeof PRIMARY_NAV];
+    const anchors = new Set(
+      primary
+        ? primary.map((i) => `nav-${i.id}`)
+        : NAV_BY_ROLE[role as keyof typeof NAV_BY_ROLE].flatMap((s) => s.items.map((i) => `nav-${i.id}`)),
+    );
     for (const s of steps) {
-      const anchor = s.target.match(/data-help-anchor='([^']+)'/)?.[1];
-      if (anchor === "topbar-help") continue;
-      assert.ok(anchor && anchors.has(anchor), `${role}: "${tourCopy(s.key).title}" points at ${anchor}, which that role's navigation lacks`);
+      for (const anchor of stepAnchors(s.target)) {
+        if (anchor === "topbar-help") continue;
+        assert.ok(anchors.has(anchor), `${role}: "${tourCopy(s.key).title}" points at ${anchor}, which that role's navigation lacks`);
+      }
     }
   }
   const mentorReview = FTUX_TOURS.mentor.find((s) => /review/i.test(tourCopy(s.key).title));
   assert.match(mentorReview?.target ?? "", /nav-teach-back/, "the mentor's review step points at the review queue");
+});
+
+// ── The LMS Guide (Goldenmile design, 2026-10) ───────────────────────────────
+//
+// The help panel is the "LMS Guide": This page · Topics · Walkthroughs ·
+// Helpdesk. No Ask tab -- no assistant, no generated answers. It opens on the
+// page behind it; a topic opens on its article (checked above and in
+// help-entries-lazy); the walkthroughs are the viewer's role's.
+
+/** Mount the panel on `pathname`, for a shell that says the viewer is `role`, and open it. */
+async function openGuide(pathname: string, role: string | null) {
+  const { HelpPanel, HELP_OPEN_EVENT } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
+  // The articles, primed (help-entries-lazy.test.ts covers the real fetch).
+  const { primeHelpEntries } = await import("../../apps/web/src/components/help/useHelpEntries.ts");
+  primeHelpEntries("en", (loadMessages("en").help as unknown as { entries: Record<string, { title: string; short: string; long?: string }> }).entries);
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, document: g.document, hadWindow: "window" in g, hadDocument: "document" in g };
+  const win = Object.assign(new EventTarget(), { location: { pathname } });
+  g.window = win;
+  g.document = {
+    activeElement: null,
+    querySelector: (sel: string) =>
+      sel === "[data-viewer-role]" && role ? { getAttribute: (n: string) => (n === "data-viewer-role" ? role : null) } : null,
+    getElementById: () => null,
+  };
+  const m = mount(HelpPanel as (p: unknown) => unknown, { contact: { whatsappPhone: null, email: "help@example.org" } }, { effects: true, intl: "en" });
+  win.dispatchEvent(new CustomEvent(HELP_OPEN_EVENT, { detail: { topic: null } }));
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setTimeout(r, 50)); // the panel's focus timer runs while the fake document is here
+  const restore = () => {
+    m.unmount();
+    if (saved.hadWindow) g.window = saved.window;
+    else delete g.window;
+    if (saved.hadDocument) g.document = saved.document;
+    else delete g.document;
+  };
+  return { m, restore };
+}
+
+const guide = () => (loadMessages("en").help as unknown as { client: { guide: Record<string, unknown> & { tabs: Record<string, string> } } }).client.guide;
+const tabsOf = (tree: unknown) => hostElements(tree).filter((e) => e.props.role === "tab");
+/** Every element in a mounted tree, components (next/link) included. */
+function allElements(n: unknown, out: Array<{ props: Record<string, unknown> }> = []): Array<{ props: Record<string, unknown> }> {
+  if (Array.isArray(n)) for (const c of n) allElements(c, out);
+  else if (n && typeof n === "object" && "props" in n) {
+    out.push(n as { props: Record<string, unknown> });
+    allElements((n as { props: { children?: unknown } }).props.children, out);
+  }
+  return out;
+}
+
+test("the LMS Guide: four named tabs and no Ask tab; it opens on This page, with the page's topics", async () => {
+  const { m, restore } = await openGuide("/repo/schools", "teacher");
+  try {
+    const tree = m.rerender();
+    const list = hostElements(tree).find((e) => e.props.role === "tablist");
+    assert.equal(list?.props["aria-label"], guide().tabsLabel);
+    const tabs = tabsOf(tree);
+    assert.deepEqual(tabs.map((t) => textOf(t)), ["page", "topics", "walkthroughs", "helpdesk"].map((k) => guide().tabs[k]));
+    assert.ok(!/\bask\b|concept/i.test(tabs.map((t) => textOf(t)).join(" ")), "no Ask tab (no assistant)");
+    assert.deepEqual(tabs.map((t) => t.props["aria-selected"]), [true, false, false, false], "it opens on This page");
+    const panel = hostElements(tree).find((e) => e.props.role === "tabpanel")!;
+    assert.equal(panel.props["aria-labelledby"], tabs[0]!.props.id);
+    // /repo/schools is the school entry's see-also route.
+    const rows = hostElements(tree).filter((e) => "data-help-page-row" in e.props);
+    assert.ok(rows.length >= 1);
+    assert.match(textOf(rows[0]!), /School/i);
+  } finally {
+    restore();
+  }
+});
+
+test("the LMS Guide's walkthroughs are the viewer's role's, each linking to a page; the helpdesk tab is the real contact card", async () => {
+  const { WALKTHROUGHS } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
+  for (const [role, group] of [["teacher", "teacher"], ["super_admin", "admin"], ["programme_admin", "admin"]] as const) {
+    const { m, restore } = await openGuide("/dashboard", role);
+    try {
+      const walkTab = tabsOf(m.rerender())[2]!;
+      (walkTab.props.onClick as () => void)();
+      const tree = m.rerender();
+      const walks = hostElements(tree).filter((e) => "data-help-walk" in e.props);
+      assert.deepEqual(walks.map((w) => w.props["data-help-walk"]), WALKTHROUGHS[group].map((w) => w.id), `${role}: its set`);
+      const en = guide().walk as Record<string, Record<string, Record<string, string>>>;
+      for (const w of WALKTHROUGHS[group]) {
+        assert.ok(textOf(tree).includes(en[group]![w.id]!.title!), `${role}: ${w.id} titled`);
+        for (let i = 1; i <= w.steps; i++) assert.equal(typeof en[group]![w.id]![`step${i}`], "string");
+      }
+      const links = allElements(tree).filter((e) => typeof e.props.href === "string");
+      assert.deepEqual(links.map((l) => l.props.href), WALKTHROUGHS[group].map((w) => w.href));
+      // Helpdesk: the wired contact card (its mailto, its ticket sender).
+      (tabsOf(tree)[3]!.props.onClick as () => void)();
+      const desk = m.rerender();
+      const card = allElements(desk).find((e) => "onSendTicket" in e.props);
+      assert.ok(card, `${role}: the helpdesk tab shows the contact card`);
+      assert.ok(String(card.props.mailHref).startsWith("mailto:help@example.org"));
+      assert.equal(typeof card.props.onSendTicket, "function");
+    } finally {
+      restore();
+    }
+  }
+  // A role with no set is told so, and pointed at the topics and the helpdesk.
+  const { m, restore } = await openGuide("/dashboard", "mentor");
+  try {
+    (tabsOf(m.rerender())[2]!.props.onClick as () => void)();
+    const tree = m.rerender();
+    assert.equal(hostElements(tree).filter((e) => "data-help-walk" in e.props).length, 0);
+    assert.ok(textOf(tree).includes(guide().walkNone as string));
+  } finally {
+    restore();
+  }
 });

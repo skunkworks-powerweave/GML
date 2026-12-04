@@ -19,7 +19,13 @@
 // Roles are now exact set membership. A caller that wants several roles must
 // list every one of them; nothing is implied.
 
+// `member` (spec 172, F1-06; migration 0044) is the inert base role of a login
+// whose work is programme duties -- a trainer, an assistant, a training
+// observer, a volunteer, an ASCEND participant. It grants nothing by itself:
+// every surface admits roles by allow-list (LEGACY_ROLES, STAFF_ROLES,
+// ADMIN_ROLES), and its duties are rows read per request (lib/training/access.ts).
 export const ROLES = [
+  "member",
   "teacher",
   "observer",
   "mentor",
@@ -55,5 +61,16 @@ export function hasAnyRole(
 /** The two roles that administer the platform. Spelled out at call sites that need both. */
 export const ADMIN_ROLES = ["programme_admin", "super_admin"] as const satisfies readonly RoleName[];
 
-/** Every role. Use where a surface really is open to all authenticated users. */
-export const ALL_ROLES = ROLES;
+/**
+ * The five roles that existed before spec 172. The legacy surfaces (/repo,
+ * /teaching, /observation, /mentorship, ...) admit these only; a later role
+ * reaches only what its programme grants open.
+ */
+export const LEGACY_ROLES = ["teacher", "observer", "mentor", ...ADMIN_ROLES] as const satisfies readonly RoleName[];
+
+/**
+ * The roles with the programme-wide Repository and RTT views. An allow-list, not
+ * "everyone but a teacher": a role added later (spec 172's `member`) gets
+ * own-only or nothing until a grant says otherwise.
+ */
+export const STAFF_ROLES = ["observer", "mentor", ...ADMIN_ROLES] as const satisfies readonly RoleName[];

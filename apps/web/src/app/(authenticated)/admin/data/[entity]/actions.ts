@@ -23,17 +23,18 @@ import { redirect } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ADMIN_ENTITIES } from "@/admin/registry";
-import { entityFilledColumns, entityRowProblems } from "@/admin/access";
-import type { AdminDb, AdminMessage } from "@/admin/types";
+import { entityFilledColumns, entityRowProblems, inScope } from "@/admin/access";
+import type { AdminDb, AdminEntity, AdminMessage } from "@/admin/types";
 import { auditRowLabel, deleteImage, MutationRefused, updateAudit } from "@/admin/audit-image";
 import { describeWriteError } from "@/admin/db-errors";
 import { issueLine, issueMessage } from "@/admin/issues";
 import { adminMessage, problemsText, type Translate } from "@/admin/labels";
 import { keepStoredPrecision } from "@/admin/dates";
 import { keepDerivedCounts } from "@/admin/derived-counts";
+import { actorTransaction } from "@/admin/actor-transaction";
 import { requireRole } from "@/lib/guards";
 import { assertSectionGate } from "@/lib/gates";
-import { recordAudit, withAudit } from "@/lib/audit";
+import { recordAudit, recordAuditTx, withAudit } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 
 export type AdminActionState = {
@@ -42,6 +43,8 @@ export type AdminActionState = {
   fields?: Record<string, string>;
   /** Field-level zod errors (spec 114): `{ fieldName: "must be uuid" }`. */
   fieldErrors?: Record<string, string>;
+  /** After a save: warnings that did not refuse it (AdminEntity.notices). */
+  notices?: string[];
 };
 
 function getEntityOrThrow(slug: string) {
@@ -52,13 +55,34 @@ function getEntityOrThrow(slug: string) {
 
 const BULK_BEFORE_IMAGE_CAP = 200;
 
+/**
+ * A save's state: ok, with the entity's warnings about the row just saved
+ * (AdminEntity.notices) in the operator's words. A failed read is logged and
+ * dropped: a warning never fails a save that has already committed.
+ */
+async function savedState(t: Translate, entity: AdminEntity, row: Record<string, unknown>): Promise<AdminActionState> {
+  if (!entity.notices) return { ok: true };
+  try {
+    const notices = await entity.notices(db as unknown as AdminDb, row);
+    return notices.length ? { ok: true, notices: notices.map((m) => adminMessage(t, m)) } : { ok: true };
+  } catch (err) {
+    console.error(`[admin.row.notices] ${entity.slug} failed`, err);
+    return { ok: true };
+  }
+}
+
 function mutateRolesFor(entity: ReturnType<typeof getEntityOrThrow>) {
   return entity.mutateRoles ?? entity.readRoles;
 }
 
 /** The columns the entity has the server set on this write (AdminEntity.writeStamp). */
-function stampFor(entity: ReturnType<typeof getEntityOrThrow>, userId: string, op: "create" | "update") {
-  return entity.writeStamp?.({ userId, op }) ?? {};
+function stampFor(
+  entity: ReturnType<typeof getEntityOrThrow>,
+  userId: string,
+  op: "create" | "update",
+  change?: { before: Record<string, unknown>; after: Record<string, unknown> },
+) {
+  return entity.writeStamp?.({ userId, op, ...change }) ?? {};
 }
 
 /**
@@ -108,10 +132,11 @@ function writeErrorState(
 /** Field errors from the entity's database-backed rules, as an action state. */
 function problemsState(
   t: Translate,
+  entity: ReturnType<typeof getEntityOrThrow>,
   fields: Record<string, string>,
   problems: Record<string, AdminMessage>,
 ): AdminActionState {
-  const { summary, fields: fieldErrors } = problemsText(t, problems);
+  const { summary, fields: fieldErrors } = problemsText(t, problems, entity);
   return {
     ok: false,
     error: summary,
@@ -127,6 +152,9 @@ class RowProblems extends Error {
     super(Object.entries(problems).map(([field, message]) => `${field}: ${message.key}`).join("; "));
   }
 }
+
+/** Thrown inside the update's transaction when the entity's guard refuses the edit; the form keeps what was typed. */
+class GuardRefused extends MutationRefused {}
 
 /** The adminData translator for the user making the request. */
 async function translator(): Promise<Translate> {
@@ -240,31 +268,35 @@ export async function createRowAction(
   // grade, from her class) are filled before its rules judge the row.
   const parsed = parse.data as Record<string, unknown>;
   const filled = { ...parsed, ...(await entityFilledColumns(entity, parsed)) };
-  const problems = await entityRowProblems(entity, filled);
-  if (problems) return problemsState(t, echo, problems);
+  const problems = await entityRowProblems(entity, filled, undefined, undefined, undefined, session.user.id);
+  if (problems) return problemsState(t, entity, echo, problems);
   // The columns the server sets itself (who marked an attendance, and when).
   const values = { ...filled, ...stampFor(entity, session.user.id, "create") };
 
+  const createMeta = {
+    action: "admin.row.create",
+    entityType: entity.slug,
+    metadata: { op: "create", row: auditRowLabel(entity, parse.data as Record<string, unknown>) },
+  };
   const audited = withAudit(
     async () =>
       // In a transaction with the numbers the row moves (a student's
       // attendance: its session's counts; admin/derived-counts.ts).
-      db.transaction(async (tx) =>
+      actorTransaction(session.user.id, async (tx) =>
         keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [values], async () => {
           // RETURNING the row so the audit entry carries its id (see withAudit).
           const inserted = tx.insert(entity.table as never).values(values as never) as unknown as {
             returning: () => Promise<Array<Record<string, unknown>>>;
           };
           const [created] = await inserted.returning();
-          return created?.id != null ? String(created.id) : null;
+          const id = created?.id != null ? String(created.id) : null;
+          if (entity.auditInTransaction) {
+            await recordAuditTx(tx, { ...createMeta, entityId: id ?? undefined });
+          }
+          return id;
         }),
       ),
-    {
-      action: "admin.row.create",
-      entityType: entity.slug,
-      entityIdFrom: (id) => id,
-      metadata: { op: "create", row: auditRowLabel(entity, parse.data as Record<string, unknown>) },
-    },
+    { ...createMeta, entityIdFrom: (id) => id, successAuditedInside: entity.auditInTransaction },
   );
 
   try {
@@ -275,7 +307,7 @@ export async function createRowAction(
   }
 
   revalidatePath(`/admin/data/${slug}`);
-  return { ok: true };
+  return savedState(t, entity, filled);
 }
 
 /**
@@ -318,14 +350,23 @@ export async function updateRowAction(
   // the read and so re-judged every stored value, changed or not (a cycle
   // whose observer had since been deactivated could not have its topic fixed).
   const next = parse.data as Record<string, unknown>;
+  // The row as the update left it, for the entity's notices after the commit.
+  let saved: Record<string, unknown> = next;
+  const updateMeta = {
+    action: "admin.row.update",
+    entityType: entity.slug,
+    entityId: rowId,
+    metadata: { op: "update", row: auditRowLabel(entity, next) },
+  };
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) => {
+      actorTransaction(session.user.id, async (tx) => {
         const idCol = (entity.table as unknown as { id: unknown }).id;
+        // A row outside the entity's scope (a teacher's unsent plan) is not there.
         const [before] = (await tx
           .select()
           .from(entity.table as never)
-          .where(eq(idCol as never, rowId))
+          .where(inScope(entity, eq(idCol as never, rowId)))
           .for("update")) as Record<string, unknown>[];
         if (!before) throw new MutationRefused(t("write.rowGone"));
         // A blank the entity fills from another row (a student's school and
@@ -334,43 +375,46 @@ export async function updateRowAction(
         // A timestamp the minute-precision form posted back unchanged keeps
         // its seconds (admin/dates.ts keepStoredPrecision).
         const write = keepStoredPrecision(before, filled);
-        const reason = entity.guardMutation?.("update", before, { ...before, ...write });
-        if (reason) throw new MutationRefused(adminMessage(t, reason));
-        const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb);
+        const reason = await entity.guardMutation?.("update", before, { ...before, ...write }, tx as unknown as AdminDb, {
+          id: session.user.id,
+        });
+        if (reason) throw new GuardRefused(adminMessage(t, reason));
+        const problems = await entityRowProblems(entity, filled, before, tx as unknown as AdminDb, undefined, session.user.id);
         if (problems) throw new RowProblems(problems);
-        const stamped = { ...write, ...stampFor(entity, session.user.id, "update") };
+        const stamped = { ...write, ...stampFor(entity, session.user.id, "update", { before, after: { ...before, ...write } }) };
+        saved = { ...before, ...stamped };
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before, { ...before, ...stamped }], () =>
           tx
             .update(entity.table as never)
             .set(stamped as never)
             .where(eq(idCol as never, rowId)),
         );
-        return updateAudit(entity, before, auditedWrite(stamped));
+        const diff = updateAudit(entity, before, auditedWrite(stamped));
+        if (entity.auditInTransaction) {
+          await recordAuditTx(tx, { ...updateMeta, metadata: { ...updateMeta.metadata, ...diff } });
+        }
+        return diff;
       }),
     {
-      action: "admin.row.update",
-      entityType: entity.slug,
-      entityId: rowId,
-      metadata: {
-        op: "update",
-        row: auditRowLabel(entity, next),
-      },
+      ...updateMeta,
       // `changes: { field: { from, to } }` -- field names only for PII.
       metadataFrom: (diff) => diff,
+      successAuditedInside: entity.auditInTransaction,
     },
   );
 
   try {
     await audited();
   } catch (err) {
+    if (err instanceof GuardRefused) return { ok: false, error: err.message, fields: echo };
     if (err instanceof MutationRefused) return { ok: false, error: err.message };
-    if (err instanceof RowProblems) return problemsState(t, echo, err.problems);
+    if (err instanceof RowProblems) return problemsState(t, entity, echo, err.problems);
     console.error("[admin.row.update] failed", err);
     return writeErrorState(t, entity, echo, err);
   }
 
   revalidatePath(`/admin/data/${slug}`);
-  return { ok: true };
+  return savedState(t, entity, saved);
 }
 
 /**
@@ -393,32 +437,35 @@ export async function deleteRowAction(formData: FormData): Promise<void> {
   // two reasons: a state-dependent rule (a signed-off cycle is not deletable)
   // and a before-image, since the audit row used to be literally
   // {"op":"delete"} and could not say what was removed or whom it was about.
+  const deleteMeta = { action: "admin.row.delete", entityType: entity.slug, entityId: rowId, metadata: { op: "delete" } };
+  const deleteDetail = (before: Record<string, unknown>) => ({ row: auditRowLabel(entity, before), before: deleteImage(entity, before) });
   const audited = withAudit(
     async () =>
-      db.transaction(async (tx) => {
+      actorTransaction(session.user.id, async (tx) => {
         // Drizzle's loose `eq(table.id, value)` needs the `id` column to exist.
         // All admin-editable tables in v2 do (uuid pk).
         const idCol = (entity.table as unknown as { id: unknown }).id;
         const [before] = (await tx
           .select()
           .from(entity.table as never)
-          .where(eq(idCol as never, rowId))
+          .where(inScope(entity, eq(idCol as never, rowId)))
           .for("update")) as Record<string, unknown>[];
         if (!before) return null;
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb, { id: session.user.id });
         if (reason) throw new MutationRefused(reason.key, rowId); // the page asks the guard again for the sentence
         await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, [before], () =>
           tx.delete(entity.table as never).where(eq(idCol as never, rowId)),
         );
+        if (entity.auditInTransaction) {
+          await recordAuditTx(tx, { ...deleteMeta, metadata: { op: "delete", ...deleteDetail(before) } });
+        }
         return before;
       }),
     {
-      action: "admin.row.delete",
-      entityType: entity.slug,
-      entityId: rowId,
-      metadata: { op: "delete" },
-      metadataFrom: (before) =>
-        before ? { row: auditRowLabel(entity, before), before: deleteImage(entity, before) } : { missing: true },
+      ...deleteMeta,
+      metadataFrom: (before) => (before ? deleteDetail(before) : { missing: true }),
+      // A missing row deleted nothing, so there is no in-transaction row to rely on.
+      successAuditedInside: entity.auditInTransaction,
     },
   );
 
@@ -462,6 +509,21 @@ function describeDbError(err: unknown): string {
 }
 
 /**
+ * The foreign keys whose refusal of a delete has a sentence of its own in
+ * admin/db-errors.ts (PLAN 2.2): a phase, task or session a completion rule
+ * lists, and an enrolment with a completion record, where "still referenced by
+ * <table>" said neither why nor what to do instead. Every other foreign key
+ * keeps that line: the older composite keys' sentences are about a wrong link
+ * written (a cohort of another programme), not about deleting the row it names.
+ */
+const DELETE_SENTENCES: ReadonlySet<string> = new Set([
+  "completion_rule_items_phase_fk",
+  "completion_rule_items_assignment_fk",
+  "completion_rule_items_session_fk",
+  "enrolment_completions_enrolment_fk",
+]);
+
+/**
  * The grid's `?error=` query for a failed delete, plus `&ref=<table>` naming
  * WHAT still references the row when the database says so.
  *
@@ -470,6 +532,8 @@ function describeDbError(err: unknown): string {
  * a common answer -- and "other records" gives the operator nothing to go and
  * look for. Postgres reports the referencing table on a 23503; only a bare
  * identifier is passed on, and the page shows the matching entity's label.
+ * A key in DELETE_SENTENCES is passed on instead, as `?error=refused&constraint=`,
+ * and the page says its own sentence.
  */
 function gridErrorQuery(err: unknown): string {
   // A guard's refusal: the ROW, not its sentence. The page used to print
@@ -481,8 +545,13 @@ function gridErrorQuery(err: unknown): string {
     if (err.rowId) params.set("row", err.rowId);
     return params.toString();
   }
+  const { code, table, constraint } = (err ?? {}) as { code?: string; table?: string; constraint?: string };
+  // A refusal with a sentence of its own: the constraint, which the page says
+  // through admin/db-errors.ts.
+  if (code === "23503" && constraint && DELETE_SENTENCES.has(constraint)) {
+    return new URLSearchParams({ error: "refused", constraint }).toString();
+  }
   const params = new URLSearchParams({ error: describeDbError(err) });
-  const { code, table } = (err ?? {}) as { code?: string; table?: string };
   if (code === "23503" && table && /^[a-z_]+$/.test(table)) params.set("ref", table);
   return params.toString();
 }
@@ -495,7 +564,7 @@ function gridErrorQuery(err: unknown): string {
  * FormData under the repeated key "rowIds", then posts here. We:
  *
  *   1. Role-gate identically to deleteRowAction (mutateRolesFor(entity)).
- *   2. Run DELETE ... WHERE id IN (...) inside `db.transaction(...)` so
+ *   2. Run DELETE ... WHERE id IN (...) inside `actorTransaction(...)` so
  *      either every row is deleted or none are.
  *   3. Audit "admin.row.bulk_delete" AFTER the transaction commits (same
  *      commit-then-audit shape as spec 148 / spec 152). Metadata carries
@@ -521,17 +590,20 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
   let befores: Record<string, unknown>[] = [];
 
   try {
-    await db.transaction(async (tx) => {
-      // The same guard as the single-row delete, for EVERY selected row, and
-      // the whole batch is refused if any one is refused -- otherwise the bulk
-      // toolbar would be the way round it.
+    await actorTransaction(session.user.id, async (tx) => {
+      // The selected rows within the entity's scope: an id outside it (a
+      // teacher's unsent plan) is read, judged and deleted by nothing here.
+      const selected = inScope(entity, inArray(idCol as never, rowIds as never[]));
       befores = (await tx
         .select()
         .from(entity.table as never)
-        .where(inArray(idCol as never, rowIds as never[]))
+        .where(selected)
         .for("update")) as Record<string, unknown>[];
+      // The same guard as the single-row delete, for EVERY selected row, and
+      // the whole batch is refused if any one is refused -- otherwise the bulk
+      // toolbar would be the way round it.
       for (const before of befores) {
-        const reason = entity.guardMutation?.("delete", before);
+        const reason = await entity.guardMutation?.("delete", before, undefined, tx as unknown as AdminDb, { id: session.user.id });
         if (reason) throw new MutationRefused(reason.key, String(before.id));
       }
       // Single DELETE ... WHERE id IN (...) — atomic, one round-trip.
@@ -539,8 +611,18 @@ export async function bulkDeleteAction(formData: FormData): Promise<void> {
       await keepDerivedCounts(entity.slug, tx as unknown as AdminDb, befores, () =>
         tx
           .delete(entity.table as never)
-          .where(inArray(idCol as never, rowIds as never[])),
+          .where(selected),
       );
+      if (entity.auditInTransaction) {
+        for (const before of befores) {
+          await recordAuditTx(tx, {
+            action: "admin.row.delete",
+            entityType: entity.slug,
+            entityId: String(before.id),
+            metadata: { op: "bulk_delete", row: auditRowLabel(entity, before), before: deleteImage(entity, before) },
+          });
+        }
+      }
       deletedCount = befores.length;
     });
   } catch (err) {

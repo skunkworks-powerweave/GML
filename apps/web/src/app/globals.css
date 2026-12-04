@@ -1,57 +1,92 @@
 @import "tailwindcss";
 
-/* GML LMS — design tokens ported 1:1 from prototype's app.css */
+/* GML LMS — design tokens. Goldenmile "Premium Minimal" (Claude Design, 2026-10).
+   The token NAMES are the original ones: about 2,500 inline styles across the
+   pages read them, so re-valuing them here restyles every page without
+   touching a page's markup. Old name -> design role:
+     paper   -> cloud workspace      ink    -> body text
+     indigo  -> teal (links, focus)  saffron -> amber (badges, highlights)
+     lichen  -> success              rust   -> error
+   The design-system names (navy, teal, amber, sand, ...) follow below them. */
 :root {
-  /* Palette: Ladakh-inspired, warm + grounded */
-  --paper: #f6f1e6;
-  --paper-2: #efe7d3;
-  --paper-3: #e6dcc4;
-  --ink: #1c1816;
-  --ink-2: #3a342e;
-  --ink-3: #6b6357;
-  --ink-4: #6f665a; /* was #9b9080, 2.78:1 on --paper; text needs 4.5:1 (WCAG AA) */
-  --line: #d6c9ac;
-  --line-2: #c4b58f;
-  --hairline: rgba(28, 24, 22, 0.08);
+  /* Palette: cloud surfaces, navy ink */
+  --paper: #f5f7fa;
+  --paper-2: #eef1f5;
+  --paper-3: #e2e6ed;
+  --ink: #18233a;
+  --ink-2: #2b3548;
+  --ink-3: #4f5b70;
+  --ink-4: #5b6577; /* tertiary text: 5.2:1 or better on paper, paper-2 and card (WCAG AA needs 4.5:1) */
+  --line: #e2e6ed;
+  --line-2: #d5dbe4;
+  --hairline: rgba(24, 35, 58, 0.08);
 
-  --card: #fbf7ec;
+  --card: #ffffff;
   --card-hi: #ffffff;
 
   /* Accents */
-  --indigo: oklch(0.42 0.1 268);
-  --indigo-2: oklch(0.55 0.1 268);
-  --indigo-soft: oklch(0.92 0.04 268);
-  --saffron: oklch(0.65 0.13 60);
-  --saffron-soft: oklch(0.92 0.05 60);
-  --lichen: oklch(0.55 0.08 145);
-  --lichen-soft: oklch(0.92 0.04 145);
-  --rust: oklch(0.55 0.13 30);
-  --rust-soft: oklch(0.92 0.05 30);
+  --indigo: #0f6467;
+  --indigo-2: #167d80;
+  --indigo-soft: #e3f1f1;
+  --saffron: #d99a47;
+  --saffron-soft: #fbf0df;
+  --lichen: #1f7a4d;
+  --lichen-soft: #e7f4ec;
+  --rust: #b42318;
+  --rust-soft: #fdecea;
 
-  /* Type */
-  --sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
-  --serif: "Crimson Pro", ui-serif, Georgia, serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  /* --font-deva / --font-tibetan are the self-hosted faces app/layout.tsx
-     loads onto <html> with next/font. Before they existed, --deva named a
-     family that nothing loaded, and there was no Tibetan face at all. The
-     fallbacks inside var() keep the stacks valid on the one page that renders
-     without the root layout (global-error.tsx).
+  /* Design-system names */
+  --navy: #172a50;
+  --navy-deep: #0e1626;
+  --navy-muted: #afc0db;
+  --teal: #167d80;
+  --teal-deep: #0f6467;
+  --teal-tint: #e3f1f1;
+  --teal-tint-2: #eef6f6;
+  --amber: #d99a47; /* badges and marks only, never text on white */
+  --amber-tint: #fbf0df;
+  --amber-text: #86561a;
+  --sand: #f4f0e8;
+  --sand-2: #e8e0d2;
+  --slate: #4f5b70;
+  --slate-2: #5b6577;
+  --slate-3: #6b7588;
+  --success: #1f7a4d;
+  --success-text: #1f6b45;
+  --success-tint: #e7f4ec;
+  --error: #b42318;
+  --error-tint: #fdecea;
+  --neutral-fg: #475467;
+  --neutral-bg: #eef1f5;
+
+  /* Type. The --font-* variables are the faces app/layout.tsx self-hosts with
+     next/font; the names after them keep the stacks valid on the one page that
+     renders without the root layout (global-error.tsx). Devanagari and Tibetan
+     sit in the display and UI stacks too, so a Hindi or Bhoti name inside an
+     English page draws in the shipped face (each is downloaded only for a page
+     that has those characters: the @font-face rules carry unicode-range). */
+  --sans: var(--font-instrument, "Instrument Sans"), var(--font-deva, "Noto Sans Devanagari"), ui-sans-serif, system-ui, sans-serif;
+  --serif: var(--font-newsreader, "Newsreader"), var(--font-deva, "Noto Sans Devanagari"), var(--font-tibetan, "Noto Serif Tibetan"), ui-serif, Georgia, serif;
+  --mono: var(--font-jetbrains, "JetBrains Mono"), ui-monospace, "SF Mono", Menlo, monospace;
+  /* --deva / --tib are what a Hindi or Bhoti session renders in (LOCALE_FONT_FAMILY).
      --tib keeps the Latin faces FIRST: the Tibetan webfont also carries Latin
      glyphs, in a serif design, and mixed strings such as "RTT དུས་རིམ།" should
      keep their Latin in the UI sans. Per-glyph fallback reaches the Tibetan
      face for Tibetan characters only. */
   --deva: var(--font-deva, "Noto Sans Devanagari"), var(--sans);
-  --tib: "Inter Tight", ui-sans-serif, system-ui, var(--font-tibetan, "Noto Serif Tibetan"), "Microsoft Himalaya", sans-serif;
+  --tib: var(--font-instrument, "Instrument Sans"), ui-sans-serif, system-ui, var(--font-tibetan, "Noto Serif Tibetan"), "Microsoft Himalaya", sans-serif;
 
-  /* Geometry */
-  --r-1: 3px;
-  --r-2: 6px;
-  --r-3: 10px;
+  /* Geometry: 6 small marks, 8 controls, 10 rows, 12 cards, 14 dialogs, 18 sheets */
+  --r-1: 6px;
+  --r-2: 8px;
+  --r-3: 12px;
   --r-4: 14px;
-  --shadow-1: 0 1px 0 rgba(28, 24, 22, 0.04), 0 1px 2px rgba(28, 24, 22, 0.04);
-  --shadow-2: 0 1px 0 rgba(28, 24, 22, 0.04), 0 6px 14px -8px rgba(28, 24, 22, 0.18);
-  --shadow-3: 0 24px 48px -24px rgba(28, 24, 22, 0.35);
+  --r-row: 10px;
+  --r-sheet: 18px;
+  /* Borders carry the structure; shadows are for menus, drawers and dialogs. */
+  --shadow-1: 0 1px 2px rgba(14, 22, 38, 0.04);
+  --shadow-2: 0 6px 16px -8px rgba(14, 22, 38, 0.16);
+  --shadow-3: 0 18px 48px rgba(14, 22, 38, 0.18);
 }
 
 /* Tailwind v4 inline theme — exposes the GML tokens as utility classes */
@@ -71,6 +106,26 @@
   --color-saffron: var(--saffron);
   --color-lichen: var(--lichen);
   --color-rust: var(--rust);
+  --color-navy: var(--navy);
+  --color-teal: var(--teal);
+  --color-teal-deep: var(--teal-deep);
+  --color-teal-tint: var(--teal-tint);
+  --color-amber: var(--amber);
+  --color-sand: var(--sand);
+  /* Tailwind's neutral greys, as the design's cool slates: the pages built
+     with utilities (border-neutral-200, text-neutral-500, bg-neutral-50...)
+     share the palette. 500 is AA text on white (5.9:1). */
+  --color-neutral-50: #f9fafb;
+  --color-neutral-100: #f2f4f7;
+  --color-neutral-200: #e2e6ed;
+  --color-neutral-300: #d5dbe4;
+  --color-neutral-400: #aeb8c7;
+  --color-neutral-500: #5b6577;
+  --color-neutral-600: #4f5b70;
+  --color-neutral-700: #2b3548;
+  --color-neutral-800: #1f2a40;
+  --color-neutral-900: #18233a;
+  --color-neutral-950: #0e1626;
   --font-sans: var(--sans);
   --font-serif: var(--serif);
   --font-mono: var(--mono);
@@ -85,29 +140,40 @@ html, body, #__next { height: 100%; }
 body {
   margin: 0;
   font-family: var(--sans);
-  font-feature-settings: "cv11", "ss01", "ss03";
   background: var(--paper);
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  background-image:
-    radial-gradient(rgba(28, 24, 22, 0.025) 1px, transparent 1px),
-    radial-gradient(rgba(28, 24, 22, 0.018) 1px, transparent 1px);
-  background-size: 22px 22px, 22px 22px;
-  background-position: 0 0, 11px 11px;
+  /* Newsreader ships in the design's one weight (500). A title that asks for
+     600 gets that face, not a smeared fake bold drawn from it. */
+  font-synthesis-weight: none;
 }
+/* Tibetan stacks tall: the design raises the line height and base size for a
+   Bhoti session (the root layout sets <html lang="bo">). */
+html[lang="bo"] body { font-size: 15.5px; line-height: 1.7; }
 
 button { font-family: inherit; cursor: pointer; }
 input, textarea, select { font-family: inherit; }
-a { color: var(--indigo); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* In the base layer, so a link's own text utility (text-white on a link styled
+   as a button) wins: unlayered, this beat every Tailwind utility (WT-09). */
+@layer base {
+  a { color: var(--indigo); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+
+/* Keyboard focus: one teal ring everywhere. :where() keeps it at zero
+   specificity, so a component's own focus style still wins. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
 
 /* a11y tweaks driven by user_prefs (spec 024) — body-class toggles */
 body.a11y-font-large { font-size: 15.5px; }
 body.a11y-font-xlarge { font-size: 17px; }
-body.a11y-high-contrast { --ink: #000; --ink-2: #111; --ink-3: #222; --paper: #fff; --paper-2: #f5f5f5; --line: #888; }
+body.a11y-high-contrast { --ink: #000; --ink-2: #111; --ink-3: #222; --ink-4: #333; --paper: #fff; --paper-2: #f5f5f5; --line: #888; --line-2: #666; }
 body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced-motion ::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
@@ -116,68 +182,83 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 }
 
 /* ============================================================
-   Utility classes — ported 1:1 from JSX prototype's app.css
-   so all pages can use className="chip chip-indigo", "card", "t", "btn", etc.
+   Utility classes, used across the pages:
+   className="chip chip-indigo", "card", "t", "btn", etc.
    ============================================================ */
 
-/* Buttons */
+/* Buttons: secondary outline by default, teal primary, 40px tall */
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
   border: 1px solid var(--line-2);
   background: var(--card-hi);
   color: var(--ink);
   border-radius: var(--r-2);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: var(--shadow-1);
-  transition: transform 0.06s ease, background 0.12s ease;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.btn:hover { background: var(--paper-2); }
+.btn:hover { background: var(--paper); border-color: #aeb8c7; text-decoration: none; }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.btn-primary:hover { background: var(--ink-2); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--teal); color: #fff; border-color: var(--teal); }
+.btn-primary:hover { background: var(--teal-deep); border-color: var(--teal-deep); }
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; }
-.btn-ghost:hover { background: var(--hairline); }
-.btn-sm { padding: 4px 8px; font-size: 12px; }
+.btn-ghost:hover { background: var(--hairline); border-color: transparent; }
+.btn-danger { background: var(--card-hi); color: var(--error); border-color: #f3c9c4; }
+.btn-danger:hover { background: var(--error-tint); border-color: var(--error); }
+.btn-sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+/* An outlined ink button that is a link: ink, not the link colour. */
+.gml-btn-ink, .gml-btn-ink:visited { color: var(--ink); }
 
-/* Chips */
+/* Chips: status is always text + colour */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 22px;
   padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: 99px;
-  background: var(--paper-2);
-  color: var(--ink-2);
-  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 999px;
+  background: var(--neutral-bg);
+  color: var(--neutral-fg);
+  border: 1px solid transparent;
   letter-spacing: 0.01em;
 }
-.chip-indigo { background: var(--indigo-soft); border-color: oklch(0.82 0.06 268); color: oklch(0.32 0.10 268); }
-.chip-saffron { background: var(--saffron-soft); border-color: oklch(0.82 0.08 60); color: oklch(0.42 0.13 60); }
-.chip-lichen { background: var(--lichen-soft); border-color: oklch(0.82 0.06 145); color: oklch(0.32 0.08 145); }
-.chip-rust { background: var(--rust-soft); border-color: oklch(0.82 0.08 30); color: oklch(0.40 0.13 30); }
-.chip-ink { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip-indigo { background: var(--teal-tint); border-color: transparent; color: var(--teal-deep); }
+.chip-saffron { background: var(--amber-tint); border-color: transparent; color: var(--amber-text); }
+.chip-lichen { background: var(--success-tint); border-color: transparent; color: var(--success-text); }
+.chip-rust { background: var(--error-tint); border-color: transparent; color: var(--error); }
+.chip-ink { background: var(--navy); color: #fff; border-color: var(--navy); }
+/* Filter chips on a narrow phone: smaller, so more fit on a row. The chips
+   set their size inline, hence !important. */
+@media (max-width: 480px) {
+  .gml-chip-tight { min-height: 30px !important; padding: 0 10px !important; font-size: 12.5px !important; }
+}
 
-/* Cards */
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-3); box-shadow: var(--shadow-1); }
+/* Cards: white, bordered, no shadow */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-3); }
 .card-hi { background: var(--card-hi); }
 
 /* Inline kbd / mono / serif / deva utilities */
 .kbd {
   display: inline-block;
-  padding: 1px 5px;
+  padding: 1px 6px;
   font-family: var(--mono);
   font-size: 11px;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
+  background: var(--paper);
+  border: 1px solid var(--line-2);
   border-bottom-width: 2px;
-  border-radius: 4px;
-  color: var(--ink-2);
+  border-radius: 5px;
+  color: var(--ink-3);
 }
 .mono { font-family: var(--mono); }
 .serif { font-family: var(--serif); }
@@ -185,26 +266,25 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 .tib { font-family: var(--tib); }
 
 /* Skip link. Visually hidden until it receives keyboard focus, then shown
-   with its OWN focus ring: this stylesheet has almost no focus styling, so a
-   UA outline cannot be assumed to survive. It is the first focusable element
-   in both shells and jumps past the sidebar (up to ~21 links) to <main>. */
+   with its OWN focus ring, so it never depends on a UA outline. It is the
+   first focusable element in both shells and jumps past the sidebar to <main>. */
 .skip-link {
   position: fixed;
   left: 8px;
   top: -200px;
   z-index: 100;
   padding: 8px 14px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--navy);
+  color: #fff;
   border-radius: var(--r-2);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
 }
 .skip-link:focus,
 .skip-link:focus-visible {
   top: 8px;
-  outline: 3px solid var(--saffron);
+  outline: 3px solid var(--amber);
   outline-offset: 2px;
 }
 /* The skip target takes focus programmatically (tabindex=-1); no ring on it. */
@@ -212,53 +292,331 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 
 /* Eyebrow label */
 .label {
-  font-size: 11px;
+  font-size: 11.5px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--slate-2);
+  font-weight: 600;
 }
 
 /* Form inputs (when not using inline style) */
 input.text, textarea.text, select.text {
   width: 100%;
-  padding: 8px 10px;
+  min-height: 40px;
+  padding: 8px 12px;
   background: var(--card-hi);
   border: 1px solid var(--line-2);
   border-radius: var(--r-2);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink);
 }
 input.text:focus, textarea.text:focus, select.text:focus {
-  outline: 2px solid var(--indigo);
+  outline: 2px solid var(--teal);
   outline-offset: -1px;
-  border-color: var(--indigo);
+  border-color: var(--teal);
 }
+/* File pickers: the browser's "Choose file" as a teal button. */
+input[type="file"] { font-size: 13px; color: var(--ink-3); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  min-height: 38px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  background: var(--teal);
+  color: #fff;
+  font: 600 13.5px var(--sans);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: var(--teal-deep); border-color: var(--teal-deep); }
+input[type="checkbox"] { accent-color: var(--teal); }
 
 .divider { height: 1px; background: var(--line); }
 
 /* The dot on a nav link whose page is loading (ActiveNavLink, useLinkStatus). */
 .nav-pending-hint {
   position: absolute; top: 6px; right: 6px; width: 6px; height: 6px;
-  border-radius: 50%; background: var(--saffron); opacity: 0;
+  border-radius: 50%; background: var(--amber); opacity: 0;
   transition: opacity 0.15s; pointer-events: none;
 }
 .nav-pending-hint[data-pending="true"] { opacity: 1; animation: nav-pending-pulse 1s ease-in-out infinite; }
 @keyframes nav-pending-pulse { 50% { opacity: 0.35; } }
 
-/* The bar over the current bottom tab (BottomTabs, ActiveNavLink). */
-.m-tab-indicator { background: transparent; }
-[aria-current="page"] > .m-tab-indicator { background: var(--ink); }
+/* The pill behind the current bottom tab's icon (BottomTabs, ActiveNavLink). */
+.m-tab-indicator { background: transparent; transition: background 0.15s ease; }
+[aria-current="page"] > .m-tab-indicator { background: var(--teal-tint); }
+
+/* ============================================================
+   Shell chrome (Goldenmile design): the navy sidebar and its 84px icon rail,
+   the white desktop header, the navy phone header, the workspace tab row.
+   ============================================================ */
+.gml-sidebar {
+  position: sticky;
+  top: 0;
+  width: 248px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.2s ease;
+}
+.gml-sidebar-brand { display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 20px; flex: none; }
+.gml-brand-mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--amber);
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1;
+}
+.gml-brand-mark-sm { width: 30px; height: 30px; border-radius: 8px; font-size: 17px; }
+.gml-sidebar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; position: relative; z-index: 1; }
+.gml-sidebar-heading { padding: 0 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #8c9ab3; }
+.gml-sidebar a:not([aria-current="page"]):hover { background: rgba(255, 255, 255, 0.08) !important; }
+.gml-sidebar a:hover { text-decoration: none; }
+/* An icon keeps its size when a long label wraps beside it. */
+.gml-sidebar svg, .gml-topbar svg, .m-bottomnav svg { flex: none; }
+.gml-sidebar a:focus-visible, .gml-sidebar button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.gml-sidebar-mountains { position: absolute; left: 0; bottom: 0; width: 100%; height: 150px; pointer-events: none; }
+.gml-sidebar-foot { position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 8px 12px 16px; }
+.gml-rail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #d6dfee;
+  font-size: 12.5px;
+}
+.gml-rail-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* The rail: chosen on a desktop (NavRailToggle), always on a tablet. The
+   items' own inline layout is overridden here, hence !important. */
+html[data-nav-rail="1"] .gml-sidebar { width: 84px; }
+html[data-nav-rail="1"] .gml-sidebar-brand { padding: 0 25px; }
+html[data-nav-rail="1"] .gml-sidebar-brand-text,
+html[data-nav-rail="1"] .gml-sidebar-heading,
+html[data-nav-rail="1"] .gml-rail-toggle-label { display: none; }
+html[data-nav-rail="1"] .gml-sidebar-scroll { padding: 10px 8px; }
+html[data-nav-rail="1"] .gml-sidebar nav a { flex-direction: column !important; justify-content: center; gap: 4px !important; min-height: 56px !important; padding: 6px 2px !important; font-size: 10.5px !important; text-align: center; }
+html[data-nav-rail="1"] .gml-sidebar nav a > span { flex: 0 0 auto !important; }
+html[data-nav-rail="1"] .gml-nav-count,
+html[data-nav-rail="1"] .gml-nav-gate { position: absolute; top: 5px; right: 6px; }
+html[data-nav-rail="1"] .gml-nav-gate { font-size: 0 !important; padding: 0 4px !important; }
+html[data-nav-rail="1"] .gml-sidebar-note { font-size: 0 !important; justify-content: center; }
+html[data-nav-rail="1"] .gml-sidebar [data-testid="network-status"] { font-size: 0 !important; justify-content: center; }
+html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
+@media (max-width: 1099px) {
+  .gml-sidebar { width: 84px; }
+  .gml-sidebar-brand { padding: 0 25px; }
+  .gml-sidebar-brand-text, .gml-sidebar-heading, .gml-rail-toggle { display: none; }
+  .gml-sidebar-scroll { padding: 10px 8px; }
+  .gml-sidebar nav a { flex-direction: column !important; justify-content: center; gap: 4px !important; min-height: 56px !important; padding: 6px 2px !important; font-size: 10.5px !important; text-align: center; }
+  .gml-sidebar nav a > span { flex: 0 0 auto !important; }
+  .gml-nav-count, .gml-nav-gate { position: absolute; top: 5px; right: 6px; }
+  .gml-nav-gate { font-size: 0 !important; padding: 0 4px !important; }
+  .gml-sidebar-note { font-size: 0 !important; justify-content: center; }
+  .gml-sidebar [data-testid="network-status"] { font-size: 0 !important; justify-content: center; }
+}
+
+/* Desktop header: the search box opens QuickFind. Below 1280px it is an icon,
+   with its label kept for screen readers. */
+.gml-topbar-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 300px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: #f7f9fb;
+  color: var(--slate-2);
+  font-size: 13px;
+  text-align: left;
+}
+.gml-topbar-search:hover { border-color: #aeb8c7; }
+.gml-topbar-search-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gml-topbar-search-kbd { flex: none; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2); background: #fff; color: var(--slate-3); white-space: nowrap; }
+.gml-icon-button:hover, .gml-account-pill:hover { background: var(--paper) !important; text-decoration: none; }
+/* The trail's current page is the header's title, under the role eyebrow.
+   Breadcrumbs sets its weight inline, hence !important. */
+.gml-topbar nav [aria-current="page"] { font-size: 15px; font-weight: 600 !important; color: var(--ink); }
+@media (max-width: 1279px) {
+  .gml-topbar-search { width: 38px; padding: 0; justify-content: center; }
+  .gml-topbar-search-label, .gml-account-pill-text {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .gml-topbar-search-kbd { display: none; }
+}
+
+/* Phone header controls on navy. */
+.gml-header-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.gml-header-icon:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* The destination's pages as a tab row (components/ui/WorkspaceTabs). It
+   scrolls sideways rather than wrapping or widening the page. */
+.gml-workspace-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The first tab's text lines up with the page's own gutter (main 32px +
+     .page-header 32px), less the tab's 12px. */
+  padding: 0 52px;
+  background: var(--card-hi);
+  border-bottom: 1px solid var(--line);
+}
+.gml-workspace-tabs::-webkit-scrollbar { display: none; }
+.gml-workspace-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--slate);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.gml-workspace-tab:hover { color: var(--ink); text-decoration: none; }
+.gml-workspace-tab[aria-current="page"] { color: var(--teal-deep); border-bottom-color: var(--teal); font-weight: 700; }
+@media (max-width: 768px) {
+  .gml-workspace-tabs { padding: 0 8px; }
+  .gml-workspace-tab { min-height: 44px; font-size: 13.5px; }
+}
+
+.gml-footer-icon { flex: none; margin-top: 1px; }
+
+/* The LMS Guide (components/help/HelpPanel): tabs, topic rows, and a bottom
+   sheet on a phone. */
+.gml-guide-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
+.gml-guide-tabs::-webkit-scrollbar { display: none; }
+.gml-guide-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--slate);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gml-guide-tab:hover { color: var(--ink); }
+.gml-guide-tab[aria-selected="true"] { color: var(--teal-deep); border-bottom-color: var(--teal); }
+.gml-guide-row:hover { background: var(--paper) !important; }
+/* No rule under a list's last row. The rows set their border inline, hence
+   !important. */
+.gml-guide-row:last-child { border-bottom: 0 !important; }
+/* A walkthrough's summary: its title, and a chevron that turns when open. */
+.gml-guide-walk > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.gml-guide-walk > summary::-webkit-details-marker { display: none; }
+.gml-guide-walk > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.gml-guide-walk[open] > summary::after { transform: rotate(-135deg); }
+@media (max-width: 768px) {
+  .gml-guide { top: 6vh !important; width: 100vw !important; border-left: 0 !important; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+  /* The "? anywhere" keyboard hint: a phone has no keyboard to press it on.
+     The footer's display is inline, hence !important. */
+  .gml-guide > footer { display: none !important; }
+}
+
+/* Link rows and tiles in pages (Home, My Teaching): a quiet hover. */
+.gml-row-link:hover, .gml-tile:hover { border-color: #aeb8c7 !important; text-decoration: none; }
+.gml-row-link:hover { background: #f9fafb !important; }
+.gml-tile-primary:hover { background: var(--teal-deep) !important; border-color: var(--teal-deep) !important; }
+
+/* Home's band of cards: a column with nothing in it (a mentor's or an
+   observer's right-hand column) gives its width to the other one. Unlayered,
+   so it wins over the md:grid-cols utility. */
+.gml-home-band > div:empty { display: none; }
+@media (min-width: 768px) {
+  .gml-home-band:has(> div:empty) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* An approval request on a wide screen: the request, an assignment's attempt
+   and the history on the left, the decision beside them and in view while
+   scrolling. The markup's order (request, attempt, decision, history) is the
+   reading order everywhere. */
+@media (min-width: 1100px) {
+  .gml-ar { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-areas: 'req dec' 'hist dec'; align-items: start; }
+  .gml-ar:has(> .gml-ar-att) { grid-template-areas: 'req dec' 'att dec' 'hist dec'; }
+  .gml-ar-req { grid-area: req; }
+  .gml-ar-att { grid-area: att; }
+  .gml-ar-hist { grid-area: hist; }
+  .gml-ar-dec { grid-area: dec; position: sticky; top: 88px; }
+}
+@media (min-width: 769px) {
+  .gml-kv { grid-template-columns: max-content minmax(0, 1fr); }
+}
+/* One column on a phone: space after each value, so each label sits with its
+   own value. The values set their margin inline, hence !important. */
+@media (max-width: 768px) {
+  .gml-kv dd { margin: 0 0 10px !important; }
+}
 
 /* Page shell helpers */
-.page-header { padding: 24px 32px 12px; border-bottom: 1px solid var(--line); }
-.page-body { padding: 20px 32px 80px; }
+.page-header { padding: 8px 32px 8px; }
+/* Page titles and card headings in the design's navy Newsreader, wherever a
+   page sets them (most set the face and size inline; the weight is the
+   design's 500 through font-synthesis below the body rule). */
+.page-header h1 { color: var(--navy); font-weight: 500; line-height: 1.15; letter-spacing: -0.01em; }
+/* Every in-app page title, including the pages built with utilities
+   (text-2xl font-semibold): the design's Newsreader in navy. */
+#main-content h1 { font-family: var(--serif); font-weight: 500; color: var(--navy); letter-spacing: -0.01em; }
+.card h2.serif, .card h3.serif, .card-hi h2.serif { color: var(--navy); font-weight: 500; }
+.page-body { padding: 20px 32px 8px; }
 /* Below tablet width the shell's own <main> padding is the side gutter
    (MobileShell 16px, DesktopShell 28px); 32px more on top left a 360px phone
    a 264px column on every page. */
 @media (max-width: 768px) {
-  .page-header { padding: 24px 0 12px; }
-  .page-body { padding: 20px 0 80px; }
+  .page-header { padding: 4px 0 8px; }
+  /* 24px, not 80: MobileShell's own 80px reserve already keeps the footer
+     clear of the tab bar, and the footer clears the help button itself. */
+  .page-body { padding: 16px 0 24px; }
+  /* The uploads list on a phone: one stacked block per upload. The headers
+     stay in the markup for a screen reader, out of sight. table.t pads and
+     rules its cells, hence the longer cell selector. */
+  .gml-uploads-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .gml-uploads-table { display: block; width: 100%; }
+  .gml-uploads-table tbody { display: block; }
+  .gml-uploads-table tr { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  table.gml-uploads-table tbody td { display: block; padding: 0; border: 0; }
 }
 
 /* Watermark — used by HlsPlayer + PdfViewer */
@@ -280,28 +638,36 @@ table.t {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
-table.t th, table.t td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+table.t th, table.t td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--paper-2); }
 table.t th {
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--ink-3);
+  letter-spacing: 0.06em;
+  color: var(--slate);
   font-weight: 600;
-  background: var(--paper-2);
+  background: #f9fafb;
+  border-bottom-color: var(--line);
   position: sticky;
   top: 0;
 }
 table.t tbody tr { transition: background 0.08s ease; }
-table.t tbody tr:hover td { background: var(--paper-2); }
-table.t tbody tr:hover td:first-child { border-left: 2px solid var(--saffron); padding-left: 10px; }
+table.t tbody tr:hover td { background: #f7f9fb; }
+table.t tbody tr:hover td:first-child { border-left: 2px solid var(--teal); padding-left: 12px; }
 table.t tbody tr td:first-child { border-left: 2px solid transparent; }
-table.t tbody tr.selected { background: var(--saffron-soft); }
+table.t tbody tr.selected { background: var(--teal-tint-2); }
 table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-size: 0.92em; }
+/* A cell that stays on one line on a desktop and may wrap on a phone. */
+@media (min-width: 769px) {
+  .gml-nowrap-desk { white-space: nowrap; }
+}
+/* Sort links in a grid's header: the header's slate, not the link colour
+   (the a rule beats a Tailwind colour utility). */
+.gml-grid-head a, .gml-grid-head a:visited { color: var(--slate-2); }
 
 /* Status dots */
-.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .dot-green { background: var(--lichen); }
 .dot-amber { background: var(--saffron); }
 .dot-red { background: var(--rust); }
@@ -322,37 +688,84 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 .confidential-footer {
   border-top: 1px solid var(--line);
   padding: 16px 32px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3);
   display: flex;
   justify-content: space-between;
   gap: 24px;
-  font-family: var(--mono);
-  background: var(--paper-2);
+  background: var(--card);
 }
 
 /* Form grouping */
-.form-row { display: grid; gap: 6px; margin-bottom: 14px; }
-.form-row label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.form-row .hint { font-size: 11px; color: var(--ink-3); }
+.form-row { display: grid; gap: 6px; margin-bottom: 16px; }
+.form-row label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.form-row .hint { font-size: 12px; color: var(--ink-4); }
 
-/* Stepper (CYCLE_STAGES flow diagram) */
+/* Stepper (CYCLE_STAGES flow diagram; components/ui/Stepper.tsx) */
 .stepper { display: flex; align-items: center; gap: 8px; }
-.stepper .step { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); }
+.stepper .step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); }
 .stepper .step .num {
-  width: 20px; height: 20px; border-radius: 50%;
+  width: 24px; height: 24px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: 11px;
-  background: var(--paper-2); border: 1px solid var(--line);
+  font-size: 12px; font-weight: 600;
+  background: var(--card-hi); border: 1px solid var(--line-2);
 }
-.stepper .step.done .num { background: var(--lichen); color: white; border-color: var(--lichen); }
-.stepper .step.active .num { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.stepper .step.active { color: var(--ink); font-weight: 500; }
-.stepper .sep { color: var(--ink-4); }
+.stepper .step.done .num { background: var(--lichen); color: #fff; border-color: var(--lichen); }
+.stepper .step.active .num { background: var(--teal); color: #fff; border-color: var(--teal); }
+.stepper .step.active { color: var(--ink); font-weight: 600; }
+.stepper .sep { color: var(--line-2); }
+/* The stepper as a row of cards (a teaching session's stages). Wraps to
+   fewer per row, down to one, on a phone. The cards in a row share one
+   height when a hint wraps. */
+.stepper-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; align-items: stretch; }
+.stepper-cards .step {
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.stepper-cards .step.active { background: var(--card-hi); border-color: var(--teal); color: var(--ink); font-weight: 700; }
+.stepper-cards .step .num { width: 28px; height: 28px; }
+.stepper-cards .step.done .num { background: var(--teal); border-color: var(--teal); color: #fff; }
+.stepper-cards .step.active .num { background: var(--navy); border-color: var(--navy); color: #fff; }
+.stepper-cards .sep { display: none; }
+
+/* Attendance marks (teaching/_components/MarkChoice): one segment per mark.
+   The radio itself stays visible, so the picked mark never depends on
+   :has(); the tints are an enhancement where it is supported. */
+.mark-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card-hi);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mark-choice input { flex: none; width: 16px; height: 16px; margin: 0 6px 0 0; accent-color: var(--teal); cursor: pointer; }
+.mark-choice[data-mark="present"]:has(input:checked) { background: var(--success-tint); border-color: var(--success-text); color: var(--success-text); }
+.mark-choice[data-mark="absent"]:has(input:checked) { background: var(--error-tint); border-color: var(--error); color: var(--error); }
+.mark-choice[data-mark="late"]:has(input:checked) { background: var(--amber-tint); border-color: var(--amber-text); color: var(--amber-text); }
+.mark-choice[data-mark="excused"]:has(input:checked) { background: var(--neutral-bg); border-color: var(--neutral-fg); color: var(--ink); }
+.mark-choice:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+/* A row whose one link covers the whole row (the link's row is
+   position: relative). */
+.gml-stretched::after { content: ''; position: absolute; inset: 0; }
 
 /* Progress bar */
-.bar { height: 4px; background: var(--paper-3); border-radius: 99px; overflow: hidden; }
-.bar > div { height: 100%; background: var(--ink); }
+.bar { height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--teal); }
 
 /* Audit log row layout */
 .audit-row {
@@ -364,29 +777,58 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
   font-family: var(--mono);
   border-bottom: 1px solid var(--line);
 }
-.audit-row:hover { background: var(--paper-2); }
+.audit-row:hover { background: var(--paper); }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; border: 2px solid var(--paper); }
-::-webkit-scrollbar-thumb:hover { background: var(--line-2); }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 99px; border: 2px solid var(--paper); }
+::-webkit-scrollbar-thumb:hover { background: #aeb8c7; }
 
 /* Modal */
 .modal-backdrop {
   position: fixed; inset: 0;
-  background: rgba(28, 24, 22, 0.45);
+  background: rgba(14, 22, 38, 0.45);
   display: flex; align-items: center; justify-content: center;
   z-index: 100;
 }
 .modal {
   background: var(--card);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line);
   border-radius: var(--r-4);
   box-shadow: var(--shadow-3);
   max-width: 90vw;
   max-height: 86vh;
   overflow: auto;
+}
+
+/* Drawer (components/ui/Drawer.tsx): a right-hand panel on a desktop, a
+   bottom sheet on a phone. Opened by its page's URL; closing is a link. */
+.gml-drawer-backdrop { position: fixed; inset: 0; background: rgba(14, 22, 38, 0.38); z-index: 90; }
+.gml-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 91;
+  width: 480px; max-width: 100%;
+  display: flex; flex-direction: column;
+  background: var(--card-hi);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-3);
+}
+.gml-drawer-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.gml-drawer-title { flex: 1; min-width: 0; margin: 0; font-family: var(--serif); font-weight: 500; font-size: 22px; line-height: 1.2; color: var(--navy); }
+.gml-drawer-close {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--r-2);
+  color: var(--ink-3); text-decoration: none;
+}
+.gml-drawer-close:hover { background: var(--paper); text-decoration: none; }
+.gml-drawer-body { flex: 1; overflow: auto; padding: 20px; }
+.gml-drawer-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); }
+@media (max-width: 768px) {
+  .gml-drawer {
+    top: auto; left: 0; width: 100%; max-height: 94vh;
+    border-left: 0; border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+  }
 }
 
 /* Page fade animation (PageFade wrapper) */
@@ -422,9 +864,9 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 }
 
 /* Spec 123 — FTUX (first-time UX) coach-marks. Ports help.jsx::ftux-* CSS at
-   lines 670-705 verbatim, including the pulsing ring keyframes. The overlay
-   sits at z-index 200 so it paints above the sticky topbar (z 10) and the
-   mobile bottom tabs (z 20). */
+   lines 670-705, including the pulsing ring keyframes. The overlay sits at
+   z-index 200 so it paints above the sticky topbar (z 10) and the mobile
+   bottom tabs (z 20). The ring is the design's amber. */
 .ftux-root {
   position: fixed;
   inset: 0;
@@ -437,23 +879,23 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 }
 .ftux-ring {
   position: absolute;
-  border: 2px solid oklch(0.85 0.06 60);
-  border-radius: 8px;
+  border: 2px solid var(--amber);
+  border-radius: 10px;
   pointer-events: none;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0);
   animation: ftux-pulse 1.6s ease-in-out infinite;
 }
 @keyframes ftux-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 oklch(0.85 0.06 60 / 0.5); }
-  50%      { box-shadow: 0 0 0 10px oklch(0.85 0.06 60 / 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 154, 71, 0.5); }
+  50%      { box-shadow: 0 0 0 10px rgba(217, 154, 71, 0); }
 }
 .ftux-caption {
   position: absolute;
   width: 360px;
   background: var(--card);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line);
   border-radius: var(--r-3);
-  padding: 14px 16px;
+  padding: 16px 18px;
   box-shadow: var(--shadow-3);
   pointer-events: auto;
 }
@@ -464,4 +906,4 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
   border-radius: 50%;
   background: var(--line-2);
 }
-.ftux-dot.on { background: var(--ink); width: 14px; border-radius: 99px; }
+.ftux-dot.on { background: var(--teal); width: 14px; border-radius: 99px; }

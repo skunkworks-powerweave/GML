@@ -53,7 +53,7 @@ export default async function MyClassesPage() {
           {links.length === 0 ? (
             <Empty>{t("classes.empty")}</Empty>
           ) : (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
               {links.map((l) => (
                 <li key={l.linkId} style={listRow}>
                   <div style={{ minWidth: 0 }}>

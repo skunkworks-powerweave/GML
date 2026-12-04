@@ -55,10 +55,12 @@
 //      things, so any of them is someone's work.
 //
 //      The same goes for teachers and schools. A demo teacher with a classroom
-//      session or an RTT attendance mark, or a demo school with a class, a
-//      learner or a session, has been used for the real programme -- a seed
-//      name like "Tsering Dolma" or "GHS Leh" is easily a real one -- and is
-//      kept, with everything on it. These used to be deleted with their
+//      session or an RTT attendance mark (hers, or on one of her programme
+//      enrolments), an assignment submission or a certification, or a demo
+//      school with a class, a learner, a session, an ASCEND leader's profile or
+//      a posting of a teacher who stays, has been used for the real programme
+//      -- a seed name like "Tsering Dolma" or "GHS Leh" is easily a real one --
+//      and is kept, with everything on it. These used to be deleted with their
 //      teacher or school, so the day-one purge could take a school's
 //      children's records.
 //
@@ -72,8 +74,10 @@
 //      mark), and a mentor with a login is never removed.
 //
 // So nothing goes WITH the listed rows except the seed's own unsubmitted
-// observation templates, and the dry run counts those. --apply writes one
-// audit_log row, demo_data.purged, naming what it removed.
+// observation templates, a removed teacher's programme enrolments, and the
+// lesson plans she never sent for approval (a teacher's delete takes those,
+// _post/028), and the dry run counts those. --apply writes one audit_log row,
+// demo_data.purged, naming what it removed.
 //
 // ── USE ──────────────────────────────────────────────────────────────────────
 //
@@ -221,8 +225,11 @@ const pairingWhy = (r: Row) =>
   `commitments=${n(r.commitments)} drafts=${n(r.drafts)}`;
 
 /**
- * A teacher (alias `t`) with a login, an upload, a classroom session or an RTT
- * attendance mark. The seed gives its teachers none of these.
+ * A teacher (alias `t`) with a login, an upload, a classroom session, an
+ * attendance mark (hers, or one of her programme enrolments'), an assignment
+ * submission on an enrolment or a certification. The seed gives its teachers
+ * none of these, and the last three are ON DELETE RESTRICT: her enrolments go
+ * with her, but not what hangs on them.
  */
 const TEACHER_WORK = sql`
   t.user_id,
@@ -230,23 +237,37 @@ const TEACHER_WORK = sql`
      JOIN users u ON u.id = v.submitted_by_user_id
      WHERE u.id = t.user_id)::int AS uploads,
   (SELECT count(*) FROM sessions x WHERE x.teacher_id = t.id)::int AS sessions,
-  (SELECT count(*) FROM rtt_attendance a WHERE a.teacher_id = t.id)::int AS marks`;
-const ownWork = (r: Row) => r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) > 0;
+  (SELECT count(*) FROM rtt_attendance a WHERE a.teacher_id = t.id
+     OR a.enrolment_id IN (SELECT e.id FROM programme_enrolments e WHERE e.teacher_id = t.id))::int AS marks,
+  (SELECT count(*) FROM assignment_submissions b
+     JOIN programme_enrolments e ON e.id = b.enrolment_id WHERE e.teacher_id = t.id)::int AS submissions,
+  (SELECT count(*) FROM certifications z WHERE z.teacher_id = t.id)::int AS certifications`;
+const ownWork = (r: Row) =>
+  r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) + n(r.submissions) + n(r.certifications) > 0;
+const teacherWhy = (r: Row) =>
+  `login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} sessions=${n(r.sessions)} marks=${n(r.marks)} ` +
+  `submissions=${n(r.submissions)} certifications=${n(r.certifications)}`;
 
 /**
- * What keeps a school (alias `s`): a teacher at it who is not in `leaving`, or
- * a class, learner or classroom session at it. The seed writes schools and
- * their teachers and nothing else at them, so any of the rest is someone's --
- * a learner is a child's record.
+ * What keeps a school (alias `s`): a teacher at it who is not in `leaving`, a
+ * posting of such a teacher (a transfer leaves a closed one at the old school),
+ * an ASCEND leader's profile, or a class, learner or classroom session at it.
+ * The seed writes schools and their teachers and nothing else at them, so any
+ * of the rest is someone's -- a learner is a child's record. A leaving
+ * teacher's postings go with her (ON DELETE CASCADE).
  */
 const schoolHolds = (leaving: Row[]) => sql`
   (SELECT count(*) FROM teachers t WHERE t.school_id = s.id AND t.id NOT IN (${ids(leaving)}))::int AS teachers,
+  (SELECT count(*) FROM teacher_postings g WHERE g.school_id = s.id AND g.teacher_id NOT IN (${ids(leaving)}))::int AS postings,
+  (SELECT count(*) FROM ascend_participants a WHERE a.school_id = s.id)::int AS participants,
   (SELECT count(*) FROM classes k WHERE k.school_id = s.id)::int AS classes,
   (SELECT count(*) FROM learners l WHERE l.school_id = s.id)::int AS learners,
   (SELECT count(*) FROM sessions x WHERE x.school_id = s.id)::int AS sessions`;
-const schoolHeld = (r: Row) => n(r.teachers) + n(r.classes) + n(r.learners) + n(r.sessions) > 0;
+const schoolHeld = (r: Row) =>
+  n(r.teachers) + n(r.postings) + n(r.participants) + n(r.classes) + n(r.learners) + n(r.sessions) > 0;
 const schoolWhy = (r: Row) =>
-  `teachers=${n(r.teachers)} classes=${n(r.classes)} learners=${n(r.learners)} sessions=${n(r.sessions)}`;
+  `teachers=${n(r.teachers)} postings=${n(r.postings)} participants=${n(r.participants)} ` +
+  `classes=${n(r.classes)} learners=${n(r.learners)} sessions=${n(r.sessions)}`;
 
 async function plan(q: Exec): Promise<Plan> {
   // A teacher who has uploaded anything, who has been given a login, or whose
@@ -321,16 +342,29 @@ async function plan(q: Exec): Promise<Plan> {
 
   // What goes with them, and what they leave pointing at nothing (ON DELETE
   // SET NULL). A listed teacher or school has no session, mark, class or
-  // learner -- any of those would have kept it -- so the seed's templates are
-  // all that is removed alongside.
+  // learner -- any of those would have kept it -- so the seed's templates, a
+  // teacher's enrolments and the lesson plans she never sent are all that is
+  // removed alongside. Those plans go with her by a trigger, not a foreign
+  // key (_post/028, teachers_drop_draft_plans): an unsent plan is hers alone,
+  // and with no owner it would be the programme's, readable by all staff. It
+  // takes their lessons, and unlinks any other teacher's session from one of
+  // them. A plan she has sent for approval stays, with no owner.
   const cyc = ids(doomedCycles);
   const tch = ids(doomedTeachers);
+  const unsent = sql`SELECT id FROM course_outlines WHERE owner_teacher_id IN (${tch}) AND approval_status = 'draft'`;
   const [also = {}] = await rowsOf(q, sql`
     SELECT
       (SELECT count(*) FROM observation_forms WHERE cycle_id IN (${cyc})
          AND submitted_by_user_id IS NULL)::int AS templates,
-      (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc}))::int AS unlinked_sessions,
-      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch}))::int AS unowned_outlines`);
+      (SELECT count(*) FROM sessions WHERE observation_cycle_id IN (${cyc})
+         OR outline_lesson_id IN (SELECT id FROM outline_lessons WHERE outline_id IN (${unsent})))::int AS unlinked_sessions,
+      (SELECT count(*) FROM (${unsent}) d)::int AS unsent_plans,
+      (SELECT count(*) FROM outline_lessons WHERE outline_id IN (${unsent}))::int AS unsent_plan_lessons,
+      (SELECT count(*) FROM course_outlines WHERE owner_teacher_id IN (${tch})
+         AND approval_status <> 'draft')::int AS unowned_outlines,
+      (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments,
+      (SELECT count(*) FROM enrolment_completions WHERE enrolment_id IN
+         (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS completions`);
 
   const doomedTeacherIds = new Set(doomedTeachers.map((r) => String(r.id)));
   return {
@@ -362,9 +396,13 @@ function report(p: Plan): void {
     const a = p.also;
     console.log("\n  and, with them:");
     console.log(`    observation form templates  ${n(a.templates)}  unsubmitted, on the cycles above`);
+    console.log(`    programme enrolments        ${n(a.enrolments)}  and their phase records, of the teachers above`);
+    console.log(`    completion records          ${n(a.completions)}  on those enrolments`);
+    console.log(`    unsent lesson plans         ${n(a.unsent_plans)}  never sent for approval, of the teachers above`);
+    console.log(`    their lessons               ${n(a.unsent_plan_lessons)}  on those plans`);
     console.log("  and, kept but no longer linked to them:");
-    console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above`);
-    console.log(`    course outlines             ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
+    console.log(`    sessions of other teachers  ${n(a.unlinked_sessions)}  lose their link to a cycle above, or to a lesson of an unsent plan`);
+    console.log(`    sent lesson plans           ${n(a.unowned_outlines)}  lose their owner, a teacher above`);
   }
 
   // Everything below this heading is kept. (The purge tests read the listing
@@ -376,8 +414,7 @@ function report(p: Plan): void {
   }
   for (const r of p.keptTeachers) {
     const why = ownWork(r)
-      ? `login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} sessions=${n(r.sessions)} marks=${n(r.marks)}, ` +
-        "so their cycles and pairings stay too"
+      ? `${teacherWhy(r)}, so their cycles and pairings stay too`
       : "a cycle or pairing that stays is theirs";
     console.log(`    teacher  ${r.full_name}  ${r.phone}  ${why}`);
   }
@@ -419,6 +456,8 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   await q.execute(sql`SELECT 1 FROM observation_cycles WHERE id IN (${cycles}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM mentor_pairings WHERE id IN (${pairings}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM teachers WHERE id IN (${teachers}) FOR UPDATE`);
+  // Their enrolments go with them: a mark or an attempt on one takes no lock on the teacher, so lock them too, or the DELETE below meets it as a foreign-key error.
+  await q.execute(sql`SELECT 1 FROM programme_enrolments WHERE teacher_id IN (${teachers}) FOR UPDATE`);
   await q.execute(sql`SELECT 1 FROM schools WHERE id IN (${schools}) FOR UPDATE`);
   const used = [
     ...(await rowsOf(q, sql`SELECT c.code, ${CYCLE_WORK} FROM observation_cycles c WHERE c.id IN (${cycles})`))
@@ -429,8 +468,7 @@ async function remove(q: Exec, p: Plan): Promise<void> {
       .map((r) => `pairing ${r.id} (${pairingWhy(r)})`),
     ...(await rowsOf(q, sql`SELECT t.full_name, ${TEACHER_WORK} FROM teachers t WHERE t.id IN (${teachers})`))
       .filter(ownWork)
-      .map((r) => `teacher ${r.full_name} (login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} ` +
-        `sessions=${n(r.sessions)} marks=${n(r.marks)})`),
+      .map((r) => `teacher ${r.full_name} (${teacherWhy(r)})`),
     ...(await rowsOf(q, sql`SELECT s.code, ${schoolHolds(p.teachers)} FROM schools s WHERE s.id IN (${schools})`))
       .filter(schoolHeld)
       .map((r) => `school ${r.code} (${schoolWhy(r)})`),
@@ -462,6 +500,14 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   // are deliberately NOT deleted here: sessions, marks, classes and learners
   // RESTRICT their teacher or school since 0031, so one that somehow got past
   // the check makes this fail instead of taking it.
+  //
+  // Their programme enrolments go first (programme_enrolments.teacher_id is
+  // RESTRICT), and the completion records (which RESTRICT the enrolment) and
+  // per-phase rows under them: a demo teacher's enrolment is the backfill's
+  // or an admin's entry about a seed name, not their work.
+  await q.execute(sql`DELETE FROM enrolment_completions WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
+  await q.execute(sql`DELETE FROM enrolment_phases WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
+  await q.execute(sql`DELETE FROM programme_enrolments WHERE teacher_id IN (${teachers})`);
   await q.execute(sql`DELETE FROM teachers WHERE id IN (${teachers})`);
 
   await q.execute(sql`DELETE FROM mentors WHERE id IN (${ids(p.mentors)}) AND user_id IS NULL`);
@@ -491,7 +537,11 @@ async function record(q: Exec, p: Plan): Promise<void> {
       mentors: p.mentors.length,
       schools: p.schools.length,
       templates: n(p.also.templates),
+      enrolments: n(p.also.enrolments),
+      completions: n(p.also.completions),
       unlinked_sessions: n(p.also.unlinked_sessions),
+      unsent_plans: n(p.also.unsent_plans),
+      unsent_plan_lessons: n(p.also.unsent_plan_lessons),
       unowned_outlines: n(p.also.unowned_outlines),
     },
     kept: {

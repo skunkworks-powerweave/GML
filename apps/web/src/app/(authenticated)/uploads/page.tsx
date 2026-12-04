@@ -373,29 +373,29 @@ export default async function UploadsPage({
               <div className="label">{t("uploads.choose.label")}</div>
               <ul style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "grid", gap: 8 }}>
                 {(choices?.options ?? []).map((o) => (
-                  <li key={o.href}>
+                  <li key={o.href} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                     <Link href={o.href} className="btn" style={{ textDecoration: "none", minHeight: 44 }}>
                       {o.title}
                     </Link>
-                    <span style={{ fontSize: 12, color: "var(--ink-3)", marginLeft: 8 }}>{o.detail}</span>
+                    <span style={{ fontSize: 12.5, color: "var(--slate)" }}>{o.detail}</span>
                   </li>
                 ))}
                 {(choices?.locked ?? []).map((s) => (
                   <li key={s}>
                     <a
                       href={`/gate/${s}?next=${encodeURIComponent("/uploads")}`}
-                      className="btn btn-ghost"
+                      className="btn"
                       style={{ textDecoration: "none" }}
                     >
                       {t(`uploads.choose.unlock.${s}`)}
                     </a>
                   </li>
                 ))}
-                <li>
+                <li style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                   <Link href="/uploads?context=generic" className="btn btn-ghost" style={{ textDecoration: "none" }}>
                     {t("uploads.choose.other")}
                   </Link>
-                  <span style={{ fontSize: 12, color: "var(--ink-3)", marginLeft: 8 }}>
+                  <span style={{ fontSize: 12.5, color: "var(--slate)" }}>
                     {t("uploads.choose.otherHint")}
                   </span>
                 </li>
@@ -588,7 +588,7 @@ export default async function UploadsPage({
             </div>
           ) : (
             <div style={{ overflowX: "auto" }}>
-              <table className="t">
+              <table className="t gml-uploads-table">
                 <thead>
                   <tr>
                     {(["file", "source", "linked", "size", "state", "date"] as const).map((h) => (

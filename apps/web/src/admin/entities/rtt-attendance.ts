@@ -7,16 +7,20 @@ import type { AdminEntity } from "../types";
 // Distinct from classroom-session attendance (session_attendance, one row per
 // learner per classroom session, migration 0043).
 //
-// Programme admins take this attendance on /attendance (lib/rtt/attendance.ts),
-// and may correct and import it here too: the design has them write
-// attendance in the data tables (docs/superpowers/specs/2026-09-28-teaching-
-// records-design.md). The status choices are the enum's own, "late" included
+// GML administrators record and correct this attendance, and nobody else
+// (spec 172, AP-D): on /attendance (lib/rtt/attendance.ts) or here, by hand or
+// by CSV. Trainers and assistants read their own sessions' sheets on
+// /attendance/[id]; this table is admins' only. /attendance never lists or
+// marks the admin's own row (no self-marking); this table is the escape hatch
+// that can. Every grid or CSV write commits with its audit row
+// (auditInTransaction). The status choices are the enum's own, "late" included
 // (migration 0043), so a stored value is never missing from the form.
 export const rttAttendanceEntity: AdminEntity = {
   slug: "rtt-attendance",
   table: rttAttendance,
-  readRoles: ["programme_admin", "super_admin", "mentor"],
+  readRoles: ["programme_admin", "super_admin"],
   mutateRoles: ["programme_admin", "super_admin"],
+  auditInTransaction: true,
   displayColumns: [
     { key: "rttSessionId" },
     { key: "teacherId" },

@@ -292,6 +292,27 @@ else
   nb "DOMAIN is unset or localhost -- no public certificate will be issued"
 fi
 
+# APP_URL decides whether the session cookie is Secure and whether both CSPs
+# carry upgrade-insecure-requests: isSecureOrigin (apps/web/src/lib/supabase/
+# cookies.ts) lets it win over the forwarded protocol whenever it is set, and
+# reads it as https only when it starts with https://, in any letter case.
+# Caddy serves the site only over https, so on a public DOMAIN anything else is
+# a mistake -- a demo's APP_URL=http://localhost:3001 copied into .env, say --
+# and the site would come up with a session cookie that a plain-http request
+# sends in cleartext. Unset is fine: compose then uses https://$DOMAIN.
+app_url="${APP_URL:-}"
+app_url="${app_url//[[:space:][:cntrl:]]/}"
+if [ -z "$app_url" ]; then
+  ok "APP_URL is unset -- compose uses https://${DOMAIN:-localhost}"
+elif [[ "${app_url,,}" == https://* ]]; then
+  ok "APP_URL is an https:// origin ($app_url)"
+elif [ -n "${DOMAIN:-}" ] && [ "$DOMAIN" != "localhost" ]; then
+  no "APP_URL is an https:// origin (found $app_url)" \
+     "set APP_URL=https://$DOMAIN in .env, or delete the line (compose then uses that). Caddy serves only https, and an APP_URL that is not https:// turns off the session cookie's Secure flag and the CSP's upgrade-insecure-requests"
+else
+  nb "APP_URL ($app_url) is not https:// -- harmless while DOMAIN is localhost; the session cookie is not Secure until it is https://"
+fi
+
 # A certificate the operator supplies (docker/certs/README.md). Caddy imports
 # docker/certs/*.caddy into the site block (docker/Caddyfile); a
 # `tls <certificate> <key>` line there makes it serve that pair and skip

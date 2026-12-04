@@ -120,6 +120,20 @@ test("F95: a schema the runners cannot draw is refused with 400, and nothing is 
   });
 });
 
+test("a form schema body over 1 MiB is 413 and nothing is stored", { skip }, async () => {
+  await withWorld(async (w) => {
+    const good = { title: `Keep ${w.T}`, fields: [{ name: "notes", kind: "textarea", label: "Notes" }] };
+    const form = await w.form("baseline", "mentor", good, { version: `${w.T}-9002` });
+    signIn(w.admin);
+    const huge = JSON.stringify({ title: "x", fields: Array(600_000).fill(0) }); // about 1.2 MB
+    const res = await putSchema(form.id, huge);
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { error: "too_large" });
+    const [row] = await w.q<{ version: string }>(`SELECT version FROM feedback_forms WHERE id = $1`, [form.id]);
+    assert.equal(row?.version, `${w.T}-9002`, "nothing was stored");
+  });
+});
+
 test("F95: a malformed form id is a 400, never a 500 carrying the database's error", { skip }, async () => {
   await withWorld(async (w) => {
     signIn(w.admin);

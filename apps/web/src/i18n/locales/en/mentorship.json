@@ -19,7 +19,7 @@
       "ended": "Ended"
     },
     "empty": "No pairings match this filter.",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "lastMeeting": "· last {date}",
     "pagesLabel": "Pairing pages",
     "range": "Showing {first}–{last} of {total}",
@@ -60,7 +60,9 @@
       "duration": "Duration (min)",
       "notes": "Notes",
       "notesPlaceholder": "What was discussed, what did the mentee commit to?",
-      "save": "Save meeting"
+      "save": "Save meeting",
+      "mode": "How",
+      "modeUnset": "Not said"
     },
     "quarter": {
       "subtitle1": "Baseline + onboarding",
@@ -108,18 +110,31 @@
       "attachAria": "Attach the recording of the meeting of {when}",
       "attach": "Attach recording →",
       "cancelAria": "Cancel the meeting on {when}",
-      "removeAria": "Remove the meeting of {when} from the record",
+      "removeAria": "Remove the meeting of {when} from this pairing's meetings",
       "cancel": "Cancel meeting",
       "remove": "Remove",
       "confirmCancel": "Cancel the meeting on {when}? The other people on this pairing will be told.",
       "confirmCancelSilent": "Cancel the meeting on {when}? Meeting-cancelled notices are switched off, so nobody will be told in the app. Let the other people on this pairing know yourself.",
-      "confirmRemove": "Remove the meeting of {when} from the record? It will stop counting towards this pairing's meetings. This cannot be undone.",
+      "confirmRemove": "Remove the meeting of {when}? It stays on the record as cancelled and stops counting towards this pairing's meetings. This cannot be undone.",
       "yesCancel": "Yes, cancel it",
       "yesRemove": "Yes, remove it",
       "keep": "Keep it",
       "pagesLabel": "Meeting pages",
       "newer": "← Newer",
-      "older": "Older →"
+      "older": "Older →",
+      "status": {
+        "scheduled": "Scheduled",
+        "held": "Held",
+        "missed": "Missed",
+        "cancelled": "Cancelled"
+      },
+      "mode": {
+        "in_person": "In person",
+        "phone": "By phone",
+        "video": "By video call"
+      },
+      "markMissed": "Mark as missed",
+      "markHeld": "Mark as held"
     },
     "videos": {
       "title": "Quarterly videos",

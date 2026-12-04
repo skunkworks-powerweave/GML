@@ -153,10 +153,11 @@
   "schools": {
     "metaTitle": "Schools",
     "title": "Schools",
-    "intro": "{count} government schools across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
+    "intro": "{count, plural, one {# school} other {# schools}} across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
     "searchLabel": "Search schools by name",
     "empty": "No schools match this filter.",
-    "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions"
+    "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions",
+    "cardCountsPlural": "{teachers, plural, one {# teacher} other {# teachers}} · {classes, plural, one {# class} other {# classes}} · {sessions, plural, one {# session} other {# sessions}}"
   },
   "teachers": {
     "metaTitle": "Teachers",
@@ -364,13 +365,48 @@
     "pairingTitle": "Mentor pairing",
     "mentorLabel": "mentor",
     "mentorLabelBase": "{base} · mentor",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "noMentor": "No mentor paired yet.",
     "cyclesTitle": "Recent observation cycles",
     "cyclesTitleCount": "Recent observation cycles ({count})",
     "noCycles": "No cycles yet.",
     "lockedMentorship": "Mentorship details are behind the section password. <link>Unlock →</link>",
-    "lockedObservation": "Observation history is behind the section password. <link>Unlock →</link>"
+    "lockedObservation": "Observation history is behind the section password. <link>Unlock →</link>",
+    "currentSchool": "Current school",
+    "schoolType": "School type",
+    "management": {
+      "government": "Government",
+      "private": "Private"
+    },
+    "gradesTaught": "Grades taught",
+    "loginEmail": "Login email",
+    "noLogin": "No login yet",
+    "postingsTitle": "Posting history",
+    "managePostings": "Manage postings",
+    "present": "present",
+    "yearsToConfirm": "years to be confirmed",
+    "participationTitle": "Programmes",
+    "enrolledIn": "{programme} · {cohort}",
+    "cycleCompleted": "{rule}: completed on {date}",
+    "volunteer": "volunteer",
+    "revoked": "Revoked",
+    "enrolmentStatus": {
+      "active": "Active",
+      "paused": "Paused",
+      "withdrawn": "Withdrawn",
+      "completed": "Completed",
+      "not_completed": "Not completed"
+    },
+    "staffRole": {
+      "trainer": "Trainer",
+      "assistant_trainer": "Assistant trainer",
+      "indigenous_trainer": "Indigenous trainer",
+      "training_observer": "Training observer",
+      "support": "Support"
+    },
+    "certification": {
+      "indigenous_trainer": "Certified indigenous trainer"
+    }
   },
   "mentor": {
     "metaTitle": "Mentor",
@@ -390,7 +426,7 @@
       "ended": "Ended"
     },
     "started": "Started {date}",
-    "meetings": "{count} meetings",
+    "meetings": "{count, plural, one {# meeting} other {# meetings}}",
     "lastMeeting": "· last {date}"
   },
   "resource": {

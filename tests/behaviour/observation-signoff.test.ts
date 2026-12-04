@@ -58,10 +58,10 @@ function text(html: string): string {
     .replace(/\s+/g, " ");
 }
 
-async function renderCycle(user: TestUser, cycleId: string): Promise<string> {
+async function renderCycle(user: TestUser, cycleId: string, sp: { error?: string } = {}): Promise<string> {
   signIn(user);
   const { default: CycleDetailPage } = await import("../../apps/web/src/app/(authenticated)/observation/[cycleId]/page.tsx");
-  return render(withAppRouter(await CycleDetailPage({ params: Promise.resolve({ cycleId }), searchParams: Promise.resolve({}) })));
+  return render(withAppRouter(await CycleDetailPage({ params: Promise.resolve({ cycleId }), searchParams: Promise.resolve(sp) })));
 }
 
 async function requests(w: ObservationWorld, cycleId: string) {
@@ -380,6 +380,96 @@ test("another teacher's mentor, the teacher, the observer and a locked-out mento
   }
 });
 
+test("an administrator who sent a cycle for sign-off does not sign it off herself (no self-review)", { skip }, async () => {
+  const w = await observationWorld("signself");
+  try {
+    const { signOffCycleAction, sendBackCycleAction } = await actions();
+    const { decideApproval } = await approvalsLib();
+    const db = await appDb();
+    const cyc = await w.cycle({ status: "post_submitted" });
+    await w.grant(w.admin.id);
+    const sent = await w.c.query(
+      `INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('observation_signoff', $1, $2) RETURNING id`,
+      [cyc.id, w.admin.id],
+    );
+    assert.deepEqual(await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.admin }), {
+      ok: false,
+      error: "own_request",
+    });
+    // The action says why, not just "not allowed".
+    const own = { kind: "redirect", location: `/observation/${cyc.id}?error=own_request` };
+    signIn(w.admin);
+    assert.deepEqual(await outcome(() => signOffCycleAction(form({ cycleId: cyc.id }))), own);
+    signIn(w.admin);
+    assert.deepEqual(await outcome(() => sendBackCycleAction(form({ cycleId: cyc.id, comment: "No" }))), own);
+    assert.equal(await status(w, cyc.id), "post_submitted", "the cycle did not complete");
+    assert.deepEqual((await requests(w, cyc.id)).map((r) => r.status), ["pending"]);
+
+    // Her page shows the request and no Sign off / Send back, but a sentence
+    // that another approver must decide; her mentor's page keeps the controls.
+    try {
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const page = await renderCycle(w.admin, cyc.id);
+        assert.ok(page.includes('data-testid="signoff-state"'), `${locale}: the request's state is still shown`);
+        assert.doesNotMatch(page, /name="comment"/, `${locale}: no sign-off or send-back form`);
+        assert.ok(!page.includes(msg(locale, "observation.cycle.signOff")), `${locale}: no Sign off button`);
+        assert.ok(text(page).includes(msg(locale, "observation.cycle.errors.own_request")), `${locale}: another approver must decide`);
+        const refused = text(await renderCycle(w.admin, cyc.id, { error: "own_request" }));
+        assert.ok(refused.includes(msg(locale, "observation.cycle.errors.own_request")), `${locale}: the redirect from the action says it`);
+        assert.equal(refused.split(msg(locale, "observation.cycle.errors.own_request")).length - 1, 1, `${locale}: once, not as a banner and a note`);
+      }
+      request.locale = "en";
+      const mentorPage = await renderCycle(w.mentor, cyc.id);
+      assert.match(mentorPage, /name="comment"/, "her mentor is offered the decision");
+      assert.doesNotMatch(mentorPage, /data-testid="signoff-own-request"/);
+    } finally {
+      request.locale = "en";
+    }
+
+    // Her mentor, unlocked, signs it off as ever.
+    await w.grant(w.mentor.id);
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.mentor })).ok, true);
+    assert.equal(await status(w, cyc.id), "complete");
+  } finally {
+    await cleanupApprovals(w);
+    await w.cleanup();
+  }
+});
+
+test("the cycle's own teacher, who is also an administrator, does not sign it off when no request was made", { skip }, async () => {
+  const w = await observationWorld("signselfnr");
+  try {
+    const { signOffCycleAction, sendBackCycleAction } = await actions();
+    const { decideSignOff } = await import("../../apps/web/src/lib/observation/signoff.ts");
+    const db = await appDb();
+    // Her login was made a programme admin after she enrolled; her cycle has no request row.
+    await w.c.query(`UPDATE users SET role = 'programme_admin' WHERE id = $1`, [w.teacher.id]);
+    const self: TestUser = { id: w.teacher.id, role: "programme_admin" };
+    await w.grant(self.id);
+    const cyc = await w.cycle({ status: "post_submitted" });
+    assert.equal((await requests(w, cyc.id)).length, 0, "precondition: no request");
+
+    const own = { kind: "redirect", location: `/observation/${cyc.id}?error=own_request` };
+    signIn(self);
+    assert.deepEqual(await outcome(() => signOffCycleAction(form({ cycleId: cyc.id }))), own);
+    signIn(self);
+    assert.deepEqual(await outcome(() => sendBackCycleAction(form({ cycleId: cyc.id, comment: "No" }))), own);
+    assert.deepEqual(await decideSignOff(db, { cycleId: cyc.id, actor: self, decision: "approved" }), { ok: false, error: "own_request" });
+    assert.equal(await status(w, cyc.id), "post_submitted", "nothing moved");
+    assert.equal((await requests(w, cyc.id)).length, 0, "and no request was recorded");
+
+    // Her mentor decides it as ever.
+    await w.grant(w.mentor.id);
+    signIn(w.mentor);
+    assert.deepEqual(await outcome(() => signOffCycleAction(form({ cycleId: cyc.id }))), { kind: "redirect", location: `/observation/${cyc.id}` });
+    assert.equal(await status(w, cyc.id), "complete");
+  } finally {
+    await cleanupApprovals(w);
+    await w.cleanup();
+  }
+});
+
 test("a cycle waiting from before sign-off requests is decided in one step", { skip }, async () => {
   const w = await observationWorld("signlegacy");
   try {
@@ -448,6 +538,37 @@ test("the sign-off state and the approver's comment are in the reader's language
     for (const english of ["Sent back", "Comment", "revises the post-observation form"]) {
       assert.ok(!teacherPage.includes(english), `bo: "${english}" is still English on the teacher's page`);
     }
+  } finally {
+    await cleanupApprovals(w);
+    await w.cleanup();
+  }
+});
+
+test("the cycle's own teacher, also an administrator, does not decide a request someone else sent", { skip }, async () => {
+  const w = await observationWorld("signselfother");
+  try {
+    const { signOffCycleAction } = await actions();
+    const { decideApproval, listApprovals } = await approvalsLib();
+    const { decideSignOff } = await import("../../apps/web/src/lib/observation/signoff.ts");
+    const db = await appDb();
+    await w.c.query(`UPDATE users SET role = 'programme_admin' WHERE id = $1`, [w.teacher.id]);
+    const self: TestUser = { id: w.teacher.id, role: "programme_admin" };
+    await w.grant(self.id);
+    const cyc = await w.cycle({ status: "post_submitted" });
+    // Her mentor sent it, so the submitter check alone would let her through.
+    const sent = await w.c.query(
+      `INSERT INTO approvals (item_type, item_id, submitted_by_user_id) VALUES ('observation_signoff', $1, $2) RETURNING id`,
+      [cyc.id, w.mentor.id],
+    );
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: self })).ok, false);
+    assert.deepEqual(await decideSignOff(db, { cycleId: cyc.id, actor: self, decision: "approved" }), { ok: false, error: "own_request" });
+    signIn(self);
+    assert.deepEqual(await outcome(() => signOffCycleAction(form({ cycleId: cyc.id }))), { kind: "redirect", location: `/observation/${cyc.id}?error=own_request` });
+    assert.ok(!(await listApprovals(db, self, { status: "pending" })).some((e) => e.id === sent.rows[0].id), "not in her queue");
+    assert.equal(await status(w, cyc.id), "post_submitted", "nothing moved");
+    // Another administrator, with the section open, decides it.
+    await w.grant(w.admin.id);
+    assert.equal((await decideApproval(db, { approvalId: sent.rows[0].id, decision: "approved", actor: w.admin })).ok, true);
   } finally {
     await cleanupApprovals(w);
     await w.cleanup();

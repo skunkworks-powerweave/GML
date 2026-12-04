@@ -125,7 +125,7 @@ test("/repo and its index and record pages are Hindi and Bhoti; names and codes 
     const { default: Schools } = await import(`${APP}/schools/page.tsx`);
     const schoolsHi = await repoPage(admin, "hi", () => Schools(noSearch));
     speaks(text(schoolsHi), [
-      ["लेह और कारगिल ज़िलों के", "government schools across Leh and Kargil"],
+      ["लेह और कारगिल ज़िलों के", "schools across Leh and Kargil"],
       ["किसी भी पंक्ति पर क्लिक करके", "Click any row to see"],
     ]);
     assert.ok(schoolsHi.includes('aria-label="नाम से विद्यालय खोजें"'), "the search field is named in Hindi");

@@ -10,6 +10,7 @@
     "./schema/*": "./src/schema/*.ts",
     "./client": "./src/client.ts",
     "./scripts/retention": "./src/scripts/retention.ts",
+    "./scripts/completion": "./src/scripts/completion.ts",
     "./queue": "./src/queue.ts",
     "./uploads": "./src/uploads.ts",
     "./notify": "./src/notify.ts",
@@ -21,6 +22,7 @@
     "migrate": "tsx scripts/migrate.ts",
     "retention": "tsx src/scripts/retention.ts",
     "seed:all": "tsx src/scripts/seed_all.ts",
+    "seed:demo": "tsx src/scripts/seed_demo.ts",
     "studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

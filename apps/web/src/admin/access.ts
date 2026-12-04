@@ -16,9 +16,15 @@
 // mentor; `validate` runs that rule (and any like it) after zod.
 
 import "server-only";
+import { and, eq, type SQL } from "drizzle-orm";
+import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
+import { users } from "@gml/db/schema";
 import { ADMIN_ROLES, type RoleName } from "@gml/shared/auth/roles";
 import { getActiveGrant } from "@/lib/gates";
+import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { secretLinks } from "./references";
+import { touches } from "./rules";
 import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
 
 /**
@@ -36,6 +42,15 @@ import type { AdminDb, AdminEntity, AdminMessage, RowLookups } from "./types";
  */
 export function exportRolesFor(entity: AdminEntity): RoleName[] {
   return entity.readRoles.filter((r) => (ADMIN_ROLES as readonly string[]).includes(r));
+}
+
+/**
+ * `where`, narrowed to the rows the entity shows and changes
+ * (AdminEntity.rowScope): what every grid and CSV read of its own rows filters
+ * on, so a row outside it is not there to list, open, update, delete or export.
+ */
+export function inScope(entity: AdminEntity, where?: SQL): SQL | undefined {
+  return entity.rowScope ? and(where, entity.rowScope) : where;
 }
 
 /** True when `entity` has no gate, or `userId` holds an active grant for it. */
@@ -60,20 +75,66 @@ export async function entityFilledColumns(
 }
 
 /**
+ * A field that declares `userRoles` links to a login of those roles, and a
+ * live one: the same accounts its picker offers (admin/references.ts). The
+ * picker only filters, so a posted id or a CSV id used to link ANY account,
+ * an administrator's included. Judged when the field is set or changed, so a
+ * link stored long ago (an account since given another role) does not block an
+ * unrelated edit.
+ */
+async function wrongAccounts(
+  entity: AdminEntity,
+  row: Record<string, unknown>,
+  before: Record<string, unknown> | undefined,
+  conn: AdminDb,
+): Promise<Record<string, AdminMessage>> {
+  const problems: Record<string, AdminMessage> = {};
+  for (const [field, meta] of Object.entries(entity.fields ?? {})) {
+    const id = row[field];
+    if (!meta.userRoles?.length || typeof id !== "string" || !id || !touches([field], row, before)) continue;
+    const [account] = await conn
+      .select({ role: users.role, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    // An account that is not there is the foreign key's to report.
+    if (!account) continue;
+    if (account.deletedAt) {
+      problems[field] = { key: "validation.accountDeleted" };
+    } else if (!meta.userRoles.includes(account.role as RoleName)) {
+      const t = await getTranslations("adminData");
+      const alternatives = new Intl.ListFormat(INTL_LOCALE[normalizeLocale(await getLocale())], { type: "disjunction" });
+      const roles = alternatives.format(meta.userRoles.map((r) => t(`references.roleNoun.${r}`)));
+      problems[field] = { key: "validation.accountRole", values: { roles } };
+    }
+  }
+  return problems;
+}
+
+/**
  * The entity's database-backed field errors for a zod-valid row, or null:
  * field -> message key (admin/labels.ts problemsText says them).
  * `before` is the stored row an update replaces (absent on create); `conn` is
  * the transaction when the caller holds that row locked, so the check does not
  * wait on a second pool connection. `memo` is what an import has already read
- * (AdminEntity.validate); only the import passes one.
+ * (AdminEntity.validate); only the import passes one. `actorId` is the
+ * signed-in writer's login, required so that no caller forgets it (a rule may
+ * refuse her own records: AP-J).
  */
 export async function entityRowProblems(
   entity: AdminEntity,
   row: Record<string, unknown>,
-  before?: Record<string, unknown>,
+  before: Record<string, unknown> | undefined,
   conn: AdminDb = db as unknown as AdminDb,
-  memo?: RowLookups,
+  memo: RowLookups | undefined,
+  actorId: string,
 ): Promise<Record<string, AdminMessage> | null> {
-  if (!entity.validate) return null;
-  return entity.validate(conn, row, before, memo);
+  const accounts = await wrongAccounts(entity, row, before, conn);
+  // A link to a row its readers may not see (a teacher's unsent plan) is to a
+  // row that does not exist, and no rule of the entity judges it.
+  const hidden = await secretLinks(conn, entity, row, before, memo);
+  const rules = hidden.length ? {} : ((await entity.validate?.(conn, row, before, memo, { id: actorId })) ?? {});
+  // The entity's own message for a field wins (a cycle's observer must also be active).
+  const problems = { ...accounts, ...rules, ...Object.fromEntries(hidden.map((f) => [f, { key: "dbError.missingRef" }])) };
+  return Object.keys(problems).length ? problems : null;
 }

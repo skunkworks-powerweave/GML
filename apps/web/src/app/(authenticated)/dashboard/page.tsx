@@ -58,6 +58,7 @@ import {
   users,
   auditLog,
   phases,
+  RTT_PROGRAMME_ID,
 } from "@gml/db/schema";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -66,10 +67,14 @@ import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { getActiveGrant } from "@/lib/gates";
 import { countOpenAssessments } from "@/lib/rtt/assessments";
 import { pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
+import { programmePanel } from "@/lib/programmes/panel";
 import { greetingKey, PROGRAMME_TIME_ZONE } from "./greeting";
 import { FieldMapSection } from "./FieldMap";
+import { ProgrammesPanel } from "./ProgrammesPanel";
+import { programmeTodos } from "./programme-todos";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
+import { Icon } from "@/components/nav/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -406,6 +411,7 @@ const getMentorChrome = cache(async (userId: string) => {
             eq(mentorPairings.mentorId, mentorId),
             gte(mentorMeetings.scheduledAt, weekStart),
             lt(mentorMeetings.scheduledAt, weekEnd),
+            ne(mentorMeetings.status, "cancelled"),
           ),
         ),
     ),
@@ -420,8 +426,8 @@ const getMentorChrome = cache(async (userId: string) => {
     // one, and counting on it made submitting a form push the number UP. What
     // makes the next form owed is mentoring since the last one. current_quarter
     // is not read, so a pairing the admin grid created (NULL, i.e. Q1) counts
-    // like any other. A meeting booked for later has not been held. 'final'
-    // opens no quarter (completePairingAction closes the pairing).
+    // like any other. A meeting booked for later has not been held, nor has one
+    // marked missed or cancelled. 'final' opens no quarter (completePairingAction closes the pairing).
     //
     // Before that the count was a proxy that never read feedback_responses,
     // and sat at 4 beside "Nothing pending — your queue is clear".
@@ -436,6 +442,7 @@ const getMentorChrome = cache(async (userId: string) => {
             sql`EXISTS (
               SELECT 1 FROM ${mentorMeetings} m
               WHERE m.pairing_id = ${mentorPairings.id}
+                AND m.status NOT IN ('cancelled', 'missed')
                 AND m.scheduled_at <= now()
                 AND m.scheduled_at > COALESCE((
                   SELECT max(r.submitted_at) FROM ${feedbackResponses} r
@@ -463,7 +470,8 @@ const getMentorChrome = cache(async (userId: string) => {
 });
 
 // ── today-checklist rows (mentor variant) ────────────────────────────────────
-type TodoRow = { text: string; href: string };
+// `id` is the React key where text and link can repeat (programme rows).
+type TodoRow = { text: string; href: string; id?: string };
 
 /**
  * What a locked section puts on the list in place of its to-dos: something may
@@ -536,6 +544,7 @@ async function getMentorTodos(t: Translate, userId: string): Promise<TodoRow[]> 
               eq(mentorPairings.mentorId, mentorId),
               gte(mentorMeetings.scheduledAt, dayStart),
               lt(mentorMeetings.scheduledAt, dayEnd),
+              ne(mentorMeetings.status, "cancelled"),
             ),
           )
           .orderBy(mentorMeetings.scheduledAt)
@@ -673,15 +682,17 @@ const getFieldMapSchools = cache(async () => {
     .limit(120);
 });
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: Promise<{ programme?: string | string[] }> } = {}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const role = session.user.role ?? "teacher";
+  const role = session.user.role;
   const tDash = await getTranslations("dashboard");
   const t = await getTranslations("home.dashboard");
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const name = session.user.name ?? session.user.email ?? t("nameFallback");
+  // A session's time as the programme keeps it (same clock as the greeting).
+  const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
 
   // Build the role-specific stat row + the today-checklist rows.
   let stats: Stat[] = [];
@@ -722,6 +733,11 @@ export default async function DashboardPage() {
       gatedStat(t, t("stats.awaitingSignOff"), chrome.awaitingSignOff, t("stats.postFormIn"), "observation"),
     ];
     todos = await getObserverTodos(t, session.user.id);
+  } else if (role === "member") {
+    // spec 172: a member has no records of her own here; her work is her
+    // training duties and, for an ASCEND participant, her programme items.
+    // A failed read leaves her Home without them, not broken.
+    todos = await programmeTodos(t, session.user.id, when).catch(() => []);
   } else {
     // teacher
     const chrome = await getTeacherChrome(session.user.id);
@@ -731,7 +747,8 @@ export default async function DashboardPage() {
       gatedStat(t, t("stats.awaitingVideo"), chrome.awaitingVideo, t("stats.readyToUpload"), "observation"),
       { label: t("stats.openQuizzes"), value: chrome.openQuizzes, hint: t("stats.notYetTaken") },
     ];
-    todos = await getTeacherTodos(t, session.user.id);
+    // Plus the staff and participant items of a teacher who is also a trainer or an ASCEND participant (none for a plain teacher).
+    todos = [...(await getTeacherTodos(t, session.user.id)), ...(await programmeTodos(t, session.user.id, when).catch(() => []))];
   }
 
   // Best-effort dashboard view audit (does not block render on failure).
@@ -739,7 +756,8 @@ export default async function DashboardPage() {
     action: "dashboard.viewed",
     entityType: "dashboard",
     entityId: role,
-    metadata: { role },
+    // role is "member" for a login whose teacher (mentor) record is inactive (BQ-20): say why.
+    metadata: session.user.recordInactive ? { role, recordInactive: true } : { role },
   });
 
   // In IST, not UTC: see ./greeting.ts.
@@ -759,6 +777,7 @@ export default async function DashboardPage() {
     .from(phases)
     .where(
       and(
+        eq(phases.programmeId, RTT_PROGRAMME_ID),
         isNotNull(phases.startDate),
         lte(phases.startDate, new Date()),
         or(isNull(phases.endDate), gte(phases.endDate, new Date())),
@@ -770,27 +789,35 @@ export default async function DashboardPage() {
   // FieldMap is only meaningful for programme + super admins.
   const showFieldMap = role === "super_admin" || role === "programme_admin";
   const fieldMapSchools = showFieldMap ? await getFieldMapSchools() : [];
+  // The programme filter is ?programme=<id> (or "all"); anything else is the default.
+  const asked = (await searchParams)?.programme;
+  // Best effort, like the programme to-dos: a failed read drops the panel, never the admin's Home.
+  const panel = showFieldMap ? await programmePanel(db, typeof asked === "string" ? asked : undefined).catch(() => null) : null;
+  // Render only from here: the quick actions' and the Continue card's labels,
+  // existing keys wherever the words are the same.
+  const tNav = await getTranslations("nav");
+  const tTeaching = await getTranslations("teaching");
+  const tVideo = await getTranslations("video");
+  const tRtt = await getTranslations("rtt");
 
   return (
     <div>
       <div className="page-header">
-        <div className="label">{t("roleDashboard", { role: roleLabel })}</div>
-        <h1 className="serif" style={{ fontSize: 30, marginTop: 4 }}>
-          {t("headline", { greeting, name: firstName })}
-        </h1>
-        {/* The phase comes from the phases table, by date.
-            This line used to read "Term 2 Week 7 of 12 · RTT Phase 2" for every
-            user on every date, hardcoded -- so the dashboard confidently
-            reported a programme position that was fixed at whatever was true on
-            the day it was typed, and would still say Week 7 in the middle of
-            Phase 3 two years later.
+        {/* The date line (and the phase and role) over the greeting, as the
+            Goldenmile Home has it. */}
+        <p style={{ margin: 0, fontSize: 13, color: "var(--slate)" }}>
+          {/* The phase comes from the phases table, by date.
+              This line used to read "Term 2 Week 7 of 12 · RTT Phase 2" for every
+              user on every date, hardcoded -- so the dashboard confidently
+              reported a programme position that was fixed at whatever was true on
+              the day it was typed, and would still say Week 7 in the middle of
+              Phase 3 two years later.
 
-            The phase IS derivable: phases carries start_date and end_date.
-            "Term 2 Week 7 of 12" is NOT -- the terms table has a name and a
-            sequence and no dates at all, so there is nothing to compute a week
-            number from. Rather than swap one invented number for another, that
-            half is dropped. */}
-        <p style={{ color: "var(--ink-3)", marginTop: 6 }}>
+              The phase IS derivable: phases carries start_date and end_date.
+              "Term 2 Week 7 of 12" is NOT -- the terms table has a name and a
+              sequence and no dates at all, so there is nothing to compute a week
+              number from. Rather than swap one invented number for another, that
+              half is dropped. */}
           {t("subtitle", {
             date: new Date().toLocaleDateString(intl, {
               weekday: "long",
@@ -807,80 +834,122 @@ export default async function DashboardPage() {
             role: roleLabel,
           })}
         </p>
-      </div>
-
-      <div className="page-body" style={{ display: "grid", gap: 18 }}>
-        <section
+        <h1
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-            gap: 14,
+            margin: "10px 0 0",
+            fontFamily: "var(--serif)",
+            fontWeight: 500,
+            fontSize: "clamp(27px, 4vw, 36px)",
+            lineHeight: 1.15,
+            letterSpacing: "-0.01em",
+            color: "var(--navy)",
+            textWrap: "balance",
           }}
         >
-          {stats.map((s) => (
-            <article key={s.label} className="card card-hi" style={{ padding: 14 }}>
-              <div className="label">{s.label}</div>
-              <div className="serif" style={{ fontSize: 32, marginTop: 6 }}>
-                {s.value}
-              </div>
-              {s.hint ? (
-                <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.hint}</div>
-              ) : null}
-            </article>
-          ))}
-        </section>
+          {t("headline", { greeting, name: firstName })}
+        </h1>
+      </div>
+
+      <div className="page-body" style={{ display: "grid", gap: "clamp(16px, 2vw, 24px)" }}>
+        {/* A teacher's everyday starting points: pages she already has, one
+            tap from Home. */}
+        {role === "teacher" ? (
+          <QuickActions
+            t={t}
+            tNav={tNav}
+            planLabel={tTeaching("sessions.planTitle")}
+            uploadLabel={tVideo("sessionVideos.upload")}
+          />
+        ) : null}
+
+        {/* One card, the counts side by side inside it -- none for a role with no counts (a member). */}
+        {stats.length ? (
+          <section className="card card-hi" style={{ padding: "14px 20px" }}>
+            <div
+              style={{
+                display: "grid",
+                // The prototype's 140px + 24px: one column at 360, 2x2 at 390.
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+                gap: "12px 24px",
+              }}
+            >
+              {stats.map((s) => (
+                <div key={s.label} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--slate-2)" }}>{s.label}</div>
+                  <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2, marginTop: 4, color: "var(--navy)", fontVariantNumeric: "tabular-nums" }}>
+                    {s.value}
+                  </div>
+                  {s.hint ? (
+                    <div style={{ fontSize: 12, color: "var(--slate-3)", marginTop: 2 }}>{s.hint}</div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
-        <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <article className="card card-hi">
-            <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-              <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+            <header style={{ padding: "18px 20px 12px" }}>
+              <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
                 {role === "teacher" ? tDash("whatsNext") : tDash("today")}
               </h2>
-              <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+              <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
                 {role === "teacher" ? t("queueTeacher") : t("queueOthers")}
               </div>
             </header>
-            <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ padding: "0 8px 8px", display: "flex", flexDirection: "column", gap: 0 }}>
               {todos.length === 0 ? (
-                <div style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                <div style={{ padding: "4px 8px 8px", fontSize: 14, color: "var(--ink-3)" }}>
                   {t("nothingPending")}
                 </div>
               ) : (
-                todos.map((todo) => <TodoRow key={todo.href + todo.text} text={todo.text} href={todo.href} />)
+                todos.map((todo) => <TodoRow key={todo.id ?? todo.href + todo.text} text={todo.text} href={todo.href} />)
               )}
             </div>
           </article>
 
-          <article className="card card-hi">
-            <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-              <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
-                {tDash("confidentiality")}
-              </h2>
-              <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
-                {tDash("reminderForViewer")}
-              </div>
-            </header>
-            <div style={{ padding: 14 }}>
-              {/* What is true. This said "downloads are disabled": playback
-                  links are bearer URLs that work until they expire, and the
-                  anti-download guard deters rather than prevents. */}
-              <p style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.5 }}>
-                {t("confidentialityNote")}
-              </p>
-              <Link
-                href="/inbox"
-                style={{ fontSize: 12, color: "var(--indigo)", display: "inline-block", marginTop: 10 }}
-              >
-                {t("notificationsLink")}
-              </Link>
-            </div>
-          </article>
+          {/* Stretched, so its one card ends level with the to-do card. */}
+          <div style={{ display: "grid", gap: 18, alignContent: "stretch", minWidth: 0 }}>
+            {role === "teacher" ? (
+              <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} />
+            ) : null}
+            {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} tDash={tDash} /> : null}
+          </div>
         </section>
+
+        {panel ? <ProgrammesPanel t={t} panel={panel} /> : null}
 
         {showFieldMap ? <FieldMapSection schools={fieldMapSchools} /> : null}
 
         {role === "teacher" ? await myTeachingCard(session.user.id) : null}
+
+        {/* Last on the page, for every role. */}
+        <article className="card card-hi">
+          <header style={{ padding: "18px 20px 10px" }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
+              {tDash("confidentiality")}
+            </h2>
+            <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
+              {tDash("reminderForViewer")}
+            </div>
+          </header>
+          <div style={{ padding: "0 20px 18px" }}>
+            {/* What is true. This said "downloads are disabled": playback
+                links are bearer URLs that work until they expire, and the
+                anti-download guard deters rather than prevents. */}
+            <p style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.55, margin: 0 }}>
+              {t("confidentialityNote")}
+            </p>
+            <Link
+              href="/inbox"
+              style={{ fontSize: 14, fontWeight: 600, color: "var(--teal-deep)", display: "inline-block", marginTop: 12 }}
+            >
+              {t("notificationsLink")}
+            </Link>
+          </div>
+        </article>
       </div>
     </div>
   );
@@ -890,21 +959,207 @@ function TodoRow({ text, href }: { text: string; href: string }) {
   return (
     <Link
       href={href}
+      className="gml-row-link"
       style={{
         display: "flex",
-        justifyContent: "space-between",
         alignItems: "center",
-        padding: "8px 10px",
-        border: "1px solid var(--line)",
-        borderRadius: "var(--r-2)",
-        background: "var(--paper)",
-        fontSize: 13,
-        color: "var(--ink-2)",
+        gap: 12,
+        padding: "14px 12px",
+        borderTop: "1px solid var(--paper-2)",
+        fontSize: 14,
+        fontWeight: 600,
+        color: "var(--ink)",
         textDecoration: "none",
       }}
     >
-      <span>{text}</span>
-      <span style={{ fontSize: 12, color: "var(--ink-3)" }}>→</span>
+      <span
+        aria-hidden="true"
+        style={{ flex: "none", display: "grid", placeItems: "center", width: 36, height: 36, borderRadius: 9, background: "var(--teal-tint-2)", color: "var(--teal-deep)" }}
+      >
+        <Icon name="checkSq" size={18} stroke={1.7} />
+      </span>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
+      <span aria-hidden="true" style={{ flex: "none", display: "inline-flex", color: "var(--teal-deep)" }}>
+        <Icon name="arrow" size={16} stroke={1.8} />
+      </span>
     </Link>
+  );
+}
+
+/** Home's quick actions for a teacher: links to pages she already has. */
+function QuickActions({ t, tNav, planLabel, uploadLabel }: { t: Translate; tNav: Translate; planLabel: string; uploadLabel: string }) {
+  const actions = [
+    { href: "/teaching/sessions", icon: "calPlus", label: planLabel, primary: true },
+    { href: "/teaching/classes", icon: "school", label: tNav("classes") },
+    { href: "/teaching/sessions", icon: "checkSq", label: t("quick.markAttendance") },
+    { href: "/teaching/progress", icon: "chart", label: tNav("studentProgress") },
+    { href: "/uploads", icon: "upload", label: uploadLabel },
+  ];
+  return (
+    <nav aria-label={t("quick.label")}>
+      <ul
+        style={{
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
+          gap: 12,
+        }}
+      >
+        {actions.map((a) => (
+          <li key={a.label} style={{ minWidth: 0 }}>
+            <Link
+              href={a.href}
+              className={a.primary ? "gml-tile gml-tile-primary" : "gml-tile"}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                gap: 14,
+                minHeight: 96,
+                height: "100%",
+                padding: "14px 16px",
+                borderRadius: 12,
+                border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
+                background: a.primary ? "var(--teal)" : "var(--card-hi)",
+                color: a.primary ? "#ffffff" : "var(--ink)",
+                fontSize: 14,
+                lineHeight: 1.3,
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: a.primary ? "rgba(255, 255, 255, 0.16)" : "var(--teal-tint-2)",
+                  color: a.primary ? "#ffffff" : "var(--teal-deep)",
+                }}
+              >
+                <Icon name={a.icon} size={18} stroke={1.7} />
+              </span>
+              <span>{a.label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * An administrator's quick actions (the Goldenmile admin Home): the pages
+ * they reach most, each one already in their menu, under its menu label
+ * (Approvals reads as the action, "Review approvals").
+ */
+function AdminQuickActions({ t, tNav, tDash }: { t: Translate; tNav: Translate; tDash: Translate }) {
+  const actions = [
+    { href: "/approvals", icon: "approvals", label: tDash("reviewApprovals"), primary: true },
+    { href: "/repo/schools", icon: "school", label: tNav("schoolsClasses") },
+    { href: "/admin/users", icon: "userPlus", label: tNav("peopleAccounts") },
+    { href: "/admin/data/rtt-attendance", icon: "table", label: tNav("trainingAttendance") },
+    { href: "/progress/students", icon: "chart", label: tNav("studentProgress") },
+    { href: "/admin", icon: "grid", label: tNav("allTables") },
+  ];
+  return (
+    <article className="card card-hi">
+      <header style={{ padding: "18px 20px 6px" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
+      </header>
+      <nav aria-label={t("quick.label")} style={{ padding: "10px 20px 20px" }}>
+        <ul
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: 10,
+          }}
+        >
+          {actions.map((a) => (
+            <li key={a.href} style={{ minWidth: 0 }}>
+              <Link
+                href={a.href}
+                className={a.primary ? "gml-tile gml-tile-primary" : "gml-tile"}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  minHeight: 84,
+                  height: "100%",
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  border: `1px solid ${a.primary ? "var(--teal)" : "var(--line)"}`,
+                  background: a.primary ? "var(--teal)" : "var(--card-hi)",
+                  color: a.primary ? "#ffffff" : "var(--ink)",
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    width: 30,
+                    height: 30,
+                    borderRadius: 8,
+                    background: a.primary ? "rgba(255, 255, 255, 0.16)" : "var(--teal-tint-2)",
+                    color: a.primary ? "#ffffff" : "var(--teal-deep)",
+                  }}
+                >
+                  <Icon name={a.icon} size={16} stroke={1.7} />
+                </span>
+                <span style={{ overflowWrap: "anywhere" }}>{a.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </article>
+  );
+}
+
+/** The navy "Continue learning" card: the current RTT phase, and the way back in. */
+function ContinueLearning({ t, title, button }: { t: Translate; title: string; button: string }) {
+  return (
+    <article
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        display: "grid",
+        // Continue sits at the bottom when the band is taller than the card.
+        gridTemplateRows: "auto auto 1fr",
+        gap: 10,
+        padding: "18px 20px 20px",
+        borderRadius: 12,
+        background: "var(--navy)",
+        color: "#ffffff",
+      }}
+    >
+      <div style={{ fontSize: 11.5, letterSpacing: "0.12em", textTransform: "uppercase", color: "#afc0db" }}>{t("continue.label")}</div>
+      {/* The current phase's label is data (the phases table), shown as stored. */}
+      <div style={{ fontFamily: "var(--serif)", fontSize: 24, fontWeight: 500, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+        {title}
+      </div>
+      <svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", height: 90, pointerEvents: "none" }}>
+        <path d="M0 70 L60 40 L100 58 L170 18 L230 60 L290 34 L350 62 L400 44 L400 90 L0 90 Z" fill="rgba(255,255,255,0.05)" />
+      </svg>
+      <div style={{ position: "relative", marginTop: 6, alignSelf: "end" }}>
+        <Link href="/rtt" className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
+          {button}
+          <Icon name="arrow" size={16} stroke={1.8} />
+        </Link>
+      </div>
+    </article>
   );
 }

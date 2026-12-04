@@ -18,7 +18,7 @@ import { getTranslations } from "next-intl/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { authEmailEnabled, appOrigin } from "@/lib/auth-email";
 import { rateLimit } from "@/lib/rate-limit";
-import { clientIp } from "@/lib/request-ip";
+import { clientIpForRateLimit } from "@/lib/request-ip";
 
 export type EmailActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -53,7 +53,7 @@ async function throttle(bucket: string): Promise<boolean> {
   try {
     const rl = await rateLimit({
       bucket,
-      id: await clientIp(),
+      id: await clientIpForRateLimit(),
       limit: 5,
       windowMs: 15 * 60 * 1000,
     });

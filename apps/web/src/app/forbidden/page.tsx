@@ -89,7 +89,7 @@ export default async function Forbidden({
       <p className="text-sm text-neutral-600">{message}</p>
       <Link
         href={primaryHref}
-        className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white"
+        className="rounded-md bg-teal hover:bg-teal-deep px-4 py-2 text-sm text-white"
       >
         {primaryLabel}
       </Link>

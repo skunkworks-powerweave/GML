@@ -24,6 +24,7 @@ import {
   teachers,
   schools,
   phases,
+  RTT_PROGRAMME_ID,
   sessions as classroomSessions,
 } from "@gml/db/schema";
 import { auth } from "@/auth";
@@ -80,7 +81,7 @@ export default async function RepoTeachersIndexPage({
   searchParams: SearchParams;
 }) {
   const session = await auth();
-  const role = session?.user?.role ?? "teacher";
+  const role = session?.user?.role ?? "member";
   if (!READ_ROLES.has(role)) {
     redirect("/forbidden");
   }
@@ -156,6 +157,7 @@ export default async function RepoTeachersIndexPage({
   const phaseOptions = await db
     .select({ id: phases.id, label: phases.label })
     .from(phases)
+    .where(eq(phases.programmeId, RTT_PROGRAMME_ID))
     .orderBy(asc(phases.sequence));
 
   // Spec 138 — device-aware card/table fork.

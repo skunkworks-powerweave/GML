@@ -24,6 +24,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 const BASE = (process.env.SMOKE_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
@@ -126,6 +127,20 @@ test("an anonymous admin visit redirects rather than 403ing", async () => {
   );
 });
 
+test("the spec 172 pages redirect an anonymous visitor to /login", async () => {
+  // /training and /programmes are new prefixes in the proxy's policy table, and
+  // /admin/programmes sits under /admin. The role
+  // matrix runs that table in tests/behaviour; this checks the deployed stack
+  // in front of it still sends a stranger to sign in, not to /forbidden.
+  for (const path of ["/training", "/programmes", "/admin/programmes"]) {
+    const res = await get(path);
+    assert.equal(res.status, 307, `${path}: expected a redirect, got ${res.status}`);
+    const location = res.headers.get("location") ?? "";
+    assert.match(location, /\/login/, `${path} must redirect to /login`);
+    assert.match(location, /from=/, `${path} must carry ?from= so the login page can return the user`);
+  }
+});
+
 test("API routes answer 401, not a redirect", async () => {
   // A fetch caller following a 307 to /login gets an HTML page where it
   // expected JSON. Route handlers must answer with a status you can branch on.
@@ -139,6 +154,22 @@ test("API routes answer 401, not a redirect", async () => {
       res.status === 401 || res.status === 307,
       `${path} returned ${res.status}; expected 401 (or a redirect at the proxy)`,
     );
+  }
+});
+
+test("the spec 172 API routes answer 401 without a session", async () => {
+  // The proxy has no /api policy, so each route authenticates itself (executed
+  // per role in tests/behaviour/api-role-matrix.test.ts). A random id: the
+  // guard must answer before anything looks the object up.
+  const id = randomUUID();
+  for (const [method, path] of [
+    ["POST", "/api/documents"],
+    ["GET", `/api/documents/${id}`],
+    ["GET", `/api/admin/programmes/cohorts/${id}/report`],
+    ["GET", "/api/admin/programmes/reports"],
+  ]) {
+    const res = await get(path, { method });
+    assert.equal(res.status, 401, `${method} ${path} returned ${res.status}; expected 401 with no session`);
   }
 });
 

@@ -55,7 +55,7 @@ export default function RouteError({
         <button
           type="button"
           onClick={() => unstable_retry()}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white"
+          className="rounded-md bg-teal hover:bg-teal-deep px-4 py-2 text-sm text-white"
         >
           {t("tryAgain")}
         </button>

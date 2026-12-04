@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { Pool } from "pg";
 import { poolConfig } from "../src/client.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -13,6 +14,14 @@ import { dirname, resolve, join } from "node:path";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+/**
+ * Every raw SQL file runs in its own transaction while the previous app is still
+ * serving. A lock it cannot get must fail the deploy, not queue behind a writer
+ * and make every later write to that table queue behind it: the same bound the
+ * numbered migrations set for themselves (governance test_182).
+ */
+const LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'";
 
 async function applyPostMigrations(pool: Pool): Promise<void> {
   const postDir = resolve(__dirname, "..", "src", "migrations", "_post");
@@ -47,6 +56,7 @@ async function applyPostMigrations(pool: Pool): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(LOCK_TIMEOUT_SQL);
       await client.query(sql);
       await client.query("INSERT INTO _post_migrations_applied(filename) VALUES ($1)", [file]);
       await client.query("COMMIT");
@@ -84,6 +94,7 @@ async function applyEveryDeploySql(pool: Pool): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(LOCK_TIMEOUT_SQL);
       await client.query(sql);
       await client.query("COMMIT");
       console.log(`[migrate] ran _post/always/${file}`);
@@ -127,6 +138,34 @@ function reportNotices(pool: Pool): void {
   });
 }
 
+/**
+ * Refuse to migrate when the ledger holds a row no migration file accounts for.
+ *
+ * drizzle's migrate() compares only the newest created_at and never checks a
+ * stored hash, so a released file edited afterwards, or a ledger written from
+ * another branch, goes unnoticed and the environments drift apart. Such a row
+ * now stops the run BEFORE any DDL (spec 172, F2-06): deploy.sh migrates before
+ * anything serving changes, so the old stack keeps running. Run the read-only
+ * catalog check (packages/db/scripts/catalog-check.ts, foreignLedgerRows) to see
+ * it before a deploy.
+ */
+async function checkLedger(pool: Pool, migrationsFolder: string): Promise<void> {
+  const { rows: found } = await pool.query("SELECT to_regclass('drizzle.__drizzle_migrations') AS t");
+  if (!found[0]?.t) return; // fresh database: nothing applied yet
+  const known = new Set(readMigrationFiles({ migrationsFolder }).map((m) => m.hash));
+  const { rows } = await pool.query<{ id: number; hash: string }>(
+    "SELECT id, hash FROM drizzle.__drizzle_migrations ORDER BY created_at",
+  );
+  const foreign = rows.filter((r) => !known.has(r.hash));
+  console.log(`[migrate] ledger: ${rows.length - foreign.length}/${rows.length} applied rows match a migration file`);
+  for (const r of foreign) {
+    console.error(`[migrate] ledger row ${r.id} (hash ${r.hash.slice(0, 12)}) matches no migration file`);
+  }
+  if (foreign.length) {
+    throw new Error(`${foreign.length} ledger row(s) match no migration file; nothing was migrated. Reconcile them first (catalog-check foreignLedgerRows).`);
+  }
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -141,6 +180,7 @@ async function main() {
   reportNotices(pool);
   const db = drizzle(pool);
   const migrationsFolder = resolve(__dirname, "..", "src", "migrations");
+  await checkLedger(pool, migrationsFolder);
   console.log(`[migrate] applying drizzle migrations from ${migrationsFolder} ...`);
   await migrate(db, { migrationsFolder });
   console.log("[migrate] drizzle migrations done; applying _post SQL ...");

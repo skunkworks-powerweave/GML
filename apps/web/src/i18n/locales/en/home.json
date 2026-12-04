@@ -104,7 +104,30 @@
       "uploadLessonVideo": "Upload lesson video for {count, plural, one {# cycle} other {# cycles}}",
       "submitPostForm": "Submit post-form for {count, plural, one {# cycle} other {# cycles}}",
       "openQuizzes": "{count, plural, one {# open quiz} other {# open quizzes}}",
-      "fillObserverForm": "Fill observer form for {count, plural, one {# cycle} other {# cycles}}"
+      "fillObserverForm": "Fill observer form for {count, plural, one {# cycle} other {# cycles}}",
+      "trainingSessions": "{count, plural, one {# training session you are staffed on} other {# training sessions you are staffed on}}",
+      "consentNone": "Send your consent form",
+      "consentRejected": "The consent form you sent was not accepted: send it again",
+      "taskStart": "Start your task: {title}",
+      "taskDraft": "Finish and send your task: {title}",
+      "taskChanges": "Changes were requested on your task: {title}",
+      "nextSession": "Next session: {title}, {date}"
+    },
+    "programmes": {
+      "title": "Programmes",
+      "filter": "Programme",
+      "all": "All programmes",
+      "show": "Show",
+      "activeEnrolments": "Active enrolments",
+      "cohortsRunning": "Cohorts running",
+      "sessionsHeld": "Sessions held (last 30 days)",
+      "attendance": "Attendance",
+      "attendanceValue": "{attended} of {possible}",
+      "attendanceHint": "attended of possible",
+      "consentWaiting": "Consent forms waiting for verification",
+      "attemptsWaiting": "Assignment attempts waiting for review",
+      "completions": "Completions recorded",
+      "notPerCohort": "RTT sessions are not held per cohort"
     },
     "fieldMap": {
       "title": "Field operations",
@@ -114,6 +137,13 @@
       "leh": "Leh",
       "kargilMap": "KARGIL",
       "lehMap": "LEH"
+    },
+    "quick": {
+      "label": "Quick actions",
+      "markAttendance": "Mark attendance"
+    },
+    "continue": {
+      "label": "Continue learning"
     }
   },
   "inbox": {
@@ -357,8 +387,10 @@
       "zoomHint": "For larger text, use your browser's zoom: Ctrl and + on a computer, or pinch on a phone.",
       "highContrast": "High contrast",
       "highContrastHint": "Deepens ink + line tokens; easier in bright light.",
+      "highContrastHelp": "Deepens ink and lines — easier in bright light.",
       "reducedMotion": "Reduced motion",
       "reducedMotionHint": "Disables transitions + animated pills.",
+      "reducedMotionHelp": "Turns off transitions and animated elements.",
       "privacy": "Privacy",
       "watermarkTitle": "Videos are watermarked with your name",
       "watermarkBody": "Always on, for every viewer. It identifies who was watching if a recording of the screen is shared.",

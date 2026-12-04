@@ -144,6 +144,21 @@ test("an administrator uploads a PDF, saves the resource, and the viewer serves 
     const served = await media.GET(new Request(`http://app.test/api/media/pdf/${id.id}`), { params: Promise.resolve({ id: id.id }) });
     assert.equal(served.status, 200);
     assert.deepEqual(Buffer.from(await served.arrayBuffer()), PDF);
+    // A member (a trainer, an ASCEND participant) has no RTT reading material until BQ-40 grants it.
+    signIn({ id: padmin, role: "member" });
+    const refused = await media.GET(new Request(`http://app.test/api/media/pdf/${id.id}`), { params: Promise.resolve({ id: id.id }) });
+    assert.equal(refused.status, 403);
+
+    // A deactivated resource and a malformed id are both "not found" (SEC-WEB-06):
+    // the viewer pages hide a deactivated resource, so its bytes are not served
+    // either, and a bad id is a 404 rather than a Postgres error.
+    signIn({ id: teacher, role: "teacher" });
+    await f.c.query(`UPDATE resources SET active = false WHERE id = $1`, [id.id]);
+    const hidden = await media.GET(new Request(`http://app.test/api/media/pdf/${id.id}`), { params: Promise.resolve({ id: id.id }) });
+    assert.equal(hidden.status, 404);
+    await f.c.query(`UPDATE resources SET active = true WHERE id = $1`, [id.id]);
+    const malformed = await media.GET(new Request("http://app.test/api/media/pdf/not-a-uuid"), { params: Promise.resolve({ id: "not-a-uuid" }) });
+    assert.equal(malformed.status, 404);
 
     // A web link on its own still makes a resource.
     signIn({ id: padmin, role: "programme_admin" });

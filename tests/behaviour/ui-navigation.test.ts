@@ -14,24 +14,66 @@ const USER = { id: "u1", name: "Tsering Dolma", email: "t@example.org", role: "t
 
 // ── Defect D6: /uploads reachable on a phone ─────────────────────────────────
 
-test("D6: a teacher's mobile tab bar reaches /uploads, labelled in her language", async () => {
+// The Goldenmile navigation (2026-10) gives a teacher's phone five tabs: Home,
+// Teaching, RTT, Inbox, More. /uploads moved with it: it is listed under More
+// (/menu), and it is a tab of My Teaching's tab row. Both are checked here, in
+// her language; TABS_BY_ROLE, the legacy bar, still carries it.
+
+/** /menu as `role` sees it, in `locale` (the page reads the session). */
+async function menuPage(role: "teacher" | "super_admin", locale: "en" | "hi" | "bo"): Promise<string> {
+  (globalThis as Record<string, unknown>).__gmlTestSession = {
+    user: { id: "00000000-0000-4000-8000-000000000001", email: "t@example.test", name: "Teacher", image: null, role },
+  };
+  try {
+    const { default: MenuPage } = await import("../../apps/web/src/app/(authenticated)/menu/page.tsx");
+    resetRequest();
+    request.locale = locale;
+    return await render(await MenuPage());
+  } finally {
+    delete (globalThis as Record<string, unknown>).__gmlTestSession;
+  }
+}
+
+/** Render `child` with usePathname() answering `pathname`. */
+async function atPath(pathname: string, child: unknown): Promise<unknown> {
+  const { createRequire } = await import("node:module");
+  const { PathnameContext } = createRequire(new URL("../../apps/web/package.json", import.meta.url))(
+    "next/dist/shared/lib/hooks-client-context.shared-runtime",
+  ) as { PathnameContext: import("react").Context<string | null> };
+  return h(PathnameContext.Provider, { value: pathname }, child as never);
+}
+
+test("D6: a teacher reaches /uploads on a phone -- through More, and My Teaching's tabs -- labelled in her language", async () => {
   const { TABS_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
-  assert.ok(TABS_BY_ROLE.teacher.some((t) => t.href === "/uploads"), "the teacher tab bar is the only navigation on a phone");
+  assert.ok(TABS_BY_ROLE.teacher.some((t) => t.href === "/uploads"), "the legacy teacher tab bar still carries it");
   const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
+  const { WorkspaceTabs } = await import("../../apps/web/src/components/ui/WorkspaceTabs.tsx");
   for (const locale of ["en", "hi", "bo"] as const) {
+    const nav = loadMessages(locale).nav as Record<string, string>;
     resetRequest();
     request.locale = locale;
     const html = await render(h(BottomTabs, { role: "teacher" }));
-    const link = elements(html, "a").find((a) => attr(a.open, "href") === "/uploads");
-    assert.ok(link, `${locale}: the uploads tab must render`);
-    assert.equal(link.text, (loadMessages(locale).nav as Record<string, string>).uploads, `${locale}: the tab label must come from nav.uploads, not an English literal`);
+    const more = elements(html, "a").find((a) => attr(a.open, "href") === "/menu");
+    assert.ok(more, `${locale}: the More tab must render`);
+    assert.equal(more.text, nav.more, `${locale}: the More tab's label comes from nav.more`);
+    const menu = elements(await menuPage("teacher", locale), "a").find((a) => attr(a.open, "href") === "/uploads");
+    assert.ok(menu, `${locale}: More (/menu) must list the uploads page`);
+    assert.ok(menu.text.includes(nav.uploads), `${locale}: under its nav.uploads label, not an English literal`);
+    resetRequest();
+    request.locale = locale;
+    const tabs = await render(await withIntl(await atPath("/teaching/classes", h(WorkspaceTabs, { role: "teacher" })), locale));
+    const tab = elements(tabs, "a").find((a) => attr(a.open, "href") === "/uploads");
+    assert.ok(tab, `${locale}: My Teaching's tab row links the uploads page`);
+    assert.equal(tab.text, nav.uploads, `${locale}: labelled nav.uploads`);
   }
 });
 
-test("D6: the rendered mobile shell for a teacher links to /uploads", async () => {
+test("D6: the rendered mobile shell for a teacher links to More, and on a My Teaching page to /uploads", async () => {
   const { MobileShell } = await import("../../apps/web/src/components/shells/MobileShell.tsx");
   const html = await render(withAppRouter(h(MobileShell, { user: USER }, h("p", null, "x"))));
-  assert.ok(openingTags(html, "a").some((t) => attr(t, "href") === "/uploads"));
+  assert.ok(openingTags(html, "a").some((t) => attr(t, "href") === "/menu"));
+  const onTeaching = await render(withAppRouter(await atPath("/teaching/marks", h(MobileShell, { user: USER }, h("p", null, "x")))));
+  assert.ok(openingTags(onTeaching, "a").some((t) => attr(t, "href") === "/uploads"));
 });
 
 // ── Defect D7: landmarks, current page, skip link ────────────────────────────
@@ -53,15 +95,18 @@ test("D7: the mobile tab bar is a named landmark and marks the current tab", asy
 
 test("D7: each sidebar section is a distinctly named landmark and the active item is aria-current", async () => {
   const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
-  const html = await render(h(Sidebar, { role: "super_admin", activeId: "dashboard" }));
-  const navs = openingTags(html, "nav");
-  assert.ok(navs.length >= 4, "super_admin has several sections");
-  const names = navs.map((t) => attr(t, "aria-label"));
-  assert.ok(names.every((n) => n && n.length > 0), `every <nav> must be named, got ${JSON.stringify(names)}`);
-  assert.equal(new Set(names).size, names.length, "sibling navigation landmarks must not share a name");
-  const current = openingTags(html, "a").filter((t) => attr(t, "aria-current") === "page");
-  assert.equal(current.length, 1);
-  assert.equal(attr(current[0], "href"), "/dashboard");
+  // A sectioned menu (NAV_BY_ROLE) and the redesigned one-list menu.
+  for (const [role, minSections] of [["programme_admin", 4], ["super_admin", 1]] as const) {
+    const html = await render(h(Sidebar, { role, activeId: "dashboard" }));
+    const navs = openingTags(html, "nav");
+    assert.ok(navs.length >= minSections, `${role} has ${minSections === 1 ? "a named list" : "several sections"}`);
+    const names = navs.map((t) => attr(t, "aria-label"));
+    assert.ok(names.every((n) => n && n.length > 0), `${role}: every <nav> must be named, got ${JSON.stringify(names)}`);
+    assert.equal(new Set(names).size, names.length, `${role}: sibling navigation landmarks must not share a name`);
+    const current = openingTags(html, "a").filter((t) => attr(t, "aria-current") === "page");
+    assert.equal(current.length, 1, role);
+    assert.equal(attr(current[0], "href"), "/dashboard", role);
+  }
 });
 
 
@@ -163,8 +208,18 @@ test("FR-29: the sidebar and the tab bar mark the page the browser is on, not th
   assert.deepEqual(current(side), ["/admin/users"]);
 
   const { BottomTabs } = await import("../../apps/web/src/components/nav/BottomTabs.tsx");
-  const tabs = await render(at("/observation/abc", await BottomTabs({ role: "teacher", activeTab: "home" })));
+  // A role with an Observation tab (the legacy bar).
+  const tabs = await render(at("/observation/abc", await BottomTabs({ role: "mentor", activeTab: "home" })));
   assert.deepEqual(current(tabs), ["/observation"]);
+  // The redesigned teacher bar: a My Teaching page is the Teaching tab, and a
+  // page without a tab of its own is More, never an unrelated tab.
+  const teaching = await render(at("/teaching/classes", await BottomTabs({ role: "teacher", activeTab: "home" })));
+  assert.deepEqual(current(teaching), ["/teaching"]);
+  const observation = await render(at("/observation/abc", await BottomTabs({ role: "teacher", activeTab: "home" })));
+  assert.deepEqual(current(observation), ["/menu"]);
+  // And the redesigned sidebar follows too: a People & Accounts tab page.
+  const people = await render(at("/admin/data/teachers", await Sidebar({ role: "super_admin", activeId: "dashboard" })));
+  assert.deepEqual(current(people), ["/admin/users"]);
 });
 
 // ── FR-28: every destination is reachable on a phone ─────────────────────────
@@ -176,6 +231,13 @@ test("FR-28: every role's tab bar ends in Menu, and Menu lists the role's whole 
   for (const [role, tabs] of Object.entries(TABS_BY_ROLE)) {
     assert.equal(tabs.at(-1)?.href, "/menu", `${role}: the last tab is Menu`);
     assert.ok(tabs.length <= 6, `${role}: ${tabs.length} tabs do not fit a 360px phone`);
+  }
+  // The redesigned bars: exactly the design's five tabs, More (/menu) last.
+  const { PRIMARY_TABS } = await import("../../apps/web/src/config/nav.ts");
+  for (const role of ["teacher", "super_admin"] as const) {
+    const tabs = PRIMARY_TABS[role]!;
+    assert.equal(tabs.length, 5, `${role}: five tabs`);
+    assert.equal(tabs.at(-1)?.href, "/menu", `${role}: the last tab is More`);
   }
   const teacherHrefs = NAV_BY_ROLE.teacher.flatMap((s) => s.items.map((i) => i.href));
   for (const href of ["/mentorship", "/forms", "/repo"]) assert.ok(teacherHrefs.includes(href), `teacher nav lacks ${href}`);

@@ -48,7 +48,24 @@
     "approvals": "ཆོག་མཆན།",
     "attendanceMarking": "སྦྱོང་བརྡར་ཚོགས་འཛུལ་འགོད།",
     "grading": "སྐར་རིམ།",
-    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།"
+    "studentProgress": "སློབ་ཕྲུག་གི་ཡར་རྒྱས།",
+    "home": "གཙོ་ངོས།",
+    "myTeaching": "ངའི་སློབ་ཁྲིད།",
+    "rttTraining": "RTT སྦྱོང་བརྡར།",
+    "schoolsClasses": "སློབ་གྲྭ་དང་འཛིན་གྲྭ།",
+    "peopleAccounts": "མི་སྣ་དང་རྩིས་ཐོ།",
+    "programmes": "བལྟ་ཞིབ་དང་ལམ་སྟོན།",
+    "management": "དོ་དམ།",
+    "more": "གཞན།",
+    "teachingShort": "སློབ་ཁྲིད།",
+    "peopleShort": "མི་སྣ།",
+    "rttShort": "RTT",
+    "loginAccounts": "ནང་འཛུལ་རྩིས་ཐོ།",
+    "collapseMenu": "དཀར་ཆག་བསྡུ།",
+    "expandMenu": "དཀར་ཆག་རྒྱ་བསྐྱེད།",
+    "training": "སྦྱོང་བརྡར།",
+    "myProgrammes": "ངའི་ལས་གཞི།",
+    "adminProgrammes": "ལས་གཞི།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",
@@ -121,14 +138,32 @@
     "rubrics": "ཚད་གཞི།",
     "scales": "སྐར་རིམ་གྱི་ཚད་ཐིག",
     "details": "ཞིབ་ཕྲ།",
-    "trail": "ལམ་ཕྲན།"
+    "trail": "ལམ་ཕྲན།",
+    "training": "སྦྱོང་བརྡར།",
+    "observe": "ལྟ་རྟོག",
+    "profile": "ངའི་ཁྱད་ཡིག",
+    "assignments": "ངའི་ལས་འགན།",
+    "postings": "ལས་གནས།",
+    "consent": "ཆོག་མཆན་ཡིག་ཆ།",
+    "programmes": "ལས་གཞི།",
+    "certifications": "ལག་ཁྱེར།",
+    "revoke": "ཕྱིར་བླང་།",
+    "submissions": "ལས་བགོས་ཀྱི་ཚོད་ལྟ།",
+    "cohorts": "ཚོགས་པ།",
+    "participants": "ཞུགས་མི།",
+    "reports": "སྙན་ཞུ།",
+    "programmeStaff": "ལས་གཞིའི་ལས་བྱེད།",
+    "material": "དུས་ཚོད་ཀྱི་སློབ་རྒྱུ།",
+    "retention": "ཉར་འཇོག",
+    "onboarding": "ཞུགས་མི་ཐོ་འགོད།"
   },
   "role": {
     "super_admin": "སྤྱི་ཁྱབ་འགན་འཛིན།",
     "programme_admin": "ལས་གཞིའི་འགན་འཛིན།",
     "mentor": "ལམ་སྟོན་པ།",
     "observer": "བལྟ་ཞིབ་མཁན།",
-    "teacher": "དགེ་རྒན།"
+    "teacher": "དགེ་རྒན།",
+    "member": "ཚོགས་མི།"
   },
   "action": {
     "save": "ཉར་ཚགས།",
@@ -192,7 +227,8 @@
     "whatsNext": "རྗེས་མ་ག་རེ།",
     "today": "དེ་རིང༌།",
     "confidentiality": "གསང་སྲུང་།",
-    "reminderForViewer": "ལྟ་མཁན་ཚང་མར་དྲན་སྐུལ།"
+    "reminderForViewer": "ལྟ་མཁན་ཚང་མར་དྲན་སྐུལ།",
+    "reviewApprovals": "ཆོག་མཆན་ལ་ཞིབ་འཇུག་གནང་རོགས།"
   },
   "language": {
     "english": "English",

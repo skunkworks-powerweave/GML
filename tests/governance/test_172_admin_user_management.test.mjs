@@ -31,6 +31,8 @@ const exists = (p) => existsSync(resolve(root, p));
 const DIR = "apps/web/src/app/(authenticated)/admin/users";
 const ACTIONS = `${DIR}/actions.ts`;
 const PAGE = `${DIR}/page.tsx`;
+// The login-making steps createUserAction shares with the participant onboarding (spec 172, AP-I).
+const ACCOUNTS = "apps/web/src/lib/accounts.ts";
 const NAV = "apps/web/src/config/nav.ts";
 
 test("the /admin/users surface exists and is reachable", () => {
@@ -190,7 +192,8 @@ test("passwords never reach the audit log", () => {
 });
 
 test("a failed profile write does not leave an orphaned auth record", () => {
-  const src = read(ACTIONS);
+  assert.match(read(ACTIONS), /rollbackNewAccount\(admin, db, newId\)/, "createUserAction must undo the login it made");
+  const src = read(ACCOUNTS);
   assert.match(
     src,
     /deleteUser\(newId\)/,
@@ -201,7 +204,8 @@ test("a failed profile write does not leave an orphaned auth record", () => {
 });
 
 test("account creation confirms the email address itself", () => {
-  const src = read(ACTIONS);
+  assert.match(read(ACTIONS), /createAuthLogin\(admin,/, "createUserAction must make the login through lib/accounts.ts");
+  const src = read(ACCOUNTS);
   assert.match(
     src,
     /email_confirm:\s*true/,

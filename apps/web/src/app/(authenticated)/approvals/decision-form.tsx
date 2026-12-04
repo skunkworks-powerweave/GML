@@ -21,8 +21,9 @@ export function DecisionForm({
 }: {
   approvalId: string;
   /**
-   * The decisions this kind of item takes (lib/approvals decisionsFor): an
-   * account request has no "Request changes", a teach-back no "Reject".
+   * The decisions this kind of item takes, for this viewer (lib/approvals
+   * decisionsFor): an account request has no "Request changes", a teach-back
+   * no "Reject", and nor has an attempt for the trainer who reviews it (AP-E).
    */
   decisions: readonly ApprovalDecision[];
 }) {
@@ -70,13 +71,13 @@ export function DecisionForm({
   return (
     <form action={formAction} style={{ display: "grid", gap: 8 }}>
       <input type="hidden" name="approvalId" value={approvalId} />
-      <label htmlFor={commentId} style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>
+      <label htmlFor={commentId} style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>
         {t("comment")}
       </label>
       <textarea
         id={commentId}
         name="comment"
-        rows={3}
+        rows={4}
         maxLength={4000}
         defaultValue={state?.comment ?? ""}
         aria-describedby={hintId}
@@ -99,7 +100,7 @@ export function DecisionForm({
           {state.error}
         </p>
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
         <button
           type="submit"
           name="decision"

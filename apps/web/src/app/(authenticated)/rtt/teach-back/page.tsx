@@ -51,7 +51,7 @@ const READ_ROLES = new Set(["super_admin", "programme_admin", "mentor", "observe
 const PAGE_SIZE = 80;
 
 /** Refusals the review route sends a browser back with (?error=), each with a line under rtt.teachBack.error. */
-const REVIEW_ERRORS = new Set(["feedback_required", "already_reviewed", "not_allowed", "invalid_decision"]);
+const REVIEW_ERRORS = new Set(["feedback_required", "already_reviewed", "not_allowed", "own_request", "invalid_decision"]);
 
 // Keyed on REVIEW STATE, not on video_submissions.status. The keys used to be
 // looked up with the raw status, but review_pending / reviewed are statuses
@@ -120,6 +120,8 @@ type Row = {
   source: "direct" | "whatsapp" | "external_link" | "google_drive";
   captionRaw: string | null;
   hlsKey: string | null;
+  /** The account that sent it: nobody reviews her own clip. */
+  submittedBy: string | null;
   /** Null until a mentor/observer reviews it. Review is NOT a `status` value. */
   reviewedAt: Date | null;
   /** Who reviewed it: the account's name, else its email. */
@@ -206,6 +208,7 @@ export default async function TeachBackQueuePage({
         source: videoSubmissions.source,
         captionRaw: videoSubmissions.captionRaw,
         hlsKey: videoSubmissions.hlsMasterKey,
+        submittedBy: videoSubmissions.submittedByUserId,
         reviewedAt: videoSubmissions.reviewedAt,
         reviewedBy: sql<string | null>`(SELECT coalesce(r.name, r.email) FROM users r WHERE r.id = ${videoSubmissions.reviewedByUserId})`,
         teacherName: teachers.fullName,
@@ -244,12 +247,14 @@ export default async function TeachBackQueuePage({
   const justReviewed = isUuid(sp.reviewed);
   // The Approve / Request changes form is shown for a playable clip nobody has
   // decided yet, to a reviewer who may decide it.
-  const formShown =
+  const awaitingReview =
     !!selected &&
     !decided &&
     selected.reviewedAt === null &&
-    isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null }) &&
-    mayReview;
+    isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null });
+  const formShown = awaitingReview && mayReview;
+  // Her own clip carries the own_request sentence as a note already: the banner for the same code would repeat it.
+  const ownClipNoted = awaitingReview && !mayReview && selected?.submittedBy === actor.id;
   const from = rows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = rows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + rows.length;
   const hasNext = page * PAGE_SIZE < total;
@@ -821,11 +826,13 @@ export default async function TeachBackQueuePage({
                   </div>
                 </form>
               ) : (
-                // Listed, but not hers to decide: another mentor's mentee.
-                <p style={{ margin: 0, color: "var(--ink-3)", fontSize: 12 }}>{t("teachBack.notYourMentee")}</p>
+                // Listed, but not hers to decide: her own clip, else another mentor's mentee.
+                <p style={{ margin: 0, color: "var(--ink-3)", fontSize: 12 }}>
+                  {selected.submittedBy === actor.id ? t("teachBack.error.own_request") : t("teachBack.notYourMentee")}
+                </p>
               )
             ) : null}
-            {reviewError && !formShown ? (
+            {reviewError && !formShown && !(ownClipNoted && reviewError === "own_request") ? (
               <p role="alert" style={{ margin: 0, color: "var(--rust)", fontSize: 12 }}>
                 {t(`teachBack.error.${reviewError}`)}
               </p>

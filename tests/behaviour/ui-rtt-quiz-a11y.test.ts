@@ -260,7 +260,8 @@ test("the RTT place picker says which place is shown (aria-current), and not by 
 test("the self-paced units' subject pills say which one is on (aria-current)", { skip }, async () => {
   const w = await rttWorld("a11yrtta");
   try {
-    await w.subject();
+    // Its own subject: in a parallel run another file's subject can vanish between the two renders.
+    const subjectId = await w.subject();
     // The "All" pill, then a subject's.
     const { default: Async } = await import(`${APP}/rtt/online/asynchronous/page.tsx`);
     const pills = (html: string) => linksIn(html, (el) => el.tag === "nav" && el.attrs["aria-label"] === "Filter by RTT subject");
@@ -271,8 +272,7 @@ test("the self-paced units' subject pills say which one is on (aria-current)", {
       all.map((a) => (a.attrs.href === "/rtt/online/asynchronous" ? "page" : null)),
       "only All is current",
     );
-    const subjectHref = all.find((a) => a.attrs.href !== "/rtt/online/asynchronous")!.attrs.href!;
-    const subjectId = decodeURIComponent(subjectHref.split("subject=")[1]!);
+    const subjectHref = all.find((a) => decodeURIComponent(a.attrs.href!.split("subject=")[1] ?? "") === subjectId)!.attrs.href!;
     const bySubject = pills(await page(w.teacher, () => Async({ searchParams: P({ subject: subjectId }) })));
     assert.deepEqual(
       bySubject.map((a) => a.attrs["aria-current"] ?? null),

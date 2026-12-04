@@ -24,7 +24,7 @@ export async function loginAction(
     return { error: "missing_fields" };
   }
 
-  const { error, userId } = await signInWithPassword(email, password);
+  const { error, userId, mustChangePassword } = await signInWithPassword(email, password);
   if (error) {
     // Only attempts that reached the credential check are recorded. A
     // throttled one is not: recording it would let the caller the throttle is
@@ -37,5 +37,8 @@ export async function loginAction(
   // Outside the try/catch that used to wrap this: redirect() signals by
   // throwing, and the old code caught that throw before re-raising it. Keeping
   // it out of any catch removes the chance of a future edit swallowing it.
+  // An administrator-set password goes straight to choosing her own. Sending her to the page she
+  // asked for left the address bar on it while the proxy's redirect showed Settings (found by e2e 05).
+  if (mustChangePassword) redirect("/settings?password=required");
   redirect(safeInternalPath(String(formData.get("from") ?? "")));
 }

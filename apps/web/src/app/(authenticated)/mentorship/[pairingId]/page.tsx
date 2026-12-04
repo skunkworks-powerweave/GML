@@ -43,10 +43,12 @@ import { lookupOwn } from "@/lib/lookup";
 import { parsePage } from "@/lib/observation/list";
 import { QUARTER_TO_KIND, quarterlyVersionByKind } from "@/lib/forms/quarterly";
 import { loadEnabledNotificationKinds } from "@/lib/notification-kinds";
+import { countedMeeting } from "@/lib/mentor-meetings";
 import { MobileDetailFrame } from "@/components/shells";
 import {
   logMeetingAction,
   cancelMeetingAction,
+  setMeetingOutcomeAction,
   completePairingAction,
   toggleCommitmentAction,
   addCommitmentAction,
@@ -223,11 +225,15 @@ export default async function PairingDetailPage({
   // PAGED (?meetings=<page>), newest first. This was the newest 20 and no
   // more: with weekly contact every meeting past the 20th dropped off the page
   // with its recording controls, and the chip counted only the 20.
-  const [{ n: meetingTotal }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  //
+  // Two totals: the pager walks every row listed, while the headline and the
+  // chip count only the meetings that count (a cancelled or a missed one is
+  // listed and not counted), as the list page does from meetings_count.
+  const [{ listed: meetingsListed, n: meetingTotal }] = await db
+    .select({ listed: sql<number>`count(*)::int`, n: sql<number>`(count(*) FILTER (WHERE ${countedMeeting}))::int` })
     .from(mentorMeetings)
     .where(eq(mentorMeetings.pairingId, pairingId));
-  const meetingPages = Math.max(1, Math.ceil(meetingTotal / MEETINGS_PAGE_SIZE));
+  const meetingPages = Math.max(1, Math.ceil(meetingsListed / MEETINGS_PAGE_SIZE));
   const meetingPage = Math.min(parsePage(sp.meetings), meetingPages);
   const meetings = await db
     .select()
@@ -478,6 +484,15 @@ export default async function PairingDetailPage({
                   }}
                 />
               </label>
+              <label style={{ fontSize: 12 }}>
+                <div className="label" style={{ marginBottom: 4 }}>{t("pairing.meetingForm.mode")}</div>
+                <select name="mode" defaultValue="" style={{ width: "100%", padding: "6px 8px", border: "1px solid var(--line)", borderRadius: 4 }}>
+                  <option value="">{t("pairing.meetingForm.modeUnset")}</option>
+                  <option value="in_person">{t("pairing.meetings.mode.in_person")}</option>
+                  <option value="phone">{t("pairing.meetings.mode.phone")}</option>
+                  <option value="video">{t("pairing.meetings.mode.video")}</option>
+                </select>
+              </label>
             </div>
             <label style={{ fontSize: 12 }}>
               <div className="label" style={{ marginBottom: 4 }}>{t("pairing.meetingForm.notes")}</div>
@@ -671,6 +686,11 @@ export default async function PairingDetailPage({
                   const mon = t(`pairing.meetings.month.${MONTH_KEYS[d.getMonth()]}`);
                   const recordings = recordingsOf(m);
                   const upcoming = isUpcoming(d);
+                  const cancelled = m.status === "cancelled";
+                  // A meeting whose time has passed is held unless the mentor
+                  // said it was missed (setMeetingOutcomeAction), so one logged
+                  // in advance does not stay "Scheduled" for good.
+                  const status = m.status === "scheduled" && !upcoming ? "held" : m.status;
                   const when = d.toLocaleDateString(intl, { day: "numeric", month: "long" });
                   return (
                     <div
@@ -694,9 +714,13 @@ export default async function PairingDetailPage({
                           <span style={{ fontWeight: 500 }}>
                             {d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit" })}
                           </span>
-                          {m.durationMin ? (
+                          {cancelled || !upcoming ? (
+                            <span className="chip" data-meeting-status={status}>{t(`pairing.meetings.status.${status}`)}</span>
+                          ) : null}
+                          {m.mode ? <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t(`pairing.meetings.mode.${m.mode}`)}</span> : null}
+                          {m.durationMinutes ?? m.durationMin ? (
                             <span className="chip" style={{ marginLeft: "auto" }}>
-                              {t("pairing.meetings.minutes", { minutes: m.durationMin })}
+                              {t("pairing.meetings.minutes", { minutes: m.durationMinutes ?? m.durationMin ?? "" })}
                             </span>
                           ) : null}
                         </div>
@@ -721,7 +745,22 @@ export default async function PairingDetailPage({
                             ))}
                           </ul>
                         ) : null}
-                        {!canLogMeeting ? null : recordings.length > 0 ? (
+                        {canLogMeeting && !cancelled && !upcoming ? (
+                          // Held or missed (spec 172, AR-05).
+                          <form action={setMeetingOutcomeAction} style={{ display: "inline-flex", gap: 6, marginTop: 4, marginRight: 6 }}>
+                            <input type="hidden" name="pairingId" value={pairingId} />
+                            <input type="hidden" name="meetingId" value={m.id} />
+                            <SubmitButton
+                              name="outcome"
+                              value={m.status === "missed" ? "held" : "missed"}
+                              className="btn btn-sm btn-ghost"
+                              style={{ fontSize: 11 }}
+                            >
+                              {m.status === "missed" ? t("pairing.meetings.markHeld") : t("pairing.meetings.markMissed")}
+                            </SubmitButton>
+                          </form>
+                        ) : null}
+                        {!canLogMeeting || cancelled ? null : recordings.length > 0 ? (
                           // The next part of a long meeting, or a replacement
                           // for a wrong file or a failed transcode. A meeting
                           // with a recording is kept: no Cancel or Remove.
@@ -739,10 +778,10 @@ export default async function PairingDetailPage({
                           // A meeting logged by mistake, or called off, could
                           // never be removed. Kept when a recording is attached.
                           // An upcoming one is CANCELLED (the other party is
-                          // told); one whose time has passed is REMOVED from the
-                          // record, and nobody is told it was cancelled. The
-                          // button only asks: the delete is permanent, and it
-                          // happens from the confirmation (?confirmCancel=).
+                          // told); one whose time has passed is cancelled
+                          // quietly and kept on the record. The button only
+                          // asks: it cannot be reinstated, and it happens from
+                          // the confirmation (?confirmCancel=).
                           (() => {
                             if (sp.confirmCancel !== m.id) {
                               return (

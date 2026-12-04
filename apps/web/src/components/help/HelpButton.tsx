@@ -13,6 +13,7 @@
 // that HelpPanel listens for, opening the browse view (topic null).
 
 import { openHelp } from "./HelpPanel";
+import { Icon } from "@/components/nav/Icon";
 
 export function HelpButton({ label }: { label: string }) {
   return (
@@ -22,25 +23,24 @@ export function HelpButton({ label }: { label: string }) {
       aria-label={label}
       title={label}
       data-help-open=""
+      // The Goldenmile "LMS Guide" control: the teal-tint button that opens
+      // the Guide. Icon only, so what it is called ("Help") is all it says.
       style={{
-        width: 30,
-        height: 30,
-        borderRadius: "50%",
-        border: "1px solid var(--line)",
-        background: "var(--card-hi)",
-        color: "var(--ink-2)",
+        width: 38,
+        height: 38,
+        borderRadius: 9,
+        border: "1px solid #cfe3e3",
+        background: "var(--teal-tint-2)",
+        color: "var(--teal-deep)",
         cursor: "pointer",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        fontFamily: "var(--serif)",
-        fontSize: 15,
-        fontWeight: 600,
         lineHeight: 1,
         padding: 0,
       }}
     >
-      <span aria-hidden="true">?</span>
+      <Icon name="help" size={18} stroke={1.7} />
     </button>
   );
 }

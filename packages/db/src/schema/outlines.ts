@@ -3,7 +3,7 @@
 // drill-down browses these; classroom sessions (spec 017) reference an outline lesson.
 
 import { check, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { isNull, ne, or, sql } from "drizzle-orm";
 import { subjects } from "./subjects";
 import { teachers } from "./geography";
 
@@ -17,6 +17,8 @@ export const courseOutlines = pgTable(
     name: varchar("name", { length: 200 }).notNull(),
     weeks: integer("weeks"),
     sessionsCount: integer("sessions_count").notNull().default(0),
+    // A deleted teacher's sent plans stay with no owner; her unsent drafts are
+    // deleted first by a trigger (_post/028), or no owner would make them programme outlines.
     ownerTeacherId: uuid("owner_teacher_id").references(() => teachers.id, { onDelete: "set null" }),
     status: varchar("status", { length: 16 }).notNull().default("planned"),
     learningOutcomes: jsonb("learning_outcomes").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
@@ -64,6 +66,14 @@ export const outlineLessons = pgTable(
     check("outline_lessons_sequence_check", sql`${t.sequence} >= 1`),
   ],
 );
+
+/**
+ * Outlines anyone but a plan's author may read: a programme outline, or a
+ * teacher's plan sent for approval at least once. A teacher's unsent draft is
+ * hers alone, administrators included (spec 172 AP-M). Here, not in apps/web,
+ * so client-bundled admin entities can import it.
+ */
+export const sharedOutline = or(isNull(courseOutlines.ownerTeacherId), ne(courseOutlines.approvalStatus, "draft"))!;
 
 export type CourseOutline = typeof courseOutlines.$inferSelect;
 export type OutlineLesson = typeof outlineLessons.$inferSelect;

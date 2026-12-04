@@ -7,7 +7,7 @@ import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { sectionGateGrants } from "@gml/db/schema";
 import { auth } from "@/auth";
-import { clientIp } from "@/lib/request-ip";
+import { clientIp, rateLimitKeyForIp } from "@/lib/request-ip";
 import { rateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { getCurrentGate, type GateSlug } from "@/lib/gates";
@@ -18,7 +18,7 @@ import { safeInternalPath } from "@/lib/safe-redirect";
 // anyone, ever -- while nav.ts rendered a padlock badge for it and
 // /admin/gates offered a rotate button. `tkt` and `ttt` remain accepted
 // because they are still members of the section_gate_slug enum, but nothing
-// routes to them (see GATED_PREFIXES).
+// routes to them.
 const VALID: GateSlug[] = ["mentorship", "observation", "admin", "tkt", "ttt"];
 
 export type GateState = { error?: string };
@@ -67,7 +67,7 @@ export async function verifyGate(
   try {
     const rl = await rateLimit({
       bucket: "gate",
-      id: `${ip}:${session.user.id}:${slug}`,
+      id: `${rateLimitKeyForIp(ip)}:${session.user.id}:${slug}`,
       limit: 5,
       windowMs: 15 * 60 * 1000,
     });

@@ -38,7 +38,7 @@ import {
   teachers,
 } from "@gml/db/schema";
 import { enqueue } from "@gml/db/queue";
-import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { BUCKETS } from "@gml/shared/storage/buckets";
 import { maskIp, recordAudit } from "@/lib/audit";
@@ -46,6 +46,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { clientIpFrom, UNKNOWN_IP } from "@/lib/request-ip";
 import { cycleVisibility, pairingVisibility, type Actor } from "@/lib/visibility";
 import { rttScope } from "@/lib/rtt/scope";
+import { effectiveRole } from "@/lib/training/access";
 import { parseCaption } from "@gml/shared/whatsapp/caption";
 import {
   WHATSAPP_FETCH_JOB,
@@ -456,7 +457,8 @@ async function acceptVideoMessage(
       const [mtg] = await db
         .select({ id: mentorMeetings.id })
         .from(mentorMeetings)
-        .where(eq(mentorMeetings.id, ctx.code))
+        // An MM- code of a cancelled meeting attaches nothing to it (spec 172, AR-05).
+        .where(and(eq(mentorMeetings.id, ctx.code), ne(mentorMeetings.status, "cancelled")))
         .limit(1);
       if (mtg?.id) {
         contextId = mtg.id;
@@ -715,16 +717,20 @@ async function acceptVideoMessage(
  * one.
  *
  * Returns the role too, because the answer now also decides what the sender may
- * attach the video to (refusalFor). For the same reason a database error is no
- * longer swallowed into "nobody": that would quietly quarantine a real
- * teacher's video. It propagates, the webhook answers 500, and Meta redelivers.
+ * attach the video to (refusalFor). It is the login's effective role, the one
+ * auth() acts on (BQ-20, AP-C): a teacher whose record is closed but who keeps
+ * a responsibility is a member (credited, attached to nothing), and a locked
+ * login is no sender (uncredited; the clip stays generic). For the same reason
+ * a database error is no longer swallowed into "nobody": that would quietly
+ * quarantine a real teacher's video. It propagates, the webhook answers 500,
+ * and Meta redelivers.
  */
 async function resolveSender(from: string): Promise<Actor | null> {
   const digits = (from ?? "").replace(/\D/g, "");
   if (digits.length < 10) return null;
   const tail = "%" + digits.slice(-10);
   const rows = await db
-    .selectDistinct({ id: users.id, role: users.role })
+    .selectDistinct({ id: users.id })
     .from(users)
     .leftJoin(teachers, eq(teachers.userId, users.id))
     .where(
@@ -738,7 +744,9 @@ async function resolveSender(from: string): Promise<Actor | null> {
       ),
     )
     .limit(2);
-  return rows.length === 1 ? { id: rows[0]!.id, role: rows[0]!.role } : null;
+  if (rows.length !== 1) return null;
+  const status = await effectiveRole(db, rows[0]!.id);
+  return status ? { id: rows[0]!.id, role: status.role } : null;
 }
 
 /**

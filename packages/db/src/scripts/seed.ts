@@ -66,14 +66,16 @@ export async function main() {
 
   console.log("[seed] inserting Ladakh districts, zones, schools, teachers, mentors, pairings, cycles, phases, subjects…");
 
-  // Districts
+  // Districts, in Ladakh (the State row is migration 0048's).
+  const [ladakh] = await db.select({ id: schema.states.id }).from(schema.states).where(eq(schema.states.code, "LA"));
+  const stateId = ladakh?.id ?? null;
   const [leh] = await db
     .insert(schema.districts)
-    .values({ name: "Leh", code: "LEH" })
+    .values({ name: "Leh", code: "LEH", stateId })
     .returning({ id: schema.districts.id });
   const [kargil] = await db
     .insert(schema.districts)
-    .values({ name: "Kargil", code: "KGL" })
+    .values({ name: "Kargil", code: "KGL", stateId })
     .returning({ id: schema.districts.id });
 
   // Zones (5 Leh + 6 Kargil)

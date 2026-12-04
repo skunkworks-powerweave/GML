@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Icon } from "./Icon";
 
 /** Locale enum mirrors `@/i18n/config::SUPPORTED_LOCALES`. */
 export type LocaleCode = "en" | "hi" | "bo";
@@ -131,30 +132,41 @@ export default function LanguagePicker({ current, ariaLabel }: Props) {
         style={{
           listStyle: "none",
           cursor: pending ? "progress" : "pointer",
-          padding: "6px 8px",
-          border: "1px solid var(--line)",
-          borderRadius: "var(--r-2)",
-          fontSize: 12,
-          color: "var(--ink-2)",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          height: 38,
+          padding: "0 10px",
+          border: "1px solid var(--line-2)",
+          borderRadius: 9,
+          fontSize: 13,
+          fontWeight: 600,
+          color: "var(--ink)",
           background: "var(--card-hi)",
           fontFamily: current === "hi" ? "var(--deva)" : current === "bo" ? "var(--tib)" : undefined,
         }}
       >
+        <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--slate-2)" }}>
+          <Icon name="globe" size={17} stroke={1.6} />
+        </span>
         {pending ? "…" : summaryChip}
+        <span aria-hidden="true" style={{ display: "inline-flex", color: "var(--slate-2)" }}>
+          <Icon name="chevDown" size={14} stroke={1.8} />
+        </span>
       </summary>
       <ul
         style={{
           position: "absolute",
           right: 0,
-          top: "calc(100% + 4px)",
+          top: "calc(100% + 6px)",
           listStyle: "none",
           margin: 0,
-          padding: 4,
+          padding: 8,
           background: "var(--card-hi)",
           border: "1px solid var(--line)",
-          borderRadius: "var(--r-2)",
-          boxShadow: "var(--shadow-2)",
-          minWidth: 160,
+          borderRadius: 12,
+          boxShadow: "var(--shadow-3)",
+          minWidth: 200,
           zIndex: 20,
         }}
       >
@@ -175,23 +187,27 @@ export default function LanguagePicker({ current, ariaLabel }: Props) {
                   justifyContent: "space-between",
                   alignItems: "center",
                   gap: 8,
-                  padding: "6px 10px",
+                  minHeight: 44,
+                  padding: "0 12px",
                   border: "none",
-                  background: isCurrent ? "var(--paper-2)" : "transparent",
+                  background: isCurrent ? "var(--teal-tint-2)" : "transparent",
                   color: "var(--ink)",
-                  fontSize: 12,
+                  fontSize: 15,
+                  fontWeight: 600,
                   // Each option in its own script's face; --tib is the bundled
                   // Tibetan webfont (globals.css), so བོད་ཡིག does not depend on
                   // the client machine having a Tibetan font installed.
                   fontFamily: code === "hi" ? "var(--deva)" : code === "bo" ? "var(--tib)" : undefined,
                   textAlign: "left",
                   cursor: pending !== null ? "progress" : "pointer",
-                  borderRadius: "var(--r-1)",
+                  borderRadius: 8,
                 }}
               >
                 <span lang={code}>{label}</span>
                 {isCurrent ? (
-                  <span aria-hidden style={{ color: "var(--ink-3)", fontSize: 10 }}>•</span>
+                  <span aria-hidden style={{ display: "inline-flex", color: "var(--teal)" }}>
+                    <Icon name="check" size={18} stroke={2} />
+                  </span>
                 ) : null}
               </button>
             </li>

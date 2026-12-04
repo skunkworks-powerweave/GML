@@ -11,7 +11,11 @@
       "columns": {
         "name": "District",
         "code": "Code",
-        "createdAt": "Created"
+        "createdAt": "Created",
+        "stateId": "State"
+      },
+      "help": {
+        "stateId": "Empty until the district is placed in a State. A leader's profile can use a district only once it has one."
       }
     },
     "phases": {
@@ -39,10 +43,21 @@
         "zoneId": "Zone",
         "contactPhone": "Phone",
         "headTeacherName": "Head",
-        "active": "Active"
+        "active": "Active",
+        "management": "Type"
       },
       "fields": {
-        "address": "Address"
+        "address": "Address",
+        "management": "School type"
+      },
+      "help": {
+        "management": "Government or private. Empty until recorded."
+      },
+      "enum": {
+        "management": {
+          "government": "government",
+          "private": "private"
+        }
       }
     },
     "zones": {
@@ -67,6 +82,9 @@
       },
       "help": {
         "joinedPhase": "Free text, e.g. \"Phase 1\" -- where the teacher started."
+      },
+      "actions": {
+        "postings": "Postings"
       }
     },
     "mentors": {
@@ -129,20 +147,44 @@
         "scheduledAt": "Scheduled",
         "durationMin": "Minutes",
         "platform": "Platform",
-        "sequence": "Seq"
+        "sequence": "Seq",
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "venue": "Venue",
+        "status": "Status"
       },
       "fields": {
         "rttSubjectId": "RTT subject",
         "linkOrRecording": "Link or recording",
-        "notes": "Notes"
+        "notes": "Notes",
+        "phaseId": "Phase",
+        "cancelReason": "Cancellation reason"
       },
       "enum": {
         "type": {
           "synchronous": "synchronous",
           "asynchronous": "asynchronous",
           "webinar": "webinar",
-          "quiz": "quiz"
+          "quiz": "quiz",
+          "in_person": "in person"
+        },
+        "status": {
+          "scheduled": "scheduled",
+          "held": "held",
+          "cancelled": "cancelled"
         }
+      },
+      "help": {
+        "programmeId": "Empty: RTT.",
+        "rttSubjectId": "Required for an RTT session; empty for every other programme's.",
+        "cohortId": "Required for any programme but RTT: a cohort of the chosen programme.",
+        "phaseId": "Optional: a phase of the chosen programme.",
+        "venue": "Where an in-person session is held.",
+        "status": "To cancel a session, set cancelled and give the reason. A cancelled session is kept, not deleted.",
+        "cancelReason": "Required when the status is cancelled; cleared otherwise."
+      },
+      "actions": {
+        "attendance": "Take attendance"
       }
     },
     "rtt-subjects": {
@@ -157,7 +199,7 @@
       },
       "help": {
         "districtId": "Leave district and zone empty for a subject taught across the whole programme.",
-        "zoneId": "Or one zone only. Teachers see the subjects of their own district and zone."
+        "zoneId": "Or one zone only. Teachers see the subjects of their own district and zone. A subject a teacher has started stays with her, marked \"Started at an earlier school\", after a transfer or when the subject is moved to another place."
       }
     },
     "rtt-modules": {
@@ -287,7 +329,7 @@
         }
       },
       "help": {
-        "ownerTeacherId": "Empty: the programme's outline. A teacher's own lesson plan names her."
+        "ownerTeacherId": "Empty: the programme's outline, the only kind added or edited here. A teacher's own lesson plan names her; she writes it on her Teaching pages."
       }
     },
     "outline-lessons": {
@@ -592,7 +634,8 @@
           "assessment": "marks",
           "teach_back": "teach-back",
           "observation_signoff": "observation sign-off",
-          "account_request": "account request"
+          "account_request": "account request",
+          "assignment_submission": "assignment"
         },
         "status": {
           "pending": "pending",
@@ -628,6 +671,376 @@
           "pending": "pending",
           "approved": "approved",
           "rejected": "not approved"
+        }
+      }
+    },
+    "programmes": {
+      "label": "Programmes",
+      "columns": {
+        "code": "Code",
+        "name": "Name",
+        "workflow": "Workflow",
+        "active": "Active"
+      },
+      "help": {
+        "code": "A short code, e.g. ASCEND.",
+        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments and progress only."
+      },
+      "enum": {
+        "workflow": {
+          "rtt": "RTT (content-led)",
+          "tracking": "Tracking (attendance, assignments, progress)"
+        }
+      }
+    },
+    "cohorts": {
+      "label": "Cohorts",
+      "columns": {
+        "programmeId": "Programme",
+        "code": "Code",
+        "label": "Name",
+        "startsOn": "Starts on",
+        "endsOn": "Ends on",
+        "status": "Status"
+      },
+      "help": {
+        "code": "A short code, e.g. ASCEND-0.1. Unique within the programme."
+      },
+      "enum": {
+        "status": {
+          "planned": "planned",
+          "running": "running",
+          "closed": "closed"
+        }
+      }
+    },
+    "programme-enrolments": {
+      "label": "Programme enrolments",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "teacherId": "Teacher",
+        "ascendParticipantId": "ASCEND participant",
+        "status": "Status",
+        "enrolledOn": "Enrolled on",
+        "endedOn": "Ended on",
+        "statusReason": "Reason",
+        "source": "Source",
+        "statusChangedAt": "Status changed at",
+        "statusChangedByUserId": "Status changed by"
+      },
+      "help": {
+        "cohortId": "A cohort of the chosen programme.",
+        "teacherId": "Choose a teacher (RTT) or an ASCEND participant, not both. Each has one open enrolment in each programme.",
+        "enrolledOn": "Empty: today.",
+        "endedOn": "Empty while active or paused; required once withdrawn, completed or not completed.",
+        "statusReason": "Why the status changed, e.g. transferred out."
+      },
+      "enum": {
+        "status": {
+          "active": "active",
+          "paused": "paused",
+          "withdrawn": "withdrawn",
+          "completed": "completed",
+          "not_completed": "not completed"
+        },
+        "source": {
+          "manual": "entered by hand",
+          "import": "imported",
+          "backfill": "created from existing records",
+          "auto": "added automatically with the teacher"
+        }
+      }
+    },
+    "enrolment-phases": {
+      "label": "Enrolment phases",
+      "columns": {
+        "enrolmentId": "Enrolment",
+        "programmeId": "Programme",
+        "phaseId": "Phase",
+        "status": "Status",
+        "completedOn": "Completed on",
+        "recordedByUserId": "Recorded by"
+      },
+      "help": {
+        "programmeId": "Leave blank to use the enrolment's programme.",
+        "phaseId": "A phase of the enrolment's programme.",
+        "completedOn": "Required when completed; empty otherwise."
+      },
+      "enum": {
+        "status": {
+          "in_progress": "in progress",
+          "completed": "completed",
+          "incomplete": "incomplete",
+          "exempt": "exempt"
+        }
+      }
+    },
+    "completion-rules": {
+      "label": "Completion rules",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "label": "Name",
+        "closesEnrolment": "Closes the enrolment",
+        "minAttendancePct": "Minimum attendance %",
+        "active": "On"
+      },
+      "help": {
+        "closesEnrolment": "Yes: meeting the rule completes the enrolment. No: it records a cycle completion and the enrolment stays open (RTT).",
+        "minAttendancePct": "0 = attendance is not a requirement. 80 by default.",
+        "active": "Off until you turn it on. Each cohort page first shows who it would complete."
+      }
+    },
+    "completion-rule-items": {
+      "label": "Completion requirements",
+      "columns": {
+        "ruleId": "Rule",
+        "programmeId": "Programme",
+        "phaseId": "Phase",
+        "assignmentId": "Task",
+        "rttSessionId": "Session"
+      },
+      "help": {
+        "ruleId": "The completion rule this requirement belongs to. The rule must be off to add, change or remove requirements.",
+        "programmeId": "Leave blank: it is always the rule's programme.",
+        "phaseId": "A phase of the rule's programme. Fill in exactly one of Phase, Task or Session.",
+        "assignmentId": "A task of the rule's programme, for the rule's cohort or for every cohort.",
+        "rttSessionId": "A session the participant must attend. The rule's attendance percentage must be above 0."
+      }
+    },
+    "teacher-postings": {
+      "label": "Teacher postings",
+      "columns": {
+        "teacherId": "Teacher",
+        "schoolId": "School",
+        "startYear": "First year",
+        "endYear": "Last year",
+        "source": "Source",
+        "notes": "Notes"
+      },
+      "help": {
+        "startYear": "Empty: the years are to be confirmed.",
+        "endYear": "Required here. A posting without an end year is the current school, which is changed on the teacher's postings page.",
+        "notes": "Optional, up to 240 characters."
+      },
+      "enum": {
+        "source": {
+          "backfill": "existing record (years not known)",
+          "auto": "recorded when the school changed",
+          "transfer": "transfer",
+          "admin": "entered by an administrator"
+        }
+      }
+    },
+    "certifications": {
+      "label": "Certifications",
+      "columns": {
+        "userId": "Person (login)",
+        "teacherId": "Teacher record",
+        "kind": "Kind",
+        "certifiedOn": "Certified on",
+        "validUntil": "Valid until",
+        "certificateNumber": "Certificate number",
+        "certifiedByUserId": "Certified by",
+        "revokedAt": "Revoked at",
+        "revokeReason": "Revoked because"
+      },
+      "fields": {
+        "notes": "Notes"
+      },
+      "help": {
+        "userId": "The login of the person who holds the certification.",
+        "teacherId": "For an indigenous trainer: the teacher record she earned it as. It must be the one linked to this login.",
+        "certifiedOn": "The date it was awarded. A role resting on it cannot start before this date.",
+        "validUntil": "Empty: it does not expire. Shortening it ends the roles resting on it from the new end.",
+        "certificateNumber": "Optional. No two certifications share a number.",
+        "notes": "Optional, up to 240 characters."
+      },
+      "enum": {
+        "kind": {
+          "indigenous_trainer": "indigenous trainer"
+        }
+      },
+      "actions": {
+        "revoke": "Revoke"
+      }
+    },
+    "programme-staff": {
+      "label": "Programme staff",
+      "columns": {
+        "userId": "Person (login)",
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "staffRole": "Role",
+        "engagement": "Engagement",
+        "certificationId": "Certification",
+        "validFrom": "Valid from",
+        "validTo": "Valid to",
+        "revokedAt": "Revoked at",
+        "revokeReason": "Revoked because",
+        "reviewsSubmissions": "Reviews submissions"
+      },
+      "help": {
+        "cohortId": "Empty: every cohort of the programme. Otherwise a cohort of the chosen programme.",
+        "staffRole": "Only the role decides what the person may do.",
+        "engagement": "Staff or volunteer. A description only: a volunteer has exactly the access of her role.",
+        "certificationId": "Required for an indigenous trainer: her own certification, live on the start date.",
+        "validFrom": "Empty: today.",
+        "validTo": "Empty: no end date. Setting it removes the person's session duties after that date.",
+        "reviewsSubmissions": "This trainer reviews the assignment attempts of the role's programme, or of its cohort when one is set."
+      },
+      "enum": {
+        "staffRole": {
+          "trainer": "trainer",
+          "assistant_trainer": "assistant trainer",
+          "indigenous_trainer": "indigenous trainer",
+          "training_observer": "training observer",
+          "support": "support"
+        },
+        "engagement": {
+          "staff": "staff",
+          "volunteer": "volunteer"
+        }
+      },
+      "actions": {
+        "revoke": "Revoke"
+      }
+    },
+    "session-staff": {
+      "label": "Session staff",
+      "columns": {
+        "rttSessionId": "Session",
+        "programmeStaffId": "Programme role",
+        "responsibility": "Responsibility",
+        "assignedAt": "Assigned at",
+        "removedAt": "Removed at",
+        "removalReason": "Removed because"
+      },
+      "fields": {
+        "userId": "Person (login)"
+      },
+      "help": {
+        "programmeStaffId": "The person's role in the session's programme. The person is the role's.",
+        "userId": "Filled in from the programme role when you save.",
+        "responsibility": "What she does at this session; it must fit her role.",
+        "removalReason": "To remove this duty, give the reason here and save. A duty is never deleted: it stays as history."
+      },
+      "enum": {
+        "responsibility": {
+          "trainer": "trainer",
+          "assistant_trainer": "assistant trainer",
+          "training_observer": "training observer",
+          "support": "support"
+        }
+      }
+    },
+    "training-observations": {
+      "label": "Training observations",
+      "columns": {
+        "rttSessionId": "Session",
+        "observerSessionStaffId": "Observer",
+        "observedSessionStaffId": "Observed",
+        "status": "Status",
+        "submittedAt": "Submitted at",
+        "submittedByUserId": "Submitted by"
+      },
+      "enum": {
+        "status": {
+          "draft": "draft",
+          "submitted": "submitted"
+        }
+      }
+    },
+    "states": {
+      "label": "States",
+      "columns": {
+        "name": "State or Union Territory",
+        "code": "Code",
+        "createdAt": "Created"
+      },
+      "help": {
+        "code": "A short code, e.g. LA for Ladakh."
+      }
+    },
+    "ascend-participants": {
+      "label": "ASCEND participants",
+      "columns": {
+        "fullName": "Name",
+        "phone": "Phone",
+        "designation": "Designation",
+        "institutionKind": "Works at",
+        "schoolId": "School",
+        "institutionName": "Institution",
+        "zoneId": "Zone",
+        "districtId": "District",
+        "stateId": "State",
+        "active": "Active"
+      },
+      "fields": {
+        "hindiName": "Name in Hindi",
+        "userId": "Login account",
+        "designationDetail": "Designation detail",
+        "roleJoinedYear": "Year joined the role",
+        "expectedRetirementYear": "Expected retirement year",
+        "leadershipYears": "Years in leadership",
+        "preferredTrainingLanguage": "Training language"
+      },
+      "help": {
+        "phone": "With the country code, e.g. +919876543210. A 10-digit Indian mobile number is accepted and saved in that form.",
+        "userId": "Optional: a profile can exist before the person has a login.",
+        "institutionKind": "A school on the roster, a named institution (a DIET, an office), or none.",
+        "schoolId": "Only for a school on the roster. Picking one fills in its zone, district and State.",
+        "institutionName": "Only for a named institution, e.g. a DIET or an office.",
+        "zoneId": "Filled in from the school. Without a school, pick a zone to fill in its district and State.",
+        "districtId": "Filled in from the zone. Without a zone, pick a district to fill in its State.",
+        "stateId": "Filled in from the district.",
+        "designation": "Her position in her own words (Headmaster, ZEO, ZRP, Principal, DIET Coordinator ...). It never gives or limits access.",
+        "roleJoinedYear": "Not later than this year.",
+        "expectedRetirementYear": "Not before the year she joined the role.",
+        "leadershipYears": "From 0 to 60.",
+        "preferredTrainingLanguage": "Empty: not stated."
+      },
+      "enum": {
+        "institutionKind": {
+          "school": "a school on the roster",
+          "institution": "a named institution",
+          "na": "none"
+        },
+        "preferredTrainingLanguage": {
+          "en": "English",
+          "hi": "Hindi"
+        }
+      },
+      "actions": {
+        "open": "Open"
+      }
+    },
+    "assignments": {
+      "label": "Assignments",
+      "columns": {
+        "programmeId": "Programme",
+        "cohortId": "Cohort",
+        "phaseId": "Phase",
+        "kind": "Kind",
+        "title": "Title",
+        "instructions": "Instructions",
+        "dueOn": "Due on",
+        "requiresReview": "Needs review",
+        "requiredForCompletion": "Required for completion",
+        "active": "Open"
+      },
+      "help": {
+        "cohortId": "Leave blank to set it for every cohort of the programme.",
+        "requiresReview": "Off for a reflection: it is final once she sends it.",
+        "active": "Close a task instead of deleting it once anyone has attempted it."
+      },
+      "enum": {
+        "kind": {
+          "assignment": "assignment",
+          "reflection": "reflection",
+          "evidence_of_practice": "evidence of practice",
+          "capstone": "capstone"
         }
       }
     }
@@ -687,6 +1100,8 @@
   },
   "validation": {
     "activeObserver": "must be an active observer account",
+    "accountRole": "must be an account whose role is {roles}",
+    "accountDeleted": "that account was deleted",
     "phaseEndsBeforeStart": "A phase cannot end before it starts",
     "resourceSource": "Upload a PDF or give a web link.",
     "httpLink": "Must be an http:// or https:// link",
@@ -712,7 +1127,63 @@
     "absentNoMarks": "leave empty for a student marked absent",
     "quizScope": "choose an RTT subject or a school subject: one, not both",
     "quizSlug": "lowercase letters, digits and hyphens only, for example reading-1",
-    "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first"
+    "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first",
+    "phaseNotRtt": "must be one of RTT's phases",
+    "cohortEndsBeforeStart": "A cohort cannot end before it starts",
+    "cohortOfOtherProgramme": "That cohort belongs to {cohortProgramme}, not to the programme chosen here. Choose one of this programme's cohorts, or change the programme.",
+    "oneOpenEnrolment": "This person already has an open enrolment in this programme (cohort {cohort}). Withdraw or complete it first, then add this one.",
+    "enrolmentOnePerson": "Choose either a teacher or an ASCEND participant: an enrolment is for exactly one person.",
+    "enrolmentParticipantInRtt": "{programme} enrols teachers, not ASCEND participants. Choose the teacher instead.",
+    "enrolmentTeacherInTracking": "{programme} enrols ASCEND participants, not teachers. A teacher who leads a school joins through an ASCEND participant profile linked to her login.",
+    "enrolmentTeacherInactive": "This teacher's record is inactive, so she cannot have an open RTT enrolment. Reactivate the teacher first; her enrolment then reopens by itself.",
+    "enrolmentRttStays": "An RTT enrolment stays in RTT and with its teacher, so that an active teacher always has one. Withdraw it instead, and add a new enrolment for the other programme or person.",
+    "enrolmentOwnStatus": "This is your own enrolment: another administrator changes its status.",
+    "enrolmentOutcomeReason": "Write the reason for this outcome (or for correcting it) in Reason.",
+    "enrolmentOpenEnded": "An active or paused enrolment has no end date; a withdrawn, completed or not completed one needs the date it ended.",
+    "phaseRecordProgramme": "must be the enrolment's programme, {programme}. Leave it blank to use that.",
+    "phaseOfOtherProgramme": "must be a phase of the enrolment's programme, {programme}",
+    "phaseCompletedOn": "A completed phase needs the date it was completed; any other status has no date.",
+    "postingOpenOnPage": "A posting without an end year is the teacher's current school, so it cannot be added or re-opened here. Use Transfer or Correct the current school on the teacher's postings page (from the teacher's profile).",
+    "postingCurrentOnPage": "The current posting (no end year) must equal the teacher's current school. Its teacher, school and end year are changed on the teacher's postings page (Transfer or Correct the current school); only its start year and notes can be edited here.",
+    "postingEndsBeforeStart": "A posting cannot end before it starts",
+    "certificationEndsBeforeStart": "cannot be before the date certified",
+    "certificationNeedsTeacher": "An indigenous-trainer certification names the teacher record it was earned as.",
+    "certificationTeacherNotLogin": "This teacher record is not linked to the chosen login. Link the login on the teacher record first (Teachers, Login account), or choose the teacher record of this person.",
+    "staffEndsBeforeStart": "cannot be before the start date",
+    "staffNeedsCertification": "An indigenous trainer needs her own certification: choose it.",
+    "staffCertificationNotPersons": "This certification belongs to someone else. Choose one of this person's own.",
+    "staffCertificationNotLive": "This certification is not live on the role's start date: it must be awarded by then, not expired and not revoked.",
+    "staffReviewsRole": "Only a trainer or an indigenous trainer can review submissions.",
+    "dutyRemovalOnCreate": "A duty is removed after it exists: leave this empty when adding.",
+    "sessionRttNeedsSubject": "An RTT session names its subject.",
+    "sessionOtherNoSubject": "Only an RTT session has a subject: leave it empty for another programme's session.",
+    "sessionOtherNeedsCohort": "A session of any programme but RTT belongs to a cohort of that programme: choose one.",
+    "sessionRttNotInPerson": "RTT's online calendar shows synchronous, asynchronous, webinar and quiz sessions only: choose one of those, or use another programme for an in-person session.",
+    "sessionNotNewCancelled": "A new session cannot start cancelled: add it, then cancel it.",
+    "sessionCancelNeedsReason": "Say why the session is cancelled.",
+    "sessionPhaseOfOtherProgramme": "The phase must be a phase of {programme}, the programme chosen here.",
+    "phoneFormat": "Use a phone number with its country code, e.g. +919876543210. A 10-digit Indian mobile number is also accepted.",
+    "ascendNeedsSchool": "Choose the school this leader works at.",
+    "ascendNoSchool": "Leave the school empty: this leader's place of work is not a school on the roster.",
+    "ascendNeedsInstitutionName": "Type the name of the institution, e.g. a DIET or an office.",
+    "ascendNoInstitutionName": "Leave the institution name empty: it is only for a named institution.",
+    "ascendJoinedInFuture": "The year cannot be later than this year.",
+    "ascendRetirementBeforeJoined": "The expected retirement cannot be before the year the leader joined the role.",
+    "ascendDistrictNoState": "This district has no State yet. Set its State under Districts first.",
+    "assignmentPhaseOfOtherProgramme": "must be a phase of the task's programme",
+    "completionRuleNoItems": "Add at least one requirement before turning the rule on.",
+    "completionRuleSessionsNeedAttendance": "The rule lists sessions but its minimum attendance is 0. Set a percentage above 0, or remove the sessions.",
+    "completionRuleNoSessions": "This rule asks for attendance but lists no session. List a session, or set the minimum attendance to 0.",
+    "completionRuleOverlap": "Another active rule already completes these enrolments: {rule}",
+    "completionRuleLocked": "Turn the rule off to change its requirements",
+    "completionItemRuleActive": "The rule is on. Turn it off before changing its requirements.",
+    "completionItemOneKind": "Choose exactly one of Phase, Task or Session.",
+    "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
+    "completionItemRttPhase": "RTT does not record phases per enrolment",
+    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue."
+  },
+  "notice": {
+    "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
   },
   "zod": {
     "required": "Required",
@@ -748,12 +1219,111 @@
     "check": "a value is outside what this table allows",
     "format": "a value is not in the format this column needs",
     "tooLong": "a value is too long for its column",
-    "unknown": "the row could not be saved"
+    "unknown": "the row could not be saved",
+    "postingOverlap": "this teacher already has a posting that overlaps these years (two postings may share only the year of a move)",
+    "postingOneOpen": "this teacher already has a current posting (without an end year); change it on the teacher's postings page",
+    "postingYears": "the years are outside 1950-2100, or the end year is before the start year",
+    "certificationKind": "the certification kind is not one this system knows",
+    "certificationTeacher": "an indigenous-trainer certification needs the teacher record it was earned as",
+    "certificationDates": "the valid-until date is before the certified-on date",
+    "revokeNeedsReason": "a revoked record needs the reason",
+    "certificationLive": "this person already has a live certification of this kind; revoke it before recording another",
+    "certificationTeacherMatches": "the teacher record is not linked to the certified login",
+    "staffRoleUnknown": "the role is not one this system knows",
+    "staffEngagementUnknown": "the engagement must be staff or volunteer",
+    "staffNeedsCertification": "an indigenous trainer needs a certification",
+    "staffCertificationLive": "an indigenous trainer needs a live certification on the start date",
+    "staffStartsBeforeAward": "an indigenous-trainer role on this certification starts before the certification was awarded",
+    "staffDates": "the valid-to date is before the valid-from date",
+    "staffCohort": "the cohort is not one of the chosen programme's",
+    "staffCertificationPerson": "the certification and the role must be the same person's; a certification that a role rests on cannot be given to someone else",
+    "staffReviewsRole": "only a trainer or an indigenous trainer can review submissions",
+    "dutyUnknown": "the responsibility is not one this system knows",
+    "removalNeedsReason": "a removed duty needs the reason",
+    "dutyRolePerson": "a duty must be under a programme role of the same person; a role that duties rest on cannot be given to someone else",
+    "dutyAlreadyOnSession": "this person is already staffed on this session; remove that duty first",
+    "dutyRefused": "the duty is not valid: the person's programme role, the session and the duty do not fit",
+    "dutySessionCancelled": "the session is cancelled, so it takes no new duty",
+    "dutyOtherProgramme": "the role is in another programme than the session",
+    "dutyOtherCohort": "the role is for another cohort than the session's",
+    "dutyRoleNotLive": "the role is not live on the session date (it has not started, has ended or was revoked)",
+    "dutyDoesNotFit": "this duty does not fit the person's role (a trainer's role takes a trainer's duty, and so on)",
+    "dutyCertificationNotLive": "the indigenous trainer's certification is not live on the session date",
+    "dutyLoginInactive": "the person's login is not active",
+    "dutyKeepsRoleScheduled": "this change would leave a scheduled session duty invalid; remove that duty first",
+    "dutyKeepsSessionStaffed": "this change would leave a duty on the session invalid; adjust the staffing first",
+    "observationStatus": "the status must be draft or submitted",
+    "observationDistinct": "an observer cannot observe herself",
+    "observationSubmittedAt": "a submitted observation needs its submission time",
+    "observationPair": "this observer already has an observation of this person on the session",
+    "observationStaffed": "both people must be staffed on the session of the observation",
+    "observationRefused": "an observation is by the staffed training observer, of a trainer or assistant trainer on the same session",
+    "observationSubmitted": "a submitted observation cannot change",
+    "sessionShape": "an RTT session names its subject; a session of any other programme has no subject and belongs to a cohort",
+    "sessionStatus": "the status must be scheduled, held or cancelled",
+    "sessionCancel": "a session is cancelled with the time of cancellation recorded, and only then",
+    "sessionCohort": "the cohort is not one of the session's programme",
+    "sessionPhase": "the phase is not one of the session's programme",
+    "attendanceOneParticipant": "a mark is for one participant: a teacher or an enrolment, not both and not neither",
+    "attendanceMinutes": "minutes attended must be between 0 and 1440",
+    "attendanceEnrolmentTwice": "this enrolment already has a mark for this session",
+    "attendanceRefused": "the mark does not fit the session: an RTT mark is for a teacher, any other for an enrolment in the session's cohort",
+    "attendanceSessionCancelled": "the session is cancelled, so it takes no new mark",
+    "attendanceRttTeacher": "an RTT session is marked for teachers",
+    "attendanceEnrolmentCohort": "a mark on this session is for an enrolment in the session's cohort",
+    "attendanceSessionHasMarks": "this change would leave attendance marks on the session that no longer fit it; remove those marks first",
+    "attendanceEnrolmentHasMarks": "this change would leave attendance marks of this enrolment on sessions of another cohort; remove those marks first",
+    "enrolmentHasAttempts": "this enrolment has attempts at tasks of its cohort, so it cannot move to another cohort",
+    "assignmentKeepsRules": "this task already has attempts, so its Needs review, Cohort and Programme cannot change; close it (switch Open off) and set a new task",
+    "enrolmentHasRecords": "this enrolment already has records, so it cannot be changed to another person; enrol the other person separately",
+    "participantShape": "where the leader works must match its kind: a school, a named institution, or neither",
+    "participantPlace": "the zone needs its district, and the district its State",
+    "participantYears": "the years are outside 1950-2100, the retirement year is before the year joined, or the years in leadership are outside 0-60",
+    "participantLanguage": "the training language must be English or Hindi",
+    "participantDesignation": "the designation must be 1 to 120 characters, with no spaces at the start or end",
+    "participantKind": "where the leader works must be a school, an institution or none",
+    "participantLoginTaken": "this login is already linked to another ASCEND profile",
+    "participantSchoolZone": "the school is not in the chosen zone",
+    "participantZoneDistrict": "the zone is not in the chosen district; a zone that profiles use cannot move to another district",
+    "participantDistrictState": "the district is not in the chosen State; a district that profiles use cannot move to another State",
+    "consentStatus": "the consent status is not one this system knows",
+    "consentReviewed": "a verified or rejected consent needs the review time",
+    "consentWithdrawn": "a withdrawn consent needs the withdrawal time",
+    "consentErased": "an erased consent is recorded with the erasure time, and only then",
+    "consentCurrent": "this participant already has a current consent for this programme; supersede it first",
+    "consentSupersedes": "the consent it supersedes is not there",
+    "consentFileUsed": "this file is already another consent form",
+    "enrolmentParticipant": "an enrolment is for exactly one person: a teacher or an ASCEND participant",
+    "enrolmentParticipantCohort": "this participant is already enrolled in this cohort",
+    "enrolmentParticipantOpen": "this participant already has an open enrolment in this programme",
+    "completionRttCycle": "an RTT cycle rule cannot close enrolments: RTT is continuing, so a cycle only records that it was completed",
+    "completionRuleLabel": "this programme already has a completion rule with this name",
+    "completionRulePct": "the minimum attendance must be between 0 and 100",
+    "completionItemOneKind": "a requirement is exactly one of a phase, a task or a session",
+    "completionItemTwice": "this rule already lists that requirement",
+    "completionItemLink": "A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first.",
+    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted"
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
     "cycleFieldLocked": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\": its {field, select, teacherId {teacher} kind {kind} other {observer}} can no longer be changed.",
-    "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it."
+    "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it.",
+    "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first.",
+    "programmeRttFixed": "RTT is built into the system: its code and workflow cannot be changed.",
+    "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
+    "programmeWorkflowInUse": "This programme has {count, plural, one {# enrolment} other {# enrolments}}, so its workflow cannot be changed: they were set up under the workflow it has now.",
+    "enrolmentHasPhases": "This enrolment has {count, plural, one {# phase record} other {# phase records}}. Delete {count, plural, one {it} other {them}} first, under Enrolment phases, so each removal is recorded.",
+    "enrolmentRttActiveTeacher": "An active teacher always has an RTT enrolment, so this one cannot be deleted. Withdraw it instead, or deactivate the teacher.",
+    "enrolmentRttClosedKept": "An active teacher always keeps an RTT enrolment, so a closed one of hers is deleted only while she has an open one. Set another of her RTT enrolments to active first, or deactivate the teacher.",
+    "postingOpen": "This is the teacher's current posting, so it cannot be deleted here. Use Transfer on the teacher's postings page to end it, or Correct the current school if it is wrong.",
+    "certificationUndeletable": "A certification is evidence and is not deleted. To end it, use Revoke beside it, with a reason.",
+    "certificationRevoked": "This certification was revoked, so it is history and is not edited. Record a new certification if the person is certified again.",
+    "staffRoleRevoked": "This role was revoked, so it is history and is not edited. Add a new role if the person serves again.",
+    "staffRoleUndeletable": "A programme role is a record of who served and is not deleted. To end it, use Revoke beside it, with a reason.",
+    "dutyUndeletable": "A session duty is never deleted. To remove it, edit the row and give the removal reason: the duty stays as history.",
+    "dutyRemoved": "This duty was removed, so it is history and is not edited. Add a new duty if the person serves at the session again.",
+    "dutyKeepsPlace": "A duty keeps its session, role and responsibility. To change one, remove this duty (give a removal reason) and add another.",
+    "assignmentHasAttempts": "{count, plural, one {Someone has attempted this task, so it is kept} other {# attempts were made at this task, so it is kept}}. Close it instead (Open off)."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",
@@ -761,11 +1331,22 @@
     "deletedAccount": "{label} (deleted account)",
     "wrongRole": "{label} (not a {roles} account)",
     "roleNoun": {
+      "member": "member",
       "teacher": "teacher",
       "observer": "observer",
       "mentor": "mentor",
       "programme_admin": "programme_admin",
       "super_admin": "super_admin"
+    },
+    "certificationKind": {
+      "indigenous_trainer": "indigenous trainer"
+    },
+    "staffRole": {
+      "trainer": "trainer",
+      "assistant_trainer": "assistant trainer",
+      "indigenous_trainer": "indigenous trainer",
+      "training_observer": "training observer",
+      "support": "support"
     }
   },
   "import": {
@@ -784,7 +1365,8 @@
       "UndetectableDelimiter": "Unable to auto-detect delimiting character; defaulted to {delimiter}",
       "TooFewFields": "Too few fields: expected {expected} fields but parsed {parsed}",
       "TooManyFields": "Too many fields: expected {expected} fields but parsed {parsed}"
-    }
+    },
+    "disabled": "This table does not take a CSV import. Add its rows one at a time."
   },
   "forms": {
     "title": "Programme forms",
@@ -924,6 +1506,7 @@
       "empty": "Nobody has opened this package yet.",
       "notCounted": "not counted",
       "role": {
+        "member": "member",
         "teacher": "teacher",
         "observer": "observer",
         "mentor": "mentor",
@@ -1089,7 +1672,8 @@
       "rubric_criteria": "rubric criteria",
       "quiz_attempts": "learners' quiz attempts",
       "quiz_questions": "quiz questions",
-      "quiz_submissions": "learners' quiz results"
+      "quiz_submissions": "learners' quiz results",
+      "teacher_postings": "teachers' posting histories"
     },
     "unlinks": {
       "teachers": {
@@ -1099,7 +1683,7 @@
         "school_id": "account requests naming it"
       },
       "course_outlines": {
-        "owner_teacher_id": "her lesson plans (left with no owner)"
+        "owner_teacher_id": "her lesson plans sent for approval (left with no owner)"
       },
       "rtt_sessions": {
         "rtt_module_id": "RTT sessions on it"
@@ -1123,7 +1707,13 @@
       },
       "quizzes": {
         "grading_scale_id": "quizzes graded on it (they fall back to the default scale)"
+      },
+      "certifications": {
+        "source_enrolment_id": "certifications earned through it"
       }
+    },
+    "triggers": {
+      "unsentPlans": "the lesson plans she never sent, with their lessons"
     },
     "separator": "; "
   }

@@ -42,7 +42,11 @@ export type ClassLink = {
   subjectId: string | null;
 };
 
-/** Her classes, lowest grade first. */
+/**
+ * Her classes at her CURRENT school, lowest grade first. A link to a class at a
+ * school she has left (a transfer, spec 172 RT-07) no longer counts: her old
+ * school's classes and students drop out of her views.
+ */
 export async function myClassLinks(db: Db, teacherId: string): Promise<ClassLink[]> {
   return db
     .select({
@@ -56,18 +60,21 @@ export async function myClassLinks(db: Db, teacherId: string): Promise<ClassLink
     })
     .from(teacherClasses)
     .innerJoin(classes, eq(classes.id, teacherClasses.classId))
+    .innerJoin(teachers, and(eq(teachers.id, teacherClasses.teacherId), eq(teachers.schoolId, classes.schoolId)))
     .where(eq(teacherClasses.teacherId, teacherId))
     .orderBy(asc(classes.grade), asc(teacherClasses.section));
 }
 
 /**
- * Does she teach this class (and section)? A link with no section covers the
- * whole grade; a link to section A covers section A only.
+ * Does she teach this class (and section), at her current school? A link with
+ * no section covers the whole grade; a link to section A covers section A only.
  */
 export async function teachesClass(db: Db, teacherId: string, classId: string, section: string | null = null): Promise<boolean> {
   const links = await db
     .select({ section: teacherClasses.section })
     .from(teacherClasses)
+    .innerJoin(classes, eq(classes.id, teacherClasses.classId))
+    .innerJoin(teachers, and(eq(teachers.id, teacherClasses.teacherId), eq(teachers.schoolId, classes.schoolId)))
     .where(and(eq(teacherClasses.teacherId, teacherId), eq(teacherClasses.classId, classId)));
   return links.some((l) => l.section == null || (section != null && l.section === section));
 }
@@ -85,7 +92,7 @@ export async function roster(db: Db, classId: string, section: string | null = n
         section ? or(eq(learners.section, section), isNull(learners.section)) : undefined,
       ),
     )
-    .orderBy(asc(learners.rollNumber), asc(learners.name));
+    .orderBy(asc(learners.rollNumber), asc(learners.name), asc(learners.section), asc(learners.id));
 }
 
 /** Is this her session / lesson plan / assessment? */

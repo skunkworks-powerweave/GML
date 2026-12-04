@@ -9,6 +9,8 @@ type Person = { id: string; name: string };
 
 // Labels are admin.client.roles.<value>.
 const ROLE_OPTIONS: { value: RoleName; adminOnly?: boolean }[] = [
+  // spec 172: a trainer, observer of training, volunteer or ASCEND participant; their duties are granted as rows.
+  { value: "member" },
   { value: "teacher" },
   { value: "observer" },
   { value: "mentor" },
@@ -49,12 +51,21 @@ export function CreateUserForm({
   unlinkedTeachers: Person[];
   unlinkedMentors: Person[];
 }) {
-  const [state, formAction, pending] = useActionState<UserActionState | undefined, FormData>(
-    createUserAction,
-    undefined,
-  );
   const [password, setPassword] = useState("");
   const [linkKind, setLinkKind] = useState<"" | "teacher" | "mentor">("");
+  const [state, formAction, pending] = useActionState<UserActionState | undefined, FormData>(
+    async (prev, formData) => {
+      const next = await createUserAction(prev, formData);
+      // React's reset after the action clears only the uncontrolled fields; without
+      // this the next account silently got the same starting password (WT-04).
+      if (next.ok) {
+        setPassword("");
+        setLinkKind("");
+      }
+      return next;
+    },
+    undefined,
+  );
   const t = useTranslations("admin.client");
 
   // The list is filtered here for convenience only. The action re-checks what
@@ -179,9 +190,10 @@ export function CreateUserForm({
             padding: "9px 16px",
             borderRadius: "var(--r-2, 8px)",
             border: "none",
-            background: "var(--ink)",
-            color: "var(--paper)",
-            fontSize: 13,
+            background: "var(--teal)",
+            color: "#ffffff",
+            fontSize: 14,
+            fontWeight: 600,
             cursor: pending ? "default" : "pointer",
             opacity: pending ? 0.6 : 1,
           }}

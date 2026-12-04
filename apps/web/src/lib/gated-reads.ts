@@ -25,6 +25,7 @@
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { mentorPairings, mentors, observationCycles, teachers } from "@gml/db/schema";
 import { DENY_ALL, type Db, type MentorshipAccess, type ObservationAccess } from "./visibility";
+import { lastHeldMeetingAt } from "./mentor-meetings";
 
 /** `base AND where`, where an absent `where` (admin) adds nothing. */
 function scoped(base: SQL | undefined, where: SQL | undefined): SQL | undefined {
@@ -69,7 +70,7 @@ export async function teacherPairingHistory(
       startedAt: mentorPairings.startedAt,
       currentQuarter: mentorPairings.currentQuarter,
       meetingsCount: mentorPairings.meetingsCount,
-      lastMeetingAt: mentorPairings.lastMeetingAt,
+      lastMeetingAt: lastHeldMeetingAt,
       mentorId: mentors.id,
       mentorName: mentors.name,
       mentorHindi: mentors.hindiName,
@@ -101,7 +102,7 @@ export async function mentorRoster(
       status: mentorPairings.status,
       currentQuarter: mentorPairings.currentQuarter,
       meetingsCount: mentorPairings.meetingsCount,
-      lastMeetingAt: mentorPairings.lastMeetingAt,
+      lastMeetingAt: lastHeldMeetingAt,
       startedAt: mentorPairings.startedAt,
       endedAt: mentorPairings.endedAt,
       teacherId: mentorPairings.teacherId,

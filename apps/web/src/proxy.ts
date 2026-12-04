@@ -55,10 +55,11 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { hasAnyRole, isRoleName, type RoleName } from "@gml/shared/auth/roles";
+import { LEGACY_ROLES, hasAnyRole, isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { buildCsp } from "@/lib/csp";
 import { boundSessionCookie, isSecureOrigin, sessionCookieOptions } from "@/lib/supabase/cookies";
 import { mustChangePassword } from "@/lib/password-policy";
+import { actorStatus } from "@/auth";
 
 type PolicyRule = {
   prefix: string;
@@ -69,29 +70,37 @@ type PolicyRule = {
 // Every authenticated segment is listed, not just the six that used to be.
 // These duplicate the (authenticated) layout's own check on purpose: the layout
 // remains the authority, this is the cheap early exit.
+// The legacy surfaces admit the five pre-spec-172 roles only (spec 172, F1-03):
+// a later role (member) is sent to /forbidden here, before any page runs.
+const LEGACY: RoleName[] = [...LEGACY_ROLES];
+
 const POLICIES: PolicyRule[] = [
   { prefix: "/admin", roles: ["programme_admin", "super_admin"] },
   { prefix: "/progress", roles: ["programme_admin", "super_admin"] },
   { prefix: "/dashboard", loggedIn: true },
-  { prefix: "/observation", loggedIn: true },
-  { prefix: "/rtt", loggedIn: true },
-  { prefix: "/mentorship", loggedIn: true },
-  { prefix: "/gate", loggedIn: true },
-  { prefix: "/videos", loggedIn: true },
-  { prefix: "/forms", loggedIn: true },
-  { prefix: "/quizzes", loggedIn: true },
-  { prefix: "/scorm", loggedIn: true },
-  { prefix: "/repo", loggedIn: true },
+  { prefix: "/observation", roles: LEGACY },
+  { prefix: "/rtt", roles: LEGACY },
+  { prefix: "/mentorship", roles: LEGACY },
+  { prefix: "/gate", roles: LEGACY },
+  { prefix: "/videos", roles: LEGACY },
+  { prefix: "/forms", roles: LEGACY },
+  { prefix: "/quizzes", roles: LEGACY },
+  { prefix: "/scorm", roles: LEGACY },
+  { prefix: "/repo", roles: LEGACY },
   { prefix: "/settings", loggedIn: true },
-  { prefix: "/uploads", loggedIn: true },
+  { prefix: "/uploads", roles: LEGACY },
   { prefix: "/inbox", loggedIn: true },
   { prefix: "/menu", loggedIn: true },
   { prefix: "/approvals", loggedIn: true },
   // Without these two the must-change-password redirect below never ran on
   // them (it applies only to a matched policy): an account created with an
   // initial password could keep records before choosing its own.
-  { prefix: "/teaching", loggedIn: true },
+  { prefix: "/teaching", roles: LEGACY },
   { prefix: "/attendance", loggedIn: true },
+  // Any login: the page lists only its own live duties (spec 172, RT-18).
+  { prefix: "/training", loggedIn: true },
+  // Any login: the pages show only her own participant record, or 404 (spec 172, AS-08).
+  { prefix: "/programmes", loggedIn: true },
   // PUBLIC, and so deliberately absent: /login (and /login/*), /auth/*, and
   // /request-account -- "Request an account" is for someone with no login yet.
   // A path with no rule here passes straight through (matchPolicy below).
@@ -199,7 +208,11 @@ function carryCookies(from: NextResponse, to: NextResponse): NextResponse {
 
 export default async function proxy(request: NextRequest) {
   const nonce = makeNonce();
-  const csp = buildCsp(nonce);
+  // Is the site served over https? The CSP's upgrade-insecure-requests and the
+  // session cookie's Secure attribute follow the same answer (lib/csp.ts,
+  // lib/supabase/cookies.ts).
+  const secure = isSecureOrigin(process.env.APP_URL, request.headers.get("x-forwarded-proto"));
+  const csp = buildCsp(nonce, secure);
 
   /**
    * Every response this function returns is built here.
@@ -234,7 +247,6 @@ export default async function proxy(request: NextRequest) {
 
   // The refreshed session is written with the same attributes sign-in used
   // (Secure behind https, bounded Max-Age); see lib/supabase/cookies.ts.
-  const secure = isSecureOrigin(process.env.APP_URL, request.headers.get("x-forwarded-proto"));
   const supabase = createServerClient(url, key, {
     cookieOptions: sessionCookieOptions(secure),
     cookies: {
@@ -253,6 +265,7 @@ export default async function proxy(request: NextRequest) {
   // signs ES256, so there is no network hop) and rotates the token when it is
   // near expiry. Calling it is what makes job 1 happen; the claims are a bonus.
   let role: unknown;
+  let userId: unknown;
   let signedIn = false;
   let mustChange = false;
   try {
@@ -261,6 +274,7 @@ export default async function proxy(request: NextRequest) {
       signedIn = true;
       const claims = data.claims as unknown as Record<string, unknown>;
       role = claims.user_role;
+      userId = claims.sub;
       mustChange = mustChangePassword(claims.app_metadata);
     }
   } catch {
@@ -270,6 +284,19 @@ export default async function proxy(request: NextRequest) {
   const { nextUrl } = request;
   const policy = matchPolicy(nextUrl.pathname);
   if (!policy) return response;
+
+  // A Server Action (a form sent from a page that was already open) carries
+  // Next-Action, and must not be refused the way a page view is. Rewritten to
+  // /forbidden or redirected to /login, it arrives at a page that has no such
+  // action, and Next 16 forwards it with a fetch to the page that has it -- here
+  // again, refused again, with no end: one click from a stale page opened
+  // thousands of connections to this server for five minutes (UAT LC-D2).
+  // Instead tell the client router where to go, as an action's own redirect()
+  // does (x-action-redirect); the page load that follows meets the rules below
+  // like any other.
+  const isAction = request.headers.has("next-action");
+  const sendAction = (target: URL, status: number) =>
+    carryCookies(response, new NextResponse(null, { status, headers: { "x-action-redirect": `${target.pathname}${target.search};replace` } }));
 
   // Spec 150 -- the 401-vs-403 split. Preserved verbatim across the move from
   // Auth.js to Supabase: only the way the session is established changed.
@@ -287,6 +314,7 @@ export default async function proxy(request: NextRequest) {
     target.search = "";
     target.searchParams.set("from", nextUrl.pathname + (nextUrl.search ?? ""));
     target.searchParams.set("next", nextUrl.pathname);
+    if (isAction) return sendAction(target, 401);
     return carryCookies(response, NextResponse.redirect(target));
   }
 
@@ -300,14 +328,30 @@ export default async function proxy(request: NextRequest) {
     const target = nextUrl.clone();
     target.pathname = "/settings";
     target.search = "?password=required";
+    if (isAction) return sendAction(target, 403);
     return carryCookies(response, NextResponse.redirect(target));
+  }
+
+  // The token's role is the one stored when it was minted (up to an hour ago).
+  // A teacher or mentor whose own record is inactive but who still holds a
+  // programme role or an active ASCEND profile is a "member" now (BQ-20,
+  // auth.ts), as is one an admin has re-roled since, and the legacy prefixes
+  // admit no member, so ask which she is -- pages that leave this check to the
+  // proxy would otherwise serve her. A locked login (null) is left to the
+  // page's own auth(), which sends it to /login as it always did.
+  let effectiveRole: RoleName = role;
+  if (policy.roles && (role === "teacher" || role === "mentor") && typeof userId === "string") {
+    const status = await actorStatus(userId);
+    if (status) effectiveRole = status.role;
   }
 
   // 403: authenticated but under-privileged. Rewrite (not redirect) so the URL
   // bar still shows the attempted path, with an explicit 403 status so curl,
   // fetch and monitoring probes see the right code without scraping the body --
   // a default rewrite would return 200.
-  if (policy.roles && !hasAnyRole(role, policy.roles)) {
+  if (policy.roles && !hasAnyRole(effectiveRole, policy.roles)) {
+    // Back to the page itself: reloaded, it gets the 403 view below.
+    if (isAction) return sendAction(nextUrl, 403);
     const target = nextUrl.clone();
     target.pathname = "/forbidden";
     target.search = "";

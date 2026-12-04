@@ -7,7 +7,8 @@
 // both, a mentor and an observer neither, a teacher not the page at all.
 // Decisions: approve, request changes (comment required), reject, twice
 // (refused), by a teacher (refused), and an account request cannot be sent
-// back for changes.
+// back for changes. A member who reviews submissions (spec 172, AP-E) opens
+// neither request (404); her own pages are approvals-trainer-review.test.ts.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -223,6 +224,13 @@ test("a request page is 404 to anyone who may not decide it, and the pages speak
       as(w.mentor, "mentor");
       assert.deepEqual(await open(w.requestApproval), { kind: "notFound" }, "a mentor does not decide account requests");
       assert.deepEqual(await open(w.sessionApproval), { kind: "notFound" }, "nor sessions");
+      // A member who reviews submissions (spec 172, AP-E) decides attempts and nothing else.
+      const reviewer = await f.user("member", "rv");
+      const programme = await f.row("programmes", { code: `Q${w.t.slice(-22)}`, name: `Queue ${w.t}`, workflow: "tracking" });
+      await f.row("programme_staff", { user_id: reviewer, programme_id: programme, staff_role: "trainer", reviews_submissions: true });
+      as(reviewer, "member");
+      assert.deepEqual(await open(w.requestApproval), { kind: "notFound" }, "a reviewer does not decide account requests");
+      assert.deepEqual(await open(w.sessionApproval), { kind: "notFound" }, "nor sessions");
       as(w.teacherUser, "teacher");
       assert.deepEqual(await open(w.sessionApproval), { kind: "redirect", location: "/forbidden" }, "not even her own");
       as(w.padmin, "programme_admin");
@@ -256,6 +264,70 @@ test("a request page is 404 to anyone who may not decide it, and the pages speak
       assert.deepEqual(await phoneLayoutIssues(phoneRequest), [], "/approvals/[id] at phone width");
     } finally {
       request.cookies = {};
+      request.locale = "en";
+      signIn(null);
+      await f.cleanup();
+    }
+  });
+});
+
+test("a request she sent herself is not in her queue; its page says why, in words, and the action refuses it", { skip }, async () => {
+  const { decideAction } = await actions();
+  const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+  const sentence = (locale: "en" | "hi" | "bo") => (loadMessages(locale) as any).approvals.actions.own_request as string;
+  await withClient(async (c) => {
+    const f = fixture(c, tag("ao"));
+    try {
+      const w = await world(f, tag("aow"));
+      const sadmin = await f.user("super_admin", "sa");
+      // The programme admin is also the session's submitter (a teacher made an admin since).
+      await c.query(`UPDATE approvals SET submitted_by_user_id = $1 WHERE id = $2`, [w.padmin, w.sessionApproval]);
+      const lib = await import("../../apps/web/src/lib/approvals/index.ts");
+      const { db } = await import("@gml/db");
+      const { default: ApprovalsPage } = await queuePage();
+      const { default: RequestPage } = await requestPage();
+      as(w.padmin, "programme_admin");
+
+      // Not waiting on her: left out of the pending list (the badge counts the same list)...
+      const pending = async (id: string, role: string) => new Set((await lib.listApprovals(db as never, { id, role }, { limit: 1000 })).map((e) => e.id));
+      assert.equal((await pending(w.padmin, "programme_admin")).has(w.sessionApproval), false);
+      assert.equal((await pending(w.padmin, "programme_admin")).has(w.requestApproval), true, "a request nobody sent is still hers");
+      assert.equal((await pending(sadmin, "super_admin")).has(w.sessionApproval), true, "and another approver has it");
+
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const queue = await render(await ApprovalsPage({ searchParams: Promise.resolve({}) }));
+        assert.ok(!queue.includes(`href="/approvals/${w.sessionApproval}"`), `${locale}: not on her queue`);
+        assert.ok(!queue.includes(sentence(locale)), `${locale}: and no card says she cannot decide it`);
+        assert.match(queue, /name="decision"/, `${locale}: the other request is still hers to decide`);
+
+        const page = await render(await RequestPage({ params: Promise.resolve({ id: w.sessionApproval }) }));
+        assert.ok(page.includes(sentence(locale)), `${locale}: the request page says it too`);
+        assert.doesNotMatch(page, /name="decision"/, `${locale}: with no decision form`);
+      }
+
+      // A posted decision is refused by the action, in her language, and nothing moves.
+      for (const locale of ["en", "hi", "bo"] as const) {
+        request.locale = locale;
+        const refused = await decideAction(undefined, form({ approvalId: w.sessionApproval, decision: "approved", comment: "" }));
+        assert.equal(refused.error, sentence(locale), locale);
+        assert.equal(refused.decided, undefined);
+      }
+      request.locale = "en";
+      assert.deepEqual(
+        (await c.query(`SELECT status FROM approvals WHERE id = $1`, [w.sessionApproval])).rows,
+        [{ status: "pending" }],
+      );
+      assert.equal((await c.query(`SELECT approval_status FROM sessions WHERE id = $1`, [w.sessionId])).rows[0].approval_status, "pending");
+
+      // Another approver decides it as before.
+      as(sadmin, "super_admin");
+      const ok = await decideAction(undefined, form({ approvalId: w.sessionApproval, decision: "approved", comment: "" }));
+      assert.equal(ok.decided, "approved", JSON.stringify(ok));
+      // Once decided it is history, which lists every request: hers included.
+      const history = await lib.listApprovals(db as never, { id: w.padmin, role: "programme_admin" }, { status: "approved", limit: 1000 });
+      assert.ok(history.some((e) => e.id === w.sessionApproval), "the decided request is in her Approved tab");
+    } finally {
       request.locale = "en";
       signIn(null);
       await f.cleanup();

@@ -30,7 +30,7 @@ export function MarkChoice({
   return (
     <>
       {options.map((o) => (
-        <label key={o.value} style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: 13, minHeight: 32 }}>
+        <label key={o.value} className="mark-choice" data-mark={o.value}>
           <input type="radio" name={name} value={o.value} defaultChecked={picked === o.value} onChange={() => setPicked(o.value)} required />
           {o.label}
         </label>

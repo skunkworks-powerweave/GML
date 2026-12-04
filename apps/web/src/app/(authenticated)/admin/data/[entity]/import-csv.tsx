@@ -162,7 +162,7 @@ export function ImportCsv({
         type="button"
         data-testid="import-csv-open"
         onClick={() => setOpen(true)}
-        className="rounded-md border border-neutral-300 bg-white px-2 py-1 hover:border-neutral-400"
+        className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-3 text-[13.5px] font-semibold text-neutral-800 hover:border-neutral-400"
         title={t("importCsv.openTitle", { entity: entityLabel })}
       >
         {t("importCsv.open")}
@@ -279,7 +279,7 @@ export function ImportCsv({
           onClick={onImport}
           disabled={!csv || busy}
           data-testid="import-csv-submit"
-          className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-40"
+          className="rounded-md border border-teal bg-teal px-3 py-1 text-xs text-white disabled:opacity-40"
         >
           {busy ? t("importCsv.importing") : t("importCsv.submit", { count: rowCount, n: String(rowCount) })}
         </button>

@@ -66,6 +66,16 @@ sized to fit 15 exactly:
 the app more, raise the pool size in the dashboard first, then
 `APP_DB_POOL_MAX`.
 
+These numbers are per **process**: `@gml/db` keeps one pool per process
+however many copies of it the Next.js build loads (until 9 Oct 2026 each copy
+had its own, and the app exceeded its 8). With no headroom in the table, a
+deploy can still find the pooler full for a moment while the old release is
+serving. `deploy.sh` then waits and retries its database steps
+(`DB_BUSY_ATTEMPTS`, default 6, `DB_BUSY_WAIT_SECONDS` apart, default 20) and
+fails only if the pooler stays full, or for any other reason at once. For a
+margin, raise the pool size in the dashboard (a 60-connection compute can
+take 25 to 30).
+
 ### 2.2 Manual dashboard steps
 
 None has a SQL equivalent. The application does not work without the first,
@@ -371,8 +381,11 @@ bash scripts/preflight.sh   # read-only; exits non-zero on a blocking failure
 
 **Run `preflight.sh` yourself, and fix every FAIL before deploying.** It is the
 only thing that checks the host toolchain, the pooler port (§10), the Storage
-upload limit (§2.2c), that the `DOMAIN` A record points at *this* instance, and
-that ports 80 and 443 are free. `deploy.sh` does **not** run it: it fails when
+upload limit (§2.2c), that the `DOMAIN` A record points at *this* instance,
+that `APP_URL`, when set, is an `https://` origin on a public `DOMAIN` (it
+decides the session cookie's Secure flag and the CSP's
+`upgrade-insecure-requests`; spec 172, 174e2ea), and that ports 80 and 443 are
+free. `deploy.sh` does **not** run it: it fails when
 80 and 443 are already bound, which is true of every later deploy.
 
 `deploy.sh` runs: host-toolchain and `.env` checks → the SM-5 restore-drill
@@ -394,7 +407,9 @@ The failure is in the acceptance checks, not the rollout.
 **Before the second deploy, prove the backups work:** install the backup tools
 and run `bash scripts/backup.sh && bash scripts/restore.sh` once by hand (§7).
 From the second deploy on, `deploy.sh` refuses to run without a passing restore
-drill less than 30 days old.
+drill less than 30 days old. A deploy that finds no passing drill from the last
+7 days runs the database backup and the drill itself first (§7, "The deploy
+runs the drill when one is due"), with the same tools.
 
 **Write down the section-gate passwords the seed prints.** They are shown once;
 only the hash is stored. You can rotate them later at `/admin/gates`.
@@ -454,12 +469,16 @@ That is a **dry run** — it lists every cycle, pairing, teacher, mentor and
 school it would remove, and every candidate it would keep and why, and changes
 nothing. Under the list it counts the unsubmitted observation templates that
 go with the removed cycles (the three the seed hangs on `OBS-2026-001`), and
-the sessions and course outlines that stay but lose their link to a removed
-cycle or teacher. Read the list before adding `--apply` to commit, which runs
-in a single transaction, removes exactly what the list names, and writes one
-`demo_data.purged` row to the audit log naming it. If a draft, a classroom
-session, an RTT mark, a class or a learner is entered on one of the listed rows
-while it runs, it stops and removes nothing.
+the lesson plans a removed teacher never sent for approval, with their
+lessons: a teacher's delete takes those with her (`_post/028`), since a plan
+with no owner would be the programme's, readable by all staff. It also counts
+what stays but loses its link: sessions on a removed cycle or on a lesson of
+one of those unsent plans, and the plans a removed teacher sent for approval,
+which stay with no owner. Read the list before adding `--apply` to commit,
+which runs in a single transaction, removes exactly what the list names and
+counts, and writes one `demo_data.purged` row to the audit log naming it. If a
+draft, a classroom session, an RTT mark, a class or a learner is entered on one
+of the listed rows while it runs, it stops and removes nothing.
 
 Three things it does deliberately:
 
@@ -580,6 +599,11 @@ re-running `docker compose run --rm --no-deps migrate` will not repeat them
 ./scripts/rollback.sh
 ```
 
+**Check the rollback floors first.** `rollback.sh` accepts any `:previous`
+image, but once data that a newer migration introduced exists, an older image
+must not serve it: the list (0045, 0047, 0050, 0051) is in
+`specs/172-programme-foundation/release-runbook.md`, "If something goes wrong".
+
 Restarts `app` and `worker` from the `:previous` image, leaving running any
 service the last release did not change. It asks for confirmation, and refuses
 when every `:previous` is the image already running -- nothing would change.
@@ -608,8 +632,12 @@ Healthy output:
 
 ```json
 { "ok": true, "app": true, "db": true, "storage": true, "migrations": true,
-  "migrationsApplied": 25, "migrationsExpected": 25 }
+  "migrationsApplied": 52, "migrationsExpected": 52, "whatsapp": "off",
+  "ts": "2026-12-04T10:00:00.000Z" }
 ```
+
+`whatsapp` is `off`, `partial` or `on` and is not part of `ok`. With
+`HEALTH_DEBUG=1` the body also carries a `details` object.
 
 `/api/health` returns **503** when anything is false. It used to return 200 with
 `ok:false`, which meant the Docker healthcheck and the deploy script both called
@@ -639,6 +667,23 @@ then refuses to mint tokens), ends the user's sessions on every device, and bans
 the auth user so the correct password no longer works. Residual access is the
 access token already in their browser — hence §2.2b. Demoting an administrator
 also ends their sessions, and their admin access stops at once.
+
+### Consent forms: the retention gate (spec 172, AP-G)
+
+**Do not set `CONSENT_ORIGINAL_DELETION`** until GML's formal retention policy
+and a privacy and legal review (DPDP Act 2023) have approved deleting original
+consent forms, in writing. It ships commented out in `.env.example`, and
+`docker-compose.yml` passes it to the app with an empty default, which is off:
+`/admin/programmes/consent/retention` then only reports which originals would
+be due (90 days after participation ends), and no code path deletes one. After
+the approval, IT sets `CONSENT_ORIGINAL_DELETION=enabled` in `.env`, names the
+approval in the change request and runs `./scripts/deploy.sh`; a super admin
+then deletes due originals by hand, at most 100 at a time. Nothing runs on a
+schedule. Every deletion run also needs the matching objects removed from the
+DR bucket. Exporting participants' data to CSV or Excel does not remove the
+privacy duties that come with it: a download is still personal data, and the
+retention deletion does not reach it. The runbook is docs/operations.md,
+"Consent form retention".
 
 ### Logs
 
@@ -831,9 +876,27 @@ under `$BACKUP_S3_BUCKET/storage/`.
 4. Re-run the dashboard steps in §2.2 — **hooks and settings are not in the
    dump.**
 5. Point `DATABASE_URL` and the Supabase keys at the restored project, redeploy.
-   The redeploy's migrate step re-grants what `--no-acl` dropped
-   (`_post/always/002_privileges.sql`: GoTrue's EXECUTE on the access-token
-   hook, `authenticated`'s access to the upload check, the audit_log revokes).
+   `--no-acl` drops every grant and every revoke, and the restored migration
+   ledger says the files that made them have run, so migrate does not run them
+   again. Its every-deploy lane puts them back: `_post/always/001` shuts every
+   table to the API roles (RLS on, their grants revoked), and
+   `_post/always/002_privileges.sql` restores GoTrue's EXECUTE on the
+   access-token hook, `authenticated`'s access to the upload check, the
+   audit_log revokes (UPDATE, DELETE and TRUNCATE, from PUBLIC and, on
+   Supabase, from anon, authenticated and service_role), and takes EXECUTE on
+   every function in `public` away from PUBLIC, anon and authenticated (after
+   the restore PUBLIC may run each of them; the deploy log names each one it
+   locks). Supabase's `service_role`, the trusted server key, keeps the
+   EXECUTE the platform's default privileges give it. Then run the catalog
+   check in the migrate image:
+
+   ```bash
+   docker compose run --rm --no-deps migrate pnpm exec tsx scripts/catalog-check.ts > /dev/null
+   ```
+
+   It only reads, and exits 1 while PUBLIC may still run any of the app's
+   functions (`[catalog] INVARIANT appFunctionsExecutableByPublic: n`); a
+   redeploy that finished leaves that at 0.
 
 Step 4 is the one people miss. A perfectly restored database with no
 access-token hook is a site nobody can log into.
@@ -842,10 +905,10 @@ access-token hook is a site nobody can log into.
 
 ## 8. Secrets
 
-`.env` at mode `600` is the baseline. **AWS SSM Parameter Store** (SecureString,
-pulled at boot by the deploy script) is the recommended upgrade — it keeps
-secrets off the instance disk and gives you rotation and an audit trail without
-adding a service.
+`.env` at mode `600` is the baseline. **AWS SSM Parameter Store** (SecureString)
+is the recommended upgrade: it keeps secrets off the instance disk and gives you
+rotation and an audit trail without adding a service. The deploy script does not
+read SSM today; adopting it means writing `.env` from SSM before `deploy.sh` runs.
 
 `SUPABASE_SECRET_KEY` is the one that matters most: it bypasses RLS entirely and
 can create, ban and delete accounts. It must never reach a browser.

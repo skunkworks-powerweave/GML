@@ -38,6 +38,7 @@ after(async () => {
   if (skip) return;
   restoreEnv();
   await fake.close();
+  await pg.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [profiles]).catch(() => undefined);
   await pg.end();
   await closeAppDb();
 });
@@ -48,9 +49,19 @@ function freshIp(): string {
   return `100.${64 + Math.floor(Math.random() * 60)}.${b()}.${b()}`;
 }
 
-function makeUser() {
+const profiles: string[] = [];
+
+/**
+ * A login with its LMS profile. The real access-token hook refuses an account
+ * with no public.users row, and auth() re-reads that row on every request, so a
+ * session without one is (rightly) signed out.
+ */
+async function makeUser() {
   const password = `pw-${randomUUID()}`;
-  return { ...fake.addUser({ email: `signin-${randomUUID()}@example.test`, password }), password };
+  const u = fake.addUser({ email: `signin-${randomUUID()}@example.test`, password });
+  await pg.query("INSERT INTO users (id, email, name, role, active) VALUES ($1, $2, 'Sign-in test', 'teacher', true)", [u.id, u.email]);
+  profiles.push(u.id);
+  return { ...u, password };
 }
 
 /** Submit the login form from a fresh browser at `ip`. */
@@ -72,7 +83,7 @@ const passwordGrants = () => fake.calls("POST", "/token").filter((c) => c.query.
 // means one shared bucket that a single attacker can exhaust for everyone.
 
 test("F79: guesses at one account from one address stop being evaluated after the limit", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   const ip = freshIp();
   for (let i = 0; i < 10; i++) {
     const r = await submitLogin(ip, u.email, `wrong-${i}`);
@@ -116,7 +127,7 @@ test("F79: one address spraying many accounts is throttled too", { skip }, async
 test("W3-69: a venue's successful sign-ins do not use up the per-address limit", { skip }, async () => {
   const ip = freshIp();
   for (let i = 0; i < 120; i++) {
-    const u = makeUser();
+    const u = await makeUser();
     const r = await submitLogin(ip, u.email, u.password);
     assert.equal(r.kind, "redirect", `sign-in ${i + 1} from the venue was refused: ${JSON.stringify(r)}`);
   }
@@ -126,7 +137,7 @@ test("W3-69: a cohort signing in and then re-checking its password at /settings 
   const ip = freshIp();
   const { changePasswordAction } = await settingsActions();
   for (let i = 0; i < 60; i++) {
-    const u = makeUser();
+    const u = await makeUser();
     assert.equal((await submitLogin(ip, u.email, u.password)).kind, "redirect", `teacher ${i + 1} could not sign in`);
     const changed = await changePasswordAction(
       undefined,
@@ -139,7 +150,7 @@ test("W3-69: a cohort signing in and then re-checking its password at /settings 
 test("W3-69: correct sign-ins between guesses do not buy a sprayer more guesses", { skip }, async () => {
   // Someone holding one real account, spraying one guess at other addresses.
   const ip = freshIp();
-  const own = makeUser();
+  const own = await makeUser();
   const guess = async () => {
     const r = await submitLogin(ip, `spray-${randomUUID()}@example.test`, "guess");
     return String((r as { value?: { error?: string } }).value?.error ?? "");
@@ -190,7 +201,7 @@ async function loginError(ip: string, email: string, password: string): Promise<
 }
 
 test("F87: a sign-in service outage is reported as an outage, not a wrong password", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   fake.setOutage(503);
   try {
     assert.equal(await loginError(freshIp(), u.email, u.password), "unavailable");
@@ -200,7 +211,7 @@ test("F87: a sign-in service outage is reported as an outage, not a wrong passwo
 });
 
 test("F87: an unreachable sign-in service is reported as an outage", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   const saved = process.env.NEXT_PUBLIC_SUPABASE_URL;
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:9"; // nothing listens on discard
   try {
@@ -217,7 +228,7 @@ test("F87: an unconfirmed address is told so, once the password is right", { ski
 });
 
 test("F87: a deactivated account gets the shared answer, and it says to contact the administrator", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   fake.users.get(u.id)!.bannedUntil = "2126-01-01T00:00:00Z";
   const banned = await loginError(freshIp(), u.email, u.password);
   const bannedWrong = await loginError(freshIp(), u.email, "not-it");
@@ -229,7 +240,7 @@ test("F87: a deactivated account gets the shared answer, and it says to contact 
 });
 
 test("F87: an account the access-token hook refuses (password right, profile inactive) is told it is not active", { skip }, async () => {
-  const u = makeUser();
+  const u = await makeUser();
   hookRefuses.add(u.id);
   assert.equal(await loginError(freshIp(), u.email, u.password), "inactive");
 });

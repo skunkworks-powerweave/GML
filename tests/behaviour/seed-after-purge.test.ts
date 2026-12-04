@@ -407,11 +407,39 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
   const dUsed = await r.add("teachers", { school_id: s, full_name: `Demo used ${id}`, phone: SEED_PHONES[8], active: false });
   const usedCycle = await r.add("observation_cycles", { code: usedCode, teacher_id: dUsed, kind: "baseline" });
   const subject = await r.add("subjects", { name: `Purge subject ${id}`, code: `PS${id}` });
+  // The idle demo teacher's lesson plans, written under a login since unlinked
+  // (a plan is no work the purge keeps a teacher for): one she never sent,
+  // with a lesson, which _post/028 deletes with her, and one sent for
+  // approval, which stays with no owner. The used teacher's session was linked
+  // to the unsent plan's lesson, and loses that link.
+  const unsentPlan = await r.add("course_outlines", {
+    subject_id: subject, grade: 5, term: 1, name: `Purge unsent plan ${id}`, owner_teacher_id: dIdle, approval_status: "draft",
+  });
+  const unsentLesson = await r.add("outline_lessons", { outline_id: unsentPlan, sequence: 1, title: `Purge unsent lesson ${id}` });
+  const sentPlan = await r.add("course_outlines", {
+    subject_id: subject, grade: 6, term: 1, name: `Purge sent plan ${id}`, owner_teacher_id: dIdle, approval_status: "pending",
+  });
   const cls = await r.add("classes", { school_id: s, grade: 5, stage: "Primary" });
   const session = await r.add("sessions", {
-    school_id: s, class_id: cls, subject_id: subject, teacher_id: dUsed, scheduled_date: "2026-09-01",
+    school_id: s, class_id: cls, subject_id: subject, teacher_id: dUsed, scheduled_date: "2026-09-01", outline_lesson_id: unsentLesson,
   });
   const ph = await r.add("phases", { label: `PR ${id}`, sequence: 902 });
+  // The idle demo teacher's programme enrolment and its phase row (migration 0045): the
+  // enrolment RESTRICTs its teacher, so the purge has to take both, phase row first.
+  // Closed, as _post/024 keeps an inactive teacher's: an open one would show in
+  // catalog-check's inactiveTeachersWithOpenRttEnrolment while this world lives.
+  const RTT = "00000000-0000-0000-0000-000000000101";
+  const enrolment = await r.add("programme_enrolments", {
+    programme_id: RTT, cohort_id: "00000000-0000-0000-0000-000000000201", teacher_id: dIdle,
+    status: "withdrawn", enrolled_on: "2026-06-01", ended_on: "2026-09-01",
+  });
+  const enrolmentPhase = await r.add("enrolment_phases", {
+    enrolment_id: enrolment, programme_id: RTT, phase_id: ph, status: "in_progress",
+  });
+  // An admin's completion record on it (0051) RESTRICTs the enrolment too, so the purge takes it first.
+  const completion = await r.add("enrolment_completions", {
+    enrolment_id: enrolment, programme_id: RTT, method: "admin", closed_enrolment: false, reason: `Purge test ${id}`,
+  });
   const tm = await r.add("terms", { phase_id: ph, name: "Purge real term", sequence: 1 });
   const rs = await r.add("rtt_subjects", { term_id: tm, name: "Purge real subject" });
   const se = await r.add("rtt_sessions", { rtt_subject_id: rs, sequence: 1, title: "Purge real webinar" });
@@ -425,9 +453,9 @@ async function realAndDemo(c: Client, r: ReturnType<typeof rows>, id: string) {
     keep: {
       minted, reused, real, dFeedback, dMeeting, mLinked, mLinkedUnpaired, mMeeting, pFeedback, pMeeting, response, meeting,
       dLinked, linkedCycle, dDraft, pDraft, pairingDraft, dCycleDraft, draftCycle, cycleDraft,
-      dUsed, usedCycle, session, attendance, us, usClass, learner,
+      dUsed, usedCycle, session, attendance, us, usClass, learner, sentPlan,
     },
-    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds },
+    gone: { idleCycle, pIdle, dIdle, mIdle, template, ds, enrolment, enrolmentPhase, completion, unsentPlan, unsentLesson },
   };
 }
 
@@ -487,6 +515,25 @@ test(
           `the dry run must count the idle cycle's unsubmitted template among the rows removed:\n${out}`,
         );
         assert.ok(removed.includes(w.demoSchoolCode!), `the dry run must list the idle demo school as removed:\n${out}`);
+        assert.match(
+          removed,
+          /^\s*programme enrolments\s+1\b/m,
+          `the dry run must count the idle demo teacher's programme enrolment among the rows removed:\n${out}`,
+        );
+        assert.match(
+          removed,
+          /^\s*completion records\s+1\b/m,
+          `the dry run must count the completion record on that enrolment among the rows removed:\n${out}`,
+        );
+        // A removed teacher's unsent plans go with her (_post/028), and are
+        // counted so; her sent plan stays, with no owner, and the session on
+        // the unsent plan's lesson loses that link (SX-SCOPE review).
+        const [goes = "", unlinked = ""] = removed.split(/^\s*and, kept but no longer linked to them:/m);
+        assert.match(goes, /^\s*unsent lesson plans\s+1\b/m, `the dry run must count the idle demo teacher's unsent plan among the rows removed:\n${out}`);
+        assert.match(goes, /^\s*their lessons\s+1\b/m, `and that plan's lesson:\n${out}`);
+        assert.match(unlinked, /^\s*sent lesson plans\s+1\s+lose their owner/m, `the dry run must say her sent plan stays with no owner:\n${out}`);
+        assert.match(unlinked, /^\s*sessions of other teachers\s+1\b/m, `the dry run must count the session that loses its lesson:\n${out}`);
+        assert.doesNotMatch(unlinked, /^\s*course outlines\s/m, `her unsent plan is not one that only loses its owner:\n${out}`);
 
         // A classroom session, an RTT mark, a class or a learner is someone's
         // work: it keeps its teacher or school, and the listing says so. It is
@@ -517,6 +564,9 @@ test(
         for (const [table, rowId] of [
           ["observation_cycles", w.gone.idleCycle], ["mentor_pairings", w.gone.pIdle], ["teachers", w.gone.dIdle],
           ["mentors", w.gone.mIdle], ["observation_forms", w.gone.template], ["schools", w.gone.ds],
+          ["programme_enrolments", w.gone.enrolment], ["enrolment_phases", w.gone.enrolmentPhase],
+          ["enrolment_completions", w.gone.completion], ["course_outlines", w.gone.unsentPlan],
+          ["outline_lessons", w.gone.unsentLesson],
         ]) {
           assert.ok(await exists(c, table!, rowId!), `a dry run must change nothing, but ${table} ${rowId} is gone`);
         }
@@ -575,6 +625,7 @@ test(
           ["learners", w.keep.learner, "a child's record at a demo school"],
           ["classes", w.keep.usClass, "that child's class"],
           ["schools", w.keep.us, `the demo school ${w.usedSchoolCode} they are at`],
+          ["course_outlines", w.keep.sentPlan, "the plan the removed demo teacher sent for approval"],
         ];
         for (const [table, rowId, what] of kept) {
           assert.ok(await exists(c, table, rowId), `${what} must be kept, but ${table} ${rowId} was deleted:\n${out}`);
@@ -586,10 +637,19 @@ test(
           ["mentors", w.gone.mIdle, "a demo mentor with no login and no pairing left"],
           ["observation_forms", w.gone.template, "the idle demo cycle's unsubmitted template"],
           ["schools", w.gone.ds, `the demo school ${w.demoSchoolCode}, with no teacher and nothing entered at it`],
+          ["programme_enrolments", w.gone.enrolment, "the removed demo teacher's programme enrolment"],
+          ["enrolment_phases", w.gone.enrolmentPhase, "and its per-phase row"],
+          ["enrolment_completions", w.gone.completion, "and the completion record on it"],
+          ["course_outlines", w.gone.unsentPlan, "the removed demo teacher's unsent plan (_post/028)"],
+          ["outline_lessons", w.gone.unsentLesson, "and its lesson"],
         ];
         for (const [table, rowId, what] of gone) {
           assert.ok(!(await exists(c, table, rowId)), `${what} must still be removed:\n${out}`);
         }
+        const plan = (await c.query(`SELECT owner_teacher_id, approval_status FROM course_outlines WHERE id = $1`, [w.keep.sentPlan])).rows[0];
+        assert.deepEqual(plan, { owner_teacher_id: null, approval_status: "pending" }, "her sent plan stays, with no owner");
+        const lesson = (await c.query(`SELECT outline_lesson_id FROM sessions WHERE id = $1`, [w.keep.session])).rows[0];
+        assert.deepEqual(lesson, { outline_lesson_id: null }, "the session on the unsent plan's lesson loses that link");
 
         // One audit row says what went, by id, so the trail shows a bulk
         // delete happened and of what. No one is signed in to a script.
@@ -609,9 +669,25 @@ test(
           assert.ok(!listed.includes(needle!), `the audit row names ${needle}, which was kept: ${listed}`);
         }
         assert.equal((m.counts as Record<string, number>)?.templates, 1, `the audit row must count the templates: ${listed}`);
+        assert.equal((m.counts as Record<string, number>)?.completions, 1, `the audit row must count the completion records: ${listed}`);
+        // The unsent plan deleted with her, apart from the sent one left with no owner.
+        const counts = m.counts as Record<string, number>;
+        assert.deepEqual(
+          [counts?.unsent_plans, counts?.unsent_plan_lessons, counts?.unowned_outlines, counts?.unlinked_sessions],
+          [1, 1, 1, 1],
+          `the audit row must count her unsent plan and its lesson apart from her sent plan: ${listed}`,
+        );
 
         const doc = readFileSync(new URL("../../docs/audit-actions.md", import.meta.url), "utf8");
-        assert.match(doc, /^\| `demo_data\.purged` \|/m, "docs/audit-actions.md must document demo_data.purged");
+        const docLine = doc.split("\n").find((l) => l.startsWith("| `demo_data.purged` |"));
+        assert.ok(docLine, "docs/audit-actions.md must document demo_data.purged");
+        // The counts it documents are exactly the counts the row writes.
+        const docCounts = /`counts` \(([^)]*)\)/.exec(docLine)?.[1] ?? "";
+        assert.deepEqual(
+          [...docCounts.matchAll(/`([a-z_]+)`/g)].map((x) => x[1]).sort(),
+          Object.keys(counts).sort(),
+          `docs/audit-actions.md's demo_data.purged counts must be the row's: ${docLine}`,
+        );
       } finally {
         await r.cleanup();
       }
@@ -753,6 +829,66 @@ test(
   },
 );
 
+test(
+  "purge --apply stops, rather than take it, when an attendance mark is entered on a listed demo teacher's enrolment while it runs",
+  { skip: purgeSkip() },
+  async () => {
+    const id = tag("pm").slice(-8);
+    await withClient(async (c) => {
+      const r = rows(c);
+      // A second session plays the trainer's sheet being saved.
+      const trainer = await connect();
+      let mark: string | undefined;
+      try {
+        const d = await r.add("districts", { name: `Purge mark ${id}`, code: `PM${id}` });
+        const z = await r.add("zones", { district_id: d, name: "purge mark zone" });
+        const s = await r.add("schools", { zone_id: z, code: `PM-${id}`, name: "Purge mark school" });
+        const programme = await r.add("programmes", { code: `PM${id}`, name: `Purge ${id}`, workflow: "tracking" });
+        const cohort = await r.add("cohorts", { programme_id: programme, code: "C1", label: `C1 ${id}` });
+        const session = await r.add("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `S ${id}`, scheduled_at: new Date().toISOString() });
+        const teacher = await r.add("teachers", { school_id: s, full_name: `Purge late ${id}`, phone: SEED_PHONES[0], active: false });
+        const enrolment = await r.add("programme_enrolments", { programme_id: programme, cohort_id: cohort, teacher_id: teacher });
+
+        // Inserted but not committed when the purge plans, so the plan lists the
+        // teacher as idle; the mark's foreign key holds a KEY SHARE lock on the
+        // enrolment until it commits, which the purge must wait on and then see.
+        await trainer.query("BEGIN");
+        mark = (await trainer.query(
+          `INSERT INTO rtt_attendance (rtt_session_id, enrolment_id, status) VALUES ($1, $2, 'present') RETURNING id`, [session, enrolment],
+        )).rows[0].id as string;
+        const trainerPid = (await trainer.query("SELECT pg_backend_pid() AS pid")).rows[0].pid as number;
+
+        const purge = runTsx([PURGE, "--apply"], plainUrl());
+        const blocked = await waitFor(
+          async () =>
+            (await c.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [trainerPid]))
+              .rows[0].n > 0,
+          30_000,
+        );
+        await trainer.query("COMMIT");
+        const run = await purge;
+        const out = show(run);
+        assert.ok(blocked, `the purge never reached the enrolment the mark is on:\n${out}`);
+
+        assert.ok(await exists(c, "rtt_attendance", mark), `a mark entered while the purge ran must be kept:\n${out}`);
+        assert.ok(await exists(c, "teachers", teacher) && (await exists(c, "programme_enrolments", enrolment)), `her teacher record and enrolment must be kept:\n${out}`);
+        assert.notEqual(run.code, 0, `the purge must fail rather than remove less than, or other than, it listed:\n${out}`);
+        assert.doesNotMatch(run.stdout + run.stderr, /23503|violates foreign key/i, `the operator must get the purge's own message, not a foreign-key error:\n${out}`);
+        assert.match(
+          run.stdout + run.stderr,
+          new RegExp(`teacher Purge late ${id}[^\\n]*marks=1[\\s\\S]*Nothing was removed`),
+          `the operator must be told what stopped the purge, and that nothing was removed:\n${out}`,
+        );
+      } finally {
+        await trainer.query("ROLLBACK").catch(() => undefined);
+        await trainer.end().catch(() => undefined);
+        if (mark) await c.query("DELETE FROM rtt_attendance WHERE id = $1", [mark]).catch(() => undefined);
+        await r.cleanup();
+      }
+    });
+  },
+);
+
 // The draft race above was the only late work the purge re-checked (W3-78).
 // A commitment is a jsonb element on the pairing row itself, so it has no
 // foreign key to stop the DELETE; a video points at its cycle or pairing
@@ -880,6 +1016,122 @@ test(
         await uploader.end().catch(() => undefined);
         if (video) await c.query("DELETE FROM video_submissions WHERE id = $1", [video]).catch(() => undefined);
         if (file) await c.query("DELETE FROM files WHERE id = $1", [file]).catch(() => undefined);
+        await r.cleanup();
+      }
+    });
+  },
+);
+
+// What the programme foundation (spec 172) added that points at the rows the
+// purge removes, all ON DELETE RESTRICT: an ASCEND leader's school, a posting
+// at a school, and what hangs on a teacher's programme enrolment (the purge
+// deletes the enrolment with the teacher, but not an attendance mark or an
+// assignment attempt on it, nor a certification of hers). The dry run listed
+// such a school or teacher as removable and --apply then died with 23503; they
+// are kept, and the dry run says why (DB-4).
+
+test(
+  "purge keeps a demo school an ASCEND leader or a kept teacher's old posting still points at, in the dry run and in --apply",
+  { skip: purgeSkip() },
+  async () => {
+    const id = tag("pk").slice(-8);
+    await withClient(async (c) => {
+      const r = rows(c);
+      try {
+        const [ledSchool, postedSchool, idleSchool] = await freeCodes(c, SEED_SCHOOL_CODES, 3, "schools");
+        const state = await r.add("states", { name: `Purge state ${id}`, code: `S${id.slice(0, 7)}` });
+        const d = await r.add("districts", { name: `Purge keep ${id}`, code: `PK${id}`, state_id: state });
+        const z = await r.add("zones", { district_id: d, name: "purge keep zone" });
+        const school = (code: string, name: string) => r.add("schools", { zone_id: z, code, name: `${name} ${id}` });
+        const led = await school(ledSchool!, "Led");
+        const posted = await school(postedSchool!, "Posted");
+        const idle = await school(idleSchool!, "Idle");
+        const elsewhere = await school(`PK-${id}`, "Elsewhere");
+
+        // A leader registered at a demo school ...
+        await r.add("ascend_participants", {
+          full_name: `Leader ${id}`, institution_kind: "school", school_id: led, zone_id: z, district_id: d, state_id: state,
+        });
+        // ... and a teacher with a login (so she stays) transferred away from another one, which leaves a closed posting there.
+        const login = await r.add("users", { id: randomUUID(), email: `purge.${id}@example.test`, name: `Purge ${id}`, role: "teacher" });
+        const teacher = await r.add("teachers", { school_id: posted, full_name: `Purge posted ${id}`, phone: SEED_PHONES[0], user_id: login, active: false });
+        await c.query("UPDATE teachers SET school_id = $2 WHERE id = $1", [teacher, elsewhere]);
+
+        const dry = await runTsx([PURGE], plainUrl());
+        assert.equal(dry.code, 0, `the dry run must succeed:\n${show(dry)}`);
+        const [removed = "", kept = ""] = dry.stdout.split(/^\s*KEPT\b/m);
+        assert.match(removed, new RegExp(`school\\s+${idleSchool}`), `the school nothing points at is listed as removable:\n${show(dry)}`);
+        assert.doesNotMatch(removed, new RegExp(`school\\s+(${ledSchool}|${postedSchool})`), `a school still pointed at is listed as removable:\n${show(dry)}`);
+        assert.match(kept, new RegExp(`school\\s+${ledSchool}[^\\n]*participants=1`), `the dry run must say a leader is registered there:\n${show(dry)}`);
+        assert.match(kept, new RegExp(`school\\s+${postedSchool}[^\\n]*postings=1`), `the dry run must say a posting is recorded there:\n${show(dry)}`);
+
+        const run = await runTsx([PURGE, "--apply"], plainUrl());
+        const out = show(run);
+        assert.doesNotMatch(run.stdout + run.stderr, /23503|violates foreign key/i, `--apply tripped a RESTRICT reference the dry run did not mention:\n${out}`);
+        assert.equal(run.code, 0, `--apply must agree with the dry run:\n${out}`);
+        assert.ok(await exists(c, "schools", led), "the school with a leader's profile must be kept");
+        assert.ok(await exists(c, "schools", posted), "the school with a posting must be kept");
+        assert.ok(await exists(c, "teachers", teacher), "the teacher with a login must be kept");
+        assert.ok(!(await exists(c, "schools", idle)), "a school nothing points at must still be removed");
+      } finally {
+        await r.cleanup();
+      }
+    });
+  },
+);
+
+test(
+  "purge keeps a demo teacher whose enrolment carries an attendance mark or an assignment attempt, or who holds a certification, and removes an idle one with her enrolment",
+  { skip: purgeSkip() },
+  async () => {
+    const id = tag("pe").slice(-8);
+    await withClient(async (c) => {
+      const r = rows(c);
+      try {
+        const d = await r.add("districts", { name: `Purge enrol ${id}`, code: `PE${id}` });
+        const z = await r.add("zones", { district_id: d, name: "purge enrol zone" });
+        const s = await r.add("schools", { zone_id: z, code: `PE-${id}`, name: "Purge enrol school" });
+        const programme = await r.add("programmes", { code: `PE${id}`, name: `Purge ${id}`, workflow: "tracking" });
+        const cohort = await r.add("cohorts", { programme_id: programme, code: "C1", label: `C1 ${id}` });
+        const session = await r.add("rtt_sessions", { programme_id: programme, cohort_id: cohort, sequence: 1, title: `S ${id}`, scheduled_at: new Date().toISOString() });
+        const task = await r.add("assignments", { programme_id: programme, cohort_id: cohort, title: `Task ${id}` });
+        const teacher = (phone: string, label: string) =>
+          r.add("teachers", { school_id: s, full_name: `Purge ${label} ${id}`, phone, active: false });
+        const enrol = async (teacherId: string) =>
+          r.add("programme_enrolments", { programme_id: programme, cohort_id: cohort, teacher_id: teacherId });
+
+        const marked = await teacher(SEED_PHONES[0]!, "marked");
+        await r.add("rtt_attendance", { rtt_session_id: session, enrolment_id: await enrol(marked), status: "present" });
+        const submitted = await teacher(SEED_PHONES[1]!, "submitted");
+        const submittedEnrolment = await enrol(submitted);
+        await r.add("assignment_submissions", { assignment_id: task, programme_id: programme, enrolment_id: submittedEnrolment, attempt: 1 });
+        // A certification names a teacher record that belongs to the certified login; the login can be unlinked later.
+        const login = await r.add("users", { id: randomUUID(), email: `purge.cert.${id}@example.test`, name: `Purge cert ${id}`, role: "teacher" });
+        const certified = await r.add("teachers", { school_id: s, full_name: `Purge certified ${id}`, phone: SEED_PHONES[2], user_id: login, active: false });
+        await r.add("certifications", { user_id: login, teacher_id: certified, kind: "indigenous_trainer", certified_on: "2026-01-01" });
+        await c.query("UPDATE teachers SET user_id = NULL WHERE id = $1", [certified]);
+        const idle = await teacher(SEED_PHONES[3]!, "idle");
+        const idleEnrolment = await enrol(idle);
+
+        const dry = await runTsx([PURGE], plainUrl());
+        assert.equal(dry.code, 0, `the dry run must succeed:\n${show(dry)}`);
+        const [removed = "", kept = ""] = dry.stdout.split(/^\s*KEPT\b/m);
+        assert.match(removed, new RegExp(`teacher\\s+Purge idle ${id}`), `the idle teacher is listed as removable:\n${show(dry)}`);
+        for (const [who, what] of [["marked", "marks=1"], ["submitted", "submissions=1"], ["certified", "certifications=1"]]) {
+          assert.doesNotMatch(removed, new RegExp(`Purge ${who} ${id}`), `${who}: listed as removable:\n${show(dry)}`);
+          assert.match(kept, new RegExp(`Purge ${who} ${id}[^\\n]*${what}`), `${who}: the dry run must say why she stays (${what}):\n${show(dry)}`);
+        }
+
+        const run = await runTsx([PURGE, "--apply"], plainUrl());
+        const out = show(run);
+        assert.doesNotMatch(run.stdout + run.stderr, /23503|violates foreign key/i, `--apply tripped a RESTRICT reference the dry run did not mention:\n${out}`);
+        assert.equal(run.code, 0, `--apply must agree with the dry run:\n${out}`);
+        for (const [who, t] of [["marked", marked], ["submitted", submitted], ["certified", certified]] as const) {
+          assert.ok(await exists(c, "teachers", t), `${who}: the teacher must be kept`);
+        }
+        assert.ok(!(await exists(c, "teachers", idle)), "the idle teacher must still be removed");
+        assert.ok(!(await exists(c, "programme_enrolments", idleEnrolment)), "and her enrolment with her");
+      } finally {
         await r.cleanup();
       }
     });

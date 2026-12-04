@@ -106,7 +106,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
     })
     .from(resources)
     .innerJoin(resourceSubjects, eq(resourceSubjects.resourceId, resources.id))
-    .where(eq(resourceSubjects.subjectId, outline.subjectId))
+    .where(and(eq(resourceSubjects.subjectId, outline.subjectId), eq(resources.active, true)))
     .orderBy(asc(resources.name))
     .limit(5);
 

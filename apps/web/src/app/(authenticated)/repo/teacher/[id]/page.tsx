@@ -13,6 +13,8 @@ import {
   teachers,
   schools,
   zones,
+  districts,
+  users,
   phases,
   sessions as classroomSessions,
   subjects,
@@ -24,9 +26,12 @@ import { actorFrom } from "@/lib/authz";
 import { teacherCycleHistory, teacherPairingHistory } from "@/lib/gated-reads";
 import { mentorshipAccess, observationAccess } from "@/lib/visibility";
 import { mayOpenTeacher, repoScope } from "@/lib/teaching/visibility";
+import { myClassLinks } from "@/lib/teaching";
+import { postingHistory } from "@/lib/teachers/postings";
+import { teacherParticipation } from "@/lib/programmes/participation";
 import { getDeviceType } from "@/lib/device";
 import { MobileDetailFrame } from "@/components/shells";
-import { enumLabel, present, repoIntlLocale } from "@/components/repo/repo-i18n";
+import { districtLabel, enumLabel, present, repoIntlLocale } from "@/components/repo/repo-i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +79,7 @@ export default async function RepoTeacherDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  const role = session?.user?.role ?? "teacher";
+  const role = session?.user?.role ?? "member";
   if (!READ_ROLES.has(role)) {
     redirect("/forbidden");
   }
@@ -105,11 +110,32 @@ export default async function RepoTeacherDetailPage({
       code: schools.code,
       name: schools.name,
       zoneName: zones.name,
+      districtName: districts.name,
+      management: schools.management,
     })
     .from(schools)
     .leftJoin(zones, eq(schools.zoneId, zones.id))
+    .leftJoin(districts, eq(zones.districtId, districts.id))
     .where(eq(schools.id, teacher.schoolId))
     .limit(1);
+
+  // Where she has worked (spec 172 RT-06), the grades she teaches now (her
+  // class links at her CURRENT school only: lib/teaching myClassLinks) and the
+  // login she signs in with, if she has one. The login email is personal data:
+  // shown to administrators and to the teacher herself only (BQ-15 decides any
+  // wider staff view).
+  const isAdmin = role === "programme_admin" || role === "super_admin";
+  const showLogin = isAdmin || (teacher.userId !== null && teacher.userId === actor.id);
+  const [postings, links, login, participation] = await Promise.all([
+    postingHistory(db, id),
+    myClassLinks(db, id),
+    showLogin && teacher.userId
+      ? db.select({ email: users.email }).from(users).where(eq(users.id, teacher.userId)).limit(1).then((r) => r[0] ?? null)
+      : null,
+    // Her programmes, roles and certifications (spec 172, AR-03).
+    teacherParticipation(db, id, teacher.userId),
+  ]);
+  const grades = [...new Set(links.map((l) => l.grade))].sort((a, b) => a - b);
 
   const phaseRow = teacher.currentPhaseId
     ? await db
@@ -353,7 +379,7 @@ export default async function RepoTeacherDetailPage({
                   <span style={{ color: "var(--ink-4)" }}>—</span>
                 )}
               </KVRow>
-              <KVRow label={t("common.school")}>
+              <KVRow label={t("teacher.currentSchool")}>
                 {school ? (
                   <Link
                     href={`/repo/school/${school.id}`}
@@ -371,6 +397,13 @@ export default async function RepoTeacherDetailPage({
               {school?.zoneName ? (
                 <KVRow label={t("common.zone")}>{school.zoneName}</KVRow>
               ) : null}
+              {school?.districtName ? (
+                <KVRow label={t("common.district")}>{districtLabel(t, school.districtName)}</KVRow>
+              ) : null}
+              <KVRow label={t("teacher.schoolType")}>
+                {school?.management ? enumLabel(t, "teacher.management", school.management) : "—"}
+              </KVRow>
+              <KVRow label={t("teacher.gradesTaught")}>{grades.length ? grades.join(", ") : "—"}</KVRow>
               <KVRow label={t("common.phase")}>{phaseRow?.label ?? "—"}</KVRow>
               {teacher.joinedPhase ? (
                 <KVRow label={t("teacher.joinedPhase")}>{teacher.joinedPhase}</KVRow>
@@ -406,8 +439,102 @@ export default async function RepoTeacherDetailPage({
                   {teacher.active ? t("teacher.statusActive") : t("teacher.statusInactive")}
                 </span>
               </KVRow>
+              {showLogin ? (
+                <KVRow label={t("teacher.loginEmail")}>
+                  {login ? (
+                    <span style={{ fontSize: 12, color: "var(--ink-2)" }}>{login.email}</span>
+                  ) : (
+                    <span style={{ color: "var(--ink-4)" }}>{t("teacher.noLogin")}</span>
+                  )}
+                </KVRow>
+              ) : null}
             </dl>
           </section>
+
+          <section className="card card-hi">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                padding: "12px 14px",
+                borderBottom: "1px solid var(--line)",
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 13 }}>{t("teacher.postingsTitle")}</div>
+              {isAdmin ? (
+                <div style={{ marginLeft: "auto" }}>
+                  <Link href={`/admin/teachers/${id}/postings`} className="btn btn-sm">
+                    {t("teacher.managePostings")}
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+            <ul style={{ listStyle: "none", margin: 0, padding: "4px 14px 10px" }}>
+              {postings.map((p) => (
+                <li key={p.id} style={{ display: "flex", gap: 10, justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                  <span>
+                    <Link href={`/repo/school/${p.schoolId}`} style={{ color: "var(--indigo)", textDecoration: "none" }}>
+                      {p.schoolName}
+                    </Link>
+                    <span style={{ display: "block", fontSize: 11, color: "var(--ink-3)" }}>
+                      {p.zoneName} · {districtLabel(t, p.districtName)}
+                    </span>
+                  </span>
+                  <span style={{ textAlign: "right", fontSize: 12 }}>
+                    <span className="mono">
+                      {p.startYear ?? "?"}–{p.endYear ?? t("teacher.present")}
+                    </span>
+                    {p.startYear == null ? (
+                      <span className="chip" style={{ display: "block", marginTop: 2 }}>
+                        {t("teacher.yearsToConfirm")}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {participation.enrolments.length || participation.roles.length || participation.certifications.length ? (
+            <section className="card card-hi" data-testid="participation">
+              <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", fontWeight: 600, fontSize: 13 }}>
+                {t("teacher.participationTitle")}
+              </div>
+              <ul style={{ listStyle: "none", margin: 0, padding: "4px 14px 10px", fontSize: 12 }}>
+                {participation.enrolments.map((e) => (
+                  <li key={e.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t("teacher.enrolledIn", { programme: e.programme, cohort: e.cohort })}{" "}
+                    <span className="chip">{t(`teacher.enrolmentStatus.${e.status}`)}</span>
+                    {e.completions.map((c) => (
+                      <div key={c.ruleId} data-testid="cycle-completion" style={{ marginTop: 2, color: "var(--ink-3)" }}>
+                        {t("teacher.cycleCompleted", { rule: c.rule, date: c.completedOn })}
+                      </div>
+                    ))}
+                  </li>
+                ))}
+                {participation.roles.map((r) => (
+                  <li key={r.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t(`teacher.staffRole.${r.role}`)} · {r.cohort ? `${r.programme} · ${r.cohort}` : r.programme}
+                    {r.engagement === "volunteer" ? ` · ${t("teacher.volunteer")}` : null}{" "}
+                    <span className="mono" style={{ color: "var(--ink-3)" }}>
+                      {r.validFrom}–{r.validTo ?? t("teacher.present")}
+                    </span>
+                    {r.revokedAt ? <span className="chip" style={{ marginLeft: 6 }}>{t("teacher.revoked")}</span> : null}
+                  </li>
+                ))}
+                {participation.certifications.map((c) => (
+                  <li key={c.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+                    {t(`teacher.certification.${c.kind}`)}{" "}
+                    <span className="mono" style={{ color: "var(--ink-3)" }}>
+                      {c.certifiedOn}
+                      {c.validUntil ? `–${c.validUntil}` : ""}
+                    </span>
+                    {c.revokedAt ? <span className="chip" style={{ marginLeft: 6 }}>{t("teacher.revoked")}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="card card-hi">
             <div

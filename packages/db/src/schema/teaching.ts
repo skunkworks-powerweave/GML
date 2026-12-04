@@ -113,6 +113,8 @@ export const APPROVAL_ITEM_TYPES = [
   "teach_back",
   "observation_signoff",
   "account_request",
+  // spec 172 (AS-12): an assignment attempt, reviewed by admins.
+  "assignment_submission",
 ] as const;
 export type ApprovalItemType = (typeof APPROVAL_ITEM_TYPES)[number];
 
@@ -143,7 +145,7 @@ export const approvals = pgTable(
     check("approvals_status_check", sql`${t.status} IN ('pending', 'approved', 'changes_requested', 'rejected')`),
     check(
       "approvals_item_type_check",
-      sql`${t.itemType} IN ('lesson_plan', 'session', 'assessment', 'teach_back', 'observation_signoff', 'account_request')`,
+      sql`${t.itemType} IN ('lesson_plan', 'session', 'assessment', 'teach_back', 'observation_signoff', 'account_request', 'assignment_submission')`,
     ),
     check("approvals_decided_check", sql`(${t.status} = 'pending') = (${t.decidedAt} IS NULL)`),
   ],

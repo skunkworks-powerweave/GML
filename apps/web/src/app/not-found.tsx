@@ -20,7 +20,7 @@ export default async function NotFound() {
       <p className="text-5xl">404</p>
       <h1 className="text-xl font-semibold">{t("title")}</h1>
       <p className="text-sm text-neutral-600">{t("body")}</p>
-      <Link href="/dashboard" className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white">
+      <Link href="/dashboard" className="rounded-md bg-teal hover:bg-teal-deep px-4 py-2 text-sm text-white">
         {t("goToDashboard")}
       </Link>
     </main>

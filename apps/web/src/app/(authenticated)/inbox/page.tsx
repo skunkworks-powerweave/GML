@@ -182,139 +182,163 @@ export default async function InboxPage({
 
   return (
     <div>
-      <header style={{ marginBottom: 22, display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>
-            {tAction("notifications")}
+      <div className="page-header">
+        <header style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--ink-3)" }}>
+              {tAction("notifications")}
+            </div>
+            <h1 style={{ fontFamily: "var(--serif)", fontSize: 32, marginTop: 4 }}>{tNav("inbox")}</h1>
+            <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>
+              {t("counts", { unread: unreadCount, total: totalShown })}
+            </p>
           </div>
-          <h1 style={{ fontFamily: "var(--serif)", fontSize: 28, marginTop: 4 }}>{tNav("inbox")}</h1>
-          <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>
-            {t("counts", { unread: unreadCount, total: totalShown })}
-          </p>
-        </div>
 
-        {/* Mark all read — POSTs to /api/notifications/mark-read (endpoint not in this spec). */}
-        <form action="/api/notifications/mark-read" method="post">
-          <button
-            type="submit"
-            disabled={unreadCount === 0}
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            {/* Filter tabs — Unread / All. aria-current: which tab is on was shown
+                only visually (fill and weight), so a screen reader never said. */}
+            <nav style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <Link
+                href="/inbox?filter=unread"
+                aria-current={filter === "unread" ? "page" : undefined}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  height: 34,
+                  padding: "0 14px",
+                  borderRadius: 999,
+                  fontSize: 13,
+                  textDecoration: "none",
+                  background: filter === "unread" ? "var(--navy)" : "var(--card-hi)",
+                  color: filter === "unread" ? "var(--card-hi)" : "var(--ink)",
+                  fontWeight: filter === "unread" ? 700 : 500,
+                  border: filter === "unread" ? "1px solid var(--navy)" : "1px solid var(--line-2)",
+                }}
+              >
+                {t("filterUnread")}
+                {unreadCount > 0 ? (
+                  <span style={{ marginLeft: 4 }}>· {unreadCount}</span>
+                ) : null}
+              </Link>
+              <Link
+                href="/inbox"
+                aria-current={filter === "all" ? "page" : undefined}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  height: 34,
+                  padding: "0 14px",
+                  borderRadius: 999,
+                  fontSize: 13,
+                  textDecoration: "none",
+                  background: filter === "all" ? "var(--navy)" : "var(--card-hi)",
+                  color: filter === "all" ? "var(--card-hi)" : "var(--ink)",
+                  fontWeight: filter === "all" ? 700 : 500,
+                  border: filter === "all" ? "1px solid var(--navy)" : "1px solid var(--line-2)",
+                }}
+              >
+                {t("filterAll")}
+              </Link>
+            </nav>
+
+            {/* Mark all read — POSTs to /api/notifications/mark-read (endpoint not in this spec). */}
+            <form action="/api/notifications/mark-read" method="post">
+              <button
+                type="submit"
+                disabled={unreadCount === 0}
+                style={{
+                  minHeight: 34,
+                  padding: "0 4px",
+                  background: "transparent",
+                  border: 0,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: unreadCount === 0 ? "var(--ink-4)" : "var(--teal-deep)",
+                  cursor: unreadCount === 0 ? "not-allowed" : "pointer",
+                  fontFamily: "var(--sans)",
+                }}
+              >
+                {t("markAllRead")}
+              </button>
+            </form>
+          </div>
+        </header>
+      </div>
+
+      <div className="page-body">
+        {rows.length === 0 ? (
+          <section
             style={{
-              padding: "8px 14px",
-              background: unreadCount === 0 ? "var(--paper-2)" : "var(--card-hi)",
+              padding: 48,
+              textAlign: "center",
+              background: "var(--card-hi)",
               border: "1px solid var(--line)",
-              borderRadius: "var(--r-2)",
-              fontSize: 12,
-              color: unreadCount === 0 ? "var(--ink-4)" : "var(--ink-2)",
-              cursor: unreadCount === 0 ? "not-allowed" : "pointer",
-              fontFamily: "var(--sans)",
+              borderRadius: "var(--r-3)",
             }}
           >
-            {t("markAllRead")}
-          </button>
-        </form>
-      </header>
-
-      {/* Filter tabs — All / Unread. aria-current: which tab is on was shown
-          only visually (fill and weight), so a screen reader never said. */}
-      <nav style={{ display: "flex", gap: 8, marginBottom: 18, borderBottom: "1px solid var(--line)", paddingBottom: 10 }}>
-        <Link
-          href="/inbox"
-          aria-current={filter === "all" ? "page" : undefined}
-          style={{
-            padding: "6px 12px",
-            borderRadius: 999,
-            fontSize: 12,
-            textDecoration: "none",
-            background: filter === "all" ? "var(--indigo-soft)" : "transparent",
-            color: filter === "all" ? "var(--indigo)" : "var(--ink-3)",
-            fontWeight: filter === "all" ? 600 : 400,
-            border: "1px solid var(--line)",
-          }}
-        >
-          {t("filterAll")}
-        </Link>
-        <Link
-          href="/inbox?filter=unread"
-          aria-current={filter === "unread" ? "page" : undefined}
-          style={{
-            padding: "6px 12px",
-            borderRadius: 999,
-            fontSize: 12,
-            textDecoration: "none",
-            background: filter === "unread" ? "var(--indigo-soft)" : "transparent",
-            color: filter === "unread" ? "var(--indigo)" : "var(--ink-3)",
-            fontWeight: filter === "unread" ? 600 : 400,
-            border: "1px solid var(--line)",
-          }}
-        >
-          {t("filterUnread")}
-          {unreadCount > 0 ? (
-            <span style={{ marginLeft: 6, fontFamily: "var(--mono)", fontSize: 11 }}>{unreadCount}</span>
-          ) : null}
-        </Link>
-      </nav>
-
-      {rows.length === 0 ? (
-        <section
-          style={{
-            padding: 48,
-            textAlign: "center",
-            background: "var(--card-hi)",
-            border: "1px solid var(--line)",
-            borderRadius: "var(--r-3)",
-          }}
-        >
-          <div style={{ fontSize: 40, marginBottom: 8 }}>📭</div>
-          <h2 style={{ fontFamily: "var(--serif)", fontSize: 20, marginBottom: 6 }}>
-            {filter === "unread" ? t("empty.unread") : t("empty.all")}
-          </h2>
-          <p style={{ color: "var(--ink-3)", fontSize: 13, maxWidth: 420, margin: "0 auto" }}>
-            {t.rich("empty.body", {
-              link: (chunks) => (
-                <Link href="/dashboard" style={{ color: "var(--indigo)" }}>
-                  {chunks}
-                </Link>
-              ),
+            <div style={{ fontSize: 40, marginBottom: 8 }}>📭</div>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 20, marginBottom: 6 }}>
+              {filter === "unread" ? t("empty.unread") : t("empty.all")}
+            </h2>
+            <p style={{ color: "var(--ink-3)", fontSize: 13, maxWidth: 420, margin: "0 auto" }}>
+              {t.rich("empty.body", {
+                link: (chunks) => (
+                  <Link href="/dashboard" style={{ color: "var(--indigo)" }}>
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
+          </section>
+        ) : (
+          <section style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+            {bucketOrder.map((bucket) => {
+              const bucketRows = buckets[bucket];
+              if (bucketRows.length === 0) return null;
+              return (
+                <div key={bucket}>
+                  <h2
+                    style={{
+                      fontSize: 10,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.08em",
+                      color: "var(--ink-3)",
+                      marginBottom: 10,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {t(`bucket.${bucket}`)}
+                    <span style={{ marginLeft: 6, fontFamily: "var(--mono)", color: "var(--ink-4)" }}>
+                      {bucketRows.length}
+                    </span>
+                  </h2>
+                  <ul
+                    style={{
+                      listStyle: "none",
+                      margin: 0,
+                      padding: 0,
+                      display: "grid",
+                      gap: 0,
+                      border: "1px solid var(--line)",
+                      borderRadius: "var(--r-3)",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {bucketRows.map((row, i) => (
+                      <NotificationRow key={row.id} row={row} first={i === 0} now={now} t={t} intl={intl} />
+                    ))}
+                  </ul>
+                </div>
+              );
             })}
-          </p>
-        </section>
-      ) : (
-        <section style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-          {bucketOrder.map((bucket) => {
-            const bucketRows = buckets[bucket];
-            if (bucketRows.length === 0) return null;
-            return (
-              <div key={bucket}>
-                <h2
-                  style={{
-                    fontSize: 10,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    color: "var(--ink-3)",
-                    marginBottom: 10,
-                    fontWeight: 600,
-                  }}
-                >
-                  {t(`bucket.${bucket}`)}
-                  <span style={{ marginLeft: 6, fontFamily: "var(--mono)", color: "var(--ink-4)" }}>
-                    {bucketRows.length}
-                  </span>
-                </h2>
-                <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                  {bucketRows.map((row) => (
-                    <NotificationRow key={row.id} row={row} now={now} t={t} intl={intl} />
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }
 
-function NotificationRow({ row, now, t, intl }: { row: Row; now: Date; t: Translate; intl: string }) {
+function NotificationRow({ row, first, now, t, intl }: { row: Row; first: boolean; now: Date; t: Translate; intl: string }) {
   const unread = row.readAt === null;
   const icon = KIND_ICON[row.kind] ?? "🔔";
   // Every item opens through the route that marks it read, and lands on its
@@ -329,9 +353,8 @@ function NotificationRow({ row, now, t, intl }: { row: Row; now: Date; t: Transl
     gap: 12,
     padding: "12px 14px",
     background: unread ? "var(--card-hi)" : "var(--paper-2)",
-    border: "1px solid var(--line)",
-    borderLeft: unread ? "3px solid var(--indigo)" : "3px solid transparent",
-    borderRadius: "var(--r-3)",
+    // Rows divided by a rule; the list's own border is the first row's top.
+    borderTop: first ? undefined : "1px solid var(--line)",
     textDecoration: "none",
     color: "var(--ink)",
   };
@@ -346,6 +369,7 @@ function NotificationRow({ row, now, t, intl }: { row: Row; now: Date; t: Transl
           height: 28,
           borderRadius: 999,
           background: unread ? "var(--indigo-soft)" : "var(--paper-3)",
+          color: unread ? "var(--indigo)" : undefined,
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
@@ -357,12 +381,9 @@ function NotificationRow({ row, now, t, intl }: { row: Row; now: Date; t: Transl
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
-            fontWeight: unread ? 600 : 500,
-            fontSize: 13,
+            fontWeight: unread ? 700 : 500,
+            fontSize: 14,
             color: "var(--ink)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
           }}
         >
           {row.subject}
@@ -382,13 +403,13 @@ function NotificationRow({ row, now, t, intl }: { row: Row; now: Date; t: Transl
             {row.body}
           </div>
         ) : null}
-        <div style={{ marginTop: 4, fontSize: 11, color: "var(--ink-4)", fontFamily: "var(--mono)" }}>
+        <div style={{ marginTop: 4, fontSize: 12.5, color: "var(--slate)", fontFamily: "var(--sans)" }}>
           {KIND_KEY[row.kind] ? t(`kind.${KIND_KEY[row.kind]}`) : row.kind}
           {row.entityType ? " · " : null}
           {row.entityType ? (ENTITY_TYPES.has(row.entityType) ? t(`entity.${row.entityType}`) : row.entityType) : null}
         </div>
       </div>
-      <span style={{ flexShrink: 0, fontSize: 11, color: "var(--ink-3)", fontFamily: "var(--mono)" }}>
+      <span style={{ flexShrink: 0, fontSize: 12.5, color: "var(--slate)", fontFamily: "var(--sans)" }}>
         {shortTime(row.createdAt, now, t, intl)}
       </span>
     </>

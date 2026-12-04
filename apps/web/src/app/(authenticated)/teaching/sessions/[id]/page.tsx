@@ -8,6 +8,8 @@
 //   another teacher's     404
 //   programme admin /     read-only: they are the approvers, and the queue
 //   super admin           (/approvals) links here
+// A lesson from a teacher's unsent plan is named to her alone: not to an
+// approver, nor to another teacher whose session uses it.
 // Mentors and observers have no business here (requireRole).
 //
 // The attendance list names students (PII): rendering it is audited as every
@@ -37,6 +39,7 @@ import {
   sessionSubmitBlocker,
 } from "@/lib/teaching/records";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Stepper, type Step } from "@/components/ui/Stepper";
 import { SessionVideosCard } from "@/components/video/SessionVideosCard";
 import { videosOfSessions } from "@/lib/video/session-videos";
 import { MobileDetailFrame } from "@/components/shells";
@@ -53,6 +56,7 @@ import {
   listRow,
   mutedText,
   PageHeader,
+  StateChip,
   wrapRow,
 } from "../../_components/ui";
 import { SessionFields } from "../session-fields";
@@ -91,6 +95,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       lessonTitle: outlineLessons.title,
       lessonSeq: outlineLessons.sequence,
       outlineName: courseOutlines.name,
+      outlineOwner: courseOutlines.ownerTeacherId,
+      outlineState: courseOutlines.approvalStatus,
       date: sessions.scheduledDate,
       time: sessions.scheduledTime,
       durationMin: sessions.durationMin,
@@ -114,6 +120,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   // A teacher sees her own sessions only; another teacher's answers 404.
   if (!approver && !mine) notFound();
   const editable = mine && isEditable(s.state);
+  // A teacher's unsent plan is hers alone (spec 172 AP-M): anyone else reads a
+  // sentence instead of its lesson -- an approver, and a teacher whose session
+  // it is (an administrator may have given her another teacher's session). The
+  // plan's owner decides, not whose session it is (security review, rowscope#1).
+  // A programme outline (no owner) is no teacher's plan.
+  const lessonPrivate = s.outlineState === "draft" && s.outlineOwner !== null && s.outlineOwner !== teacher?.id;
   const takesAttendance = editable && s.status !== "cancelled";
 
   const [history, marks, students, links, subjectRows] = await Promise.all([
@@ -158,10 +170,46 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     [t("fields.date"), when],
     [t("fields.class"), cls],
     [t("fields.subject"), s.subject],
-    [t("fields.lesson"), s.lessonTitle ? t("session.lessonFact", { outline: s.outlineName ?? "", n: s.lessonSeq ?? 0, title: s.lessonTitle }) : null],
+    [
+      t("fields.lesson"),
+      lessonPrivate
+        ? t("sessions.lessonPrivate")
+        : s.lessonTitle
+          ? t("session.lessonFact", { outline: s.outlineName ?? "", n: s.lessonSeq ?? 0, title: s.lessonTitle })
+          : null,
+    ],
     [t("fields.duration"), s.durationMin ? t("session.minutes", { minutes: s.durationMin }) : null],
     [t("fields.status"), t(`sessionStatus.${s.status}`)],
     [t("fields.notes"), s.notes],
+  ];
+
+  // Where the session stands, as the design's four steps: Plan, Attendance,
+  // Video, Approval. From what this page already loaded; a cancelled session
+  // takes no attendance (DV-01), and its step says so.
+  const stepDone = {
+    plan: !!(s.lessonId || s.topic),
+    attendance: s.total > 0,
+    video: videos.length > 0,
+  };
+  const approvalDone = s.state === "approved";
+  const firstOpen = (["plan", "attendance", "video"] as const).find(
+    (k) => !stepDone[k] && !(k === "attendance" && s.status === "cancelled"),
+  );
+  const stepState = (k: "plan" | "attendance" | "video"): Step["state"] =>
+    k === "attendance" && s.status === "cancelled" ? "skipped" : stepDone[k] ? "done" : k === firstOpen && !approvalDone && s.state !== "pending" ? "active" : "todo";
+  const steps: Step[] = [
+    { label: t("session.steps.plan"), state: stepState("plan") },
+    {
+      label: t("session.attendanceTitle"),
+      state: stepState("attendance"),
+      hint: s.status === "cancelled" ? t("session.steps.notNeeded") : s.total > 0 ? t("sessions.attendanceCount", { attended: s.attended, total: s.total }) : undefined,
+    },
+    { label: t("session.steps.video"), state: stepState("video") },
+    {
+      label: t("approval.title"),
+      state: approvalDone ? "done" : s.state === "pending" || !firstOpen ? "active" : "todo",
+      hint: t(`state.${s.state}`),
+    },
   ];
 
   const body = (
@@ -169,10 +217,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <PageHeader
         label={t("session.label")}
         title={s.topic || t("sessions.untitled")}
-        intro={[when, cls, s.subject].filter(Boolean).join(" · ")}
+        intro={[cls, s.subject].filter(Boolean).join(" · ")}
         back={approver ? { href: "/approvals", text: t("approval.queue") } : { href: "/teaching/sessions", text: t("sessions.title") }}
+        meta={
+          <>
+            <StateChip t={t} state={s.state} />
+            <span>{when}</span>
+          </>
+        }
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        <Stepper steps={steps} label={t("session.steps.label")} />
         {approver ? <ApproverBanner t={t} teacher={s.teacherName ?? ""} /> : null}
         <ApprovalPanel
           t={t}
@@ -182,6 +237,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           readOnly={approver}
           submit={mine ? submitSessionAction : undefined}
           blocker={blocker ? t(`errors.${blocker}`) : null}
+          draftHint={t("approval.hint.draftShared")}
         />
 
         {editable ? (
@@ -213,11 +269,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </Card>
         ) : (
           <Card title={t("session.detailsTitle")}>
-            <dl style={{ margin: 0, display: "grid", gap: 8 }}>
+            <dl style={{ margin: 0, display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
               {facts
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
-                  <div key={k} style={{ display: "grid", gap: 2 }}>
+                  <div key={k} style={{ display: "grid", gap: 2, minWidth: 0, gridColumn: k === t("fields.notes") ? "1 / -1" : undefined }}>
                     <dt className="label">{k}</dt>
                     <dd style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v}</dd>
                   </div>
@@ -259,7 +315,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           {takesAttendance && students.length > 0 ? (
             <ActionForm action={saveAttendanceAction}>
               <input type="hidden" name="id" value={s.id} />
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
                 {students.map((st) => {
                   // Only a mark that was recorded is selected: an unmarked student is not "present" until she says so.
                   const current = marks.get(st.id);
@@ -275,7 +331,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                         <legend style={{ fontWeight: 600, padding: 0, overflowWrap: "anywhere" }}>
                           {st.rollNumber ? t("session.studentWithRoll", { name: st.name, roll: st.rollNumber }) : st.name}
                         </legend>
-                        <div style={wrapRow}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 94px), 1fr))", gap: 6, maxWidth: 400, minWidth: 0 }}>
                           <MarkChoice name={`status_${st.id}`} current={current ?? null} options={markOptions} />
                         </div>
                       </fieldset>
@@ -296,7 +352,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </ActionForm>
           ) : null}
           {!takesAttendance && students.length > 0 ? (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 6 }}>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 0 }}>
               {students.map((st) => {
                 const a = marks.get(st.id);
                 return (

@@ -10,15 +10,15 @@ Hard requirements: Postgres backend; section-level rotatable passwords; audit lo
 
 ## Plan + Ledger
 
-- **Plan** (authoritative): [`../PLAN.md`](../PLAN.md) (canonical at `C:\Users\himan\.claude\plans\c-users-himan-onedrive-desktop-gml-clas-noble-eagle.md`)
-- **Append-only ledger**: [`../PROGRESS.md`](../PROGRESS.md). Spec is only CLOSED when its ledger entry exists.
+- **Plan** (authoritative): `../PLAN.md`, one level above this repository and not part of it (canonical at `C:\Users\himan\.claude\plans\c-users-himan-onedrive-desktop-gml-clas-noble-eagle.md`)
+- **Append-only ledger**: `../PROGRESS.md`, also outside this repository. Spec is only CLOSED when its ledger entry exists.
 - **Status board**: at the top of `PROGRESS.md`.
 
 ## Specs (spec-kit)
 
 Every feature is a numbered folder at [`specs/NNN-<slug>/`](specs/) with 5 files: `spec.md`, `plan.md`, `research.md`, `quickstart.md`, `tasks.md`, plus `contracts/` for API contracts.
 
-153 specs exist on disk; the grouping below describes the original 70-spec plan and is kept for orientation:
+133 specs exist on disk; the grouping below describes the original 70-spec plan and is kept for orientation:
 - Phase 0 (001-003) — scaffolding
 - Phase 1 (004-011) — auth, RBAC, section gates, audit
 - Phase 2 (012-021) — admin no-code tables (marathon candidate)
@@ -47,7 +47,7 @@ Configured in [`.claude/settings.json`](.claude/settings.json):
 | SessionStart                             | `scripts/session_start.mjs`                    | Print progress summary |
 | PreToolUse Bash                          | `scripts/block_destructive.mjs`                | Block `rm -rf`, `DROP TABLE`, `docker compose down -v` |
 | PreToolUse Edit/Write on `schema/**`     | `scripts/warn_schema_change.mjs`               | Remind to write migration |
-| PreToolUse Edit/Write on `middleware.ts` | `scripts/warn_middleware_change.mjs`           | Remind that auth changes need a spec. NOTE: Next 16 renamed the convention to `proxy.ts`, so this hook no longer fires on the file it was written for. |
+| PreToolUse Edit/Write on `middleware.ts` | `scripts/warn_middleware_change.mjs`           | Remind that auth changes need a spec. Its glob covers both `middleware.ts` and Next 16's `proxy.ts`. |
 | PostToolUse Edit/Write on `migrations/**`| `scripts/check_migration_reversible.mjs`       | Verify reversibility |
 | Stop                                     | `scripts/stop_session.mjs`                     | Append session summary to `workspace/session_log.md` |
 
@@ -58,12 +58,12 @@ lms-app/
 ├── apps/web/             ← Next.js 16
 ├── apps/worker/          ← ffmpeg + Postgres-queue consumer
 ├── packages/db/          ← Drizzle schema, migrations, job queue
-├── packages/ui/          ← shadcn re-exports
+├── packages/ui/          ← placeholder package (no source yet)
 ├── packages/shared/      ← zod schemas, utils, types
 ├── specs/                ← one folder per spec
 ├── workspace/            ← runtime state (gitignored)
 ├── .claude/settings.json ← hooks
-├── scripts/              ← hook scripts + ship.ps1 + backup.sh
+├── scripts/              ← hook scripts, deploy/backup/restore/rollback, demo
 ├── docker/               ← Dockerfiles + Caddyfile
 ├── docs/                 ← architecture / verification / operations / substrate-moats
 └── tests/governance/     ← substrate-moat regression tests
@@ -89,7 +89,7 @@ deployed differs in ways worth knowing:
 ## Locked-in decisions (do not re-litigate without explicit sign-off)
 
 1. Postgres (not MariaDB / MySQL / MongoDB) — non-negotiable.
-2. Custom build (not Frappe / CourseLit / Open edX / Canvas) — see [`../PLAN.md` § "LMS base evaluation"](../PLAN.md).
+2. Custom build (not Frappe / CourseLit / Open edX / Canvas) — see `../PLAN.md` § "LMS base evaluation" (outside this repository).
 3. WhatsApp Business Cloud API is the **primary** low-bandwidth video path.
 4. Hosting: single AWS EC2 instance running `docker compose`, with Supabase for Postgres/Auth/Storage. (Superseded the original 'Cloud VPS' decision when MinIO withdrew their public Docker images and the self-hosted stack became unbootable.)
 5. v1 scope is FULL: quizzes, SCORM, seed data, en/hi/bo i18n.

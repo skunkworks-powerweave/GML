@@ -49,9 +49,9 @@ container went, that is the answer, at the source.
 #    and jq. Copy-paste commands in README-deploy.md 2.5; log out and back in
 #    afterwards so the docker group takes effect.
 
-# 1. Supabase: create the Pro project, then do the three dashboard steps in
-#    README-deploy.md 2.2. Nobody can sign in until the first one is done, and
-#    no real lesson video uploads until the third.
+# 1. Supabase: create the Pro project, then do the seven dashboard steps a) to g)
+#    in README-deploy.md 2.2. Nobody can sign in until a) is done, no real lesson
+#    video uploads until c), and deploy.sh's auth check fails until d) (sign-up off).
 
 # 2. Pull the release onto the instance
 git clone <repo> gml-lms && cd gml-lms   # the repo root IS the app root
@@ -312,9 +312,18 @@ its own. A failed drill stamps `"result": "failed"` with the reason.
 
 **When the gate arms.** `deploy.sh` refuses to deploy when that stamp is
 missing, older than 30 days, or records a failure, on every deploy **except a
-host's first deploy**, when nothing can have been backed up yet. So right after
-the first deploy, run `bash scripts/backup.sh && bash scripts/restore.sh` once
-by hand, or the second deploy will be refused. The gate is also skipped if
+host's first deploy** (strictly: until a deploy has finished and written
+`workspace/.deploy-completed`), when nothing can have been backed up yet.
+After that, when no drill has passed in the last `DRILL_REFRESH_DAYS` (default
+7), `deploy.sh` first takes a database backup and runs the drill itself. Then
+the gate decides as above: a stamp under 30 days old that records a pass lets
+the deploy go on. So a failed drill refuses the deploy, but a failed backup
+refuses it only once the last passing drill is over 30 days old. Running
+`bash scripts/backup.sh && bash scripts/restore.sh` by hand right after the
+first deploy finds such a failure sooner, and the cron lines above keep the
+stamp fresh. With `DEPLOY_AUTO_DRILL=0` the deploy runs no drill of its own,
+and a deploy with no passing drill under 30 days old is refused. Keep
+`DRILL_REFRESH_DAYS` below 30. The gate is also skipped if
 `NODE_ENV` is exported as anything other than `production`; do not do that on
 the production box.
 

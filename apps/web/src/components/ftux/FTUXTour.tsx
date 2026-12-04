@@ -34,7 +34,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
-type Role = "super_admin" | "programme_admin" | "mentor" | "observer" | "teacher";
+type Role = "super_admin" | "programme_admin" | "mentor" | "observer" | "teacher" | "member";
 
 type Step = {
   target: string;
@@ -53,9 +53,11 @@ type Step = {
 // FTUX_TOURS map — after help.jsx::FTUX_TOURS. Five steps per persona
 // (selecting the *right* persona is more important than padding to six — the
 // prototype settled on a 4–5 length to keep the overlay finishable in under
-// 90 seconds). super_admin maps onto programme_admin. The observer has a
-// tour of its own: it was the mentor's, whose first step ("Your mentees live
-// here") pointed at an item observers do not have.
+// 90 seconds). The observer has a tour of its own: it was the mentor's, whose
+// first step ("Your mentees live here") pointed at an item observers do not
+// have. The super admin has one too since the Goldenmile navigation (2026-10):
+// its sidebar shows a few destinations, not the programme admin's items, so
+// the same steps point at the destinations that hold those pages.
 // Exported for tests/behaviour/ui-help.test.ts, which checks that the copy
 // promises only help affordances that exist.
 export const FTUX_TOURS: Record<Role, Step[]> = {
@@ -70,8 +72,12 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
   ],
   teacher: [
     { target: "[data-help-anchor='nav-rtt']", key: "teacherPhase" },
-    { target: "[data-help-anchor='nav-observation']", key: "teacherObservations" },
-    { target: "[data-help-anchor='nav-uploads']", key: "teacherVideo", whatsAppVariant: true },
+    // A phone has no Observations tab: the page is under More there, and
+    // querySelector takes the first match, so the desktop item wins when both
+    // are on the page.
+    { target: "[data-help-anchor='nav-observation'], [data-help-anchor='nav-more']", key: "teacherObservations" },
+    // Uploads are a tab of My Teaching (config/nav.ts WORKSPACE_TABS).
+    { target: "[data-help-anchor='nav-teaching']", key: "teacherVideo", whatsAppVariant: true },
     { target: "[data-help-anchor='topbar-help']", key: "teacherHelp" },
   ],
   programme_admin: [
@@ -80,8 +86,17 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
     { target: "[data-help-anchor='nav-audit']", key: "adminAudit" },
     { target: "[data-help-anchor='topbar-help']", key: "adminHelp" },
   ],
-  // help.jsx::FTUX_TOURS.super_admin = FTUX_TOURS.programme_admin
-  super_admin: [],
+  // The programme admin's steps, at the super admin's destinations: the
+  // repository is Schools & Classes, the teachers and pairings tables are
+  // People & Accounts, the audit log is under Management.
+  super_admin: [
+    { target: "[data-help-anchor='nav-repo']", key: "adminRepository" },
+    { target: "[data-help-anchor='nav-users']", key: "adminTables" },
+    { target: "[data-help-anchor='nav-tbl-all'], [data-help-anchor='nav-more']", key: "adminAudit" },
+    { target: "[data-help-anchor='topbar-help']", key: "adminHelp" },
+  ],
+  // spec 172: a member's menu is home and inbox; there is nothing to tour (no steps: no overlay).
+  member: [],
   observer: [
     { target: "[data-help-anchor='nav-observation']", key: "observerCycles" },
     { target: "[data-help-anchor='nav-teach-back']", key: "observerTeachBack" },
@@ -89,8 +104,6 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
     { target: "[data-help-anchor='topbar-help']", key: "helpTap" },
   ],
 };
-// Mirror the prototype's role aliasing (see help.jsx lines 484-485).
-FTUX_TOURS.super_admin = FTUX_TOURS.programme_admin;
 
 type FTUXTourProps = {
   role: Role;

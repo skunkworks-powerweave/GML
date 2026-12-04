@@ -23,6 +23,7 @@
 // matches on any page.
 
 import { openHelp } from "@/components/help/HelpPanel";
+import { Icon } from "@/components/nav/Icon";
 
 /**
  * `label` is the accessible name, translated by the (server) shell like the
@@ -36,6 +37,8 @@ export function MobileHelpFAB({ label }: { label: string }) {
       aria-label={label}
       data-help-anchor="topbar-help"
       onClick={() => openHelp(null)}
+      // Floats above the right end of the tab bar (the quiz and form runners
+      // keep their action bars clear of it): the design's teal help control.
       style={{
         position: "fixed",
         right: 14,
@@ -43,20 +46,17 @@ export function MobileHelpFAB({ label }: { label: string }) {
         width: 44,
         height: 44,
         borderRadius: "50%",
-        background: "var(--ink)",
-        color: "var(--paper)",
-        border: "none",
-        boxShadow: "var(--shadow-2)",
+        background: "var(--teal)",
+        color: "#ffffff",
+        border: "2px solid #ffffff",
+        boxShadow: "var(--shadow-3)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         zIndex: 25,
-        fontFamily: "var(--serif)",
-        fontSize: 20,
-        fontWeight: 600,
       }}
     >
-      ?
+      <Icon name="help" size={22} stroke={1.8} />
     </button>
   );
 }

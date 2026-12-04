@@ -76,6 +76,7 @@ import { sectionGates, sectionGateGrants } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { recordAudit, noteAuditDegraded } from "@/lib/audit";
 import { BCRYPT_COST } from "@/lib/password";
+import { sameOrigin } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -104,6 +105,10 @@ export async function POST(
   _req: Request,
   ctx: { params: Promise<{ slug: string }> },
 ) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here (production
+  // release audit SEC-WEB-04).
+  if (!sameOrigin(_req)) return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   // Auth gate — no session → 401 (JSON, never redirect — API route).
   const session = await auth();
   if (!session?.user?.id) {

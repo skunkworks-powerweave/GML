@@ -5,6 +5,21 @@
     "data": "Data",
     "entityMeta": "Slug: {slug} · roles: {roles}",
     "system": "System",
+    "groups": {
+      "geography": "Geography",
+      "schoolsClasses": "Schools & classes",
+      "people": "People",
+      "mentorship": "Mentorship",
+      "teaching": "Teaching",
+      "training": "Training",
+      "programmes": "Programmes",
+      "assessmentSetup": "Assessment setup",
+      "history": "History (read-only)",
+      "other": "Other",
+      "securityAudit": "Security & audit",
+      "learningTools": "Learning tools",
+      "mediaPipeline": "Media & pipeline"
+    },
     "links": {
       "users": {
         "title": "Users",
@@ -41,6 +56,14 @@
       "transcodeJobs": {
         "title": "Transcode jobs",
         "hint": "Inspect the dead-letter queue · retry or drop failed transcodes"
+      },
+      "consent": {
+        "title": "Consent forms",
+        "hint": "Review the consent forms ASCEND participants handed in"
+      },
+      "programmes": {
+        "title": "Programmes and cohorts",
+        "hint": "Rosters, progress and completion, per cohort"
       }
     }
   },
@@ -387,6 +410,7 @@
   },
   "client": {
     "roles": {
+      "member": "Member",
       "teacher": "Teacher",
       "observer": "Observer",
       "mentor": "Mentor",
@@ -455,6 +479,489 @@
       "yesRotate": "Yes, rotate",
       "yesShare": "Yes, send",
       "cancel": "Cancel"
+    },
+    "onboarding": {
+      "cohort": "Cohort",
+      "chooseCohort": "Choose a cohort",
+      "file": "CSV file",
+      "limit": "At most {max} rows in one file",
+      "submit": "Onboard these people",
+      "sending": "Working…",
+      "sampleDownload": "Download sample",
+      "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors",
+      "outcome": {
+        "created_login": "Login created",
+        "created_profile": "Profile created, no login",
+        "linked": "Existing login linked",
+        "enrolled": "Enrolled",
+        "unchanged": "Unchanged",
+        "error": "Error"
+      },
+      "report": {
+        "download": "Download this report (CSV)",
+        "line": "Line",
+        "name": "Name",
+        "email": "Email",
+        "outcome": "Outcome",
+        "message": "Message"
+      },
+      "failed": "The file could not be sent. Check the connection and try again."
+    }
+  },
+  "teacherPostings": {
+    "eyebrow": "Teacher postings",
+    "intro": "Current school: {school}. It always matches the school on the teacher's record.",
+    "openProfile": "Open profile",
+    "dataTable": "Edit in the data table",
+    "historyTitle": "Posting history",
+    "empty": "No postings recorded yet.",
+    "kept": {
+      "title": "Learning kept from earlier postings",
+      "intro": "Subjects she started before moving stay open so she can finish them. New subjects follow her current school.",
+      "item": "{subject} · started {date}"
+    },
+    "col": {
+      "school": "School",
+      "place": "Zone · district",
+      "years": "Years",
+      "source": "Source"
+    },
+    "present": "present",
+    "toConfirm": "years to be confirmed",
+    "source": {
+      "backfill": "existing record (years not known)",
+      "auto": "recorded when the school changed",
+      "transfer": "transfer",
+      "admin": "entered by an administrator"
+    },
+    "choose": "Choose a school",
+    "chooseYear": "Choose a year",
+    "done": {
+      "transferred": "Transfer recorded.",
+      "corrected": "Current school corrected.",
+      "added": "Earlier posting added."
+    },
+    "errors": {
+      "notFound": "That teacher no longer exists.",
+      "sameSchool": "That is already the teacher's current school.",
+      "years": "These years are not possible: a posting cannot end before it starts, the new school cannot start before the teacher left the old one, and an earlier posting must have ended by this year.",
+      "overlap": "This overlaps another posting of the teacher. Two postings may share only the year of the move (one ends in the year the next starts).",
+      "invalid": "Some required fields are empty or not valid. Check the form and try again.",
+      "failed": "Nothing was changed because the record could not be saved. Try again; if it keeps failing, tell IT."
+    },
+    "transfer": {
+      "title": "Transfer to another school",
+      "help": "Closes the current posting and opens a new one at the new school. Both stay in the history; nothing is overwritten.",
+      "toSchool": "New school",
+      "leftYear": "Year the teacher left the current school",
+      "startYear": "Year the teacher started at the new school",
+      "currentStartYear": "Year the teacher started at the current school (optional)",
+      "keepAsRecorded": "Keep as recorded",
+      "removeClassLinks": "Also remove the teacher's links to classes at the old school",
+      "submit": "Record transfer"
+    },
+    "correct": {
+      "title": "Correct the current school",
+      "help": "For a current school that was recorded wrongly, not for a move. No history row is added, and the teacher's links to classes at other schools are removed.",
+      "school": "Correct school",
+      "submit": "Correct school"
+    },
+    "earlier": {
+      "title": "Add an earlier posting",
+      "help": "A posting that has already ended and is missing from the history. It must not overlap another posting; sharing the year of a move is fine.",
+      "school": "School",
+      "startYear": "First year",
+      "notKnown": "Not known",
+      "endYear": "Last year",
+      "submit": "Add posting"
+    }
+  },
+  "consent": {
+    "metaTitle": "Consent forms",
+    "title": "Consent forms",
+    "back": "← Administration",
+    "intro": "The consent forms ASCEND participants handed in. Open one to check it, then verify it or say why it is rejected. Erasing a form deletes it for good.",
+    "general": "Not tied to a programme",
+    "status": {
+      "received": "Received",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "superseded": "Replaced",
+      "withdrawn": "Withdrawn",
+      "erased": "Erased"
+    },
+    "handedIn": "Handed in {when} by {by}",
+    "someone": "someone",
+    "open": "Open the form",
+    "verify": "Verify",
+    "reason": "Why it is rejected",
+    "reject": "Reject",
+    "withdraw": "Record withdrawal",
+    "eraseConfirm": "Delete the form for good",
+    "erase": "Erase",
+    "done": {
+      "verified": "Verified.",
+      "rejected": "Rejected.",
+      "withdrawn": "Recorded as withdrawn.",
+      "erased": "Erased: the form is deleted."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "confirm": "Tick the box to confirm erasing the form.",
+      "not_found": "That form is not there any more.",
+      "forbidden": "Only a super admin can erase a form.",
+      "state": "That form has already moved on; reload the page.",
+      "note_required": "Say why the form is rejected.",
+      "own_request": "This is your own form, so you cannot verify or reject it. Another admin has to."
+    },
+    "waiting": "{count, plural, =0 {Waiting for review} one {# waiting for review} other {# waiting for review}}",
+    "none": "Nothing is waiting.",
+    "reviewed": "Reviewed",
+    "retention": {
+      "link": "Retention",
+      "metaTitle": "Consent form retention",
+      "title": "Consent form retention",
+      "intro": "An original consent form is due for deletion 90 days after the last enrolment it covers has ended. The record, its status and who verified it are kept. This page lists what is due; it deletes nothing by itself.",
+      "gateOff": "Deleting originals is switched off. IT turns it on only after GML's written legal approval (see the runbook). Until then this page is a report only.",
+      "gateOn": "Deleting originals is switched on. Only a super admin can delete, and only the originals listed as due below.",
+      "summary": "{due, plural, =0 {No originals are due for deletion.} one {# original is due for deletion.} other {# originals are due for deletion.}}",
+      "counts": {
+        "due": "{count, plural, one {# original due} other {# originals due}}",
+        "notYet": "{count, plural, one {# original not due yet} other {# originals not due yet}}",
+        "participating": "{count, plural, one {# original kept: still taking part} other {# originals kept: still taking part}}",
+        "neverEnrolled": "{count, plural, one {# original kept: not enrolled in its programme} other {# originals kept: not enrolled in their programme}}"
+      },
+      "columns": {
+        "participant": "Participant",
+        "programme": "Programme",
+        "status": "Status",
+        "ended": "Participation ended",
+        "deleteAfter": "Delete after",
+        "state": "State"
+      },
+      "state": {
+        "due": "Due",
+        "notYet": "Due on {date}",
+        "participating": "Still taking part",
+        "neverEnrolled": "Not enrolled in this programme: kept until someone decides"
+      },
+      "confirm": "Delete these originals for good",
+      "delete": "{count, plural, one {Delete # original} other {Delete # originals}}",
+      "done": {
+        "deleted": "Originals deleted. Remove them from the disaster-recovery copy too (see the runbook)."
+      },
+      "error": {
+        "gate_closed": "Deleting originals is switched off, so nothing was deleted.",
+        "confirm": "Tick the box to confirm deleting the originals.",
+        "forbidden": "Only a super admin can delete originals.",
+        "none": "None of those originals is due for deletion now. Nothing was deleted."
+      }
+    },
+    "originalDeleted": "Original deleted on {date}"
+  },
+  "certificationRevoke": {
+    "eyebrow": "Revoke a certification",
+    "summary": "{kind}, certified on {certifiedOn}. Teacher record: {teacher}. Valid until: {validUntil}.",
+    "dataTable": "Back to the certifications table",
+    "kind": {
+      "indigenous_trainer": "indigenous trainer"
+    },
+    "title": "Revoke this certification",
+    "effects": "Revoking it ends {roles, plural, one {# programme role} other {# programme roles}} resting on it and removes {duties, plural, one {# session duty} other {# session duties}} from today on. Past duties stay as history. This cannot be undone.",
+    "reason": "Reason",
+    "reasonHelp": "Required, up to 240 characters. It is kept with the certification and in the audit log.",
+    "submit": "Revoke certification",
+    "revokedTitle": "Revoked",
+    "revokedOn": "Revoked on {date}. Reason: {reason}",
+    "done": {
+      "revoked": "Certification revoked. The roles and duties that rested on it have been ended."
+    },
+    "errors": {
+      "reason": "Give the reason: it is required (up to 240 characters).",
+      "alreadyRevoked": "This certification was already revoked.",
+      "notFound": "That certification no longer exists.",
+      "failed": "Nothing was changed because the record could not be saved. Try again; if it keeps failing, tell IT."
+    }
+  },
+  "submission": {
+    "metaTitle": "Assignment attempt",
+    "back": "← Approvals",
+    "attempt": "Attempt {n}",
+    "decide": "Decide on it",
+    "instructions": "The task",
+    "answer": "Her answer",
+    "noAnswer": "No written answer.",
+    "link": "Link:",
+    "file": "A file",
+    "earlier": "Earlier attempts",
+    "status": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "changes_requested": "Changes requested",
+      "rejected": "Rejected"
+    }
+  },
+  "cohort": {
+    "indexTitle": "Programmes and cohorts",
+    "metaTitle": "Cohort",
+    "back": "← Programmes and cohorts",
+    "consentWaiting": "{count, plural, =0 {No consent form is waiting for review} one {# consent form is waiting for review} other {# consent forms are waiting for review}}",
+    "cohortStatus": {
+      "planned": "Planned",
+      "running": "Running",
+      "closed": "Closed"
+    },
+    "counts": "{enrolled} enrolled, {open} open",
+    "totals": "{enrolments} counted, {withdrawn} withdrawn · {held, plural, one {# session held} other {# sessions held}} · {attended} of {possible, plural, one {# possible attendance} other {# possible attendances}}",
+    "empty": "Nobody is enrolled in this cohort yet.",
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "withdrawn": "Withdrawn",
+      "completed": "Completed",
+      "not_completed": "Not completed"
+    },
+    "attended": "{attended} of {held, plural, one {# session} other {# sessions}}",
+    "tasks": "{done} of {required} required tasks",
+    "consent": {
+      "none": "No consent form",
+      "received": "Consent received",
+      "verified": "Consent verified",
+      "rejected": "Consent rejected"
+    },
+    "phase": {
+      "not_started": "not started",
+      "in_progress": "in progress",
+      "completed": "completed",
+      "incomplete": "incomplete",
+      "exempt": "exempt"
+    },
+    "indicator": {
+      "missed": "{count, plural, one {# session missed or not marked} other {# sessions missed or not marked}}",
+      "phasesOpen": "{count, plural, one {# phase not completed} other {# phases not completed}}",
+      "tasksOpen": "{count, plural, one {# required task not done} other {# required tasks not done}}",
+      "consent": {
+        "none": "No consent form",
+        "received": "Consent form not verified yet",
+        "rejected": "Consent form rejected"
+      }
+    },
+    "rule": {
+      "heading": "Completion requirements: {rule}",
+      "off": "Automatic completion is off for this rule; this shows what it would decide.",
+      "attendance": "Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed",
+      "pending": "{count, plural, one {# required session is} other {# required sessions are}} still to be held",
+      "phases": "Required phases done: {done} of {required}",
+      "tasks": "Required tasks done: {done} of {required}",
+      "outstanding": "Still needed: {items}",
+      "met": "All requirements met",
+      "wouldComplete": "Meets the requirements: completed automatically once the rule is turned on",
+      "ownAdmin": "An administrator's own enrolment is completed by another administrator",
+      "revokedBefore": "A completion under this rule was revoked: record any new one by hand"
+    },
+    "completion": {
+      "auto": "Completed automatically on {date}",
+      "admin": "Recorded as completed on {date}: {reason}",
+      "cycle": "{rule}: completed on {date}",
+      "lapsed": "The requirements are no longer met (since {date}). Revoke the completion, or record it by hand with a reason.",
+      "revoke": "Revoke completion",
+      "revokeReason": "Why it is revoked",
+      "recordCycle": "Record cycle completion"
+    },
+    "reason": "Reason (required for either outcome)",
+    "complete": "Record as completed",
+    "notComplete": "Record as not completed",
+    "recheck": "Check completion now",
+    "done": {
+      "completed": "Recorded as completed.",
+      "not_completed": "Recorded as not completed.",
+      "revoked": "Completion revoked.",
+      "rechecked": "Completion checked."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "not_found": "That enrolment is not in this cohort.",
+      "not_open": "That enrolment is already closed.",
+      "reason_required": "Write the reason for this outcome.",
+      "forbidden": "Only programme admins record completion.",
+      "own_request": "This enrolment is yours, so you cannot record its outcome. Another admin has to.",
+      "revoke_reason_required": "Say why the completion is revoked.",
+      "not_live": "That completion was already revoked.",
+      "other_open": "She has another open enrolment in this programme: close it before reopening this one.",
+      "rule_not_applicable": "That rule does not apply to this enrolment."
+    },
+    "download": "Download as CSV",
+    "allocation": {
+      "title": "Trainers and assistants",
+      "download": "Download allocation as CSV",
+      "noSessions": "This cohort has no sessions yet.",
+      "unstaffed": "Nobody is staffed on this session.",
+      "people": "Live duties per person",
+      "live": "{count, plural, one {# live duty} other {# live duties}}",
+      "sessionStatus": {
+        "scheduled": "Scheduled",
+        "held": "Held",
+        "cancelled": "Cancelled"
+      },
+      "role": {
+        "trainer": "Trainer",
+        "assistant_trainer": "Assistant trainer",
+        "indigenous_trainer": "Indigenous trainer",
+        "training_observer": "Training observer",
+        "support": "Support"
+      },
+      "engagement": {
+        "staff": "staff",
+        "volunteer": "volunteer"
+      },
+      "programmeRole": "Programme role: {role} · {engagement}",
+      "assigned": "Assigned {when}",
+      "removed": "Removed {when}: {reason}"
+    }
+  },
+  "report": {
+    "title": "Programme reports",
+    "note": "One row for each programme, cohort and phase. A cohort's enrolment, session, attendance and task figures are on its first row only, so each column adds up. RTT shows — for sessions, attendance and phases: RTT sessions are not held per cohort, and a teacher's phase is kept on her record. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",
+    "filters": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "district": "District",
+      "zone": "Zone",
+      "all": "All",
+      "show": "Show"
+    },
+    "col": {
+      "programme": "Programme",
+      "cohort": "Cohort",
+      "phase": "Phase",
+      "enrolments": "Enrolments",
+      "sessions": "Sessions held",
+      "attendance": "Attended of possible",
+      "tasks": "Required tasks done",
+      "phaseStatus": "Phase status"
+    },
+    "attended": "{attended} of {possible}",
+    "tasks": "{done} of {required}",
+    "noPhase": "No phases",
+    "empty": "No programme, cohort or phase matches these filters."
+  },
+  "programmes": {
+    "onboardLink": "Onboard participants"
+  },
+  "ascendParticipant": {
+    "metaTitle": "ASCEND participant",
+    "eyebrow": "ASCEND participant",
+    "profile": "Profile",
+    "yes": "Yes",
+    "no": "No",
+    "login": {
+      "title": "Login",
+      "name": "Name",
+      "email": "Email",
+      "none": "No login is linked to this participant.",
+      "help": "Link an active member or teacher login that no other participant uses. A login cannot be linked to two participants, and an administrator's login cannot be linked at all.",
+      "pick": "Login to link",
+      "choose": "Choose a login",
+      "tooMany": "Too many free logins to list: paste the id of the login to link.",
+      "noneFree": "No active member or teacher login is free to link.",
+      "submit": "Link login",
+      "neverSignedIn": "Has never signed in",
+      "setPassword": "Set a first password on Users",
+      "problem": {
+        "deleted": "Deleted account",
+        "inactive": "Inactive account",
+        "wrongRole": "Not a member or teacher account"
+      }
+    },
+    "enrolments": {
+      "title": "Enrolments",
+      "none": "Not enrolled in any cohort yet.",
+      "enrolledOn": "Enrolled on {date}",
+      "endedOn": "ended on {date}"
+    },
+    "consent": {
+      "title": "Consent",
+      "none": "No consent form",
+      "review": "Open the consent forms",
+      "uploadTitle": "Upload a paper consent form",
+      "uploadHelp": "For a participant with no login, or one whose form was rejected or withdrawn. Choose the programme, then a PDF or a photo of the signed form (JPEG or PNG), up to 9 MB. It waits for review like a form the participant sends herself."
+    },
+    "done": {
+      "linked": "Login linked."
+    },
+    "error": {
+      "invalid": "That request could not be read. Nothing changed.",
+      "already_linked": "This participant already has a login, so nothing changed. Reload the page to see it.",
+      "bad_login": "That login cannot be linked. It must be an active member or teacher account.",
+      "login_taken": "That login is already linked to another participant.",
+      "failed": "Nothing was changed because the link could not be saved. Try again; if it keeps failing, tell IT."
+    }
+  },
+  "onboarding": {
+    "metaTitle": "Onboard participants",
+    "title": "Onboard participants",
+    "intro": "Upload a CSV of the people to add to one cohort. Each row finds or creates her profile and enrols her; a row with an email also creates or links her login. Uploading the same file again changes nothing.",
+    "noOverwrite": "An existing profile is never changed here: where a row differs from her profile, the row's values are ignored. Correct her details in the participants table.",
+    "format": "File format: a header line, then one row per person. The columns are the participants table's own field names plus email, in any order. An unknown column refuses the whole file.",
+    "required": "Required in every row: fullName, institutionKind, and at least one of email or phone.",
+    "formTable": {
+      "column": "Column",
+      "required": "Required",
+      "example": "Example",
+      "yes": "Yes",
+      "no": "No",
+      "emailOrPhone": "Email or phone",
+      "placeExample": "A name or code as the participants table shows it"
+    },
+    "sample": "A sample file",
+    "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
+    "enrolledInCohort": "Enrolled in this cohort",
+    "error": {
+      "emailOrPhone": "Give an email address or a phone number.",
+      "emailInvalid": "That email address is not valid.",
+      "repeatsLine": "Repeats line {line}",
+      "loginOtherKind": "That email belongs to a login that is not a member or teacher account. Nothing was changed.",
+      "loginInactive": "That email belongs to a login that is inactive or deleted.",
+      "profileInactive": "Her profile is inactive. It is never reactivated here: reactivate it in the participants table first.",
+      "profileHasOtherLogin": "Her profile is already linked to a different login.",
+      "emailBelongsToOther": "That login is linked to a different profile than the name and phone in this row.",
+      "ambiguousName": "A profile with this name already exists and this row has no phone: add her phone to tell them apart, or link her by hand.",
+      "otherOpenEnrolment": "Already enrolled in {cohort}",
+      "alreadyInCohort": "Already in this cohort ({status})",
+      "authOrphan": "An account exists outside the user list; ask IT.",
+      "authFailed": "The login could not be created. Nothing was saved for this row.",
+      "passwordColumn": "The file has a column that looks like a password. A file must never carry passwords: remove that column.",
+      "tooManyRows": "The file has more than {max} rows. Split it into smaller files.",
+      "noRows": "The file has no rows.",
+      "unknownColumn": "Unknown column {column}",
+      "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants.",
+      "forbidden": "Only programme admins and super admins can onboard participants.",
+      "twoProfiles": "Two profiles have this name and phone. Link her login by hand on her profile page.",
+      "rowFailed": "This row could not be saved. {outcome}",
+      "unnamedColumn": "Column {position} has no name: remove it from the file.",
+      "nulCharacter": "The {column} cell holds a hidden null character (U+0000), which cannot be saved. Retype that cell.",
+      "profileLeftBehind": "The account for {email} could not be removed and stays on Users, inactive. Ask IT to remove it before uploading this row again."
+    }
+  },
+  "programmeStaffRevoke": {
+    "eyebrow": "Revoke a programme role",
+    "summary": "{role}, {programme}, from {validFrom} to {validTo}.",
+    "dataTable": "Back to the programme staff table",
+    "title": "End this role now",
+    "effects": "Revoking it removes {duties, plural, one {# session duty} other {# session duties}} from today on; past duties stay as history. The person loses that access on their next page. This cannot be undone.",
+    "reason": "Reason (required, kept in the audit log)",
+    "submit": "Revoke role",
+    "revokedTitle": "Revoked",
+    "revokedOn": "Revoked on {date}. Reason: {reason}",
+    "done": {
+      "revoked": "Role revoked. Its duties from today on have been removed."
+    },
+    "errors": {
+      "reason": "Give a reason for revoking the role.",
+      "alreadyRevoked": "This role was already revoked.",
+      "notFound": "That role is not there any more.",
+      "failed": "The role could not be revoked. Nothing changed; try again."
     }
   }
 }

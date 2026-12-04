@@ -92,7 +92,7 @@ test("spec 141 — auth.ts throttles sign-in itself, and the throttle fails CLOS
   // from auth.ts" also meant sign-out was never audited, and the audit log is a
   // hard requirement; signOut() is not called on render, and is the one place
   // here that records a row.
-  const authFn = code.slice(code.indexOf("export async function auth("), code.indexOf("const ADMIN_ROLES"));
+  const authFn = code.slice(code.indexOf("export async function auth("), code.indexOf("export const RECOVERY_WINDOW_SECONDS"));
   assert.ok(authFn.length > 0 && !/recordAudit|audit"\)/.test(authFn), "auth() must not write audit rows");
   const calls = code.match(/recordAudit\(/g) ?? [];
   const inSignOut = code.slice(code.indexOf("export async function signOut(")).match(/recordAudit\(/g) ?? [];

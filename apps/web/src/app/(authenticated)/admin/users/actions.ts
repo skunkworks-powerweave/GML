@@ -19,7 +19,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { eq, and, ne, isNull, sql } from "drizzle-orm";
+import { eq, and, ne, isNull } from "drizzle-orm";
 import { db } from "@gml/db";
 import { users } from "@gml/db/schema";
 import { auth } from "@/auth";
@@ -27,6 +27,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { revokeAllSessions, type RevokeResult } from "@/lib/supabase/sessions";
 import { recordAudit, noteAuditDegraded } from "@/lib/audit";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
+import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
 import { MUST_CHANGE_PASSWORD } from "@/lib/password-policy";
 import { passwordPolicyError } from "@/lib/password-policy-message";
 import { linkAccountToRecord } from "./link";
@@ -45,8 +46,8 @@ class AlreadyLinked extends Error {}
  */
 function assignableBy(actor: RoleName): readonly RoleName[] {
   return actor === "super_admin"
-    ? (["teacher", "observer", "mentor", "programme_admin", "super_admin"] as const)
-    : (["teacher", "observer", "mentor"] as const);
+    ? (["member", "teacher", "observer", "mentor", "programme_admin", "super_admin"] as const)
+    : (["member", "teacher", "observer", "mentor"] as const);
 }
 
 type Actor = { id: string; role: RoleName };
@@ -165,41 +166,19 @@ export async function createUserAction(
   if (policy) return { error: t("initialPassword", { problem: policy }) };
 
   const admin = supabaseAdmin();
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    // Without this GoTrue treats the address as unconfirmed and refuses
-    // password sign-in -- the account would exist, look right, and not work.
-    // There is no confirmation email to wait for: SMTP is deferred.
-    email_confirm: true,
-    user_metadata: { name },
-    // The administrator knows this password; the holder must replace it
-    // before using the site (lib/password-policy.ts, enforced in proxy.ts).
-    app_metadata: { [MUST_CHANGE_PASSWORD]: true },
-  });
-
-  if (error || !data?.user) {
+  const login = await createAuthLogin(admin, { email, name, password });
+  if (!login.ok) {
     // Supabase's duplicate-address message is safe to surface: the caller is an
     // authenticated administrator who can already list every account.
-    return { error: error?.message ?? t("createFailed") };
+    return { error: login.error ?? t("createFailed") };
   }
 
-  const newId = data.user.id;
+  const newId = login.id;
 
   try {
-    // The on_auth_user_created trigger has already written the profile as an
-    // INACTIVE teacher. This promotes it to what the administrator asked for --
-    // upsert rather than insert, because the row is already there.
-    await db.execute(sql`
-      INSERT INTO public.users (id, email, name, role, active, default_locale)
-      VALUES (${newId}::uuid, ${email}, ${name || null}, ${role}::public.role, true, 'en')
-      ON CONFLICT (id) DO UPDATE
-        SET role = EXCLUDED.role,
-            name = COALESCE(EXCLUDED.name, public.users.name),
-            active = true,
-            deleted_at = NULL,
-            updated_at = now()
-    `);
+    // The profile the on_auth_user_created trigger wrote, promoted to what the
+    // administrator asked for (lib/accounts.ts).
+    await upsertProfile(db, { id: newId, email, name: name || null, role });
 
     if (linkId && (linkKind === "teacher" || linkKind === "mentor")) {
       // Claim the record only if nobody holds it (./link.ts). Losing the race
@@ -210,7 +189,7 @@ export async function createUserAction(
       }
     }
   } catch (err) {
-    const leftBehind = await rollbackNewAccount(admin, newId, email);
+    const leftBehind = leftBehindText(t, await rollbackNewAccount(admin, db, newId), email);
     if (err instanceof AlreadyLinked) {
       return {
         error: t("alreadyLinked", {
@@ -245,37 +224,18 @@ export async function createUserAction(
 }
 
 /**
- * Undo an account createUserAction made and could not finish. Never throws.
- * Returns null when nothing is left, or a sentence telling the administrator
- * what is and where to remove it.
- *
- * Profile first: the on_auth_user_created trigger always writes one, and
- * public.users.id references auth.users ON DELETE RESTRICT (_post/003), so the
- * login cannot go while it exists. And auth-js RETURNS a failed deleteUser as
- * {error} rather than throwing, so the result is checked: the
- * `.catch(() => undefined)` this used to carry could never fire, and a failed
- * rollback still reported "Nothing was created".
+ * What a rollback (lib/accounts.ts rollbackNewAccount) left behind, as a
+ * sentence telling the administrator what is and where to remove it; null
+ * when nothing is left.
  */
-async function rollbackNewAccount(
-  admin: ReturnType<typeof supabaseAdmin>,
-  newId: string,
+function leftBehindText(
+  t: Awaited<ReturnType<typeof messages>>["t"],
+  outcome: Awaited<ReturnType<typeof rollbackNewAccount>>,
   email: string,
-): Promise<string | null> {
-  const { t } = await messages();
-  try {
-    await db.execute(sql`DELETE FROM public.users WHERE id = ${newId}::uuid`);
-  } catch (err) {
-    console.error(`[admin/users] could not remove the profile of the half-created account ${newId}:`, err);
-    return t("profileLeftBehind", { email });
-  }
-  try {
-    const { error } = await admin.auth.admin.deleteUser(newId);
-    if (error) throw error;
-    return null;
-  } catch (err) {
-    console.error(`[admin/users] could not remove the half-created login ${newId}:`, err);
-    return t("loginLeftBehind", { email });
-  }
+): string | null {
+  if (outcome === "profile_left") return t("profileLeftBehind", { email });
+  if (outcome === "login_left") return t("loginLeftBehind", { email });
+  return null;
 }
 
 // ── role ──────────────────────────────────────────────────────────────────────

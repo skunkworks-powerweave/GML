@@ -30,7 +30,8 @@
     "yourPhase": "Your phase",
     "phaseSubjects": "{count} subjects",
     "phaseTerms": "{count} terms",
-    "noSubjects": "no subjects yet"
+    "noSubjects": "no subjects yet",
+    "keptSubject": "Started at an earlier school"
   },
   "placePicker": {
     "label": "District and zone",
@@ -127,7 +128,8 @@
     "attendance": "Attendance",
     "attendanceIntro": "Attendance taken at RTT sessions for {who, select, mentees {your mentees} other {every teacher}}{inPlace, select, yes { in {place}} other {}}, newest session first.",
     "noAttendance": "No attendance has been taken yet.",
-    "more": "Showing the first {limit} rows. Choose a subject to narrow the list."
+    "more": "Showing the first {limit} rows. Choose a subject to narrow the list.",
+    "currentSchool": "Current school: {school}"
   },
   "attendance": {
     "present": "Present",
@@ -139,7 +141,8 @@
     "synchronous": "synchronous",
     "asynchronous": "asynchronous",
     "webinar": "webinar",
-    "quiz": "quiz"
+    "quiz": "quiz",
+    "in_person": "in person"
   },
   "videoStatus": {
     "received": "received",
@@ -272,6 +275,7 @@
       "feedback_required": "Write the feedback the teacher needs before requesting changes.",
       "already_reviewed": "This teach-back has already been reviewed.",
       "not_allowed": "Only this teacher's own mentor, an observer or a programme admin can review this teach-back.",
+      "own_request": "You sent this teach-back yourself, so you cannot review it. Another reviewer has to.",
       "invalid_decision": "Choose Approve or Request changes."
     }
   },
@@ -449,6 +453,7 @@
     "eyebrow": "Refresher Teacher Training",
     "listTitle": "RTT attendance",
     "intro": "Open an RTT session to see the teachers it is for, mark each one present, late, absent or excused, and save.",
+    "readOnly": "Attendance is recorded and corrected by GML administrators. This is a read-only view.",
     "filterLabel": "Filter sessions",
     "subject": "Subject",
     "allSubjects": "All subjects",
@@ -466,14 +471,18 @@
     "more": "Each list shows the first {limit} sessions. Choose a subject or a day to see others.",
     "markedOf": "{marked} of {total} marked",
     "back": "← All sessions",
+    "cancelled": "This session was cancelled; attendance is not taken.",
     "tally": "{present} present · {late} late · {absent} absent · {excused} excused · {unmarked} not marked",
     "rosterTitle": "Teachers ({count})",
+    "rosterTitleCohort": "Participants ({count})",
     "rosterIntroPlace": "Every active teacher at a school in {place}, where this subject is taught.",
     "rosterIntroWhole": "Every active teacher: this subject is taught across the whole programme.",
     "noTeachers": "No active teacher works where this subject is taught.",
     "markedBy": "Marked by {name}, {when}",
     "someone": "an unknown account",
     "notMarked": "Not marked yet",
+    "minutes": "Minutes attended",
+    "minutesHint": "(counts only with Present or Late)",
     "offRoster": "No longer on this roster",
     "save": "Save attendance",
     "allPresent": "Mark all present",
@@ -481,7 +490,22 @@
     "saved": "{count, plural, =0 {Saved. Nothing had changed.} one {Saved: # mark changed.} other {Saved: # marks changed.}}",
     "error": {
       "not_on_roster": "One of those teachers is not on this session's roster. Nothing was saved.",
-      "invalid": "That form could not be read. Nothing was saved."
+      "invalid": "That form could not be read. Nothing was saved.",
+      "minutes_not_attended": "Minutes count only for someone marked Present or Late. Clear the minutes of {names}, or change their mark. Nothing was saved.",
+      "cancelled": "This session was cancelled. Nothing was saved."
+    },
+    "rosterIntroCohort": "{cohort}: everyone enrolled, and anyone already marked here.",
+    "noEnrolments": "Nobody is enrolled in this session's cohort yet.",
+    "trainingLanguage": "Training language: {language}",
+    "language": {
+      "en": "English",
+      "hi": "Hindi"
+    },
+    "consent": {
+      "none": "No consent form",
+      "received": "Consent received",
+      "verified": "Consent verified",
+      "rejected": "Consent rejected"
     }
   }
 }

@@ -198,7 +198,7 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
 
   return (
     <>
-      <SectionCard title={t("display")} badge={saveBadge}>
+      <SectionCard title={t("display")} badge={saveBadge} sub={t("zoomHint")}>
         {/* ONLY WHAT TAKES EFFECT. Density and Text size were here and saved
             without changing anything: there are no density rules at all, and
             nearly every size in the app is an inline px value a body
@@ -206,19 +206,17 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
             vw/vh sizes the help panel, QuickFind and the upload modal use,
             pushing them off a phone's screen). The columns stay; the controls
             come back when the sizes are rem-based. Until then, say what does
-            work. */}
-        <div style={{ fontSize: 12, color: "var(--ink-3)", marginBottom: 10, lineHeight: 1.5 }}>
-          {t("zoomHint")}
-        </div>
+            work (the card's sub line). */}
         <ToggleRow
+          first
           label={t("highContrast")}
-          hint={t("highContrastHint")}
+          hint={t("highContrastHelp")}
           value={values.highContrast}
           onChange={(v) => set("highContrast", v)}
         />
         <ToggleRow
           label={t("reducedMotion")}
-          hint={t("reducedMotionHint")}
+          hint={t("reducedMotionHelp")}
           value={values.reducedMotion}
           onChange={(v) => set("reducedMotion", v)}
         />
@@ -229,35 +227,29 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
             read -- it always draws the overlay. Stated rather than offered:
             honouring it would let a viewer remove the viewer-identifying
             overlay (SM-4) just before recording the screen. */}
-        <div data-testid="watermark-always-on" style={{ padding: "10px 0" }}>
-          <div style={{ fontSize: 13, color: "var(--ink)" }}>{t("watermarkTitle")}</div>
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2, lineHeight: 1.4 }}>
-            {t("watermarkBody")}
-          </div>
-        </div>
         <div
+          data-testid="watermark-always-on"
           style={{
-            marginTop: 14,
-            padding: 12,
-            background: "var(--paper-2)",
-            borderRadius: "var(--r-2)",
-            fontSize: 11,
-            color: "var(--ink-3)",
+            margin: "14px 0",
+            padding: "14px 18px",
+            background: "var(--teal-tint)",
+            color: "var(--ink)",
+            fontSize: 13.5,
             lineHeight: 1.5,
+            borderRadius: "var(--r-2)",
           }}
         >
-          {t("footageNote")}
+          <div style={{ fontWeight: 600 }}>{t("watermarkTitle")}</div>
+          <div>{t("watermarkBody")}</div>
+          <div>{t("footageNote")}</div>
         </div>
       </SectionCard>
 
-      <SectionCard title={t("language")}>
-        <div style={{ fontSize: 12, color: "var(--ink-3)", marginBottom: 10 }}>
-          {t("languageNote")}
-        </div>
+      <SectionCard title={t("language")} sub={t("languageNote")}>
         {/* Each language by its own name, in its own script (language.*), so a
             user can find theirs whatever the page is in. */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <LangPill active={values.uiLanguage === "en"} onClick={() => pickLanguage("en")}>
+        <div style={{ display: "grid", gap: 0 }}>
+          <LangPill first active={values.uiLanguage === "en"} onClick={() => pickLanguage("en")}>
             <span lang="en">{tLanguage("english")}</span>
           </LangPill>
           <LangPill active={values.uiLanguage === "hi"} onClick={() => pickLanguage("hi")}>
@@ -270,7 +262,7 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
       </SectionCard>
 
       <SectionCard title={t("account")}>
-        <KvRow label={t("email")}>
+        <KvRow label={t("email")} first>
           <span className="mono" style={{ fontSize: 12 }}>{email}</span>
         </KvRow>
         <KvRow label={t("role")}>
@@ -301,11 +293,14 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
                 and left the previous user's recents on the device. */}
             <SignOutButton
               style={{
-                color: "var(--rust)",
-                fontSize: 12,
-                background: "none",
-                border: "none",
-                padding: 0,
+                height: 34,
+                padding: "0 12px",
+                border: "1px solid var(--error-tint)",
+                borderRadius: 8,
+                background: "var(--card-hi)",
+                color: "var(--error)",
+                fontSize: 13,
+                fontWeight: 600,
                 cursor: "pointer",
               }}
             >
@@ -349,13 +344,15 @@ function ReplayTourButton() {
       onClick={replay}
       disabled={state === "saving"}
       style={{
-        background: "transparent",
-        border: "none",
-        padding: 0,
-        color: state === "error" ? "var(--rust)" : "var(--indigo)",
-        fontSize: 12,
+        height: 34,
+        padding: "0 12px",
+        border: "1px solid var(--line-2)",
+        borderRadius: 8,
+        background: "var(--card-hi)",
+        color: state === "error" ? "var(--rust)" : "var(--ink)",
+        fontSize: 13,
+        fontWeight: 600,
         cursor: state === "saving" ? "wait" : "pointer",
-        textDecoration: "none",
       }}
     >
       {state === "saving" ? t("rearming") : state === "error" ? t("failed") : t("idle")}
@@ -369,26 +366,24 @@ function SectionCard({
   title,
   children,
   badge,
+  sub,
 }: {
   title: string;
   children: React.ReactNode;
   badge?: React.ReactNode;
+  /** One line under the title saying what the card is for. */
+  sub?: string;
 }) {
   return (
     <article className="card card-hi" style={{ overflow: "hidden" }}>
-      <header
-        style={{
-          padding: "12px 16px",
-          borderBottom: "1px solid var(--line)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <h2 className="serif" style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{title}</h2>
-        {badge ? <span style={{ marginLeft: "auto" }}>{badge}</span> : null}
+      <header style={{ padding: "14px 18px", borderBottom: "1px solid var(--line)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <h2 style={{ fontFamily: "var(--sans)", fontSize: 16, fontWeight: 600, color: "var(--ink)", margin: 0 }}>{title}</h2>
+          {badge ? <span style={{ marginLeft: "auto" }}>{badge}</span> : null}
+        </div>
+        {sub ? <div style={{ fontSize: 13, color: "var(--slate)", marginTop: 2 }}>{sub}</div> : null}
       </header>
-      <div style={{ padding: 16 }}>{children}</div>
+      <div style={{ padding: "0 18px" }}>{children}</div>
     </article>
   );
 }
@@ -398,26 +393,29 @@ function ToggleRow({
   hint,
   value,
   onChange,
+  first = false,
 }: {
   label: string;
   hint?: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  /** The card's first row: the header's rule is its top line. */
+  first?: boolean;
 }) {
   return (
     <div
       style={{
         display: "flex",
-        alignItems: "flex-start",
-        padding: "10px 0",
-        borderTop: "1px solid var(--line)",
+        alignItems: "center",
+        padding: "12px 0",
+        borderTop: first ? 0 : "1px solid var(--line)",
         gap: 12,
       }}
     >
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 13, color: "var(--ink)" }}>{label}</div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{label}</div>
         {hint ? (
-          <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2, lineHeight: 1.4 }}>{hint}</div>
+          <div style={{ fontSize: 12.5, color: "var(--slate)", marginTop: 2, lineHeight: 1.4 }}>{hint}</div>
         ) : null}
       </div>
       <button
@@ -427,10 +425,10 @@ function ToggleRow({
         aria-label={label}
         onClick={() => onChange(!value)}
         style={{
-          width: 36,
-          height: 20,
+          width: 46,
+          height: 26,
           borderRadius: 99,
-          background: value ? "var(--ink)" : "var(--paper-3)",
+          background: value ? "var(--teal)" : "var(--line-2)",
           position: "relative",
           border: "none",
           padding: 0,
@@ -442,12 +440,13 @@ function ToggleRow({
         <span
           style={{
             position: "absolute",
-            top: 2,
-            left: value ? 18 : 2,
-            width: 16,
-            height: 16,
+            top: 3,
+            left: value ? 23 : 3,
+            width: 20,
+            height: 20,
             borderRadius: "50%",
             background: "var(--card-hi)",
+            boxShadow: "0 1px 2px rgba(0, 0, 0, 0.2)",
             transition: "left 0.15s",
           }}
         />
@@ -460,10 +459,13 @@ function LangPill({
   active,
   onClick,
   children,
+  first = false,
 }: {
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
+  /** The card's first row: the header's rule is its top line. */
+  first?: boolean;
 }) {
   return (
     <button
@@ -472,12 +474,20 @@ function LangPill({
       aria-checked={active}
       onClick={onClick}
       style={{
-        padding: "8px 14px",
-        fontSize: 13,
-        background: active ? "var(--ink)" : "var(--paper)",
-        color: active ? "var(--paper)" : "var(--ink-2)",
-        border: `1px solid ${active ? "var(--ink)" : "var(--line)"}`,
-        borderRadius: "var(--r-2)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        width: "100%",
+        minHeight: 48,
+        padding: "12px 10px",
+        background: active ? "var(--teal-tint)" : "transparent",
+        color: active ? "var(--teal-deep)" : "var(--ink)",
+        border: 0,
+        borderTop: first ? 0 : "1px solid var(--line)",
+        borderRadius: 0,
+        fontSize: 14,
+        fontWeight: 600,
+        textAlign: "left",
         cursor: "pointer",
         fontFamily: "var(--sans)",
       }}
@@ -487,7 +497,18 @@ function LangPill({
   );
 }
 
-function KvRow({ label, id, children }: { label: string; id?: string; children: React.ReactNode }) {
+function KvRow({
+  label,
+  id,
+  children,
+  first = false,
+}: {
+  label: string;
+  id?: string;
+  children: React.ReactNode;
+  /** The card's first row: the header's rule is its top line. */
+  first?: boolean;
+}) {
   return (
     <div
       id={id}
@@ -497,12 +518,12 @@ function KvRow({ label, id, children }: { label: string; id?: string; children: 
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
-        padding: "8px 0",
-        borderTop: "1px solid var(--line)",
+        padding: "12px 0",
+        borderTop: first ? 0 : "1px solid var(--line)",
         gap: 12,
       }}
     >
-      <div style={{ fontSize: 12, color: "var(--ink-3)", minWidth: 90 }}>{label}</div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", minWidth: 90 }}>{label}</div>
       <div style={{ marginLeft: "auto" }}>{children}</div>
     </div>
   );

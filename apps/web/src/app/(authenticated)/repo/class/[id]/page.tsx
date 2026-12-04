@@ -135,9 +135,16 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
         <Link
           href={school ? `/repo/school/${school.id}` : "/repo"}
           className="btn btn-sm btn-ghost"
-          style={{ marginBottom: 8, marginLeft: -8, display: "inline-flex" }}
+          style={{
+            marginBottom: 8,
+            marginLeft: -8,
+            display: "inline-flex",
+            color: "var(--teal-deep)",
+            fontWeight: 600,
+            fontSize: 13.5,
+          }}
         >
-          ← {school?.code ?? t("common.repository")}
+          ← {school?.name ?? t("common.repository")}
         </Link>
         <div>
           <div className="label">{t("class.label", { code: school?.code ?? "—" })}</div>
@@ -231,13 +238,13 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
                     const pillLabel = enumLabel(t, "sessionStatus", STATUS_CHIP[s.status] ? s.status : "planned");
                     return (
                       <tr key={s.id}>
-                        <td className="mono" style={{ fontSize: 12 }}>
+                        <td className="mono gml-nowrap-desk" style={{ fontSize: 12 }}>
                           {new Date(`${s.scheduledDate}T00:00:00`).toLocaleDateString(intl, {
                             day: "numeric",
                             month: "short",
                           })}
                         </td>
-                        <td className="mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                        <td className="mono gml-nowrap-desk" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                           {s.scheduledTime ? String(s.scheduledTime).slice(0, 5) : "—"}
                         </td>
                         <td>{s.subjectName ?? "—"}</td>
@@ -269,7 +276,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
           </SectionCard>
 
           {videoViewer ? (
-            <SessionVideosCard videos={classVideos} upload={{ kind: "pick", sessions: uploadSessions }} showSession />
+            <SessionVideosCard videos={classVideos} upload={{ kind: "pick", sessions: uploadSessions }} showSession compact />
           ) : null}
         </div>
 
@@ -371,7 +378,7 @@ function SectionCard({
           background: "var(--card)",
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600 }}>{title}</div>
+        <div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div>
         {sub ? (
           <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{sub}</div>
         ) : null}

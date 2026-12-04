@@ -98,3 +98,30 @@ test("F44: a stored link without a scheme renders as https://, and a non-web one
     await w.cleanup();
   }
 });
+
+// Spec 172: a session is cancelled, not deleted. A teacher must not be offered
+// a Join link to a webinar that was called off: the subject page leaves it out,
+// as the calendar does.
+test("a cancelled session is off the teacher's subject page and the calendar, with its Join link", { skip }, async () => {
+  const w = await rttWorld("cancel-read");
+  try {
+    const s = await w.subject();
+    const soon = new Date(Date.now() + 2 * 3_600_000);
+    await w.session(s, { sequence: 1, title: `Kept ${w.T}`, scheduledAt: soon, link: "https://meet.google.com/kept-xyz" });
+    const off = await w.session(s, { sequence: 2, title: `Called off ${w.T}`, scheduledAt: soon, link: "https://meet.google.com/off-xyz" });
+    await w.c.query(`UPDATE rtt_sessions SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'snow' WHERE id = $1`, [off]);
+
+    signIn(w.teacher);
+    const { default: RttSubjectPage } = await import("../../apps/web/src/app/(authenticated)/rtt/subject/[id]/page.tsx");
+    const html = await render(withAppRouter(await RttSubjectPage({ params: Promise.resolve({ id: s }), searchParams: Promise.resolve({}) })));
+    const { default: Calendar } = await import("../../apps/web/src/app/(authenticated)/rtt/online/synchronous/page.tsx");
+    const cal = await render(withAppRouter(await Calendar()));
+    for (const [where, page] of [["subject page", html], ["calendar", cal]] as const) {
+      assert.ok(hrefs(page).includes("https://meet.google.com/kept-xyz"), `${where}: the live session is there`);
+      assert.ok(!hrefs(page).includes("https://meet.google.com/off-xyz"), `${where}: no Join link to the cancelled one`);
+      assert.ok(!page.includes(`Called off ${w.T}`), `${where}: the cancelled session is not listed`);
+    }
+  } finally {
+    await w.cleanup();
+  }
+});

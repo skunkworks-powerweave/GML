@@ -22,6 +22,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { recordAudit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
+import { sameOrigin } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,10 @@ const ALLOWED: ReadonlySet<string> = new Set([
 ]);
 
 export async function POST(req: Request) {
+  // A browser request from another origin (a sibling subdomain is "same site",
+  // so SameSite=Lax still sends the cookie) changes nothing here; the upload
+  // routes already refuse it (production release audit SEC-WEB-04).
+  if (!sameOrigin(req)) return new NextResponse(null, { status: 204 });
   const session = await auth();
   // 204, not 401. This is a fire-and-forget beacon; there is nothing useful a
   // signed-out caller could do with an error, and returning one only tells an

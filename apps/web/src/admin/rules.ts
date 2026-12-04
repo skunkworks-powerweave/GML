@@ -13,7 +13,9 @@ import {
   classes,
   gradingScales,
   learners,
+  phases,
   quizQuestions,
+  RTT_PROGRAMME_ID,
   sessions,
   teachers,
   type GradingTarget,
@@ -71,8 +73,25 @@ type Rule = (
 ) => Promise<Record<string, AdminMessage> | null>;
 
 /** Did this write set or change any of `fields`? (Always, on a create.) */
-function touches(fields: string[], row: Record<string, unknown>, before?: Record<string, unknown>): boolean {
+export function touches(fields: string[], row: Record<string, unknown>, before?: Record<string, unknown>): boolean {
   return !before || fields.some((f) => f in row && row[f] !== before[f]);
+}
+
+/**
+ * The phase must be one of RTT's. Terms and a teacher's current phase belong to
+ * RTT's structure, which the RTT screens list; another programme's phases
+ * (ASCEND) have their own. Judged when the field is set or changed, so a value
+ * stored earlier does not block an unrelated edit.
+ */
+export function rttPhase(field: string): Rule {
+  return async (db, row, before) => {
+    const id = row[field];
+    if (typeof id !== "string" || !id) return null;
+    if (before && before[field] === id) return null;
+    const [phase] = await db.select({ programmeId: phases.programmeId }).from(phases).where(eq(phases.id, id)).limit(1);
+    // A missing phase is the foreign key's to report.
+    return !phase || phase.programmeId === RTT_PROGRAMME_ID ? null : { [field]: { key: "validation.phaseNotRtt" } };
+  };
 }
 
 /**

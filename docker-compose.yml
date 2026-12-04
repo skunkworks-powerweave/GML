@@ -185,6 +185,11 @@ services:
       # public. Documented in .env.example; passed here so it can actually be
       # turned on during an incident without editing this file.
       HEALTH_DEBUG: ${HEALTH_DEBUG:-}
+      # The consent retention legal gate (spec 172, AP-G). Empty by default, and
+      # empty is off: no original consent form is deleted. IT sets it to
+      # `enabled` in .env only after GML's written legal approval (.env.example).
+      # The app alone reads it; the worker never deletes consent forms.
+      CONSENT_ORIGINAL_DELETION: ${CONSENT_ORIGINAL_DELETION:-}
       TZ: ${TZ:-Asia/Kolkata}
       # POSTGRES CONNECTIONS, BUDGETED. The session pooler admits as many
       # clients as its pool size -- 15 by default -- and every open connection

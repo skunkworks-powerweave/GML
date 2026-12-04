@@ -359,7 +359,7 @@ export default async function SystemSettingsPage({
         <div className="flex items-center gap-3">
           <button
             type="submit"
-            className="rounded bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-700"
+            className="rounded bg-teal hover:bg-teal-deep px-4 py-2 text-sm font-semibold text-white"
           >
             {t("systemSettings.save")}
           </button>

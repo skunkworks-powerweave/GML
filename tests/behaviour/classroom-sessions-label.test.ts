@@ -102,15 +102,33 @@ test("in English the name is 'Classroom sessions', as the admin table has it", (
 test("the menu shows it: the repository's item for every role, and the teacher's own list", async () => {
   const { NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
   const { Sidebar } = await import("../../apps/web/src/components/nav/Sidebar.tsx");
+  const { default: MenuPage } = await import("../../apps/web/src/app/(authenticated)/menu/page.tsx");
   const labelOf = (html: string, id: string) =>
     html.match(new RegExp(`data-help-anchor="nav-${id}"[^>]*>[\\s\\S]*?<span style="flex:1">([^<]*)</span>`))?.[1];
+  /** The same item on /menu, found by its link. */
+  const menuLabelOf = (html: string, href: string) =>
+    html.match(new RegExp(`<a\\b[^>]*href="${href}"[^>]*>[\\s\\S]*?<span style="flex:1">([^<]*)</span>`))?.[1];
+  // A teacher's and a super admin's whole menu is /menu (More) since the
+  // Goldenmile navigation (2026-10); their sidebar holds a few destinations.
+  const menuAs = async (role: string) => {
+    (globalThis as Record<string, unknown>).__gmlTestSession = {
+      user: { id: "00000000-0000-4000-8000-000000000001", email: "t@example.test", name: "T", image: null, role },
+    };
+    try {
+      return await render(await MenuPage());
+    } finally {
+      delete (globalThis as Record<string, unknown>).__gmlTestSession;
+    }
+  };
+  const redesigned = new Set(["teacher", "super_admin"]);
   for (const locale of SUPPORTED_LOCALES) {
     const bundle = loadMessages(locale).nav as Record<string, string>;
     for (const role of Object.keys(NAV_BY_ROLE) as Array<keyof typeof NAV_BY_ROLE>) {
       resetRequest();
       request.locale = locale;
-      const html = await render(h(Sidebar, { role }));
-      const repoItem = labelOf(html, "repo-sessions");
+      const repoItem = redesigned.has(role)
+        ? menuLabelOf(await menuAs(role), "/repo/sessions")
+        : labelOf(await render(h(Sidebar, { role })), "repo-sessions");
       if (NAV_BY_ROLE[role].some((s) => s.items.some((i) => i.id === "repo-sessions"))) {
         assert.equal(repoItem, bundle.sessions, `${role}/${locale}: the repository's sessions item`);
         assert.ok(repoItem!.toLowerCase().includes(stem(locale)), `${role}/${locale}: "${repoItem}" is not the classroom sessions name`);
@@ -118,7 +136,7 @@ test("the menu shows it: the repository's item for every role, and the teacher's
     }
     resetRequest();
     request.locale = locale;
-    const teacher = await render(h(Sidebar, { role: "teacher" }));
-    assert.equal(labelOf(teacher, "teaching-sessions"), bundle.teachingSessions, `teacher/${locale}: her own list`);
+    const teacher = await menuAs("teacher");
+    assert.equal(menuLabelOf(teacher, "/teaching/sessions"), bundle.teachingSessions, `teacher/${locale}: her own list`);
   }
 });

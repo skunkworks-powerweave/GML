@@ -252,3 +252,41 @@ test("F100: every one of these routes answers a signed-out caller with the same 
     assert.deepEqual([res.status, res.body], [401, { error: "unauthenticated" }], name);
   }
 });
+
+// ── body size (production release review) ────────────────────────────────────
+
+test("readJsonBody stops reading at its cap: an oversized body is 413 too_large and never parsed", async () => {
+  const { readJsonBody, MAX_JSON_BODY_BYTES } = await import("../../apps/web/src/lib/api-json.ts");
+  const body = (text: string) => new Request("http://x/", { method: "POST", body: text });
+  const over = `{"a":"${"x".repeat(MAX_JSON_BODY_BYTES)}"}`;
+  const r = await readJsonBody(body(over));
+  assert.equal(r.response?.status, 413);
+  assert.deepEqual(await r.response?.json(), { error: "too_large" });
+  // A route may ask for less.
+  assert.equal((await readJsonBody(body(`{"a":"${"x".repeat(100)}"}`), { maxBytes: 64 })).response?.status, 413);
+  assert.deepEqual(await readJsonBody(body(`{"a":"é"}`)), { body: { a: "é" } }, "UTF-8 decodes as before");
+});
+
+test("mark-read: an oversized body is 413 and an ids array past 500 is refused before zod reads it", { skip }, async () => {
+  await withClient(async (c) => {
+    const f = fixture(c, tag("mr-big"));
+    try {
+      await signedIn(f, "teacher");
+      const { POST } = await import("../../apps/web/src/app/api/notifications/mark-read/route.ts");
+      const big = await read(await POST(send("POST", "/api/notifications/mark-read", JSON.stringify({ ids: Array(70_000).fill("x") }))));
+      assert.equal(big.status, 413);
+      const many = Array.from({ length: 501 }, () => randomUUID());
+      const tooMany = await read(await POST(send("POST", "/api/notifications/mark-read", JSON.stringify({ ids: many }))));
+      assert.equal(tooMany.status, 400);
+      assert.equal(tooMany.body.error, "validation_failed");
+      // The route's own message, not zod's "Array must contain at most 500
+      // element(s)": the count is checked before zod walks the array.
+      assert.deepEqual(tooMany.body.issues, [{ path: ["ids"], message: "at most 500" }]);
+      assert.ok(tooMany.length < 500, "the refusal does not echo the ids");
+      const fine = await read(await POST(send("POST", "/api/notifications/mark-read", JSON.stringify({ ids: [randomUUID()] }))));
+      assert.equal(fine.status, 200);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});

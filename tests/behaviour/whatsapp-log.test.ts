@@ -64,10 +64,14 @@ async function deliverAndExhaust(w: Parameters<Parameters<typeof withWorld>[0]>[
   await fetchWhatsAppMedia(job!.payload as never, { attempt: 10, maxAttempts: 10 }, { env: {}, put: async () => undefined }).catch(
     () => undefined,
   );
-  // What the queue does with a job whose last attempt failed.
-  await w.c.query(`UPDATE jobs SET status = 'dead', last_error = 'WHATSAPP_ACCESS_TOKEN is not set', completed_at = now() WHERE id = $1`, [
-    job!.id,
-  ]);
+  // What the queue does with a job whose last attempt failed. Two days ago:
+  // /api/health counts fetches that gave up in the last 24 hours across the
+  // whole database, and whatsapp-observability's F93 asserts that count rises
+  // while this file's retry and cleanup would take this one back out of it.
+  await w.c.query(
+    `UPDATE jobs SET status = 'dead', last_error = 'WHATSAPP_ACCESS_TOKEN is not set', completed_at = now() - interval '2 days' WHERE id = $1`,
+    [job!.id],
+  );
   const sub = await w.submission(id);
   assert.equal(sub!.status, "failed");
   return { id, submissionId: String(sub!.id) };
@@ -81,9 +85,14 @@ test("F93: a dead-lettered fetch shows its reason and can be queued again once t
 
       const { default: Page } = await page();
       const html = await render(await Page({ searchParams: Promise.resolve({}) }));
-      const row = html.slice(html.indexOf(submissionId.slice(0, 10)) - 2000, html.indexOf(submissionId.slice(0, 10)) + 2000);
+      // This submission's own row: the page lists every file's WhatsApp videos,
+      // and a neighbour's reason or button would do; and its button, which the
+      // reason's own "use Retry fetch on /admin/whatsapp-log" would stand in for.
+      const at = html.indexOf(submissionId.slice(0, 10));
+      assert.ok(at > 0, "the submission is listed");
+      const row = html.slice(html.lastIndexOf("<tr", at), html.indexOf("</tr>", at));
       assert.match(row, /WHATSAPP_ACCESS_TOKEN/, "the failure's reason must be on the page, not only in the jobs table");
-      assert.match(row, /Retry fetch/, "a video whose media never arrived must be recoverable from here");
+      assert.match(row, /<button[^>]*>Retry fetch<\/button>/, "a video whose media never arrived must be recoverable from here");
 
       const { retryWhatsAppFetchAction } = await actions();
       const r = await outcome(() => retryWhatsAppFetchAction(form(submissionId)));

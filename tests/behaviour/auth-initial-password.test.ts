@@ -111,8 +111,29 @@ test("an account an administrator creates must change its password before using 
   assert.ok(res.ok, JSON.stringify(res));
   assert.equal(fakeUserByEmail(email)?.appMetadata.must_change_password, true, "the initial password must be marked for change");
 
+  // The sign-in itself goes to Settings, so the address bar names the page shown (e2e 05 found
+  // /dashboard in the bar over the Settings page when the proxy redirected a client navigation).
+  resetRequest({ "x-real-ip": IP });
+  const { loginAction } = await import("../../apps/web/src/app/login/actions.ts");
+  assert.deepEqual(await outcome(() => loginAction(undefined, form({ email, password: initial, from: "/dashboard" }))), {
+    kind: "redirect",
+    location: "/settings?password=required",
+  });
   await signInThroughApp(email, initial);
   assert.equal(await proxyRedirect("/dashboard"), "/settings?password=required", "every page sends them to Settings first");
+  // A form sent from a page opened before the flag was set (a Server Action) is sent
+  // to Settings by a page load: a redirect makes Next forward the action back to the
+  // page and the person sees "An unexpected response" (UAT LC-D2).
+  {
+    const { NextRequest } = webRequire("next/server") as typeof import("next/server");
+    const { default: proxy } = await proxyModule();
+    const cookie = Object.entries(request.cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+    const res = await proxy(
+      new NextRequest("http://0.0.0.0:3000/dashboard", { method: "POST", headers: { cookie, "next-action": "0".repeat(42) }, body: "[]" }),
+    );
+    assert.equal(res.headers.get("location"), null, "a form post is not redirected");
+    assert.equal(res.headers.get("x-action-redirect"), "/settings?password=required;replace", "it is sent to Settings by a page load");
+  }
   assert.equal(await proxyRedirect("/observation/123"), "/settings?password=required");
   // The teaching-records sections too: a login made by approving an account
   // request carries the same flag, and /teaching and /attendance had no proxy

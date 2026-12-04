@@ -17,29 +17,29 @@ export async function myTeachingCard(userId: string) {
   const [counts, returned] = await Promise.all([hubCounts(db, teacher.id), returnedRecords(db, teacher.id)]);
   return (
     <article className="card card-hi" data-card="my-teaching">
-      <header style={{ padding: 14, borderBottom: "1px solid var(--line)" }}>
-        <h2 className="serif" style={{ fontSize: 16, fontWeight: 600 }}>
+      <header style={{ padding: "18px 20px 12px", borderBottom: "1px solid var(--paper-2)" }}>
+        <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
           {t("dashboard.title")}
         </h2>
-        <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
+        <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>
           {t("dashboard.summary", { classes: counts.classes, students: counts.students, plans: counts.plans, sessions: counts.sessions })}
         </div>
       </header>
-      <div style={{ padding: 14, display: "grid", gap: 8, fontSize: 13 }}>
+      <div style={{ padding: "14px 20px 18px", display: "grid", gap: 10, fontSize: 14 }}>
         {returned.length > 0 ? (
-          <Link href="/teaching" style={{ color: "var(--rust)" }}>
+          <Link href="/teaching" style={{ color: "var(--amber-text)", fontWeight: 600 }}>
             {t("dashboard.returned", { count: returned.length })}
           </Link>
         ) : null}
         {counts.pending > 0 ? <div style={{ color: "var(--ink-2)" }}>{t("hub.pending", { count: counts.pending })}</div> : null}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <Link href="/teaching" className="btn btn-sm">
+          <Link href="/teaching" className="btn btn-sm btn-primary">
             {t("dashboard.open")}
           </Link>
-          <Link href="/teaching/sessions" className="btn btn-sm btn-ghost">
+          <Link href="/teaching/sessions" className="btn btn-sm">
             {t("hub.links.sessions")}
           </Link>
-          <Link href="/teaching/progress" className="btn btn-sm btn-ghost">
+          <Link href="/teaching/progress" className="btn btn-sm">
             {t("hub.links.progress")}
           </Link>
         </div>

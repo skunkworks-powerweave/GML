@@ -96,6 +96,26 @@ test("F138: a caption names a target; only someone who may write to it gets the 
   );
 });
 
+// Spec 172 (AR-05, review RTT-1): a cancelled meeting is kept on the record and takes no recording.
+test("an MM- caption of a cancelled meeting attaches nothing: the clip is kept, unattached, and the miss is audited", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      const p = await people(w);
+      try {
+        assert.equal((await send(w, w.teacher.phone, `MM-${p.meetingId}`)).sub.context_id, p.meetingId, "attaches while the meeting stands");
+        await w.c.query(`UPDATE mentor_meetings SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [p.meetingId]);
+        const { id, sub } = await send(w, w.teacher.phone, `MM-${p.meetingId}`);
+        assert.equal(sub.context_type, "generic");
+        assert.equal(sub.context_id, null);
+        const [row] = await waitFor(() => w.audits("whatsapp.context.unmatched", id), (r) => r.length >= 1);
+        assert.ok(row, "the unmatched caption is audited");
+      } finally {
+        await p.cleanup();
+      }
+    }),
+  );
+});
+
 // F141: mentors and observers have no teacher record, so the only number that
 // can attribute their WhatsApp videos is the one on their ACCOUNT. users.phone
 // had no writer; /admin/users now records it (setPhoneAction, admin package,
@@ -222,6 +242,99 @@ test("F138: a teach-back needs a registered sender; a stranger's clip is quarant
       } finally {
         await s.cleanup();
       }
+    }),
+  );
+});
+
+// Spec 172 (F1-07, IA-04): a `member` login with a phone on file is now a
+// sender the webhook recognises. A trainer, a volunteer or an ASCEND leader
+// holds no classroom record, so her clip is credited to her and attached to
+// nothing: not a cycle, a meeting or an RTT subject, whatever its caption.
+test("a member's clip is credited to her and attached to nothing, whatever the caption names", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      const p = await people(w);
+      const s = await rttSubjects(w);
+      const digits = "9" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
+      const memberId = (
+        await w.c.query(`INSERT INTO users (id, email, name, role, phone) VALUES (gen_random_uuid(), $1, 'Trainer', 'member', $2) RETURNING id`, [
+          `member.${w.T}@example.test`,
+          `+91${digits}`,
+        ])
+      ).rows[0].id as string;
+      try {
+        for (const caption of [w.cycleCode, `MM-${p.meetingId}`, `TB-${s.shown}`]) {
+          const { id, sub } = await send(w, `91${digits}`, caption);
+          assert.equal(sub.submitted_by_user_id, memberId, `${caption}: credited to her`);
+          assert.deepEqual([sub.context_type, sub.context_id], ["generic", null], `${caption}: linked to nothing`);
+          const [row] = await waitFor(() => w.audits("whatsapp.context.forbidden", id), (r) => r.length >= 1);
+          assert.ok(row, `${caption}: the refusal is audited`);
+        }
+      } finally {
+        await w.c.query(`DELETE FROM video_submissions WHERE submitted_by_user_id = $1`, [memberId]);
+        await w.c.query(`DELETE FROM users WHERE id = $1`, [memberId]);
+        await s.cleanup();
+        await p.cleanup();
+      }
+    }),
+  );
+});
+
+// Spec 172 (BQ-20, AP-C; approved-rules area 1 C.4): the sender acts with the
+// role auth() gives her login (effectiveRole), not users.role. A teacher whose
+// teachers row is deactivated but who keeps a programme role is a member here:
+// credited, her clip attached to nothing. With no responsibility left her
+// login is locked, and she is no sender: uncredited and generic, as for a
+// number on file for nobody.
+test("a teacher whose record is deactivated sends as her login stands: kept, a member attached to nothing; locked, no sender", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      const s = await rttSubjects(w);
+      const one = async (q: string, p: unknown[]) => (await w.c.query(q, p)).rows[0].id as string;
+      const programme = await one(`INSERT INTO programmes (code, name, workflow) VALUES ($1, $2, 'tracking') RETURNING id`, [
+        `W${w.T.slice(-20)}`,
+        `P ${w.T}`,
+      ]);
+      const staffRole = await one(`INSERT INTO programme_staff (user_id, programme_id, staff_role) VALUES ($1, $2, 'trainer') RETURNING id`, [
+        w.teacher.userId,
+        programme,
+      ]);
+      try {
+        // Active: unchanged, a teacher's cycle and teach-back.
+        assert.equal((await send(w, w.teacher.phone, w.cycleCode)).sub.context_id, w.cycleId);
+        assert.equal((await send(w, w.teacher.phone, `TB-${s.shown}`)).sub.context_type, "teach_back");
+
+        await w.c.query(`UPDATE teachers SET active = false WHERE id = $1`, [w.teacher.teacherId]);
+        for (const caption of [w.cycleCode, `TB-${s.shown}`]) {
+          const { id, sub } = await send(w, w.teacher.phone, caption);
+          assert.equal(sub.submitted_by_user_id, w.teacher.userId, `${caption}: kept, credited to her`);
+          assert.deepEqual([sub.context_type, sub.context_id], ["generic", null], `${caption}: a member's clip is linked to nothing`);
+          const [row] = await waitFor(() => w.audits("whatsapp.context.forbidden", id), (r) => r.length >= 1);
+          assert.ok(row, `${caption}: the refusal is audited`);
+        }
+
+        await w.c.query(`UPDATE programme_staff SET revoked_at = now(), revoke_reason = 't' WHERE id = $1`, [staffRole]);
+        const { sub } = await send(w, w.teacher.phone, w.cycleCode);
+        assert.equal(sub.submitted_by_user_id, null, "locked: no sender");
+        assert.deepEqual([sub.context_type, sub.context_id], ["generic", null]);
+      } finally {
+        await w.c.query(`DELETE FROM programme_staff WHERE id = $1`, [staffRole]);
+        await w.c.query(`DELETE FROM programmes WHERE id = $1`, [programme]);
+        await s.cleanup();
+      }
+    }),
+  );
+});
+
+// The same rule for a record closed with nothing else ever held (grantState
+// "none"): her login is locked, so she is no sender either.
+test("a teacher whose record is deactivated and who never held another responsibility is no sender", { skip }, async () => {
+  await withEnv(CONFIGURED, () =>
+    withWorld(async (w) => {
+      await w.c.query(`UPDATE teachers SET active = false WHERE id = $1`, [w.teacher.teacherId]);
+      const { sub } = await send(w, w.teacher.phone, w.cycleCode);
+      assert.equal(sub.submitted_by_user_id, null, "locked: no sender");
+      assert.deepEqual([sub.context_type, sub.context_id], ["generic", null]);
     }),
   );
 });

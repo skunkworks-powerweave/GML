@@ -1,19 +1,35 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Noto_Sans_Devanagari, Noto_Serif_Tibetan } from "next/font/google";
+import { Instrument_Sans, JetBrains_Mono, Newsreader, Noto_Sans_Devanagari, Noto_Serif_Tibetan } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { clientMessages, LOCALE_HTML_LANG, type Locale } from "@/i18n/config";
 import { resolveUiLocale, viewerPrefs } from "@/i18n/resolve";
 import type { UserPrefs } from "@gml/db/schema";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// The design's three Latin faces, self-hosted the same way as the two below
+// (build-time download, served from this origin). Instrument Sans is the UI
+// and body face, Newsreader the page and card titles (weight 500 only, so a
+// slow connection fetches one file), JetBrains Mono the codes and CSV lines.
+// globals.css builds --sans, --serif and --mono on these variables. They
+// replace Geist, which was preloaded on every page and used by none.
+const instrumentSans = Instrument_Sans({
+  variable: "--font-instrument",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
+  weight: "500",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  preload: false,
+  display: "swap",
 });
 
 // NON-LATIN SCRIPTS NEED A FACE THE APP SHIPS. Two of the three UI locales are
@@ -111,7 +127,7 @@ export default async function RootLayout({
   return (
     <html
       lang={LOCALE_HTML_LANG[locale]}
-      className={`${geistSans.variable} ${geistMono.variable} ${notoDevanagari.variable} ${notoTibetan.variable} h-full antialiased`}
+      className={`${instrumentSans.variable} ${newsreader.variable} ${jetbrainsMono.variable} ${notoDevanagari.variable} ${notoTibetan.variable} h-full antialiased`}
     >
       <body className={display ? `min-h-full flex flex-col ${display}` : "min-h-full flex flex-col"}>
         <NextIntlClientProvider locale={locale} messages={messages}>

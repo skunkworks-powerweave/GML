@@ -95,17 +95,6 @@ export async function putObject(
   if (error) throw new Error(`upload ${bucket}/${key}: ${error.message}`);
 }
 
-/** Fetch an object's bytes. */
-export async function getObject(
-  supabase: SupabaseClient,
-  bucket: BucketName,
-  key: string,
-): Promise<Uint8Array> {
-  const { data, error } = await supabase.storage.from(bucket).download(key);
-  if (error || !data) throw new Error(`download ${bucket}/${key}: ${error?.message ?? "no data"}`);
-  return new Uint8Array(await data.arrayBuffer());
-}
-
 /**
  * Stream an object. ACTUALLY stream it.
  *
