@@ -9,3 +9,21 @@ packages:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Patched versions of transitive dependencies with published advisories
+# (production release audit, 2026-12-04). Each stays within its current major
+# version, so nothing that depends on it changes behaviour beyond the fix. All
+# are build and developer tools (eslint, tailwind's postcss, drizzle-kit, tsx);
+# none is loaded by the running app or worker.
+overrides:
+  brace-expansion@1: ^1.1.21
+  brace-expansion@5: ^5.0.12
+  js-yaml@4: ^4.3.2
+  nanoid@3: ^3.3.18
+  browserslist@4: ^4.28.7
+  baseline-browser-mapping@2: ^2.11.0
+  "@babel/core@7": ^7.29.6
+  postcss@8: ^8.5.23
+  source-map-js@1: ^1.2.2
+  shell-quote@1: ^1.9.0
+  cross-spawn@7: ^7.1.0
