@@ -98,6 +98,11 @@ const CRUMB_KEY: Record<string, string> = {
   material: "material",
   consent: "consent",
   retention: "retention",
+  // ASCEND monitoring, evaluation and learning (MEL): the dashboard, the participant's questionnaire
+  mel: "mel",
+  survey: "survey",
+  baseline: "baseline",
+  endline: "endline",
   onboarding: "onboarding",
   cohorts: "cohorts",
   participants: "participants",
@@ -178,6 +183,10 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/consent",
   // When each original consent form is due for deletion (spec 172, AP-G).
   "/admin/programmes/consent/retention",
+  // One digital consent, read by an administrator (MEL).
+  "/admin/programmes/consent/[id]",
+  // ASCEND monitoring, evaluation and learning dashboard (MEL).
+  "/admin/programmes/mel",
   // Participants onboarded from a CSV (spec 172, AP-I).
   "/admin/programmes/onboarding",
   "/admin/programmes/cohorts/[id]",
@@ -187,6 +196,9 @@ export const ROUTABLE: readonly string[] = [
   // An ASCEND participant's own progress and profile (spec 172, AS-08).
   "/programmes",
   "/programmes/profile",
+  // Her digital consent form and her baseline / endline questionnaire (MEL).
+  "/programmes/consent",
+  "/programmes/survey/[kind]",
   // Her tasks and one attempt at a task (spec 172, AS-11).
   "/programmes/assignments",
   "/programmes/assignments/[submissionId]",
