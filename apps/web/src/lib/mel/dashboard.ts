@@ -8,11 +8,13 @@
 // What is counted, and what is not:
 //   - one row per ASCEND enrolment (withdrawn ones included, labelled), through
 //     her ASCEND profile's own district and zone;
-//   - consent is the latest consent that is not superseded: received, verified,
-//     rejected, withdrawn, erased, or none. A participant whose consent is
-//     WITHDRAWN or ERASED is still listed, but her answers are left out of every
-//     average, comparison and export: withdrawing consent stops the use of what
-//     she gave (R-05);
+//   - consent is read the way the questionnaire's own gate reads it (survey.ts
+//     currentConsent): her ASCEND consent or a general one, not superseded;
+//     verified if any is verified, else received if any is received, else the
+//     latest of rejected / withdrawn / erased, else none. A participant with no
+//     received or verified consent is still listed, but her answers are left out
+//     of every average, comparison and export: withdrawing consent stops the use
+//     of what she gave (R-05);
 //   - a questionnaire is not_started (no response, or a draft with no answer),
 //     in_progress (a draft with answers) or submitted. Only submitted ones are
 //     analysed. A participant who did not answer is MISSING, never zero: an
@@ -123,10 +125,13 @@ function base(f: MelFilter): SQL {
       LEFT JOIN districts d ON d.id = ap.district_id
       LEFT JOIN zones z ON z.id = ap.zone_id
       LEFT JOIN (
-        SELECT DISTINCT ON (participant_id) participant_id, status
+        SELECT participant_id,
+               CASE WHEN bool_or(status = 'verified') THEN 'verified'
+                    WHEN bool_or(status = 'received') THEN 'received'
+                    ELSE (array_agg(status ORDER BY created_at DESC, id))[1] END AS status
         FROM consent_documents
-        WHERE programme_id = ${ASCEND_PROGRAMME_ID} AND status <> 'superseded'
-        ORDER BY participant_id, created_at DESC, id
+        WHERE (programme_id = ${ASCEND_PROGRAMME_ID} OR programme_id IS NULL) AND status <> 'superseded'
+        GROUP BY participant_id
       ) cd ON cd.participant_id = ap.id
       LEFT JOIN LATERAL (
         SELECT r.status, r.submitted_at, (SELECT count(*) FROM ascend_survey_answers a WHERE a.response_id = r.id) AS answered
@@ -193,7 +198,7 @@ export function countRows(rows: readonly TrackingRow[]): Counts {
 /** One submitted answer, with whose response it belongs to. */
 export type AnswerRow = { enrolmentId: string; kind: SurveyKind; version: string; question: string; value: number };
 
-/** The submitted answers of the filtered enrolments, without those of a participant whose consent is withdrawn or erased. */
+/** The submitted answers of the filtered enrolments, without those of a participant who has no received or verified consent. */
 export async function submittedAnswers(db: Db, f: MelFilter): Promise<AnswerRow[]> {
   const rows = (await db.execute(sql`
     WITH base AS (${base(f)})
@@ -202,7 +207,7 @@ export async function submittedAnswers(db: Db, f: MelFilter): Promise<AnswerRow[
     JOIN ascend_survey_responses r ON r.enrolment_id = base.enrolment_id AND r.status = 'submitted'
     JOIN mel_instruments i ON i.id = r.instrument_id
     JOIN ascend_survey_answers a ON a.response_id = r.id
-    WHERE base.consent NOT IN ('withdrawn', 'erased')
+    WHERE base.consent IN ('received', 'verified')
     ORDER BY r.enrolment_id, r.kind, a.question_id`)).rows as Raw[];
   return rows.map((r) => ({ enrolmentId: r.enrolment_id as string, kind: r.kind as SurveyKind, version: r.version as string, question: r.question_id as string, value: Number(r.value) }));
 }
@@ -272,7 +277,7 @@ export function analyse(answers: readonly AnswerRow[]): Analysis {
   return { summary, matched, version: QUESTIONNAIRE_VERSION };
 }
 
-/** The responses export: one row per submitted response, pseudonymous (the enrolment id, no name, phone, email, signature or document). */
+/** The responses export: one row per submitted response, keyed by the enrolment id (a linkage key for administrators, not anonymous), the day it was submitted, no name, phone, email, signature or document. */
 export type ResponseExportRow = { ref: string; cohort: string; district: string; zone: string; kind: SurveyKind; version: string; submittedAt: string; answers: Record<string, number> };
 
 export async function responseExport(db: Db, f: MelFilter): Promise<ResponseExportRow[]> {
@@ -283,7 +288,7 @@ export async function responseExport(db: Db, f: MelFilter): Promise<ResponseExpo
     FROM base
     JOIN ascend_survey_responses r ON r.enrolment_id = base.enrolment_id AND r.status = 'submitted'
     JOIN mel_instruments i ON i.id = r.instrument_id
-    WHERE base.consent NOT IN ('withdrawn', 'erased')
+    WHERE base.consent IN ('received', 'verified')
     ORDER BY base.cohort, base.enrolment_id, r.kind`)).rows as Raw[];
   return rows.map((r) => ({
     ref: r.enrolment_id as string,
@@ -292,7 +297,7 @@ export async function responseExport(db: Db, f: MelFilter): Promise<ResponseExpo
     zone: (r.zone as string | null) ?? "",
     kind: r.kind as SurveyKind,
     version: r.version as string,
-    submittedAt: toDate(r.submitted_at)!.toISOString(),
+    submittedAt: toDate(r.submitted_at)!.toISOString().slice(0, 10),
     answers: r.answers as Record<string, number>,
   }));
 }

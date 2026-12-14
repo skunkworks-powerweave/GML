@@ -47,12 +47,12 @@ export async function melWorld(c: Client, label: string) {
     return { user, participant, enrolment, cohort: cohortId, name: `${name} Person ${t}` };
   };
 
-  /** A paper consent form on file with `status`. */
+  /** A paper consent form on file with `status`; `programme` null is a general consent (not tied to a programme). */
   let k = 0;
-  const consent = async (p: Person, status: "received" | "verified" | "rejected" | "withdrawn" = "received") => {
+  const consent = async (p: Person, status: "received" | "verified" | "rejected" | "withdrawn" = "received", programme: string | null = ASCEND) => {
     const file = await f.row("files", { bucket: "documents", object_key: `consent/${t}/${++k}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
     const extra = status === "received" ? {} : status === "withdrawn" ? { withdrawn_at: new Date().toISOString() } : { reviewed_at: new Date().toISOString() };
-    return f.row("consent_documents", { participant_id: p.participant, programme_id: ASCEND, file_id: file, status, ...extra });
+    return f.row("consent_documents", { participant_id: p.participant, programme_id: programme, file_id: file, status, ...extra });
   };
 
   /** A State, a district in it and two zones, for the place filters. */

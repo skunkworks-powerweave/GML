@@ -57,9 +57,9 @@ export async function GET(req: Request) {
       enrolment_status: r.enrolmentStatus,
       consent: r.consent,
       baseline: r.baseline,
-      baseline_submitted_at: r.baselineAt?.toISOString() ?? "",
+      baseline_submitted_at: r.baselineAt?.toISOString().slice(0, 10) ?? "",
       endline: r.endline,
-      endline_submitted_at: r.endlineAt?.toISOString() ?? "",
+      endline_submitted_at: r.endlineAt?.toISOString().slice(0, 10) ?? "",
     }));
   }
   await recordAudit({

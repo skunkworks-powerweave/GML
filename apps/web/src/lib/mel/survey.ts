@@ -285,10 +285,10 @@ export async function submitSurvey(db: Db, actor: Actor, kindRaw: unknown, input
       const missing = QUESTION_IDS.filter((q) => !answered.has(q));
       // What she sent stays saved as her draft; only the submit is refused.
       if (missing.length) return { ok: false as const, error: "incomplete" as const, missing };
-      const now = new Date();
+      // The database clock, as the window check uses: one clock for "was it open" and "when was it sent".
       await tx
         .update(ascendSurveyResponses)
-        .set({ status: "submitted", submittedAt: now, submittedByUserId: actor.id, updatedAt: now })
+        .set({ status: "submitted", submittedAt: sql`clock_timestamp()`, submittedByUserId: actor.id, updatedAt: sql`clock_timestamp()` })
         .where(eq(ascendSurveyResponses.id, response.id));
       await recordAuditTx(tx, {
         action: "mel.survey_submitted",

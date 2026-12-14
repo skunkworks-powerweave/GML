@@ -273,7 +273,7 @@ test("only her own login answers: administrators, mentors, others' enrolments an
   });
 });
 
-test("races: concurrent saves merge without deadlock; a double submit lands once; a close waits for a submit and later ones see it", { skip }, async () => {
+test("races: concurrent saves merge without deadlock; a double submit lands once; a submit waits for a close in progress and a close waits for a submit in progress", { skip }, async () => {
   const s = await survey();
   const w = await windows();
   await withClient(async (c) => {
@@ -327,6 +327,33 @@ test("races: concurrent saves merge without deadlock; a double submit lands once
       const submittedNow = (await responseRows(c, you.enrolment)).filter((r) => r.status === "submitted").length;
       assert.equal(submittedNow, raced.ok ? 1 : 0, "a submit that reported success is stored; one that was refused is not");
       if (!raced.ok) assert.equal(err(raced), "closed");
+
+      // A close waits for a submit that has already passed the window check (deterministic: the submit is held
+      // at her response row by a second connection). Her consent here is a general one: the gate accepts it.
+      const third = await x.person("c");
+      await x.consent(third, "verified", null);
+      await w.setWindow(appDb(), pa, { cohortId: x.cohort, kind: "baseline", action: "open", opensAt: "", closesAt: "", requiresConsent: "verified" });
+      await s.saveDraft(appDb(), { id: third.user, role: "member" }, "baseline", allAnswers(2));
+      const holder = await connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query(`SELECT id FROM ascend_survey_responses WHERE enrolment_id = $1 AND kind = 'baseline' FOR UPDATE`, [third.enrolment]);
+        let submitDone = false;
+        let closeDone = false;
+        const submitting = s.submitSurvey(appDb(), { id: third.user, role: "member" }, "baseline").then((r) => ((submitDone = true), r));
+        await new Promise((r) => setTimeout(r, 400));
+        const closing = w.setWindow(appDb(), pa, { cohortId: x.cohort, kind: "baseline", action: "close", opensAt: "", closesAt: "", requiresConsent: "received" }).then((r) => ((closeDone = true), r));
+        await new Promise((r) => setTimeout(r, 400));
+        assert.deepEqual([submitDone, closeDone], [false, false], "the submit waits on her row; the close waits on the submit");
+        await holder.query("COMMIT");
+        const [sent, shut] = await Promise.all([submitting, closing]);
+        assert.equal(sent.ok, true, "the submit had passed the check before the close was asked");
+        assert.deepEqual(shut, { ok: true, outcome: "closed" });
+        assert.equal((await responseRows(c, third.enrolment))[0].status, "submitted");
+        assert.equal(((await s.surveyView(appDb(), you.user, "baseline")) as { reason?: string }).reason, "closed");
+      } finally {
+        await holder.end().catch(() => undefined);
+      }
     } finally {
       await x.finish();
     }

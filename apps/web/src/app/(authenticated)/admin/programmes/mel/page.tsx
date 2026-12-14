@@ -287,6 +287,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
         <section className="card" data-results style={card}>
           <h2 style={h2}>{t("dashboard.results.heading")}</h2>
           <p style={note}>{t("dashboard.results.note", { min: MIN_CELL })}</p>
+          <p style={note}>{t("dashboard.results.population")}</p>
           {SURVEY_KINDS.every((k) => result.summary[k].respondents === 0 && result.summary[k].otherVersion === 0) ? (
             <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.results.none")}</p>
           ) : (

@@ -386,3 +386,48 @@ test("the export: pseudonymous, no name phone email or signature, formulas escap
     }
   });
 });
+
+test("consent that is general, withdrawn, rejected later or re-given decides whose answers count, the way the questionnaire's own gate reads it", { skip }, async () => {
+  const d = await dash();
+  await withClient(async (c) => {
+    const x = await melWorld(c, "mel-d5");
+    try {
+      const gen = await x.person("general");
+      const regained = await x.person("regained");
+      const refused = await x.person("refused");
+      const nothing = await x.person("nothing");
+      // general (programme_id NULL) verified consent, then everyone submitted a baseline
+      await x.consent(gen, "verified", null);
+      await x.consent(regained, "verified", null);
+      await x.consent(refused, "verified", null);
+      for (const p of [gen, regained, refused, nothing]) await x.respond(p, "baseline", 3);
+      const seen = async () => {
+        const rows = await d.submittedAnswers(appDb(), { cohortId: x.cohort, districtId: null, zoneId: null, consent: null, baseline: null, endline: null });
+        const names = new Map((await d.trackingRows(appDb(), { cohortId: x.cohort, districtId: null, zoneId: null, consent: null, baseline: null, endline: null })).map((r) => [r.enrolmentId, r.name.split(" ")[0]]));
+        return [...new Set(rows.map((r) => names.get(r.enrolmentId)!))].sort();
+      };
+      const states = async () => Object.fromEntries((await d.trackingRows(appDb(), { cohortId: x.cohort, districtId: null, zoneId: null, consent: null, baseline: null, endline: null })).map((r) => [r.name.split(" ")[0], r.consent]));
+
+      // A general consent counts, as it does for the gate; no consent at all does not.
+      assert.deepEqual(await states(), { general: "verified", regained: "verified", refused: "verified", nothing: "none" });
+      assert.deepEqual(await seen(), ["general", "refused", "regained"]);
+      const csv = await d.responseExport(appDb(), { cohortId: x.cohort, districtId: null, zoneId: null, consent: null, baseline: null, endline: null });
+      assert.equal(csv.length, 3, "the export follows the same rule");
+
+      // An administrator withdraws the general consents: the answers leave the averages and the export.
+      await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = now() WHERE participant_id = ANY($1)`, [[gen.participant, regained.participant, refused.participant]]);
+      assert.deepEqual(await states(), { general: "withdrawn", regained: "withdrawn", refused: "withdrawn", nothing: "none" });
+      assert.deepEqual(await seen(), []);
+      assert.equal((await d.responseExport(appDb(), { cohortId: x.cohort, districtId: null, zoneId: null, consent: null, baseline: null, endline: null })).length, 0);
+
+      // A newer form that was rejected does not bring them back; one that is received again does.
+      await x.consent(refused, "rejected");
+      await x.consent(regained, "received");
+      assert.equal((await states()).refused, "rejected");
+      assert.equal((await states()).regained, "received");
+      assert.deepEqual(await seen(), ["regained"]);
+    } finally {
+      await x.finish();
+    }
+  });
+});

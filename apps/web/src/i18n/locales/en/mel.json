@@ -256,7 +256,8 @@
     },
     "results": {
       "heading": "What the submitted answers say",
-      "note": "Averages are over the participants who submitted, shown with how many that is. Someone who has not submitted is left out, not counted as zero. An average appears once at least {min} questionnaires are submitted, so that no one person's answers can be read from it. Participants whose consent is withdrawn or erased are not included.",
+      "note": "Averages are over the participants who submitted, shown with how many that is. Someone who has not submitted is left out, not counted as zero. An average appears once at least {min} questionnaires are submitted, so that one person's answers are not shown at a glance. Participants with no received or verified consent (withdrawn, erased, rejected or none) are not included.",
+      "population": "These figures include everyone who submitted and still has consent, even if they have since left the programme. The counts above leave out people who left, so the two can differ.",
       "respondents": "{count} submitted",
       "notShown": "Fewer than {min} submitted: averages are not shown.",
       "otherVersion": "{count} submitted on an earlier version of the questionnaire are not averaged here.",
