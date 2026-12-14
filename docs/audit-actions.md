@@ -315,6 +315,17 @@ A super admin says whether an account is an ASCEND participant (`lib/mel/members
 | `ascend.membership_assigned` | "Is this user an ASCEND participant?" was answered Yes: an enrolment was created or a withdrawn one in the same cohort reopened, and the profile was the login's own, an unlinked one the admin named, or a minimal new one. Also written when Yes only linked/created the profile and an open enrolment in that cohort already existed | `userId` (the login), `cohortId`, `profile` (`existing`, `linked` or `created`), `enrolment` (`created`, `reopened` or `unchanged`) |
 | `ascend.membership_withdrawn` | The answer was No: the open enrolment was withdrawn with a typed reason (kept on the enrolment as `status_reason`). Nothing is deleted: profile, consent, questionnaire answers and history stay. One row per enrolment withdrawn | `userId`, `enrolmentId`, `cohortId`, `hasReason` (always true; the text is not recorded) |
 
+## mel.* — the baseline / endline questionnaire and its dashboard (MEL M3-M5)
+
+Written in the same transaction as the change they describe. Only ids, the kind, dates and counts are recorded: never an answer, a name or an e-mail. Saving a draft is not audited (it decides nothing).
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `mel.survey_submitted` | A participant submitted her baseline or endline questionnaire with her own login: all 15 answers present, the response final from then on (the database refuses any later change). `entity_type` `ascend_survey_response`, `entity_id` the response, `user_id` her login | `participantId`, `enrolmentId`, `cohortId`, `kind` (`baseline` or `endline`), `instrument` (the questionnaire version), `answers` (always 15) |
+| `mel.window_opened` | A programme admin or super admin opened a cohort's window for a kind on `/admin/programmes/mel` (or changed the dates or consent requirement of an open one). `entity_type` `ascend_survey_window`, `entity_id` the window, `user_id` the administrator | `cohortId`, `kind`, `opensAt`, `closesAt` (ISO time or null), `requiresConsent` (`received` or `verified`), `reopened` (true when it had been closed) |
+| `mel.window_closed` | The window was closed. From then on nobody can save or submit; drafts stay | `cohortId`, `kind` |
+| `mel.export` | An administrator downloaded the MEL CSV from `/admin/programmes/mel/export`. Written after the rows were read, before they are sent. `entity_type` `ascend_mel_export`, no `entity_id`, `user_id` the administrator | `rows` (data rows sent), `filters` (the cohort, district, zone, consent and survey filters used), `kind` (`tracking` or `comparison`) |
+
 ## ascend_onboarding.* — bulk onboarding of participants (spec 172, AP-I)
 
 `/admin/programmes/onboarding` takes a CSV of people for one cohort of a tracking programme. A new login is created with a random password that is used once in memory and never stored, logged, returned or audited, so no row below, and no report, carries a password. A new login also gets the usual `admin.user.create` row (above). `user_id` is the programme admin or super admin who uploaded the file.

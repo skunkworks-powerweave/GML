@@ -48,6 +48,37 @@
       "notEligible": "Only member and teacher accounts can take part in ASCEND.",
       "rttNote": "RTT access comes from the account role and the teacher record linked above, not from this panel.",
       "noCohorts": "There is no planned or running ASCEND cohort."
+    },
+    "survey": {
+      "progress": "Section {current} of {total}",
+      "answered": "{count} of {total} answered",
+      "scaleHint": "Choose one number from 1 to 5 for each question.",
+      "notAnswered": "Not answered yet",
+      "previous": "Previous",
+      "next": "Next",
+      "review": "Review answers",
+      "saveDraft": "Save draft",
+      "saving": "Saving…",
+      "saved": "Draft saved",
+      "reviewTitle": "Review your answers",
+      "change": "Change",
+      "submitWarning": "Once you submit, you cannot change your answers.",
+      "submit": "Submit questionnaire",
+      "submitting": "Submitting…",
+      "leftToAnswer": "{count} questions still need an answer.",
+      "errors": {
+        "forbidden": "Only a participant can fill in this questionnaire with her own login.",
+        "invalid": "Some answers were not valid. Please check them and try again.",
+        "not_found": "No participant profile was found for your login.",
+        "not_enrolled": "You are not enrolled in ASCEND at the moment.",
+        "not_yet_available": "This questionnaire is not open yet.",
+        "closed": "This questionnaire has been closed. Your draft is kept.",
+        "consent_needed": "Your consent form is needed first.",
+        "already_submitted": "This questionnaire was already submitted and cannot be changed.",
+        "incomplete": "Please answer every question before you submit.",
+        "version_changed": "This questionnaire was updated. Please contact your programme team.",
+        "failed": "Your answers could not be saved. Please try again."
+      }
     }
   },
   "membership": {
@@ -87,5 +118,55 @@
     "status": "Status: {status}",
     "unavailable": "The form cannot be shown because opening it could not be recorded. Try again in a moment.",
     "gone": "This consent was erased. Nothing personal is kept; only its status remains."
+  },
+  "survey": {
+    "title": {
+      "baseline": "Baseline questionnaire",
+      "endline": "Endline questionnaire"
+    },
+    "openUntil": "Open until {when}",
+    "blocked": {
+      "not_enrolled": "You are not enrolled in ASCEND at the moment, so this questionnaire is not available. Please contact your programme team.",
+      "not_yet_available": "This questionnaire has not been opened for your cohort yet. It will appear here when it opens.",
+      "opensOn": "It opens on {when}.",
+      "closed": "This questionnaire is closed for your cohort. A draft you saved is kept. Please contact your programme team if it needs to be opened again.",
+      "consent_needed": "Please send your consent form first. This questionnaire opens once your consent form has been received.",
+      "consent_verified": "Your consent form must be verified by the programme team before this questionnaire opens.",
+      "consentLink": "Go to the consent form"
+    },
+    "submitted": {
+      "title": "Submitted",
+      "body": "You submitted this questionnaire on {when}. Thank you. Your answers are final and cannot be changed.",
+      "yourAnswers": "Your answers"
+    }
+  },
+  "tasks": {
+    "heading": "My ASCEND tasks",
+    "consent": "Consent form",
+    "baseline": "Baseline questionnaire",
+    "endline": "Endline questionnaire",
+    "state": {
+      "not_started": "Not started",
+      "in_progress": "In progress",
+      "submitted": "Submitted",
+      "awaiting_verification": "Submitted, awaiting verification",
+      "verified": "Verified",
+      "rejected": "Needs to be sent again",
+      "not_yet_available": "Not yet available",
+      "closed": "Closed",
+      "consent_needed": "Send your consent form first"
+    },
+    "action": {
+      "open": "Open",
+      "start": "Start",
+      "continue": "Continue",
+      "view": "View"
+    },
+    "todo": {
+      "baseline_start": "Start the baseline questionnaire",
+      "baseline_continue": "Finish the baseline questionnaire",
+      "endline_start": "Start the endline questionnaire",
+      "endline_continue": "Finish the endline questionnaire"
+    }
   }
 }
