@@ -168,5 +168,113 @@
       "endline_start": "Start the endline questionnaire",
       "endline_continue": "Finish the endline questionnaire"
     }
+  },
+  "dashboard": {
+    "title": "ASCEND monitoring and learning",
+    "link": "ASCEND monitoring and learning",
+    "back": "Programmes",
+    "note": "Consent and questionnaire progress for ASCEND. The figures are the participants' own 1 to 5 answers: there is no score and no pass mark, and someone who has not answered is shown as missing, never as zero.",
+    "notice": {
+      "opened": "The questionnaire is open.",
+      "closed": "The questionnaire is closed.",
+      "unchanged": "It was already closed. Nothing changed.",
+      "forbidden": "You may not change this.",
+      "invalid": "That request was not understood. Nothing changed.",
+      "bad_cohort": "That is not an ASCEND cohort. Nothing changed.",
+      "dates": "Check the dates: the end must be after the start and not already past. Nothing changed.",
+      "failed": "It could not be saved. Try again."
+    },
+    "filters": {
+      "cohort": "Cohort",
+      "district": "District",
+      "zone": "Zone",
+      "consent": "Consent",
+      "baseline": "Baseline",
+      "endline": "Endline",
+      "all": "All",
+      "show": "Show",
+      "reset": "Clear filters"
+    },
+    "consent": {
+      "none": "No consent yet",
+      "received": "Received",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "erased": "Erased"
+    },
+    "survey": {
+      "not_started": "Not started",
+      "in_progress": "In progress",
+      "submitted": "Submitted"
+    },
+    "kind": {
+      "baseline": "Baseline",
+      "endline": "Endline"
+    },
+    "counts": {
+      "heading": "Where things stand",
+      "enrolments": "Participants listed",
+      "expected": "Still enrolled (expected to answer)",
+      "consent": "Consent",
+      "ofExpected": "{count} of {total}",
+      "percent": "{percent}% submitted"
+    },
+    "availability": {
+      "heading": "Questionnaire availability",
+      "note": "A questionnaire is closed for a cohort until you open it. Dates are optional and are India time. A participant can answer only while it is open and only once her consent is on file as chosen here. Closing never deletes anything: drafts and submitted answers stay.",
+      "empty": "There is no ASCEND cohort yet.",
+      "cohort": "Cohort",
+      "questionnaire": "Questionnaire",
+      "state": "Now",
+      "opens": "Opens (optional)",
+      "closes": "Closes (optional)",
+      "requires": "Consent needed first",
+      "requires_received": "Received",
+      "requires_verified": "Verified",
+      "open": "Open or update",
+      "close": "Close"
+    },
+    "window": {
+      "not_opened": "Not opened",
+      "scheduled": "Opens later",
+      "open": "Open",
+      "ended": "Ended",
+      "closed": "Closed"
+    },
+    "list": {
+      "heading": "Participants",
+      "empty": "No participants match these filters.",
+      "participant": "Participant",
+      "cohort": "Cohort",
+      "place": "District, zone",
+      "enrolment": "Enrolment",
+      "consent": "Consent",
+      "baseline": "Baseline",
+      "endline": "Endline",
+      "showing": "Showing the first {shown} of {total}. Narrow the filters or download the full list."
+    },
+    "results": {
+      "heading": "What the submitted answers say",
+      "note": "Averages are over the participants who submitted, shown with how many that is. Someone who has not submitted is left out, not counted as zero. An average appears once at least {min} questionnaires are submitted, so that no one person's answers can be read from it. Participants whose consent is withdrawn or erased are not included.",
+      "respondents": "{count} submitted",
+      "notShown": "Fewer than {min} submitted: averages are not shown.",
+      "otherVersion": "{count} submitted on an earlier version of the questionnaire are not averaged here.",
+      "overall": "All questions",
+      "section": "Section",
+      "average": "Average (1 to 5)",
+      "byQuestion": "By question",
+      "matched": "Baseline and endline, same participants",
+      "pairs": "{count} participants submitted both, on the same version. Only they are compared.",
+      "pairsNone": "No participant has submitted both yet.",
+      "change": "Change",
+      "none": "No submitted questionnaire yet."
+    },
+    "export": {
+      "heading": "Download",
+      "responses": "Submitted answers (CSV)",
+      "tracking": "Participant progress (CSV)",
+      "note": "Each file covers the filters above. It carries a reference number, never a name, phone number, email, signature or document. Each download is recorded in the audit log."
+    }
   }
 }

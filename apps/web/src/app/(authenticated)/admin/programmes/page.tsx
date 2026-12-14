@@ -21,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ProgrammesIndexPage() {
   await requireRole(["programme_admin", "super_admin"]);
   const t = await getTranslations("admin");
+  const tm = await getTranslations("mel");
   const rows = await db
     .select({
       programmeId: programmes.id,
@@ -57,6 +58,7 @@ export default async function ProgrammesIndexPage() {
           <Link href="/admin/programmes/consent">{t("cohort.consentWaiting", { count: waiting })}</Link>
           <Link href="/admin/programmes/reports">{t("report.title")}</Link>
           <Link href="/admin/programmes/onboarding">{t("programmes.onboardLink")}</Link>
+          <Link href="/admin/programmes/mel">{tm("dashboard.link")}</Link>
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>

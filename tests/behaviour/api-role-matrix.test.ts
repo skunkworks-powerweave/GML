@@ -190,6 +190,13 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/reports" }),
   },
   {
+    // MEL M5: the pseudonymous questionnaire and tracking CSV. Administrators only; GET is the only method it has.
+    file: "api/admin/programmes/mel/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/programmes/mel/export?set=tracking" }),
+  },
+  {
     file: "api/admin/system-settings/route.ts",
     method: "GET",
     who: SUPER,

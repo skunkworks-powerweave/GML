@@ -47,12 +47,37 @@ export async function melWorld(c: Client, label: string) {
     return { user, participant, enrolment, cohort: cohortId, name: `${name} Person ${t}` };
   };
 
-  /** A paper consent form on file with `status` (received or verified). */
+  /** A paper consent form on file with `status`. */
   let k = 0;
-  const consent = async (p: Person, status: "received" | "verified" | "rejected" = "received") => {
+  const consent = async (p: Person, status: "received" | "verified" | "rejected" | "withdrawn" = "received") => {
     const file = await f.row("files", { bucket: "documents", object_key: `consent/${t}/${++k}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
-    const reviewed = status === "received" ? {} : { reviewed_at: new Date().toISOString() };
-    return f.row("consent_documents", { participant_id: p.participant, programme_id: ASCEND, file_id: file, status, ...reviewed });
+    const extra = status === "received" ? {} : status === "withdrawn" ? { withdrawn_at: new Date().toISOString() } : { reviewed_at: new Date().toISOString() };
+    return f.row("consent_documents", { participant_id: p.participant, programme_id: ASCEND, file_id: file, status, ...extra });
+  };
+
+  /** A State, a district in it and two zones, for the place filters. */
+  const place = async () => {
+    const state = await f.row("states", { name: `State ${t}`, code: t.slice(-8) });
+    const district = await f.row("districts", { name: `District ${t}`, code: t.slice(-12), state_id: state });
+    const zone1 = await f.row("zones", { district_id: district, name: `Zone one ${t}` });
+    const zone2 = await f.row("zones", { district_id: district, name: `Zone two ${t}` });
+    return { state, district, zone1, zone2, at: (zone: string) => ({ zone_id: zone, district_id: district, state_id: state }) };
+  };
+
+  /**
+   * A response of `p` for `kind`, as the app leaves it: all 15 answers `value` (or the given map) and submitted,
+   * or a draft with just those answers. Straight SQL: the lib that makes real ones is tested in mel-survey.
+   */
+  const respond = async (p: Person, kind: "baseline" | "endline", values: number | Record<string, number>, submit = true) => {
+    const { ensureInstrument } = await import("../../apps/web/src/lib/mel/instruments.ts");
+    const { appDb } = await import("./_review-world.js");
+    const instrument = await ensureInstrument(appDb(), "questionnaire");
+    const answers = typeof values === "number" ? allAnswers(values) : values;
+    const { rows } = await c.query(`INSERT INTO ascend_survey_responses (programme_id, enrolment_id, kind, instrument_id) VALUES ($1, $2, $3, $4) RETURNING id`, [ASCEND, p.enrolment, kind, instrument.id]);
+    const id = rows[0].id as string;
+    for (const [q, v] of Object.entries(answers)) await c.query(`INSERT INTO ascend_survey_answers (response_id, question_id, value) VALUES ($1, $2, $3)`, [id, q, v]);
+    if (submit) await c.query(`UPDATE ascend_survey_responses SET status = 'submitted', submitted_at = now(), submitted_by_user_id = $2 WHERE id = $1`, [id, p.user]);
+    return id;
   };
 
   /** A window row, as an administrator would leave it (the lib's setWindow is tested separately). */
@@ -63,5 +88,5 @@ export async function melWorld(c: Client, label: string) {
     f.defer("SET session_replication_role = replica", []);
     await f.cleanup();
   };
-  return { t, f, c, cohort: defaultCohort, newCohort: cohort, person, consent, openWindow, finish };
+  return { t, f, c, cohort: defaultCohort, newCohort: cohort, person, consent, place, respond, openWindow, finish };
 }
