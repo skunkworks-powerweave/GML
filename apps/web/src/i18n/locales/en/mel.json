@@ -1,0 +1,78 @@
+{
+  "client": {
+    "membership": {
+      "heading": "Programme membership",
+      "accountType": "Account type: {role}",
+      "rtt": "RTT",
+      "rttNone": "Not in RTT",
+      "rttIn": "RTT teacher record linked. Enrolment: {status}",
+      "rttLinkedNoEnrolment": "RTT teacher record linked, no enrolment",
+      "ascend": "ASCEND programme",
+      "ascendNone": "Not an ASCEND participant",
+      "ascendIn": "Cohort {cohort}. Enrolment: {status}",
+      "ascendProfileOnly": "ASCEND profile linked, no open enrolment",
+      "consent": "Consent: {state}",
+      "baseline": "Baseline: {state}",
+      "endline": "Endline: {state}",
+      "consentState": {
+        "none": "not submitted",
+        "received": "received",
+        "verified": "verified",
+        "rejected": "rejected"
+      },
+      "surveyState": {
+        "not_started": "not started",
+        "in_progress": "in progress",
+        "submitted": "submitted"
+      },
+      "enrolmentStatus": {
+        "active": "active",
+        "paused": "paused",
+        "withdrawn": "withdrawn",
+        "completed": "completed",
+        "not_completed": "not completed"
+      },
+      "question": "Is this user an ASCEND participant?",
+      "yes": "Yes",
+      "no": "No",
+      "cohort": "ASCEND cohort",
+      "chooseCohort": "Choose a cohort",
+      "profile": "Participant profile",
+      "profileCreate": "Create a new minimal profile from this account",
+      "profileHelp": "Link an existing profile that has no login yet, or create a new one. Names are never matched automatically.",
+      "save": "Save membership",
+      "saving": "Saving…",
+      "withdrawNote": "Choosing No withdraws her open ASCEND enrolment. Her profile, consent, answers and history are kept.",
+      "reason": "Reason for withdrawing",
+      "confirmWithdraw": "I understand this withdraws her from ASCEND.",
+      "notEligible": "Only member and teacher accounts can take part in ASCEND.",
+      "rttNote": "RTT access comes from the account role and the teacher record linked above, not from this panel.",
+      "noCohorts": "There is no planned or running ASCEND cohort."
+    }
+  },
+  "membership": {
+    "ok": {
+      "assigned": "Saved. She is now enrolled in ASCEND.",
+      "reopened": "Saved. Her earlier enrolment in this cohort is open again.",
+      "unchanged": "No change: she is already enrolled in this cohort.",
+      "withdrawn": "Saved. Her ASCEND enrolment is withdrawn. Her records are kept.",
+      "notEnrolled": "No change: she has no open ASCEND enrolment."
+    },
+    "error": {
+      "not_signed_in": "You are not signed in.",
+      "forbidden": "Only a Super Admin can change programme membership.",
+      "invalid": "The request was not valid. Reload the page and try again.",
+      "bad_login": "This account cannot be an ASCEND participant. It must be active, and a member or teacher account.",
+      "profile_inactive": "The participant profile is deactivated. Reactivate it in the participants grid first.",
+      "profile_taken": "That profile is already linked to another login.",
+      "bad_cohort": "Choose an ASCEND cohort that is planned or running.",
+      "other_cohort": "She is already enrolled in cohort {cohort}. Move her from the cohort page.",
+      "closed_outcome": "Her enrolment in this cohort is closed with a recorded outcome. It is not reopened here.",
+      "reason_required": "Give a reason (up to 240 characters).",
+      "confirm_required": "Tick the box to confirm the withdrawal.",
+      "own_enrolment": "Nobody changes the status of their own enrolment.",
+      "login_taken": "That login already has a participant profile.",
+      "failed": "Could not save. Nothing was changed. Try again."
+    }
+  }
+}

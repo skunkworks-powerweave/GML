@@ -274,10 +274,10 @@ test("consentFor needs no enrolment: none, then the programme's own, rejected la
     const f = fixture(c, t);
     try {
       const person = await f.row("ascend_participants", { full_name: `Solo ${t}`, institution_kind: "na" });
-      assert.deepEqual(await consentFor(appDb(), person, ASCEND), { state: "none", fileId: null, reviewNote: null });
+      assert.deepEqual(await consentFor(appDb(), person, ASCEND), { state: "none", fileId: null, reviewNote: null, consentId: null, source: null });
       const file = await f.row("files", { bucket: "documents", object_key: `consent/${t}/1.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
-      await f.row("consent_documents", { participant_id: person, programme_id: ASCEND, file_id: file });
-      assert.deepEqual(await consentFor(appDb(), person, ASCEND), { state: "received", fileId: file, reviewNote: null });
+      const consent = await f.row("consent_documents", { participant_id: person, programme_id: ASCEND, file_id: file });
+      assert.deepEqual(await consentFor(appDb(), person, ASCEND), { state: "received", fileId: file, reviewNote: null, consentId: consent, source: "upload" });
     } finally {
       await f.cleanup();
     }

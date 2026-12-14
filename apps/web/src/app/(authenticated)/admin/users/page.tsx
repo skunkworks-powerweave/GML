@@ -19,6 +19,9 @@ import { recordAudit } from "@/lib/audit";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { CreateUserForm } from "./create-user-form";
 import { UserRow } from "./user-row";
+import { MembershipPanel } from "./membership-panel";
+import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { assignableCohorts, membershipSummaries, unlinkedProfiles } from "@/lib/mel/membership";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +73,12 @@ export default async function AdminUsersPage() {
       .limit(500),
   ]);
 
+  // Programme membership is the Super Admin's to manage (MEL M1); a programme admin sees the page as before.
+  const showMembership = actorRole === "super_admin";
+  const [summaries, membershipCohorts, profiles] = showMembership
+    ? await Promise.all([membershipSummaries(db, rows.map((r) => r.id)), assignableCohorts(db), unlinkedProfiles(db)])
+    : [null, [], []];
+
   const activeCount = rows.filter((r) => r.active && !r.deletedAt).length;
 
   return (
@@ -118,7 +127,18 @@ export default async function AdminUsersPage() {
               roleLabel={t.has(`client.roles.${u.role}`) ? t(`client.roles.${u.role}`) : u.role}
               actorRole={actorRole}
               isSelf={u.id === actorId}
-            />
+            >
+              {summaries && summaries.get(u.id) && (ASCEND_LOGIN_ROLES.includes(u.role as RoleName) || summaries.get(u.id)!.ascend) ? (
+                <MembershipPanel
+                  userId={u.id}
+                  roleLabel={t.has(`client.roles.${u.role}`) ? t(`client.roles.${u.role}`) : u.role}
+                  eligible={u.active && !u.deletedAt && ASCEND_LOGIN_ROLES.includes(u.role as RoleName)}
+                  summary={summaries.get(u.id)!}
+                  cohorts={membershipCohorts.map((c) => ({ id: c.id, label: c.label }))}
+                  profiles={profiles}
+                />
+              ) : null}
+            </UserRow>
           ))}
         </div>
       </section>

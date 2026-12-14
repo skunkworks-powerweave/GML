@@ -305,6 +305,15 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | `ascend_participant.login_linked` | A programme admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
 | `ascend_participant.designation_changed` | A participant changed her own designation (free text) on `/programmes/profile`. The value is never recorded, only that she changed it; the participants data table likewise audits the fields an administrator changed, not their values. Written in the same transaction as the update. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` her login | `by` (always "self") |
 
+## ascend.* — ASCEND programme membership (MEL M1, `/admin/users`)
+
+A super admin says whether an account is an ASCEND participant (`lib/mel/membership.ts`). Written in the same transaction as the change. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the super admin. Only ids and codes are recorded: never a name, an e-mail or the typed reason.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `ascend.membership_assigned` | "Is this user an ASCEND participant?" was answered Yes: an enrolment was created or a withdrawn one in the same cohort reopened, and the profile was the login's own, an unlinked one the admin named, or a minimal new one. Also written when Yes only linked/created the profile and an open enrolment in that cohort already existed | `userId` (the login), `cohortId`, `profile` (`existing`, `linked` or `created`), `enrolment` (`created`, `reopened` or `unchanged`) |
+| `ascend.membership_withdrawn` | The answer was No: the open enrolment was withdrawn with a typed reason (kept on the enrolment as `status_reason`). Nothing is deleted: profile, consent, questionnaire answers and history stay. One row per enrolment withdrawn | `userId`, `enrolmentId`, `cohortId`, `hasReason` (always true; the text is not recorded) |
+
 ## ascend_onboarding.* — bulk onboarding of participants (spec 172, AP-I)
 
 `/admin/programmes/onboarding` takes a CSV of people for one cohort of a tracking programme. A new login is created with a random password that is used once in memory and never stored, logged, returned or audited, so no row below, and no report, carries a password. A new login also gets the usual `admin.user.create` row (above). `user_id` is the programme admin or super admin who uploaded the file.

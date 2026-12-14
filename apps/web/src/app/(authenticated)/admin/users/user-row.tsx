@@ -27,6 +27,8 @@ type Props = {
   roleLabel: string;
   actorRole: RoleName;
   isSelf: boolean;
+  /** An extra panel for the row (the Super Admin's programme membership). */
+  children?: React.ReactNode;
 };
 
 const ROLE_VALUES: RoleName[] = [
@@ -64,7 +66,7 @@ function Feedback({ state }: { state: UserActionState | undefined }) {
   return null;
 }
 
-export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
+export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props) {
   const [roleState, roleForm, rolePending] = useActionState<UserActionState | undefined, FormData>(
     setRoleAction,
     undefined,
@@ -255,6 +257,8 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
           </span>
         </form>
       ) : null}
+
+      {children}
 
       {/* The state of the form the user ACTUALLY last submitted -- see
           lastSubmitted above for why `??` was wrong here. */}

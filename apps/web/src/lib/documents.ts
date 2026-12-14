@@ -376,6 +376,7 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
         status: consentDocuments.status,
         originalDeletedAt: consentDocuments.originalDeletedAt,
         fileId: consentDocuments.fileId,
+        source: consentDocuments.source,
         participantId: consentDocuments.participantId,
         participantUserId: ascendParticipants.userId,
       })
@@ -400,8 +401,12 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
       .where(eq(consentDocuments.id, consentId));
     let key: string | null = null;
     if (change === "erased") {
-      const [f] = await tx.update(files).set({ deletedAt: now }).where(eq(files.id, c.fileId)).returning({ key: files.objectKey });
-      key = f?.key ?? null;
+      // An upload has a stored form to delete. A digital consent has none: its evidence is redacted by the
+      // database in this same statement (_post/029 consent_document_digital_rules), personal data never goes to audit.
+      if (c.source === "upload" && c.fileId) {
+        const [f] = await tx.update(files).set({ deletedAt: now }).where(eq(files.id, c.fileId)).returning({ key: files.objectKey });
+        key = f?.key ?? null;
+      }
     }
     await recordAuditTx(tx, {
       action: `consent.${change}`,
