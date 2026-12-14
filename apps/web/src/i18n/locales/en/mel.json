@@ -74,5 +74,18 @@
       "login_taken": "That login already has a participant profile.",
       "failed": "Could not save. Nothing was changed. Try again."
     }
+  },
+  "consent": {
+    "metaTitle": "Consent form",
+    "back": "Back to my programme"
+  },
+  "consentView": {
+    "metaTitle": "Digital consent form",
+    "back": "← Consent forms",
+    "title": "Digital consent: {name}",
+    "intro": "The form as the participant submitted it, in the wording she was shown. Her typed name and ticks are her typed acknowledgement, not a handwritten signature. Opening this page is recorded.",
+    "status": "Status: {status}",
+    "unavailable": "The form cannot be shown because opening it could not be recorded. Try again in a moment.",
+    "gone": "This consent was erased. Nothing personal is kept; only its status remains."
   }
 }

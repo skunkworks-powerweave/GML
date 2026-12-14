@@ -275,7 +275,8 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
-| `document.viewed` | A consent form was served by `GET /api/documents/[id]` | `fileId`, `participantId` |
+| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital") |
+| `consent.submitted` | A participant submitted the digital consent form (MEL M2) with her own login: a `consent_documents` row of source `digital`, status `received`, and its immutable evidence row, written in one transaction. No name, answer or typed text is recorded here: only ids and the form version. `entity_type` `consent_document`, `entity_id` the consent, `user_id` her login | `participantId`, `programmeId`, `instrument` (the form version, e.g. `ascend-consent-v2`), `contentSha256` (the hash of the exact text shown), `method` (`typed_acknowledgement`) |
 | `consent.verified` | A programme admin verified a received consent on `/admin/programmes/consent` | `participantId`, `from` (the status before) |
 | `consent.rejected` | A programme admin rejected a received consent, with a reason (stored on the consent as `review_note`) | `participantId`, `from`, `hasNote` |
 | `consent.withdrawn` | An admin recorded that the participant withdrew a received or verified consent | `participantId`, `from` |

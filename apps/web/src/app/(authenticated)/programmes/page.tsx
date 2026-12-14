@@ -23,6 +23,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, consentDocuments } from "@gml/db/schema";
+import { CONSENT_CHROME } from "@gml/shared/mel/consent-form-chrome";
 import { auth } from "@/auth";
 import { INTL_LOCALE, loadMessages, type Locale } from "@/i18n/config";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
@@ -240,10 +241,18 @@ export default async function ProgrammesPage() {
             <a href={`/api/documents/${consent.fileId}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}>
               {te("consent.view")}
             </a>
+          ) : consent.source === "digital" ? (
+            // A digital consent has no file: her own record is read on its page (also audited, so also not prefetched).
+            <a href="/programmes/consent" style={{ fontSize: 13 }} data-digital-record>
+              {CONSENT_CHROME.viewRecord.en} / {CONSENT_CHROME.viewRecord.hi}
+            </a>
           ) : null}
           {/* storeConsent files only for a programme she is enrolled in (SEC-4): without an ASCEND enrolment the post would be a 404. */}
           {(consent.state === "none" || consent.state === "rejected") && enrolments.some((e) => e.programmeId === ASCEND_PROGRAMME_ID) ? (
             <div style={{ display: "grid", gap: 6 }}>
+              <a href="/programmes/consent" className="btn" data-digital-consent style={{ justifySelf: "start" }}>
+                {CONSENT_CHROME.fillOnline.en} / {CONSENT_CHROME.fillOnline.hi}
+              </a>
               <h3 style={{ fontWeight: 500, fontSize: 13 }}>{te("consent.uploadTitle")}</h3>
               <p style={{ fontSize: 12, color: "var(--ink-3)" }}>{te("consent.uploadHelp")}</p>
               <NextIntlClientProvider locale="en" messages={{ programmes: { client: { consent: consentForm } } }}>

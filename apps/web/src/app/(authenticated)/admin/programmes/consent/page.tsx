@@ -44,6 +44,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
       .select({
         id: consentDocuments.id,
         fileId: consentDocuments.fileId,
+        source: consentDocuments.source,
         status: consentDocuments.status,
         createdAt: consentDocuments.createdAt,
         reviewNote: consentDocuments.reviewNote,
@@ -76,7 +77,12 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         {c.reviewNote ? ` · ${c.reviewNote}` : null}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-        {c.status !== "erased" && !c.originalDeletedAt ? (
+        {/* A digital consent has no file (/api/documents/null): it is read on its own page. */}
+        {c.source === "digital" && c.status !== "erased" ? (
+          <a href={`/admin/programmes/consent/${c.id}`} className="btn btn-sm" data-digital>
+            {t("consent.open")}
+          </a>
+        ) : c.fileId && c.status !== "erased" && !c.originalDeletedAt ? (
           <a href={`/api/documents/${c.fileId}`} target="_blank" rel="noopener" className="btn btn-sm">
             {t("consent.open")}
           </a>
