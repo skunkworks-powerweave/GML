@@ -7,7 +7,7 @@
 //     version, nobody whose consent is withdrawn or erased counted,
 //   - the filters (cohort, district, zone, consent, baseline, endline),
 //   - who may see and change it: administrators only, page, action and route,
-//   - the export: pseudonymous, no name / phone / email / signature, formula
+//   - the export: reference and name, no phone / email / signature, formula
 //     cells escaped, audited with its filters AFTER the read, GET only,
 //   - the availability form: open, update, close, refusals, audit.
 
@@ -298,7 +298,7 @@ test("the availability form: open, update, close, refuse, audit; only administra
   });
 });
 
-test("the export: pseudonymous, no name phone email or signature, formulas escaped, audited with its filters, GET only", { skip }, async () => {
+test("the export: reference and name, no phone email or signature, formulas escaped, audited with its filters, GET only", { skip }, async () => {
   const mod = await route();
   await withClient(async (c) => {
     const x = await melWorld(c, "mel-d4");
@@ -306,7 +306,7 @@ test("the export: pseudonymous, no name phone email or signature, formulas escap
       const formulaCohort = await x.newCohort("formula", { label: FORMULA });
       const place = await x.place();
       const a = await x.person("alpha", { profile: { phone: "+91 98765 11111", ...place.at(place.zone1) } });
-      const b = await x.person("bravo", { cohortId: formulaCohort, profile: { phone: "+91 98765 22222" } });
+      const b = await x.person("bravo", { cohortId: formulaCohort, profile: { phone: "+91 98765 22222", full_name: "=1+1 Bravo" } });
       const gone = await x.person("gone");
       const none = await x.person("none");
       await x.consent(a, "verified");
@@ -342,30 +342,33 @@ test("the export: pseudonymous, no name phone email or signature, formulas escap
       assert.equal(res.headers.get("cache-control"), "no-store");
       const r1 = await parse(res);
       assert.ok(r1.text.startsWith("﻿"), "a byte order mark for Excel");
-      assert.deepEqual(r1.meta.fields, ["participant_ref", "cohort", "district", "zone", "questionnaire", "version", "submitted_at", ...Q]);
+      assert.deepEqual(r1.meta.fields, ["participant_ref", "participant_name", "cohort", "district", "zone", "questionnaire", "version", "submitted_at", ...Q]);
       // This cohort: alpha's two, nobody else (gone's consent is withdrawn, none's is a draft).
       assert.deepEqual(r1.data.map((r) => [r.participant_ref, r.questionnaire]).sort(), [[a.enrolment, "baseline"], [a.enrolment, "endline"]].sort());
       assert.equal(r1.data.find((r) => r.questionnaire === "baseline")!.Q7, "2");
       assert.equal(r1.data.find((r) => r.questionnaire === "endline")!.Q15, "4");
       assert.equal(r1.data[0]!.version, "ascend-confidence-v1");
       assert.equal(r1.data[0]!.district, `District ${x.t}`);
-      for (const secret of ["Person", "98765", "@example.test", a.user, a.participant, "signer", "signature"]) assert.ok(!r1.text.includes(secret), `the file has no "${secret}"`);
+      assert.ok(r1.data.every((r) => r.participant_name === `alpha Person ${x.t}`), "her name beside her reference");
+      for (const secret of ["98765", "@example.test", a.user, a.participant, "signer", "signature"]) assert.ok(!r1.text.includes(secret), `the file has no "${secret}"`);
 
       // A formula typed into a cohort's name reaches the spreadsheet as text.
       const r2 = await parse(await get(`?set=responses&cohort=${formulaCohort}`));
       assert.equal(r2.data.length, 1);
       assert.equal(r2.data[0]!.cohort, `'${FORMULA}`, "escaped with the leading apostrophe");
+      assert.equal(r2.data[0]!.participant_name, "'=1+1 Bravo", "a name that starts like a formula is escaped too");
       assert.ok(r2.data.every((row) => Object.values(row).every((v) => !/^[=+\-@\t\r]/.test(v))), "no live formula");
 
       // The tracking set: every enrolment of the cohort, with its states, no answers.
       const t1 = await parse(await get(`?set=tracking&cohort=${x.cohort}`));
-      assert.deepEqual(t1.meta.fields, ["participant_ref", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at"]);
+      assert.deepEqual(t1.meta.fields, ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at"]);
       const byRef = new Map(t1.data.map((r) => [r.participant_ref, r]));
       assert.equal(t1.data.length, 3);
       assert.deepEqual([byRef.get(a.enrolment)!.consent, byRef.get(a.enrolment)!.baseline, byRef.get(a.enrolment)!.endline], ["verified", "submitted", "submitted"]);
       assert.deepEqual([byRef.get(gone.enrolment)!.consent, byRef.get(gone.enrolment)!.baseline], ["withdrawn", "submitted"]);
       assert.deepEqual([byRef.get(none.enrolment)!.consent, byRef.get(none.enrolment)!.baseline], ["none", "in_progress"]);
-      assert.ok(!t1.text.includes("Person") && !t1.text.includes("98765"));
+      assert.deepEqual([a, gone, none].map((p) => byRef.get(p.enrolment)!.participant_name), [`alpha Person ${x.t}`, `gone Person ${x.t}`, `none Person ${x.t}`]);
+      assert.ok(!t1.text.includes("98765") && !t1.text.includes("@example.test"));
       // Filters narrow the file as they narrow the page; an unknown set is the responses.
       const t2 = await parse(await get(`?set=tracking&cohort=${x.cohort}&consent=withdrawn`));
       assert.deepEqual(t2.data.map((r) => r.participant_ref), [gone.enrolment]);

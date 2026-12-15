@@ -197,7 +197,7 @@ test.describe.serial("ASCEND MEL journey", () => {
     await expect(page.getByText(EN.dashboard.notice.opened)).toBeVisible();
   });
 
-  test("the CSV export: authorised only, no name, e-mail, phone or signature, with a BOM", async ({ page }, info) => {
+  test("the CSV export: authorised only, the participant's name but no e-mail, phone or signature, with a BOM", async ({ page }, info) => {
     test.skip(phone(info), "same file on desktop");
     await signIn(page, "superadmin");
     for (const set of ["responses", "tracking"]) {
@@ -207,8 +207,9 @@ test.describe.serial("ASCEND MEL journey", () => {
       const body = Buffer.from(await res.body());
       expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       const text = body.toString("utf8");
-      // No name, e-mail, phone, or signature in either file.
-      for (const needle of ["UAT Participant", "@mel.uat.test", "+91", "signature"]) expect(text).not.toContain(needle);
+      // The name is there; no e-mail, phone, or signature in either file.
+      expect(text).toContain("participant_name");
+      for (const needle of ["@mel.uat.test", "+91", "signature"]) expect(text).not.toContain(needle);
       expect(text.split("\n").length).toBeGreaterThan(3);
     }
   });

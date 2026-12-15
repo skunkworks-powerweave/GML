@@ -104,7 +104,7 @@ deployed differs in ways worth knowing:
 
 ## ASCEND MEL module (branch `feat/ascend-mel`)
 
-Integrated Monitoring, Evaluation & Learning for ASCEND: super-admin programme membership, digital bilingual consent, the 15-question baseline/endline questionnaire, per-cohort availability windows, the admin dashboard and a pseudonymous CSV export.
+Integrated Monitoring, Evaluation & Learning for ASCEND: super-admin programme membership, digital bilingual consent, the 15-question baseline/endline questionnaire, per-cohort availability windows, the admin dashboard and an audited CSV export (reference number and participant name; no phone, email or signature).
 
 - Code: `apps/web/src/lib/mel/*` (membership, consent, survey, windows, tasks, dashboard, instruments), pages under `programmes/consent`, `programmes/survey/[kind]`, `admin/programmes/mel`, route `api/admin/programmes/mel/export`; schema `packages/db/src/schema/mel.ts`; approved wording and validators `packages/shared/src/mel/*`; strings in the `mel` i18n namespace.
 - Evidence tables (`ascend_consent_submissions`, `ascend_survey_responses`, `ascend_survey_answers`, `mel_instruments`) refuse DELETE and most UPDATEs by database trigger (`_post/029`): never delete or edit them to "fix" data; tests clean up with `session_replication_role = replica` on their own connection only.

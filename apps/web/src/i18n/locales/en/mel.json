@@ -275,7 +275,7 @@
       "heading": "Download",
       "responses": "Submitted answers (CSV)",
       "tracking": "Participant progress (CSV)",
-      "note": "Each file covers the filters above. It carries a reference number, never a name, phone number, email, signature or document. Each download is recorded in the audit log."
+      "note": "Each file covers the filters above. It carries a reference number and the participant's name, never a phone number, email, signature or document. Each download is recorded in the audit log."
     }
   }
 }

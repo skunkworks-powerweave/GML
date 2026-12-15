@@ -21,7 +21,8 @@
 //     average is over those who answered, shown with how many that is;
 //   - an average is shown only from MIN_CELL submitted responses, so that no one
 //     person's answers can be read out of it; below that the page says so.
-//     The CSV export is the pseudonymous, per-response file for those authorised;
+//     The CSV export is the per-response file for those authorised, with the
+//     participant's name beside her reference number (never phone, email or signature);
 //   - a baseline-to-endline comparison pairs the SAME enrolment's two submitted
 //     responses on the SAME instrument version. Nothing here is a score, a pass
 //     mark or a ranking: the numbers are the participants' own 1-5 answers.
@@ -277,13 +278,13 @@ export function analyse(answers: readonly AnswerRow[]): Analysis {
   return { summary, matched, version: QUESTIONNAIRE_VERSION };
 }
 
-/** The responses export: one row per submitted response, keyed by the enrolment id (a linkage key for administrators, not anonymous), the day it was submitted, no name, phone, email, signature or document. */
-export type ResponseExportRow = { ref: string; cohort: string; district: string; zone: string; kind: SurveyKind; version: string; submittedAt: string; answers: Record<string, number> };
+/** The responses export: one row per submitted response, keyed by the enrolment id (a linkage key for administrators, not anonymous) beside the participant's name, the day it was submitted, no phone, email, signature or document. */
+export type ResponseExportRow = { ref: string; name: string; cohort: string; district: string; zone: string; kind: SurveyKind; version: string; submittedAt: string; answers: Record<string, number> };
 
 export async function responseExport(db: Db, f: MelFilter): Promise<ResponseExportRow[]> {
   const rows = (await db.execute(sql`
     WITH base AS (${base(f)})
-    SELECT base.enrolment_id, base.cohort, base.district, base.zone, r.kind, i.version, r.submitted_at,
+    SELECT base.enrolment_id, base.name, base.cohort, base.district, base.zone, r.kind, i.version, r.submitted_at,
            (SELECT jsonb_object_agg(a.question_id, a.value) FROM ascend_survey_answers a WHERE a.response_id = r.id) AS answers
     FROM base
     JOIN ascend_survey_responses r ON r.enrolment_id = base.enrolment_id AND r.status = 'submitted'
@@ -292,6 +293,7 @@ export async function responseExport(db: Db, f: MelFilter): Promise<ResponseExpo
     ORDER BY base.cohort, base.enrolment_id, r.kind`)).rows as Raw[];
   return rows.map((r) => ({
     ref: r.enrolment_id as string,
+    name: r.name as string,
     cohort: r.cohort as string,
     district: (r.district as string | null) ?? "",
     zone: (r.zone as string | null) ?? "",
