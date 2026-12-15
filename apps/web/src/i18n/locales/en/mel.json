@@ -1,0 +1,281 @@
+{
+  "client": {
+    "membership": {
+      "heading": "Programme membership",
+      "accountType": "Account type: {role}",
+      "rtt": "RTT",
+      "rttNone": "Not in RTT",
+      "rttIn": "RTT teacher record linked. Enrolment: {status}",
+      "rttLinkedNoEnrolment": "RTT teacher record linked, no enrolment",
+      "ascend": "ASCEND programme",
+      "ascendNone": "Not an ASCEND participant",
+      "ascendIn": "Cohort {cohort}. Enrolment: {status}",
+      "ascendProfileOnly": "ASCEND profile linked, no open enrolment",
+      "consent": "Consent: {state}",
+      "baseline": "Baseline: {state}",
+      "endline": "Endline: {state}",
+      "consentState": {
+        "none": "not submitted",
+        "received": "received",
+        "verified": "verified",
+        "rejected": "rejected"
+      },
+      "surveyState": {
+        "not_started": "not started",
+        "in_progress": "in progress",
+        "submitted": "submitted"
+      },
+      "enrolmentStatus": {
+        "active": "active",
+        "paused": "paused",
+        "withdrawn": "withdrawn",
+        "completed": "completed",
+        "not_completed": "not completed"
+      },
+      "question": "Is this user an ASCEND participant?",
+      "yes": "Yes",
+      "no": "No",
+      "cohort": "ASCEND cohort",
+      "chooseCohort": "Choose a cohort",
+      "profile": "Participant profile",
+      "profileCreate": "Create a new minimal profile from this account",
+      "profileHelp": "Link an existing profile that has no login yet, or create a new one. Names are never matched automatically.",
+      "save": "Save membership",
+      "saving": "Saving…",
+      "withdrawNote": "Choosing No withdraws her open ASCEND enrolment. Her profile, consent, answers and history are kept.",
+      "reason": "Reason for withdrawing",
+      "confirmWithdraw": "I understand this withdraws her from ASCEND.",
+      "notEligible": "Only member and teacher accounts can take part in ASCEND.",
+      "rttNote": "RTT access comes from the account role and the teacher record linked above, not from this panel.",
+      "noCohorts": "There is no planned or running ASCEND cohort."
+    },
+    "survey": {
+      "progress": "Section {current} of {total}",
+      "answered": "{count} of {total} answered",
+      "scaleHint": "Choose one number from 1 to 5 for each question.",
+      "notAnswered": "Not answered yet",
+      "previous": "Previous",
+      "next": "Next",
+      "review": "Review answers",
+      "saveDraft": "Save draft",
+      "saving": "Saving…",
+      "saved": "Draft saved",
+      "reviewTitle": "Review your answers",
+      "change": "Change",
+      "submitWarning": "Once you submit, you cannot change your answers.",
+      "submit": "Submit questionnaire",
+      "submitting": "Submitting…",
+      "leftToAnswer": "{count} questions still need an answer.",
+      "errors": {
+        "forbidden": "Only a participant can fill in this questionnaire with her own login.",
+        "invalid": "Some answers were not valid. Please check them and try again.",
+        "not_found": "No participant profile was found for your login.",
+        "not_enrolled": "You are not enrolled in ASCEND at the moment.",
+        "not_yet_available": "This questionnaire is not open yet.",
+        "closed": "This questionnaire has been closed. Your draft is kept.",
+        "consent_needed": "Your consent form is needed first.",
+        "already_submitted": "This questionnaire was already submitted and cannot be changed.",
+        "incomplete": "Please answer every question before you submit.",
+        "version_changed": "This questionnaire was updated. Please contact your programme team.",
+        "failed": "Your answers could not be saved. Please try again."
+      }
+    }
+  },
+  "membership": {
+    "ok": {
+      "assigned": "Saved. She is now enrolled in ASCEND.",
+      "reopened": "Saved. Her earlier enrolment in this cohort is open again.",
+      "unchanged": "No change: she is already enrolled in this cohort.",
+      "withdrawn": "Saved. Her ASCEND enrolment is withdrawn. Her records are kept.",
+      "notEnrolled": "No change: she has no open ASCEND enrolment."
+    },
+    "error": {
+      "not_signed_in": "You are not signed in.",
+      "forbidden": "Only a Super Admin can change programme membership.",
+      "invalid": "The request was not valid. Reload the page and try again.",
+      "bad_login": "This account cannot be an ASCEND participant. It must be active, and a member or teacher account.",
+      "profile_inactive": "The participant profile is deactivated. Reactivate it in the participants grid first.",
+      "profile_taken": "That profile is already linked to another login.",
+      "bad_cohort": "Choose an ASCEND cohort that is planned or running.",
+      "other_cohort": "She is already enrolled in cohort {cohort}. Move her from the cohort page.",
+      "closed_outcome": "Her enrolment in this cohort is closed with a recorded outcome. It is not reopened here.",
+      "reason_required": "Give a reason (up to 240 characters).",
+      "confirm_required": "Tick the box to confirm the withdrawal.",
+      "own_enrolment": "Nobody changes the status of their own enrolment.",
+      "login_taken": "That login already has a participant profile.",
+      "failed": "Could not save. Nothing was changed. Try again."
+    }
+  },
+  "consent": {
+    "metaTitle": "Consent form",
+    "back": "Back to my programme"
+  },
+  "consentView": {
+    "metaTitle": "Digital consent form",
+    "back": "← Consent forms",
+    "title": "Digital consent: {name}",
+    "intro": "The form as the participant submitted it, in the wording she was shown. Her typed name and ticks are her typed acknowledgement, not a handwritten signature. Opening this page is recorded.",
+    "status": "Status: {status}",
+    "unavailable": "The form cannot be shown because opening it could not be recorded. Try again in a moment.",
+    "gone": "This consent was erased. Nothing personal is kept; only its status remains."
+  },
+  "survey": {
+    "title": {
+      "baseline": "Baseline questionnaire",
+      "endline": "Endline questionnaire"
+    },
+    "openUntil": "Open until {when}",
+    "blocked": {
+      "not_enrolled": "You are not enrolled in ASCEND at the moment, so this questionnaire is not available. Please contact your programme team.",
+      "not_yet_available": "This questionnaire has not been opened for your cohort yet. It will appear here when it opens.",
+      "opensOn": "It opens on {when}.",
+      "closed": "This questionnaire is closed for your cohort. A draft you saved is kept. Please contact your programme team if it needs to be opened again.",
+      "consent_needed": "Please send your consent form first. This questionnaire opens once your consent form has been received.",
+      "consent_verified": "Your consent form must be verified by the programme team before this questionnaire opens.",
+      "consentLink": "Go to the consent form"
+    },
+    "submitted": {
+      "title": "Submitted",
+      "body": "You submitted this questionnaire on {when}. Thank you. Your answers are final and cannot be changed.",
+      "yourAnswers": "Your answers"
+    }
+  },
+  "tasks": {
+    "heading": "My ASCEND tasks",
+    "consent": "Consent form",
+    "baseline": "Baseline questionnaire",
+    "endline": "Endline questionnaire",
+    "state": {
+      "not_started": "Not started",
+      "in_progress": "In progress",
+      "submitted": "Submitted",
+      "awaiting_verification": "Submitted, awaiting verification",
+      "verified": "Verified",
+      "rejected": "Needs to be sent again",
+      "not_yet_available": "Not yet available",
+      "closed": "Closed",
+      "consent_needed": "Send your consent form first"
+    },
+    "action": {
+      "open": "Open",
+      "start": "Start",
+      "continue": "Continue",
+      "view": "View"
+    },
+    "todo": {
+      "baseline_start": "Start the baseline questionnaire",
+      "baseline_continue": "Finish the baseline questionnaire",
+      "endline_start": "Start the endline questionnaire",
+      "endline_continue": "Finish the endline questionnaire"
+    }
+  },
+  "dashboard": {
+    "title": "ASCEND monitoring and learning",
+    "link": "ASCEND monitoring and learning",
+    "back": "Programmes",
+    "note": "Consent and questionnaire progress for ASCEND. The figures are the participants' own 1 to 5 answers: there is no score and no pass mark, and someone who has not answered is shown as missing, never as zero.",
+    "notice": {
+      "opened": "The questionnaire is open.",
+      "closed": "The questionnaire is closed.",
+      "unchanged": "It was already closed. Nothing changed.",
+      "forbidden": "You may not change this.",
+      "invalid": "That request was not understood. Nothing changed.",
+      "bad_cohort": "That is not an ASCEND cohort. Nothing changed.",
+      "dates": "Check the dates: the end must be after the start and not already past. Nothing changed.",
+      "failed": "It could not be saved. Try again."
+    },
+    "filters": {
+      "cohort": "Cohort",
+      "district": "District",
+      "zone": "Zone",
+      "consent": "Consent",
+      "baseline": "Baseline",
+      "endline": "Endline",
+      "all": "All",
+      "show": "Show",
+      "reset": "Clear filters"
+    },
+    "consent": {
+      "none": "No consent yet",
+      "received": "Received",
+      "verified": "Verified",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "erased": "Erased"
+    },
+    "survey": {
+      "not_started": "Not started",
+      "in_progress": "In progress",
+      "submitted": "Submitted"
+    },
+    "kind": {
+      "baseline": "Baseline",
+      "endline": "Endline"
+    },
+    "counts": {
+      "heading": "Where things stand",
+      "enrolments": "Participants listed",
+      "expected": "Still enrolled (expected to answer)",
+      "consent": "Consent",
+      "ofExpected": "{count} of {total}",
+      "percent": "{percent}% submitted"
+    },
+    "availability": {
+      "heading": "Questionnaire availability",
+      "note": "A questionnaire is closed for a cohort until you open it. Dates are optional and are India time. A participant can answer only while it is open and only once her consent is on file as chosen here. Closing never deletes anything: drafts and submitted answers stay.",
+      "empty": "There is no ASCEND cohort yet.",
+      "cohort": "Cohort",
+      "questionnaire": "Questionnaire",
+      "state": "Now",
+      "opens": "Opens (optional)",
+      "closes": "Closes (optional)",
+      "requires": "Consent needed first",
+      "requires_received": "Received",
+      "requires_verified": "Verified",
+      "open": "Open or update",
+      "close": "Close"
+    },
+    "window": {
+      "not_opened": "Not opened",
+      "scheduled": "Opens later",
+      "open": "Open",
+      "ended": "Ended",
+      "closed": "Closed"
+    },
+    "list": {
+      "heading": "Participants",
+      "empty": "No participants match these filters.",
+      "participant": "Participant",
+      "cohort": "Cohort",
+      "place": "District, zone",
+      "enrolment": "Enrolment",
+      "consent": "Consent",
+      "baseline": "Baseline",
+      "endline": "Endline",
+      "showing": "Showing the first {shown} of {total}. Narrow the filters or download the full list."
+    },
+    "results": {
+      "heading": "What the submitted answers say",
+      "note": "Averages are over the participants who submitted, shown with how many that is. Someone who has not submitted is left out, not counted as zero. An average appears once at least {min} questionnaires are submitted, so that one person's answers are not shown at a glance. Participants with no received or verified consent (withdrawn, erased, rejected or none) are not included.",
+      "population": "These figures include everyone who submitted and still has consent, even if they have since left the programme. The counts above leave out people who left, so the two can differ.",
+      "respondents": "{count} submitted",
+      "notShown": "Fewer than {min} submitted: averages are not shown.",
+      "otherVersion": "{count} submitted on an earlier version of the questionnaire are not averaged here.",
+      "overall": "All questions",
+      "section": "Section",
+      "average": "Average (1 to 5)",
+      "byQuestion": "By question",
+      "matched": "Baseline and endline, same participants",
+      "pairs": "{count} participants submitted both, on the same version. Only they are compared.",
+      "pairsNone": "No participant has submitted both yet.",
+      "change": "Change",
+      "none": "No submitted questionnaire yet."
+    },
+    "export": {
+      "heading": "Download",
+      "responses": "Submitted answers (CSV)",
+      "tracking": "Participant progress (CSV)",
+      "note": "Each file covers the filters above. It carries a reference number and the participant's name, never a phone number, email, signature or document. Each download is recorded in the audit log."
+    }
+  }
+}

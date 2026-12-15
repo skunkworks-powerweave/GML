@@ -275,7 +275,8 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
-| `document.viewed` | A consent form was served by `GET /api/documents/[id]` | `fileId`, `participantId` |
+| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital") |
+| `consent.submitted` | A participant submitted the digital consent form (MEL M2) with her own login: a `consent_documents` row of source `digital`, status `received`, and its immutable evidence row, written in one transaction. No name, answer or typed text is recorded here: only ids and the form version. `entity_type` `consent_document`, `entity_id` the consent, `user_id` her login | `participantId`, `programmeId`, `instrument` (the form version, e.g. `ascend-consent-v2`), `contentSha256` (the hash of the exact text shown), `method` (`typed_acknowledgement`) |
 | `consent.verified` | A programme admin verified a received consent on `/admin/programmes/consent` | `participantId`, `from` (the status before) |
 | `consent.rejected` | A programme admin rejected a received consent, with a reason (stored on the consent as `review_note`) | `participantId`, `from`, `hasNote` |
 | `consent.withdrawn` | An admin recorded that the participant withdrew a received or verified consent | `participantId`, `from` |
@@ -304,6 +305,26 @@ A consent form is stored in the private `documents` bucket and served only by `/
 |---|---|---|
 | `ascend_participant.login_linked` | A programme admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
 | `ascend_participant.designation_changed` | A participant changed her own designation (free text) on `/programmes/profile`. The value is never recorded, only that she changed it; the participants data table likewise audits the fields an administrator changed, not their values. Written in the same transaction as the update. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` her login | `by` (always "self") |
+
+## ascend.* — ASCEND programme membership (MEL M1, `/admin/users`)
+
+A super admin says whether an account is an ASCEND participant (`lib/mel/membership.ts`). Written in the same transaction as the change. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the super admin. Only ids and codes are recorded: never a name, an e-mail or the typed reason.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `ascend.membership_assigned` | "Is this user an ASCEND participant?" was answered Yes: an enrolment was created or a withdrawn one in the same cohort reopened, and the profile was the login's own, an unlinked one the admin named, or a minimal new one. Also written when Yes only linked/created the profile and an open enrolment in that cohort already existed | `userId` (the login), `cohortId`, `profile` (`existing`, `linked` or `created`), `enrolment` (`created`, `reopened` or `unchanged`) |
+| `ascend.membership_withdrawn` | The answer was No: the open enrolment was withdrawn with a typed reason (kept on the enrolment as `status_reason`). Nothing is deleted: profile, consent, questionnaire answers and history stay. One row per enrolment withdrawn | `userId`, `enrolmentId`, `cohortId`, `hasReason` (always true; the text is not recorded) |
+
+## mel.* — the baseline / endline questionnaire and its dashboard (MEL M3-M5)
+
+Written in the same transaction as the change they describe. Only ids, the kind, dates and counts are recorded: never an answer, a name or an e-mail. Saving a draft is not audited (it decides nothing).
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `mel.survey_submitted` | A participant submitted her baseline or endline questionnaire with her own login: all 15 answers present, the response final from then on (the database refuses any later change). `entity_type` `ascend_survey_response`, `entity_id` the response, `user_id` her login | `participantId`, `enrolmentId`, `cohortId`, `kind` (`baseline` or `endline`), `instrument` (the questionnaire version), `answers` (always 15) |
+| `mel.window_opened` | A programme admin or super admin opened a cohort's window for a kind on `/admin/programmes/mel` (or changed the dates or consent requirement of an open one). `entity_type` `ascend_survey_window`, `entity_id` the window, `user_id` the administrator | `cohortId`, `kind`, `opensAt`, `closesAt` (ISO time or null), `requiresConsent` (`received` or `verified`), `reopened` (true when it had been closed) |
+| `mel.window_closed` | The window was closed. From then on nobody can save or submit; drafts stay | `cohortId`, `kind` |
+| `mel.export` | An administrator downloaded the MEL CSV from `/admin/programmes/mel/export`. Written after the rows were read, before they are sent. `entity_type` `ascend_mel_export`, no `entity_id`, `user_id` the administrator | `rows` (data rows sent), `filters` (the cohort, district, zone, consent and survey filters used), `kind` (`tracking` or `comparison`) |
 
 ## ascend_onboarding.* — bulk onboarding of participants (spec 172, AP-I)
 

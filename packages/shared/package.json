@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./api-contracts/*": "./src/api-contracts/*.ts",
     "./auth/*": "./src/auth/*.ts",
+    "./mel/*": "./src/mel/*.ts",
     "./storage/*": "./src/storage/*.ts",
     "./sql/*": "./src/sql/*.ts",
     "./whatsapp/*": "./src/whatsapp/*.ts"

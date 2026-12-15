@@ -101,3 +101,13 @@ deployed differs in ways worth knowing:
 - `courselit` — borrow shadcn admin shell + dual app+queue split; do NOT use as base (Mongoose-locked)
 - `canvas-lms` — borrow `enrollments`/`submissions`/`gradebook_csv_export` schema patterns; do NOT use as base (Rails + 8GB-dev-floor)
 - `edx-platform` — borrow nothing major; ruled out (MySQL-only)
+
+## ASCEND MEL module (branch `feat/ascend-mel`)
+
+Integrated Monitoring, Evaluation & Learning for ASCEND: super-admin programme membership, digital bilingual consent, the 15-question baseline/endline questionnaire, per-cohort availability windows, the admin dashboard and an audited CSV export (reference number and participant name; no phone, email or signature).
+
+- Code: `apps/web/src/lib/mel/*` (membership, consent, survey, windows, tasks, dashboard, instruments), pages under `programmes/consent`, `programmes/survey/[kind]`, `admin/programmes/mel`, route `api/admin/programmes/mel/export`; schema `packages/db/src/schema/mel.ts`; approved wording and validators `packages/shared/src/mel/*`; strings in the `mel` i18n namespace.
+- Evidence tables (`ascend_consent_submissions`, `ascend_survey_responses`, `ascend_survey_answers`, `mel_instruments`) refuse DELETE and most UPDATEs by database trigger (`_post/029`): never delete or edit them to "fix" data; tests clean up with `session_replication_role = replica` on their own connection only.
+- A submitted questionnaire is final. Windows start closed. Withdrawn or erased consent removes a participant's answers from averages and exports. No score, pass mark or ranking anywhere.
+- Migration `0052_ascend_mel` and `_post/029` collide with the redesign branch's numbers: renumber and regenerate at reconcile (see the MEL migration compatibility note in the handover).
+- Tests: `tests/behaviour/mel-*.test.ts`. Heavy commands run one at a time (`heavy.sh`).

@@ -38,7 +38,8 @@ export type PhaseStatus = (typeof ENROLMENT_PHASE_STATUSES)[number] | "not_start
 export type ConsentState = "none" | "received" | "verified" | "rejected";
 
 export type SessionCounts = { held: number; scheduled: number; cancelled: number };
-export type Consent = { state: ConsentState; fileId: string | null; reviewNote: string | null };
+/** `fileId` is the stored form of an uploaded consent; a digital consent (source "digital") has none, and is read through `consentId`. */
+export type Consent = { state: ConsentState; fileId: string | null; reviewNote: string | null; consentId: string | null; source: "upload" | "digital" | null };
 export type PhaseProgress = { phaseId: string; label: string; sequence: number; status: PhaseStatus; completedOn: string | null };
 export type Attendance = { attended: number; absent: number; excused: number; unmarked: number; minutesAttended: number };
 
@@ -73,7 +74,7 @@ export type CohortProgress = {
   };
 };
 
-const NO_CONSENT: Consent = { state: "none", fileId: null, reviewNote: null };
+const NO_CONSENT: Consent = { state: "none", fileId: null, reviewNote: null, consentId: null, source: null };
 const NO_SESSIONS: SessionCounts = { held: 0, scheduled: 0, cancelled: 0 };
 const HELD = (now: Date) => sql`(s.status = 'held' OR (s.status = 'scheduled' AND s.scheduled_at < ${now}::timestamptz))`;
 /** HELD for a session already read: the same rule, for the screens that list sessions one by one. */
@@ -106,7 +107,7 @@ export async function consents(db: Db, participantIds: string[], programmeIds: s
   if (!participantIds.length || !programmeIds.length) return out;
   for (const r of await rows(
     db,
-    sql`SELECT DISTINCT ON (c.participant_id, p.id) c.participant_id, p.id AS programme_id, c.status, c.file_id, c.review_note
+    sql`SELECT DISTINCT ON (c.participant_id, p.id) c.participant_id, p.id AS programme_id, c.status, c.file_id, c.review_note, c.id AS consent_id, c.source
         FROM consent_documents c
         JOIN programmes p ON p.id = c.programme_id OR c.programme_id IS NULL
         WHERE c.participant_id IN ${participantIds} AND p.id IN ${programmeIds}
@@ -115,8 +116,10 @@ export async function consents(db: Db, participantIds: string[], programmeIds: s
   )) {
     out.set(`${r.participant_id}:${r.programme_id}`, {
       state: r.status as ConsentState,
-      fileId: r.file_id as string,
+      fileId: (r.file_id as string | null) ?? null,
       reviewNote: (r.review_note as string | null) ?? null,
+      consentId: r.consent_id as string,
+      source: r.source as "upload" | "digital",
     });
   }
   return out;

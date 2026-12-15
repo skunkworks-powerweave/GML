@@ -156,6 +156,10 @@
     "programmeStaff": "Programme staff",
     "material": "Session material",
     "retention": "Retention",
+    "mel": "Monitoring & learning",
+    "survey": "Questionnaire",
+    "baseline": "Baseline",
+    "endline": "Endline",
     "onboarding": "Onboard participants"
   },
   "role": {

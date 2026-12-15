@@ -105,7 +105,10 @@ export const consentDocuments = pgTable(
     participantId: uuid("participant_id").notNull().references(() => ascendParticipants.id, { onDelete: "restrict" }),
     // The programme the consent is for; NULL = not tied to one (BQ-24).
     programmeId: uuid("programme_id").references(() => programmes.id, { onDelete: "restrict" }),
-    fileId: uuid("file_id").notNull().unique().references(() => files.id, { onDelete: "restrict" }),
+    // NULL for a digital consent (source 'digital'): its evidence is ascend_consent_submissions, not a stored file.
+    fileId: uuid("file_id").unique().references(() => files.id, { onDelete: "restrict" }),
+    // upload: a signed paper form handed in as a file (AS-03); digital: the bilingual form filled in on screen (MEL).
+    source: varchar("source", { length: 16 }).notNull().default("upload"),
     status: varchar("status", { length: 16 }).notNull().default("received"),
     supersedesId: uuid("supersedes_id"),
     uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -127,6 +130,9 @@ export const consentDocuments = pgTable(
     uniqueIndex("consent_documents_current_uq")
       .on(t.participantId, sql`coalesce(${t.programmeId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
       .where(sql`${t.status} IN ('received', 'verified')`),
+    check("consent_documents_source_check", sql`${t.source} IN ('upload', 'digital')`),
+    // An upload has its file; a digital consent has none.
+    check("consent_documents_file_check", sql`(${t.source} = 'upload') = (${t.fileId} IS NOT NULL)`),
     check("consent_documents_status_check", sql`${t.status} IN ('received', 'verified', 'rejected', 'superseded', 'withdrawn', 'erased')`),
     check("consent_documents_reviewed_check", sql`${t.status} NOT IN ('verified', 'rejected') OR ${t.reviewedAt} IS NOT NULL`),
     check("consent_documents_withdrawn_check", sql`${t.status} <> 'withdrawn' OR ${t.withdrawnAt} IS NOT NULL`),

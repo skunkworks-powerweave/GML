@@ -12,8 +12,9 @@
 import { and, inArray, ne } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, rttSessions } from "@gml/db/schema";
-import type { getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
+import { participantTasks } from "@/lib/mel/tasks";
 import { myTasks } from "@/lib/programmes/assignments";
 import { myParticipant } from "@/lib/programmes/participant";
 import { consentFor } from "@/lib/programmes/progress";
@@ -50,6 +51,12 @@ async function participantTodos(t: Translate, userId: string): Promise<Programme
   const [consent, enrolments] = await Promise.all([consentFor(db, me.id, ASCEND_PROGRAMME_ID), myTasks(db, userId)]);
 
   const todos: ProgrammeTodo[] = [];
+  const mel = await getTranslations("mel");
+  // Her questionnaires, only while she can answer them (lib/mel/tasks.ts: the same availability the pages enforce).
+  for (const k of (await participantTasks(db, userId)) ?? []) {
+    if (k.key === "consent" || (k.action !== "start" && k.action !== "continue")) continue;
+    todos.push({ id: `mel:${k.key}`, text: mel(`tasks.todo.${k.key}_${k.action}`), href: k.href });
+  }
   // Her consent form is her own page's to send (/programmes); a pending or verified one asks nothing.
   if (consent.state === "none" || consent.state === "rejected") {
     todos.push({ id: "consent", text: t(consent.state === "none" ? "todos.consentNone" : "todos.consentRejected"), href: "/programmes" });

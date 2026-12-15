@@ -23,8 +23,10 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, consentDocuments } from "@gml/db/schema";
+import { CONSENT_CHROME } from "@gml/shared/mel/consent-form-chrome";
 import { auth } from "@/auth";
 import { INTL_LOCALE, loadMessages, type Locale } from "@/i18n/config";
+import { participantTasks } from "@/lib/mel/tasks";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { completionStatus } from "@/lib/programmes/completion";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
@@ -52,10 +54,14 @@ export default async function ProgrammesPage() {
   const consentForm = (loadMessages("en").programmes as unknown as { client: { consent: AbstractIntlMessages } }).client.consent;
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const now = new Date();
-  const [enrolments, sessions, consent] = await Promise.all([
+  const tm = await getTranslations("mel");
+  // The consent row is English whatever the page's language, like the consent block below it (AP-K).
+  const tme = await getTranslations({ locale: "en", namespace: "mel" });
+  const [enrolments, sessions, consent, tasks] = await Promise.all([
     participantProgress(db, me.id, now),
     participantSessions(db, me.id),
     consentFor(db, me.id, ASCEND_PROGRAMME_ID),
+    participantTasks(db, session.user.id),
   ]);
   // One clock for the figures and the rules' (the cohort page's too).
   const completion = await completionStatus(db, enrolments.map((e) => e.enrolmentId), now);
@@ -182,6 +188,30 @@ export default async function ProgrammesPage() {
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {tasks ? (
+          <section className="card" data-mel-tasks style={{ padding: 14, display: "grid", gap: 8 }}>
+            <h2 className="label">{tm("tasks.heading")}</h2>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+              {tasks.map((k) => {
+                const tt = k.key === "consent" ? tme : tm;
+                return (
+                  <li key={k.key} data-task={k.key} data-state={k.state} lang={k.key === "consent" ? "en" : undefined} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
+                      <span style={{ fontWeight: 500, fontSize: 13 }}>{tt(`tasks.${k.key}`)}</span>
+                      <span className="chip">{tt(`tasks.state.${k.state}`)}</span>
+                    </span>
+                    {/* A plain link: the pages it opens are dynamic and audited, so no prefetch. */}
+                    {k.action ? (
+                      <a href={k.href} className="btn btn-sm">
+                        {tt(`tasks.action.${k.action}`)}
+                      </a>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
         {enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("noEnrolments")}</p> : null}
         {enrolments.map((e) => (
           <section key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
@@ -240,10 +270,18 @@ export default async function ProgrammesPage() {
             <a href={`/api/documents/${consent.fileId}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}>
               {te("consent.view")}
             </a>
+          ) : consent.source === "digital" ? (
+            // A digital consent has no file: her own record is read on its page (also audited, so also not prefetched).
+            <a href="/programmes/consent" style={{ fontSize: 13 }} data-digital-record>
+              {CONSENT_CHROME.viewRecord.en} / {CONSENT_CHROME.viewRecord.hi}
+            </a>
           ) : null}
           {/* storeConsent files only for a programme she is enrolled in (SEC-4): without an ASCEND enrolment the post would be a 404. */}
           {(consent.state === "none" || consent.state === "rejected") && enrolments.some((e) => e.programmeId === ASCEND_PROGRAMME_ID) ? (
             <div style={{ display: "grid", gap: 6 }}>
+              <a href="/programmes/consent" className="btn" data-digital-consent style={{ justifySelf: "start" }}>
+                {CONSENT_CHROME.fillOnline.en} / {CONSENT_CHROME.fillOnline.hi}
+              </a>
               <h3 style={{ fontWeight: 500, fontSize: 13 }}>{te("consent.uploadTitle")}</h3>
               <p style={{ fontSize: 12, color: "var(--ink-3)" }}>{te("consent.uploadHelp")}</p>
               <NextIntlClientProvider locale="en" messages={{ programmes: { client: { consent: consentForm } } }}>

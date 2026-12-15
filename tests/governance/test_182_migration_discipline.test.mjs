@@ -25,8 +25,8 @@ const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 // Bump both when a release ships, and append its files to the pin list.
-const RELEASED_NUMBERED_MAX = 43;
-const RELEASED_POST_MAX = 17;
+const RELEASED_NUMBERED_MAX = 51;
+const RELEASED_POST_MAX = 28;
 
 const numbered = readdirSync(MIG).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
 const fresh = numbered.filter((f) => Number(f.slice(0, 4)) > RELEASED_NUMBERED_MAX);
