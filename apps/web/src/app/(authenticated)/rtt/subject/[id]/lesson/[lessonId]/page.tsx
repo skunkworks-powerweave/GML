@@ -98,7 +98,14 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
         </article>
 
         {scope.isStaff ? (
-          <p style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{t("subject.staffNote")}</p>
+          // The learner's layout with its action switched off: staff have no progress of their own, so
+          // there is no form (nothing can be posted from here) and the button is inert. This is the learner preview.
+          <div data-preview style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" disabled aria-disabled="true">
+              {t("subject.markDone")}
+            </button>
+            <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>{t("subject.staffNote")}</p>
+          </div>
         ) : (
           <form action={markProgressAction} style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <input type="hidden" name="kind" value="lesson" />

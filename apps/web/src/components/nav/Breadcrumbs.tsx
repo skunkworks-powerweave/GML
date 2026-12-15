@@ -108,6 +108,9 @@ const CRUMB_KEY: Record<string, string> = {
   cohorts: "cohorts",
   participants: "participants",
   reports: "reports",
+  // the administrator's curriculum tree and its module completion report
+  curriculum: "curriculum",
+  completion: "completion",
   submissions: "submissions",
   programmes: "programmes",
   // a participant's own view (spec 172, AS-08)
@@ -151,6 +154,9 @@ export const ROUTABLE: readonly string[] = [
   // A certification's revoke form (spec 172, RT-15); /admin/certifications itself is not a page.
   "/admin/certifications/[id]/revoke",
   "/admin/programme-staff/[id]/revoke",
+  // The curriculum tree and its module completion report.
+  "/admin/curriculum",
+  "/admin/curriculum/completion",
   "/admin/data/[entity]",
   "/admin/forms",
   "/admin/forms/[id]",

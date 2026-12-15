@@ -190,6 +190,13 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/reports" }),
   },
   {
+    // The module completion report (counts of logins, no names). Administrators only.
+    file: "api/admin/curriculum/completion/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/curriculum/completion" }),
+  },
+  {
     // MEL M5: the pseudonymous questionnaire and tracking CSV. Administrators only; GET is the only method it has.
     file: "api/admin/programmes/mel/export/route.ts",
     method: "GET",

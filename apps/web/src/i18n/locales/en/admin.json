@@ -820,6 +820,40 @@
       "removed": "Removed {when}: {reason}"
     }
   },
+  "curriculum": {
+    "title": "Curriculum",
+    "intro": "Every phase, term, subject, module and lesson, with how many teachers have marked each lesson done. Edits happen in the data forms linked from each row; a lesson or reading that teachers have marked done cannot be deleted.",
+    "completionLink": "Module completion report",
+    "addSubject": "Subjects",
+    "addModule": "Add or edit modules",
+    "addLesson": "Add or edit lessons",
+    "addReading": "Add or edit readings",
+    "viewSubject": "Open as a learner sees it",
+    "editSubject": "Edit subject",
+    "edit": "Edit",
+    "preview": "Preview",
+    "empty": "No curriculum yet.",
+    "noTerms": "No terms in this phase.",
+    "noSubjects": "No subjects in this term.",
+    "noModules": "No modules yet.",
+    "noLessons": "No lessons yet.",
+    "inactive": "Inactive",
+    "counts": "{modules} modules · {lessons} lessons · {readings} readings · {sessions} sessions",
+    "markedDone": "marked done by {count}",
+    "readings": "Required readings",
+    "back": "Back to curriculum",
+    "completionTitle": "Module completion",
+    "completionIntro": "For each module: how many lessons it has, how many active teachers have marked at least one done, and how many have marked all of them. Counts only; no names.",
+    "downloadCsv": "Download CSV",
+    "col": {
+      "phase": "Phase and term",
+      "subject": "Subject",
+      "module": "Module",
+      "lessons": "Lessons",
+      "started": "Teachers started",
+      "completed": "Teachers completed"
+    }
+  },
   "report": {
     "title": "Programme reports",
     "note": "One row for each programme, cohort and phase. A cohort's enrolment, session, attendance and task figures are on its first row only, so each column adds up. RTT shows — for sessions, attendance and phases: RTT sessions are not held per cohort, and a teacher's phase is kept on her record. A withdrawn participant is counted under Withdrawn only: attendance, tasks and phase status leave her out.",

@@ -130,6 +130,9 @@ test("staff read the lesson with no tick; an admin also sees a retired subject; 
     for (const u of [w.admin, w.mentor, w.observer]) {
       const page = html(await open({ id: u.id, role: u.role }, home.s, home.a));
       assert.ok(!hasForm(page), `${u.role} has no mark-done form`);
+      // The preview: the learner's button is there but inert, so a click posts nothing.
+      assert.match(page, /<button[^>]*type="button"[^>]*disabled[^>]*>\s*Mark done/, `${u.role} sees the action switched off`);
+      assert.match(page, /data-preview/);
       assert.match(text(page), /You are viewing this lesson as staff/);
       assert.match(text(page), /Alpha lesson/);
     }

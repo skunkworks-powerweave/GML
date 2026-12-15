@@ -150,6 +150,16 @@ export default async function AdminIndexPage() {
         </p>
       </header>
 
+      <section className="mb-8" data-curriculum-links>
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          {t("curriculum.title")}
+        </h2>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link href="/admin/curriculum" className="btn btn-sm">{t("curriculum.title")}</Link>
+          <Link href="/admin/curriculum/completion" className="btn btn-sm btn-ghost">{t("curriculum.completionLink")}</Link>
+        </div>
+      </section>
+
       <section className="mb-8">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.data")}
