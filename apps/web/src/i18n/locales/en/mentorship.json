@@ -7,7 +7,7 @@
   "attention": {
     "metaTitle": "Mentees needing attention",
     "title": "Mentees needing attention",
-    "intro": "Your active mentees, those who most need a word first: nobody has started, or nothing for {days} days. This shows lessons, readings, quizzes and SCORM only, the same results you can read under RTT progress.",
+    "intro": "Your active mentees, those who most need a word first: nobody has started, or nothing for {days} days. This shows lessons, readings, quizzes and SCORM only.",
     "back": "Back to pairings",
     "none": "You have no active mentees.",
     "neverStarted": "Not started",

@@ -38,7 +38,7 @@ export default async function ModuleCompletionPage() {
         {rows.length === 0 ? (
           <p style={{ color: "var(--ink-3)" }}>{t("curriculum.empty")}</p>
         ) : (
-          <div className="card" style={{ overflowX: "auto" }}>
+          <div className="card" style={{ overflowX: "auto" }} role="region" aria-label={t("curriculum.completionTitle")} tabIndex={0}>
             <table data-module-report style={{ width: "100%", borderCollapse: "collapse" }}>
               <caption style={{ ...cell, fontWeight: 600 }}>{t("curriculum.completionTitle")}</caption>
               <thead>
