@@ -251,7 +251,8 @@
     "teachBackChanges": "Changes requested",
     "teachBackRejected": "Not approved",
     "teachBackFeedback": "Feedback",
-    "teachBackFeedbackOn": "Feedback, {date}"
+    "teachBackFeedbackOn": "Feedback, {date}",
+    "videoTitle": "Lesson video"
   },
   "teachBack": {
     "metaTitle": "Teach-back submissions",

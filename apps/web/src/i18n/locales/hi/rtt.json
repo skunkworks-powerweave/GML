@@ -251,7 +251,8 @@
     "teachBackChanges": "बदलाव माँगे गए",
     "teachBackRejected": "स्वीकृत नहीं",
     "teachBackFeedback": "फ़ीडबैक",
-    "teachBackFeedbackOn": "फ़ीडबैक, {date}"
+    "teachBackFeedbackOn": "फ़ीडबैक, {date}",
+    "videoTitle": "पाठ का वीडियो"
   },
   "teachBack": {
     "metaTitle": "टीच-बैक प्रस्तुतियाँ",

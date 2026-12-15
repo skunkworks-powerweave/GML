@@ -170,3 +170,77 @@ test(
     });
   },
 );
+
+// ── The uploader is told ─────────────────────────────────────────────────────────
+
+const bellFor = (w: WorkerWorld, videoId: string) =>
+  w.q<{ user_id: string; kind: string; subject: string; body: string | null; entity_type: string; entity_id: string }>(
+    `SELECT user_id, kind, subject, body, entity_type, entity_id FROM ${w.schema}.notifications WHERE entity_id = $1 ORDER BY created_at`,
+    [videoId],
+  );
+
+/** A source that becomes ready, credited to `userId` (or nobody), with whatever else `before` seeds. */
+async function readyFor(w: WorkerWorld, userId: string | null, before?: (id: string) => Promise<void>) {
+  const id = await seedSubmission(w, "queued");
+  if (userId) await w.q(`UPDATE ${w.schema}.video_submissions SET submitted_by_user_id = $2, caption_raw = 'a private caption' WHERE id = $1`, [id, userId]);
+  await before?.(id);
+  storage.put("videos-original", sourceKeyFor(id), makeSource(`bell-${id}.mp4`), "video/mp4");
+  await seedJob(w, id, { status: "queued", attempts: 0, maxAttempts: 3 });
+  const worker = w.spawnWorker({ NEXT_PUBLIC_SUPABASE_URL: storage.url });
+  const settled = await waitFor(async () => {
+    const v = await video(w, id);
+    return v.status === "ready" || v.status === "failed" ? v : null;
+  }, 120_000, 500);
+  assert.equal(settled?.status, "ready", `the transcode did not finish ready: ${JSON.stringify(settled)}\n${worker.output()}`);
+  await new Promise((r) => setTimeout(r, 1000));
+  await worker.kill();
+  return id;
+}
+
+test(
+  "a transcode that succeeds tells its uploader once, in words that name nothing about the video; nobody else, and nothing for a clip with no uploader",
+  { skip, timeout: 240_000 },
+  async () => {
+    await withWorkerWorld(async (w) => {
+      const uploader = "aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb";
+      const id = await readyFor(w, uploader);
+      const rows = await bellFor(w, id);
+      assert.equal(rows.length, 1, JSON.stringify(rows));
+      assert.deepEqual({ user: rows[0]!.user_id, kind: rows[0]!.kind, type: rows[0]!.entity_type }, { user: uploader, kind: "video.transcoded", type: "video_submission" });
+      assert.equal(rows[0]!.subject, "Your video is ready to watch");
+      assert.ok(!JSON.stringify(rows).includes("private caption"), "a caption is never copied into a notification");
+
+      // Credited to nobody: no row at all.
+      const anonymous = await readyFor(w, null);
+      assert.equal((await bellFor(w, anonymous)).length, 0);
+
+      // Already told (a re-run of the same video): still exactly one row.
+      const told = await readyFor(w, uploader, async (vid) => {
+        await w.q(
+          `INSERT INTO ${w.schema}.notifications (user_id, kind, subject, entity_type, entity_id) VALUES ($1, 'video.transcoded', 'earlier', 'video_submission', $2)`,
+          [uploader, vid],
+        );
+      });
+      const again = await bellFor(w, told);
+      assert.deepEqual(again.map((r) => r.subject), ["earlier"], "a video already announced is not announced twice");
+    });
+  },
+);
+
+test("a failed transcode writes no 'ready' notification", { skip, timeout: 180_000 }, async () => {
+  await withWorkerWorld(async (w) => {
+    const id = await seedSubmission(w, "queued");
+    await w.q(`UPDATE ${w.schema}.video_submissions SET submitted_by_user_id = $2 WHERE id = $1`, [id, "aaaaaaaa-1111-4222-8333-cccccccccccc"]);
+    storage.put("videos-original", sourceKeyFor(id), Buffer.from(Array.from({ length: 200_000 }, (_, i) => (i * 7919) % 251)), "video/mp4");
+    await seedJob(w, id, { status: "queued", attempts: 0, maxAttempts: 3 });
+    const worker = w.spawnWorker({ NEXT_PUBLIC_SUPABASE_URL: storage.url });
+    const settled = await waitFor(async () => {
+      const v = await video(w, id);
+      return v.status === "ready" || v.status === "failed" ? v : null;
+    }, 120_000, 500);
+    assert.equal(settled?.status, "failed");
+    await new Promise((r) => setTimeout(r, 1000));
+    await worker.kill();
+    assert.equal((await bellFor(w, id)).length, 0);
+  });
+});

@@ -251,7 +251,8 @@
     "teachBackChanges": "བཟོ་བཅོས་དགོས།",
     "teachBackRejected": "ཆོག་མཆན་མ་ཐོབ།",
     "teachBackFeedback": "བསམ་འཆར།",
-    "teachBackFeedbackOn": "བསམ་འཆར། {date}"
+    "teachBackFeedbackOn": "བསམ་འཆར། {date}",
+    "videoTitle": "སློབ་ཚན་གྱི་བརྙན་ཟློས།"
   },
   "teachBack": {
     "metaTitle": "ཕྱིར་སློབ་ཕུལ་བ།",

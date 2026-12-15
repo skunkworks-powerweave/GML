@@ -28,6 +28,8 @@ export type SubjectLesson = {
   id: string;
   title: string;
   bodyMd: string | null;
+  /** The lesson's video (video_submissions.id), if an administrator attached one; see lib/rtt/lesson-video.ts. */
+  videoId: string | null;
   sequence: number;
   moduleId: string;
   moduleSequence: number;
@@ -46,6 +48,7 @@ export async function subjectLessons(db: Db, subjectId: string): Promise<Subject
       id: rttLessons.id,
       title: rttLessons.title,
       bodyMd: rttLessons.bodyMd,
+      videoId: rttLessons.videoId,
       sequence: rttLessons.sequence,
       moduleId: rttModules.id,
       moduleSequence: rttModules.sequence,

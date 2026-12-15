@@ -71,6 +71,7 @@ import {
   variantFirstSegment,
   type Probe,
 } from "./encode.js";
+import { notifyVideoReady } from "./notify-ready.js";
 import type { TranscodeJobInput } from "./index.js";
 
 /**
@@ -437,6 +438,10 @@ export async function transcode480p(
       .update(transcodeJobs)
       .set({ status: "succeeded", endedAt: new Date() })
       .where(eq(transcodeJobs.id, jobRowId));
+
+    // Tell the uploader. After everything that matters is written, and it never throws: a bell that
+    // cannot be written must not fail, retry or un-ready a video that plays.
+    await notifyVideoReady(videoSubmissionId);
 
     console.log(
       `[transcode] ${videoSubmissionId} ready — ${ladderFor(probe).map((r) => r.name).join("/")}, ` +

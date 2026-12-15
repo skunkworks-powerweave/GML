@@ -223,10 +223,15 @@
       "columns": {
         "rttModuleId": "RTT module",
         "sequence": "Seq",
-        "title": "Title"
+        "title": "Title",
+        "videoId": "Video"
       },
       "fields": {
-        "bodyMd": "Body md"
+        "bodyMd": "Body md",
+        "videoId": "Video"
+      },
+      "help": {
+        "videoId": "The id of a video uploaded at Uploads with the context \"general\" (the id is on the video's page, in its Metadata). Teachers play it on this lesson's page. Leave empty for no video."
       }
     },
     "rtt-readings": {
@@ -1188,7 +1193,8 @@
     "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
     "completionItemRttPhase": "RTT does not record phases per enrolment",
     "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue.",
-    "readingFileKey": "Must be a PDF uploaded with this form"
+    "readingFileKey": "Must be a PDF uploaded with this form",
+    "lessonVideo": "Must be the id of a general video (one uploaded with the context \"general\"), not a mentorship, observation or teach-back video."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."

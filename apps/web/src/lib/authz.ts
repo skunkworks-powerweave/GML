@@ -10,6 +10,7 @@ import {
   videoSubmissions,
 } from "@gml/db/schema";
 import { LEGACY_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
+import { lessonVideoAccess } from "./rtt/lesson-video";
 import {
   activeGrant,
   cycleVisibility,
@@ -292,6 +293,10 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
       // Widen deliberately, never by default.
       break;
   }
+
+  // The one deliberate widening: a generic video an RTT lesson carries, for whoever is shown that
+  // lesson's subject (lib/rtt/lesson-video.ts). Only `generic`, so a lesson cannot open any other context.
+  if (video.contextType === "generic" && (await lessonVideoAccess(db, actor, video.id))) return video;
 
   notFound();
 }
