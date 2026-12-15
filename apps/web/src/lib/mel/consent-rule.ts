@@ -16,9 +16,15 @@
 // erasure of a form that was rejected or superseded is housekeeping, not a
 // withdrawal, and leaves her newer consent alone.
 //
-// shortcut: an erased row from before that stamp was added has no withdrawn_at and
-// is not read as a withdrawal; upgrade by a one-off backfill if production holds
-// such a row beside an older live consent.
+// LEGACY ROWS. Release rc.2 erased a received or verified consent WITHOUT stamping
+// withdrawn_at, so production may hold an erased row with no withdrawn_at beside an
+// older live consent. Such a row is read as a withdrawal at its erased_at, unless
+// the audit row written in the same transaction as the erasure (consent.erased,
+// metadata.from) says it was erased from rejected or superseded. A legacy erased
+// row with no audit row is read as a withdrawal too: when the evidence is missing
+// the rule fails closed (she cannot take the questionnaire, her answers leave the
+// averages and the export until she consents anew), never open. A withdrawn row with no
+// withdrawn_at is dated by its updated_at for the same reason.
 //
 // WHY. Every reader used to say "any verified consent wins", so an older
 // verified GENERAL consent kept her answers in the averages and the export, and
@@ -43,5 +49,13 @@ export function notWithdrawnSince(alias: string): SQL {
      WHERE w.participant_id = ${c}.participant_id
        AND (w.programme_id = ${ASCEND_PROGRAMME_ID}::uuid OR w.programme_id IS NULL)
        AND w.status IN ('withdrawn', 'erased')
-       AND w.withdrawn_at >= ${c}.created_at)`;
+       AND COALESCE(w.withdrawn_at, w.erased_at, w.updated_at) >= ${c}.created_at
+       AND (w.withdrawn_at IS NOT NULL
+            OR w.status = 'withdrawn'
+            OR NOT EXISTS (
+              SELECT 1 FROM audit_log a
+               WHERE a.entity_type = 'consent_document'
+                 AND a.entity_id = w.id::text
+                 AND a.action = 'consent.erased'
+                 AND a.metadata->>'from' IN ('rejected', 'superseded'))))`;
 }

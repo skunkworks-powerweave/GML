@@ -45,6 +45,11 @@ type Given = {
   ended?: number;
   /** For "erased": the status it was erased FROM; changeConsent stamps withdrawn_at only for received and verified. */
   from?: "received" | "verified" | "rejected" | "superseded";
+  /**
+   * For "erased": a row as release rc.2 left it, erased with NO withdrawn_at. "audited" (and every erased row without this
+   * flag) also has the consent.erased audit row changeConsent writes beside it (metadata.from); "unaudited" has none.
+   */
+  legacy?: "audited" | "unaudited";
 };
 
 /** Give `p` the consent rows in `rows`, oldest first, with the stated times. */
@@ -57,8 +62,12 @@ async function give(x: Awaited<ReturnType<typeof melWorld>>, p: Person, rows: Gi
     if (r.status === "erased") {
       const from = r.from ?? "verified";
       // Erased as changeConsent leaves it: withdrawn_at is stamped when the form was received or verified.
-      const stamp = from === "received" || from === "verified" ? at(r.ended ?? r.created + 1) : null;
+      const stamp = !r.legacy && (from === "received" || from === "verified") ? at(r.ended ?? r.created + 1) : null;
       await x.c.query(`UPDATE consent_documents SET status = 'erased', erased_at = $2, withdrawn_at = $3 WHERE id = $1`, [id, at(r.ended ?? r.created + 1), stamp]);
+      // changeConsent writes this audit row in the same transaction as the erasure; the rule reads it for a row with no withdrawn_at.
+      if (r.legacy !== "unaudited") {
+        await x.c.query(`INSERT INTO audit_log (action, entity_type, entity_id, metadata) VALUES ('consent.erased', 'consent_document', $1, jsonb_build_object('from', $2::text))`, [id, from]);
+      }
     }
   }
 }
@@ -103,6 +112,15 @@ test("one rule everywhere: a withdrawal or erasure of ASCEND consent, hers or ge
         // Erasing a form that was only ever rejected or superseded is housekeeping: her newer consent stands.
         { name: "newer consent, older rejected form erased later", rows: [{ status: "verified", programme: ASCEND, created: 10 }, { status: "erased", from: "rejected", programme: null, created: 0, ended: 40 }], want: { ...COUNTS, state: "verified", task: "verified" } },
         { name: "newer consent, older superseded form erased later", rows: [{ status: "erased", from: "superseded", programme: ASCEND, created: 0, ended: 40 }, { status: "verified", programme: ASCEND, created: 10 }], want: { ...COUNTS, state: "verified", task: "verified" } },
+        // Rows as release rc.2 left them: erased with no withdrawn_at (consent-rule.ts, LEGACY ROWS).
+        { name: "legacy: general verified, ASCEND erased from verified", rows: [{ status: "verified", programme: null, created: 0 }, { status: "erased", from: "verified", legacy: "audited", programme: ASCEND, created: 10, ended: 20 }], want: { ...EXCLUDED, state: "erased", task: "none" } },
+        { name: "legacy: erased from received, audited", rows: [{ status: "verified", programme: null, created: 0 }, { status: "erased", from: "received", legacy: "audited", programme: ASCEND, created: 10, ended: 20 }], want: { ...EXCLUDED, state: "erased", task: "none" } },
+        { name: "legacy: erased with no audit row fails closed", rows: [{ status: "verified", programme: null, created: 0 }, { status: "erased", from: "verified", legacy: "unaudited", programme: ASCEND, created: 10, ended: 20 }], want: { ...EXCLUDED, state: "erased", task: "none" } },
+        { name: "legacy: erased then consented anew", rows: [{ status: "verified", programme: null, created: 0 }, { status: "erased", from: "verified", legacy: "audited", programme: ASCEND, created: 10, ended: 20 }, { status: "verified", programme: ASCEND, created: 30 }], want: { ...COUNTS, state: "verified", task: "verified" } },
+        { name: "legacy: older rejected form erased, newer consent stands", rows: [{ status: "verified", programme: ASCEND, created: 10 }, { status: "erased", from: "rejected", legacy: "audited", programme: null, created: 0, ended: 40 }], want: { ...COUNTS, state: "verified", task: "verified" } },
+        { name: "legacy: older superseded form erased, newer consent stands", rows: [{ status: "erased", from: "superseded", legacy: "audited", programme: ASCEND, created: 0, ended: 40 }, { status: "verified", programme: ASCEND, created: 10 }], want: { ...COUNTS, state: "verified", task: "verified" } },
+        // Without the audit row a housekeeping erasure cannot be told from a withdrawal: closed, not open.
+        { name: "legacy: unaudited erasure beside a newer consent fails closed", rows: [{ status: "erased", from: "superseded", legacy: "unaudited", programme: ASCEND, created: 0, ended: 40 }, { status: "verified", programme: ASCEND, created: 10 }], want: { ...EXCLUDED, state: "erased", task: "none" } },
         // Nothing withdrawn: the old behaviour stands.
         { name: "general verified only", rows: [{ status: "verified", programme: null, created: 0 }], want: { ...COUNTS, state: "verified", task: "verified" } },
         { name: "ASCEND received only", rows: [{ status: "received", programme: ASCEND, created: 0 }], want: { ...COUNTS, state: "received", task: "received" } },
@@ -259,6 +277,40 @@ test("erasing a consent that was received or verified stamps the withdrawal; era
       const before = (await c.query(`SELECT withdrawn_at FROM consent_documents WHERE id = $1`, [wid])).rows[0].withdrawn_at as Date;
       assert.deepEqual(await changeConsent(sa as never, wid, "erased", null), { ok: true });
       assert.equal(((await c.query(`SELECT withdrawn_at FROM consent_documents WHERE id = $1`, [wid])).rows[0].withdrawn_at as Date).getTime(), before.getTime());
+    } finally {
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await x.finish();
+    }
+  });
+});
+
+test("through the real writer: erasing a verified consent ends participation; erasing an older superseded form does not", { skip }, async () => {
+  const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  await withClient(async (c) => {
+    const x = await melWorld(c, "mel-cp5");
+    const storage = await startFakeStorage();
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      await x.openWindow(x.cohort, "endline");
+      const sa = { id: await x.f.user("super_admin", "sa5"), role: "super_admin" };
+
+      // Her only consent is verified, then a super admin erases it: nothing is in force.
+      const a = await x.person("erasedlive");
+      const live = await x.consent(a, "verified", ASCEND);
+      await x.respond(a, "baseline", 3);
+      assert.equal((await readers(a, x)).gate, "open");
+      assert.deepEqual(await changeConsent(sa as never, live, "erased", null), { ok: true });
+      assert.deepEqual(await readers(a, x), { ...EXCLUDED, state: "erased", task: "none" });
+
+      // An older superseded form is erased as housekeeping, beside a newer verified consent: still in force.
+      const b = await x.person("erasedold");
+      const old = await x.consent(b, "received", ASCEND);
+      await c.query(`UPDATE consent_documents SET status = 'superseded', created_at = created_at - interval '1 day' WHERE id = $1`, [old]);
+      await x.consent(b, "verified", ASCEND);
+      await x.respond(b, "baseline", 3);
+      assert.deepEqual(await changeConsent(sa as never, old, "erased", null), { ok: true });
+      assert.deepEqual(await readers(b, x), { ...COUNTS, state: "verified", task: "verified" });
     } finally {
       request.supabaseAdmin = undefined;
       await storage.close();
