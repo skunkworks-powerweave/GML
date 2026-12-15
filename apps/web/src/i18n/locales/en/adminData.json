@@ -1309,6 +1309,8 @@
     "cycleFieldLocked": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\": its {field, select, teacherId {teacher} kind {kind} other {observer}} can no longer be changed.",
     "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it.",
     "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first.",
+    "lessonHasProgress": "This lesson has been marked done by {count, plural, one {# teacher} other {# teachers}}, so it cannot be deleted: that would erase their record of it. Edit the lesson instead.",
+    "readingHasProgress": "This reading has been marked done by {count, plural, one {# teacher} other {# teachers}}, so it cannot be deleted: that would erase their record of it. Edit the reading instead.",
     "programmeRttFixed": "RTT is built into the system: its code and workflow cannot be changed.",
     "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
     "programmeWorkflowInUse": "This programme has {count, plural, one {# enrolment} other {# enrolments}}, so its workflow cannot be changed: they were set up under the workflow it has now.",

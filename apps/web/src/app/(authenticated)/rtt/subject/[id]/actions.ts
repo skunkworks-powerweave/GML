@@ -41,7 +41,11 @@ export async function markProgressAction(formData: FormData): Promise<void> {
       .limit(1);
     if (!row) notFound();
     subjectId = row.subjectId;
-    back = `/rtt/subject/${subjectId}?open=${row.sequence}#module-${row.sequence}`;
+    // The lesson page asks to come back to itself (the path is built here, never taken from the form).
+    back =
+      formData.get("from") === "lesson"
+        ? `/rtt/subject/${subjectId}/lesson/${itemId}`
+        : `/rtt/subject/${subjectId}?open=${row.sequence}#module-${row.sequence}`;
   } else {
     const [row] = await db
       .select({ subjectId: rttReadings.rttSubjectId })
@@ -67,7 +71,16 @@ export async function markProgressAction(formData: FormData): Promise<void> {
   if (done) {
     // A second tick (a double tap, a resubmitted form) is the same fact, not
     // an error: the partial unique indexes make it a no-op.
-    await db.insert(rttProgress).values({ userId, ...item }).onConflictDoNothing();
+    try {
+      await db.insert(rttProgress).values({ userId, ...item }).onConflictDoNothing();
+    } catch (e) {
+      // The item was deleted between the lookup above and this insert (the
+      // admin grid refuses to delete an item anyone has ticked, so this one
+      // lost the race to a delete of an untouched item): nothing to tick.
+      const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+      if (code === "23503") notFound();
+      throw e;
+    }
   } else {
     await db.delete(rttProgress).where(and(eq(rttProgress.userId, userId), eq(column, itemId)));
   }

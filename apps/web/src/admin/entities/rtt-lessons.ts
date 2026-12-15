@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { rttLessons } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
+import { neverDeletedWithProgress } from "./rtt-progress-guard";
 
 // RTT lessons — the steps inside a module.
 //
@@ -37,5 +38,7 @@ export const rttLessonsEntity: AdminEntity = {
   // what tells the rows of one parent apart, so a file of thousands is not
   // compared against itself in one lump.
   duplicateKey: ["title", "rttModuleId", "sequence"],
+  // A lesson any teacher has marked done is never deleted (rtt-progress-guard.ts).
+  guardMutation: neverDeletedWithProgress("lesson"),
   describeRow: (r) => `rtt-lesson:${r.title ?? r.id}`,
 };

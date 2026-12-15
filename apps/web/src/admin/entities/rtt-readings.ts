@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { rttReadings } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
+import { neverDeletedWithProgress } from "./rtt-progress-guard";
 
 // RTT required readings — the reading list on an RTT subject page.
 //
@@ -46,5 +47,7 @@ export const rttReadingsEntity: AdminEntity = {
   // what tells the rows of one parent apart, so a file of thousands is not
   // compared against itself in one lump.
   duplicateKey: ["title", "rttSubjectId", "sequence"],
+  // A reading any teacher has marked done is never deleted (rtt-progress-guard.ts).
+  guardMutation: neverDeletedWithProgress("reading"),
   describeRow: (r) => `rtt-reading:${r.title ?? r.id}`,
 };
