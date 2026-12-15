@@ -4,6 +4,22 @@
   "audience": "{audience, select, mentor {mentor} mentee {mentee} other {{audience}}}",
   "pairingStatus": "{status, select, active {active} review {review} paused {paused} ended {ended} complete {complete} other {{status}}}",
   "videoStatus": "{status, select, received {received} queued {queued} transcoding {transcoding} ready {ready} failed {failed} review_pending {review pending} reviewed {reviewed} other {{status}}}",
+  "attention": {
+    "metaTitle": "Mentees needing attention",
+    "title": "Mentees needing attention",
+    "intro": "Your active mentees, those who most need a word first: nobody has started, or nothing for {days} days. This shows lessons, readings, quizzes and SCORM only, the same results you can read under RTT progress.",
+    "back": "Back to pairings",
+    "none": "You have no active mentees.",
+    "neverStarted": "Not started",
+    "idle": "Nothing for {days} days",
+    "noLogin": "No login yet",
+    "lastActive": "Last active {date}",
+    "noActivity": "No learning activity yet.",
+    "noLessons": "No lessons to do in their subjects yet.",
+    "barLabel": "Lessons marked done by {name}",
+    "lessonsDone": "{done} of {total} lessons marked done",
+    "link": "Mentees needing attention"
+  },
   "list": {
     "metaTitle": "Pairings",
     "eyebrow": "Mentorship",

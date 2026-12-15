@@ -96,6 +96,7 @@
       "signOffCycle": "Sign off cycle {code}",
       "reviewTeachBack": "Review pending teach-back video",
       "meetingToday": "Mentor meeting scheduled today",
+      "menteesAttention": "{count, plural, one {# of your mentees needs a word} other {# of your mentees need a word}}",
       "submitQuarterlyForms": "Submit {count, plural, one {# quarterly form} other {# quarterly forms}} for your mentees",
       "reviewUploads": "Review {count, plural, one {# recent upload} other {# recent uploads}} (24h)",
       "cyclesWaitingObserver": "{count, plural, one {# cycle} other {# cycles}} waiting on observer form",

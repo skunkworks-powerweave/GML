@@ -154,6 +154,12 @@ export default async function MentorshipListPage({
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>
           {t("list.intro")}
         </p>
+        {/* Her own mentees' learning, for a mentor only: the page answers 404 to anyone else. */}
+        {actor.role === "mentor" ? (
+          <Link href="/mentorship/attention" className="btn btn-sm" style={{ marginTop: 10 }}>
+            {t("attention.link")}
+          </Link>
+        ) : null}
       </div>
 
       <div className="page-body" style={{ display: "grid", gap: 16 }}>

@@ -110,6 +110,7 @@ const CRUMB_KEY: Record<string, string> = {
   reports: "reports",
   // the administrator's curriculum tree and its module completion report
   curriculum: "curriculum",
+  attention: "attention",
   completion: "completion",
   submissions: "submissions",
   programmes: "programmes",
@@ -216,6 +217,8 @@ export const ROUTABLE: readonly string[] = [
   "/inbox",
   "/menu",
   "/mentorship",
+  // A mentor's mentees needing attention (learning activity, her own mentees only).
+  "/mentorship/attention",
   "/mentorship/[pairingId]",
   "/mentorship/[pairingId]/responses",
   "/observation",

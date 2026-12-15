@@ -66,6 +66,7 @@ import { recordAudit } from "@/lib/audit";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { getActiveGrant } from "@/lib/gates";
 import { countOpenAssessments } from "@/lib/rtt/assessments";
+import { menteeAttention } from "@/lib/learning/attention";
 import { recentFeedback, upcomingSessions } from "@/lib/learning/home";
 import { nextActivity } from "@/lib/learning/progress";
 import { pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
@@ -582,6 +583,13 @@ async function getMentorTodos(t: Translate, userId: string): Promise<TodoRow[]> 
       text: t("todos.submitQuarterlyForms", { count: formsDue }),
       href: `/mentorship`,
     });
+  }
+  // Mentees with no learning for 30 days, or none ever (lib/learning/attention.ts). A mentee is a pairing:
+  // mentorship data, so only while that section is unlocked. A failed read leaves the row out.
+  if (mentorshipOpen) {
+    const rows = await menteeAttention(db, { id: userId, role: "mentor" }).catch(() => null);
+    const flagged = (rows ?? []).filter((r) => r.flags.length > 0).length;
+    if (flagged > 0) todos.push({ text: t("todos.menteesAttention", { count: flagged }), href: "/mentorship/attention" });
   }
   if (!obsOpen) todos.push(unlockRow(t, "observation"));
   if (!mentorshipOpen) todos.push(unlockRow(t, "mentorship"));

@@ -96,6 +96,7 @@
       "signOffCycle": "चक्र {code} पर हस्ताक्षर करके बंद करें",
       "reviewTeachBack": "लंबित टीच-बैक वीडियो की समीक्षा करें",
       "meetingToday": "आज मेंटर बैठक निर्धारित है",
+      "menteesAttention": "{count, plural, one {आपके # मेंटी से बात करना ज़रूरी है} other {आपके # मेंटी से बात करना ज़रूरी है}}",
       "submitQuarterlyForms": "अपने मेंटी के लिए {count, plural, one {# तिमाही फॉर्म} other {# तिमाही फॉर्म}} जमा करें",
       "reviewUploads": "{count, plural, one {# हाल के अपलोड} other {# हाल के अपलोड}} की समीक्षा करें (24 घंटे)",
       "cyclesWaitingObserver": "{count, plural, one {# चक्र} other {# चक्र}} अवलोकनकर्ता फॉर्म की प्रतीक्षा में",

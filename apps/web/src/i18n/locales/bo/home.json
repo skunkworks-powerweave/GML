@@ -96,6 +96,7 @@
       "signOffCycle": "བལྟ་ཞིབ་སྐོར་ {code} ལ་མིང་རྟགས་བཀོད་ནས་མཇུག་སྒྲིལ་རོགས།",
       "reviewTeachBack": "སྒུག་བཞིན་པའི་ཕྱིར་སློབ་བརྙན་ཕབ་ལ་ཞིབ་འཇུག་གནང་རོགས།",
       "meetingToday": "དེ་རིང་ལམ་སྟོན་ཚོགས་འདུ་ཡོད།",
+      "menteesAttention": "ཁྱེད་ཀྱི་སློབ་མ་ {count, plural, other {#}} ལ་གླེང་དགོས།",
       "submitQuarterlyForms": "ཁྱེད་ཀྱི་ལམ་སྟོན་མིའི་ཆེད་དུ་དུས་ཚིགས་ཤོག་བྱང་ {count, plural, other {#}} ཕུལ་རོགས།",
       "reviewUploads": "ཉེ་ཆར་གྱི་འགྲེམས་སྤེལ་ {count, plural, other {#}} ལ་ཞིབ་འཇུག་གནང་རོགས། (ཆུ་ཚོད་ ༢༤)",
       "cyclesWaitingObserver": "བལྟ་ཞིབ་སྐོར་ {count, plural, other {#}} བལྟ་ཞིབ་མཁན་གྱི་ཤོག་བྱང་ལ་སྒུག་བཞིན།",
