@@ -66,6 +66,24 @@ test("menteeAttention: own active mentees, never started then idle then recent; 
       assert.deepEqual(mine.map((r) => [r.lessonsDone, r.lessonsTotal]).slice(1), [[1, 2], [2, 2]], "her own count of the lessons she is shown");
       assert.equal(mine[1]!.lastActivity!.toISOString().slice(0, 10), ago(45).slice(0, 10));
 
+      // Activity outside the subjects she is shown does not count: a quiz of a school subject, a tick in a retired subject.
+      const lonely = await w.addTeacher("Lonely");
+      await pair(lonely.teacherId, "active");
+      const retired = await w.subject({ zoneId: w.zoneId, active: false });
+      const rm = await w.module(retired, 1, "Old"); const rl = await w.lesson(rm, 1, "Old lesson");
+      await tick(lonely.user.id, rl, ago(1));
+      const classSubject = (await w.c.query(`INSERT INTO subjects (name, code) VALUES ($1, $2) RETURNING id`, [`Class subject ${w.T}`, `CS${w.T}`.slice(0, 16)])).rows[0].id as string;
+      const loose = (await w.c.query(`INSERT INTO quizzes (slug, title, subject_id, pass_threshold, active) VALUES ($1, 'Loose', $2, 50, true) RETURNING id`, [`loose-${w.T}`, classSubject])).rows[0].id as string;
+      await w.c.query(`INSERT INTO quiz_submissions (quiz_id, user_id, score, passed) VALUES ($1, $2, 90, true)`, [loose, lonely.user.id]);
+      try {
+        const l = (await menteeAttention(appDb(), { id: w.mentor.id, role: "mentor" }, NOW))!.find((r) => r.teacherId === lonely.teacherId)!;
+        assert.deepEqual({ flags: l.flags, last: l.lastActivity }, { flags: ["never_started"], last: null }, "only the subjects she is shown count");
+      } finally {
+        await w.c.query(`DELETE FROM quiz_submissions WHERE quiz_id = $1`, [loose]);
+        await w.c.query(`DELETE FROM quizzes WHERE id = $1`, [loose]);
+        await w.c.query(`DELETE FROM subjects WHERE id = $1`, [classSubject]);
+      }
+
       // A mentee with no login: listed, no flag, nothing to count.
       const nl = await w.addTeacher("NoLogin");
       await w.c.query(`UPDATE teachers SET user_id = NULL WHERE id = $1`, [nl.teacherId]);

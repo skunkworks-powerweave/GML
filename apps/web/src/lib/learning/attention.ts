@@ -4,11 +4,12 @@
 // committed), flagged when there is nothing in the last `idleDays` days or
 // nothing ever.
 //
-// No new access: the mentor can already read every teacher's learning results
-// on /rtt/progress; this narrows that to the teachers she is actively paired
-// with (mentor_pairings, status active) and says who to talk to first. It reads
-// only what she may read there (lessons, readings, quizzes, SCORM) -- not
-// assignments, observation or mentoring forms. The page is under /mentorship,
+// Her own mentees only (mentor_pairings, status active), the same people her
+// /rtt/progress page lists. What is new to a mentor is the lesson and reading
+// ticks (rtt_progress): /rtt/progress showed her quiz, SCORM and attendance
+// results, never ticks. They are the mentee's own learning record, shown only
+// as a count and a last-active date; nothing from assignments, observation or
+// mentoring forms is read. The page is under /mentorship,
 // so its layout asks for the mentorship section password; this function takes
 // only a mentor's login and returns null for every other role.
 //
@@ -37,12 +38,23 @@ export type MenteeRow = {
   flags: MenteeFlag[];
 };
 
-async function lastActivity(db: Db, userId: string): Promise<Date | null> {
+/** The latest tick, quiz submission or SCORM commit in `subjectIds` (the subjects the mentee is shown); null when none. */
+async function lastActivity(db: Db, userId: string, subjectIds: string[]): Promise<Date | null> {
+  if (subjectIds.length === 0) return null;
   const { rows } = await db.execute(sql`
     SELECT max(at) AS at FROM (
-      SELECT completed_at AS at FROM rtt_progress WHERE user_id = ${userId}
-      UNION ALL SELECT submitted_at FROM quiz_submissions WHERE user_id = ${userId}
-      UNION ALL SELECT updated_at FROM scorm_attempts WHERE user_id = ${userId}
+      SELECT p.completed_at AS at FROM rtt_progress p
+        JOIN rtt_lessons l ON l.id = p.rtt_lesson_id JOIN rtt_modules m ON m.id = l.rtt_module_id
+       WHERE p.user_id = ${userId} AND m.rtt_subject_id IN ${subjectIds}
+      UNION ALL SELECT p.completed_at FROM rtt_progress p
+        JOIN rtt_readings r ON r.id = p.rtt_reading_id
+       WHERE p.user_id = ${userId} AND r.rtt_subject_id IN ${subjectIds}
+      UNION ALL SELECT s.submitted_at FROM quiz_submissions s
+        JOIN quizzes q ON q.id = s.quiz_id
+       WHERE s.user_id = ${userId} AND q.rtt_subject_id IN ${subjectIds}
+      UNION ALL SELECT a.updated_at FROM scorm_attempts a
+        JOIN scorm_packages pk ON pk.id = a.package_id
+       WHERE a.user_id = ${userId} AND pk.rtt_subject_id IN ${subjectIds}
     ) t`);
   const at = (rows[0] as { at: Date | string | null } | undefined)?.at;
   return at ? new Date(at) : null;
@@ -64,7 +76,8 @@ export async function menteeAttention(db: Db, actor: Actor, now = new Date(), id
     pairs.map(async (p): Promise<MenteeRow> => {
       if (!p.userId) return { pairingId: p.pairingId, teacherId: p.teacherId, name: p.name, hasLogin: false, lessonsDone: 0, lessonsTotal: 0, lastActivity: null, flags: [] };
       const scope = await rttScope(db, { id: p.userId, role: "teacher" });
-      const [subjects, last] = await Promise.all([progressBySubject(db, p.userId, scope.subjectWhere), lastActivity(db, p.userId)]);
+      const subjects = await progressBySubject(db, p.userId, scope.subjectWhere);
+      const last = await lastActivity(db, p.userId, subjects.map((x) => x.subjectId));
       const sum = rollUp(subjects);
       const flags: MenteeFlag[] = [];
       if (!last) flags.push("never_started");
