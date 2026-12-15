@@ -31,6 +31,7 @@ import { webLink } from "@/lib/rtt/links";
 import { launchLabel, statusChip, statusLabel } from "@/lib/scorm/format";
 import { subjectPackages } from "@/lib/scorm/store";
 import { getDeviceType } from "@/lib/device";
+import { ProgressBar } from "@/components/ui/ProgressBar";
 import { markProgressAction } from "./actions";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
@@ -541,6 +542,20 @@ export default async function RttSubjectPage({
                             {m.description}
                           </div>
                         ) : null}
+                        {/* This module's lessons only, as marked by her: its readings,
+                            quizzes and SCORM modules belong to the subject (below). */}
+                        <div style={{ marginTop: 8, maxWidth: 280 }}>
+                          {moduleLessons.length > 0 ? (
+                            <ProgressBar
+                              done={moduleDone}
+                              total={moduleLessons.length}
+                              label={t("subject.barLabel", { name: m.title })}
+                              text={t("subject.lessonsDoneOf", { done: moduleDone, total: moduleLessons.length })}
+                            />
+                          ) : (
+                            <span style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{t("subject.noLessonsYet")}</span>
+                          )}
+                        </div>
                       </div>
                       {moduleLessons.length > 0 ? (
                         <span
@@ -579,7 +594,9 @@ export default async function RttSubjectPage({
                         {moduleLessons.map((l) => (
                           <li key={l.id} style={{ fontSize: 13 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-                              <div style={{ fontWeight: 500 }}>{l.title}</div>
+                              <Link href={`/rtt/subject/${id}/lesson/${l.id}`} style={{ fontWeight: 500 }}>
+                                {l.title}
+                              </Link>
                               <ProgressToggle kind="lesson" itemId={l.id} isDone={done.lessons.has(l.id)} t={t} />
                             </div>
                             {l.bodyMd ? (
@@ -784,6 +801,16 @@ export default async function RttSubjectPage({
             <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{t("subject.yourProgress")}</div>
             </div>
+            {lessons.length > 0 ? (
+              <div style={{ padding: "14px 14px 0" }}>
+                <ProgressBar
+                  done={done.lessons.size}
+                  total={lessons.length}
+                  label={t("subject.barLabel", { name: subject.name })}
+                  text={t("subject.lessonsDoneOf", { done: done.lessons.size, total: lessons.length })}
+                />
+              </div>
+            ) : null}
             <dl
               style={{
                 margin: 0,

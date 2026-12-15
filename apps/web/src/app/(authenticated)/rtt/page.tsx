@@ -11,6 +11,9 @@ import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { listOpenAssessments } from "@/lib/rtt/assessments";
 import { keptRttSubjects, placeLabel, placeOptions, rttScope } from "@/lib/rtt/scope";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { rollUp } from "@/lib/learning/progress";
+import { progressBySubject } from "@/lib/rtt/progress";
 import { PlacePicker } from "./place-picker";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +75,10 @@ export default async function RttIndexPage({
   // to-do led nowhere. A learner's list: to staff it would be every quiz in
   // the programme, under "you have not taken yet".
   const openAssessments = scope.isStaff ? [] : await listOpenAssessments(db, viewer);
+  // Her own counts per subject (lib/rtt/progress.ts), for the bars and chips on the cards. Staff have none.
+  const progressOf = new Map(
+    (scope.isStaff ? [] : await progressBySubject(db, viewer.id, scope.subjectWhere)).map((r) => [r.subjectId, r]),
+  );
 
   return (
     <div>
@@ -209,6 +216,14 @@ export default async function RttIndexPage({
                       <div key={term.id} style={{ display: "grid", gap: 10 }}>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                           <span className="chip chip-indigo">{term.name}</span>
+                          {(() => {
+                            const roll = rollUp(termSubjects.flatMap((s) => progressOf.get(s.id) ?? []));
+                            return roll.lessonsTotal > 0 ? (
+                              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                                {t("hub.rollUp", { done: roll.lessonsDone, total: roll.lessonsTotal })}
+                              </span>
+                            ) : null;
+                          })()}
                           {termSubjects.length === 0 ? (
                             <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("hub.noSubjects")}</span>
                           ) : null}
@@ -240,6 +255,33 @@ export default async function RttIndexPage({
                                     <div style={{ fontFamily: "var(--serif)", fontSize: 20, marginTop: 8, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
                                       {s.name}
                                     </div>
+                                    {(() => {
+                                      const pr = progressOf.get(s.id);
+                                      if (!pr) return null;
+                                      return (
+                                        <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                                          {pr.lessonsTotal > 0 ? (
+                                            <ProgressBar
+                                              done={pr.lessonsDone}
+                                              total={pr.lessonsTotal}
+                                              label={t("subject.barLabel", { name: s.name })}
+                                              text={t("subject.lessonsDoneOf", { done: pr.lessonsDone, total: pr.lessonsTotal })}
+                                            />
+                                          ) : null}
+                                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                            {pr.quizzesTotal > 0 ? (
+                                              <span className="chip">{t("hub.chipAssessments", { done: pr.quizzesPassed, total: pr.quizzesTotal })}</span>
+                                            ) : null}
+                                            {pr.modulesTotal > 0 ? (
+                                              <span className="chip">{t("hub.chipScorm", { done: pr.modulesCompleted, total: pr.modulesTotal })}</span>
+                                            ) : null}
+                                            {pr.sessionsMarked > 0 ? (
+                                              <span className="chip">{t("hub.chipSessions", { done: pr.sessionsPresent, total: pr.sessionsMarked })}</span>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
                                     {kept.has(s.id) ? (
                                       <span className="chip chip-indigo" style={{ marginTop: 8 }} data-testid="kept-subject">
                                         {t("hub.keptSubject")}

@@ -143,7 +143,14 @@
       "markAttendance": "Mark attendance"
     },
     "continue": {
-      "label": "Continue learning"
+      "label": "Continue learning",
+      "nextLesson": "Next lesson",
+      "nextReading": "Next reading",
+      "nextQuiz": "Next quiz",
+      "nextScorm": "Next SCORM module",
+      "inSubject": "in {subject}",
+      "allDone": "All available activities are done",
+      "allDoneHint": "Nothing is left to open in your current subjects. New material appears here when it is added."
     }
   },
   "inbox": {
