@@ -211,6 +211,17 @@ test("accessibility: mentor list, curriculum admin and report, ASCEND journey", 
 // Data: workspace/uat/seed-lx-record.ts (cycles OBS-LX-001 signed off, OBS-LX-002 awaiting the observation visit,
 // a PDF reading, a lesson video made by the real transcode).
 
+/** Opens My record with the Observation section open: enters the section password only if the card is still locked
+ *  (a grant lasts hours, and every entry counts toward the gate's attempt limit). */
+async function openRecordWithObservation(page: Page): Promise<void> {
+  await page.goto("/record");
+  if ((await page.locator('[data-locked="observation"]').count()) > 0) {
+    await unlockSection(page, "observation", "/gate/observation?next=%2Frecord");
+    await page.goto("/record");
+  }
+  await expect(page.locator("[data-cycle]").first()).toBeVisible();
+}
+
 test("teacher: My record shows her learning, hides observation until its password, and never shows a score", async ({ page }, info) => {
   await signIn(page, "tsering");
   await page.goto("/record");
@@ -219,11 +230,19 @@ test("teacher: My record shows her learning, hides observation until its passwor
   await expect(page.locator('[data-section="learning"]')).toBeVisible();
   await expect(page.locator('[data-section="learning"] [role="progressbar"]').first()).toBeVisible();
   await expect(page.locator("[data-record]")).not.toContainText(/\bscore\b|pass mark|\brank\b|leaderboard/i);
+  if (phone(info)) {
+    // The desktop run (first) opened the section and a grant lasts hours: the phone reads the open state.
+    await expect(page.locator('[data-locked="observation"]')).toHaveCount(0);
+    await expect(page.locator("[data-cycle]", { hasText: "OBS-LX-001" })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "my-record-observation");
+    return;
+  }
   // Observation is behind its section password: a locked card with a link, no cycles listed.
   await expect(page.locator('[data-locked="observation"]')).toBeVisible();
   await expect(page.locator("[data-cycle]")).toHaveCount(0);
-  if (phone(info)) await expectNoHorizontalOverflow(page);
   await shot(page, info, "my-record-locked");
+  await axeScan(page, info, "my-record-locked");
 
   // The link takes her to the password, then back to her record with the cycles.
   await page.locator('[data-locked="observation"] a').click();
@@ -234,14 +253,12 @@ test("teacher: My record shows her learning, hides observation until its passwor
   await expect(page.locator("[data-cycle]").first()).toBeVisible();
   await expect(page.locator("[data-cycle]", { hasText: "OBS-LX-001" })).toBeVisible();
   await expect(page.locator("[data-cycle]", { hasText: "OBS-LX-002" })).toBeVisible();
-  if (phone(info)) await expectNoHorizontalOverflow(page);
   await shot(page, info, "my-record-observation");
 });
 
 test("teacher: the observation timeline expands, collapses and works from the keyboard", async ({ page }, info) => {
   await signIn(page, "tsering");
-  await unlockSection(page, "observation", "/gate/observation?next=%2Frecord");
-  await page.goto("/record");
+  await openRecordWithObservation(page);
   const done = page.locator("[data-cycle]", { hasText: "OBS-LX-001" }).locator("[data-timeline]");
   const next = page.locator("[data-cycle]", { hasText: "OBS-LX-002" }).locator("[data-timeline]");
   await expect(done).toBeVisible();
@@ -380,9 +397,7 @@ test("low bandwidth: My record and the lesson page are usable on a slow link, an
 test("accessibility: My record (with and without observation), the timeline, a reading viewer, the lesson video", async ({ page }, info) => {
   await signIn(page, "tsering");
   await page.goto("/record");
-  await axeScan(page, info, "my-record-locked");
-  await unlockSection(page, "observation", "/gate/observation?next=%2Frecord");
-  await page.goto("/record");
+  await openRecordWithObservation(page);
   await page.locator("[data-cycle]").first().getByRole("button", { name: "Expand all" }).click();
   await axeScan(page, info, "my-record-timeline-open");
   await page.goto("/observation");
