@@ -42,6 +42,7 @@ import {
 } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { recordAuditTx } from "@/lib/audit";
+import { notWithdrawnSince } from "@/lib/mel/consent-rule";
 import { ensureInstrument } from "@/lib/mel/instruments";
 import { checkConsentSubmission, type ConsentErrors } from "@gml/shared/mel/consent-form";
 import { isAdmin, type Actor, type Db } from "@/lib/visibility";
@@ -105,6 +106,8 @@ export async function submitDigitalConsent(db: Db, actor: Actor, raw: unknown): 
             // the programme's own, or a general one (programme NULL), as consents() reads them
             or(eq(consentDocuments.programmeId, ASCEND_PROGRAMME_ID), isNull(consentDocuments.programmeId)),
             inArray(consentDocuments.status, ["received", "verified"]),
+            // one withdrawn since is no longer in force, so she may consent anew (consent-rule.ts)
+            notWithdrawnSince("consent_documents"),
           ),
         )
         .for("update");

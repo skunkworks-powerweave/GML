@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import "./_ui.js";
 import { needsDatabase, connect } from "./_harness.js";
 import { signIn as signInUser, outcome, closeAppDb } from "./_server-actions.js";
-import { actAs, form, redirectOf } from "./_admin-fixture.js";
+import { form, redirectOf } from "./_admin-fixture.js";
 import { rttWorld } from "./_rtt-world.js";
 
 const skip = needsDatabase();
@@ -52,7 +52,7 @@ for (const kind of ["lesson", "reading"] as const) {
         (await w.c.query(`SELECT count(*)::int AS n FROM ${table} WHERE id = ANY($1::uuid[])`, [ids])).rows[0].n as number;
       const ticks = async () =>
         (await w.c.query(`SELECT count(*)::int AS n FROM rtt_progress WHERE ${col} = $1`, [ticked])).rows[0].n as number;
-      actAs(w.admin.id, "programme_admin");
+      signInUser({ id: w.admin.id, role: "programme_admin" });
 
       // Single: refused with a reason; the item and both ticks stay.
       const one = await redirectOf(deleteRowAction(form({ entitySlug: slug, rowId: ticked })));
@@ -81,7 +81,7 @@ for (const kind of ["lesson", "reading"] as const) {
 
       // Once every tick is undone, the item can go.
       await w.c.query(`DELETE FROM rtt_progress WHERE ${col} = $1`, [ticked]);
-      actAs(w.admin.id, "programme_admin");
+      signInUser({ id: w.admin.id, role: "programme_admin" });
       assert.equal(await redirectOf(deleteRowAction(form({ entitySlug: slug, rowId: ticked }))), null);
       assert.equal(await exists(ticked), 0, "with no ticks the delete is allowed");
     } finally {
@@ -97,7 +97,7 @@ test("a tick that is mid-flight when an admin deletes the lesson is kept, and th
   try {
     const subject = await w.subject();
     const lesson = await w.lesson(await w.module(subject, 1), 1);
-    actAs(w.admin.id, "programme_admin");
+    signInUser({ id: w.admin.id, role: "programme_admin" });
 
     // A tick inserted on another connection but not yet committed.
     await other.query("BEGIN");

@@ -41,6 +41,7 @@ import {
 import { checkAnswers, isSurveyKind, QUESTION_COUNT, QUESTION_IDS, type AnswerMap, type SurveyKind } from "@gml/shared/mel/questionnaire";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { recordAuditTx } from "@/lib/audit";
+import { notWithdrawnSince } from "@/lib/mel/consent-rule";
 import { ensureInstrument } from "@/lib/mel/instruments";
 import type { ConsentState } from "@/lib/programmes/progress";
 import type { Actor, Db } from "@/lib/visibility";
@@ -112,7 +113,7 @@ function windowBlock(w: Awaited<ReturnType<typeof windowOf>>): SurveyBlock | nul
   return null;
 }
 
-/** Her current consent: the programme's own or a general one, received or verified. `lock` takes it FOR SHARE. */
+/** Her current consent: the programme's own or a general one, received or verified, and not withdrawn since (consent-rule.ts). `lock` takes it FOR SHARE. */
 async function currentConsent(db: DbOrTx, participantId: string, lock: boolean): Promise<"verified" | "received" | null> {
   const rows = await rowsOf(
     db,
@@ -120,6 +121,7 @@ async function currentConsent(db: DbOrTx, participantId: string, lock: boolean):
         WHERE c.participant_id = ${participantId}::uuid
           AND (c.programme_id = ${ASCEND_PROGRAMME_ID}::uuid OR c.programme_id IS NULL)
           AND c.status IN ('received', 'verified')
+          AND ${notWithdrawnSince("c")}
         ${lock ? sql`FOR SHARE` : sql``}`,
   );
   if (rows.some((r) => r.status === "verified")) return "verified";

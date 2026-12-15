@@ -31,6 +31,7 @@
 
 import { sql, type SQL } from "drizzle-orm";
 import type { ENROLMENT_PHASE_STATUSES, ENROLMENT_STATUSES } from "@gml/db/schema";
+import { notWithdrawnSince } from "../mel/consent-rule";
 import type { Db } from "../visibility";
 
 export type EnrolmentStatus = (typeof ENROLMENT_STATUSES)[number];
@@ -111,7 +112,7 @@ export async function consents(db: Db, participantIds: string[], programmeIds: s
         FROM consent_documents c
         JOIN programmes p ON p.id = c.programme_id OR c.programme_id IS NULL
         WHERE c.participant_id IN ${participantIds} AND p.id IN ${programmeIds}
-          AND c.status IN ('received', 'verified', 'rejected')
+          AND (c.status = 'rejected' OR (c.status IN ('received', 'verified') AND ${notWithdrawnSince("c")}))
         ORDER BY c.participant_id, p.id, (c.status = 'rejected'), (c.programme_id IS NULL), c.created_at DESC`,
   )) {
     out.set(`${r.participant_id}:${r.programme_id}`, {

@@ -32,6 +32,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { ASCEND_PROGRAMME_ID } from "@gml/db/schema";
 import { QUESTIONNAIRE_VERSION, QUESTION_IDS, SECTIONS, SURVEY_KINDS, type SurveyKind } from "@gml/shared/mel/questionnaire";
 import { isUuid } from "@/lib/ids";
+import { notWithdrawnSince } from "@/lib/mel/consent-rule";
 import type { Db } from "@/lib/visibility";
 
 /** An average needs at least this many submitted responses to be shown. */
@@ -72,6 +73,34 @@ export function melFilter(raw: Record<string, string | string[] | undefined>): M
     baseline: pick("baseline", SURVEY_STATES),
     endline: pick("endline", SURVEY_STATES),
   };
+}
+
+const FILTER_PARAMS = ["cohort", "district", "zone", "consent", "baseline", "endline"] as const;
+
+/**
+ * The filter a DOWNLOAD asks for, strictly: a value that is present and not
+ * recognised (a mistyped id, an unknown state) is refused by name, never read
+ * as "no filter" -- that would hand back every participant's row for a request
+ * that asked for a few. A blank value is no filter, as the page's own form
+ * posts one.
+ */
+export function melFilterStrict(raw: Record<string, string | string[] | undefined>): { ok: true; filter: MelFilter } | { ok: false; param: string } {
+  const filter = melFilter(raw);
+  const got: Record<(typeof FILTER_PARAMS)[number], unknown> = {
+    cohort: filter.cohortId,
+    district: filter.districtId,
+    zone: filter.zoneId,
+    consent: filter.consent,
+    baseline: filter.baseline,
+    endline: filter.endline,
+  };
+  for (const p of FILTER_PARAMS) {
+    const v = Array.isArray(raw[p]) ? raw[p]![0] : raw[p];
+    if (typeof v === "string" && v !== "" && got[p] === null) return { ok: false, param: p };
+    // A repeated parameter is ambiguous: refuse it rather than choose one.
+    if (Array.isArray(raw[p]) && raw[p]!.length > 1) return { ok: false, param: p };
+  }
+  return { ok: true, filter };
 }
 
 /** The filter as the query string that reproduces it (page links, export links, the audit row). */
@@ -127,11 +156,14 @@ function base(f: MelFilter): SQL {
       LEFT JOIN zones z ON z.id = ap.zone_id
       LEFT JOIN (
         SELECT participant_id,
-               CASE WHEN bool_or(status = 'verified') THEN 'verified'
-                    WHEN bool_or(status = 'received') THEN 'received'
-                    ELSE (array_agg(status ORDER BY created_at DESC, id))[1] END AS status
-        FROM consent_documents
-        WHERE (programme_id = ${ASCEND_PROGRAMME_ID} OR programme_id IS NULL) AND status <> 'superseded'
+               CASE WHEN bool_or(status = 'verified' AND live) THEN 'verified'
+                    WHEN bool_or(status = 'received' AND live) THEN 'received'
+                    ELSE (array_agg(status ORDER BY created_at DESC, id) FILTER (WHERE status IN ('rejected', 'withdrawn', 'erased')))[1] END AS status
+        FROM (
+          SELECT cd0.participant_id, cd0.status, cd0.created_at, cd0.id, ${notWithdrawnSince("cd0")} AS live
+          FROM consent_documents cd0
+          WHERE (cd0.programme_id = ${ASCEND_PROGRAMME_ID} OR cd0.programme_id IS NULL) AND cd0.status <> 'superseded'
+        ) cx
         GROUP BY participant_id
       ) cd ON cd.participant_id = ap.id
       LEFT JOIN LATERAL (

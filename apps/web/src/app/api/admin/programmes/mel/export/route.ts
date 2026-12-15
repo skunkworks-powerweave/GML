@@ -13,14 +13,16 @@
 // The name is the one the dashboard page already shows these administrators.
 // Neither file carries a phone, email, signature, consent text or document.
 // Programme admins and super admins only; GET only (anything else is 405);
-// audited AFTER the rows are read, with the set, the filters and the row
-// count. Every cell goes through the shared formula-injection escaping.
+// a filter it does not recognise is a 400, not "everyone"; audited AFTER the
+// rows are read, with the set, the filters and the row count, and refused (503)
+// when that audit row cannot be written. Every cell goes through the shared formula-injection escaping.
 
+import { NextResponse } from "next/server";
 import { db } from "@gml/db";
 import { QUESTION_IDS } from "@gml/shared/mel/questionnaire";
 import { apiRateLimit, requireApiRole } from "@/lib/api-guards";
 import { recordAudit } from "@/lib/audit";
-import { filterQuery, melFilter, responseExport, trackingRows } from "@/lib/mel/dashboard";
+import { filterQuery, melFilterStrict, responseExport, trackingRows } from "@/lib/mel/dashboard";
 import { csvDownload } from "@/lib/teaching/csv";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +36,12 @@ export async function GET(req: Request) {
   const limited = await apiRateLimit("mel-export", gate.session.user.id, 30, 10 * 60_000);
   if (limited) return limited;
   const q = new URL(req.url).searchParams;
-  const filter = melFilter(Object.fromEntries(q.entries()));
+  // A filter value it does not recognise is refused, never read as "everything" (melFilterStrict).
+  const raw: Record<string, string | string[]> = {};
+  for (const k of new Set(q.keys())) raw[k] = q.getAll(k).length > 1 ? q.getAll(k) : q.get(k)!;
+  const parsed = melFilterStrict(raw);
+  if (!parsed.ok) return NextResponse.json({ error: "invalid_filter", param: parsed.param }, { status: 400 });
+  const filter = parsed.filter;
   const set = q.get("set") === "tracking" ? "tracking" : "responses";
 
   let data: Array<Record<string, string>>;
@@ -65,11 +72,14 @@ export async function GET(req: Request) {
       endline_submitted_at: r.endlineAt?.toISOString().slice(0, 10) ?? "",
     }));
   }
-  await recordAudit({
+  // FAIL CLOSED: the file leaves only if the audit row was written. recordAudit never throws
+  // and answers false when the insert failed; a named-data export with no record is refused.
+  const audited = await recordAudit({
     action: "mel.export",
     entityType: "ascend_mel_export",
     userId: gate.session.user.id,
     metadata: { set, rows: data.length, filters: Object.fromEntries(filterQuery(filter)) },
   });
+  if (!audited) return NextResponse.json({ error: "audit_unavailable" }, { status: 503 });
   return csvDownload(`ascend-mel-${set}.csv`, set === "responses" ? RESPONSE_FIELDS : TRACKING_FIELDS, data);
 }
