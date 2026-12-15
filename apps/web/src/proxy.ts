@@ -101,6 +101,8 @@ const POLICIES: PolicyRule[] = [
   { prefix: "/training", loggedIn: true },
   // Any login: the pages show only her own participant record, or 404 (spec 172, AS-08).
   { prefix: "/programmes", loggedIn: true },
+  // Any login: My record lists only her own rows, and the two gated sections only with their section password open.
+  { prefix: "/record", loggedIn: true },
   // PUBLIC, and so deliberately absent: /login (and /login/*), /auth/*, and
   // /request-account -- "Request an account" is for someone with no login yet.
   // A path with no rule here passes straight through (matchPolicy below).

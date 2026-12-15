@@ -63,6 +63,11 @@ export function HomeLearning({ t, sessions, feedback, when }: { t: Translate; se
           )}
         </div>
       </article>
+      <p className="md:col-span-2" style={{ margin: 0 }}>
+        <Link href="/record" style={{ fontSize: 14, fontWeight: 500, color: "var(--teal-deep)" }}>
+          {t("learning.record")} →
+        </Link>
+      </p>
     </section>
   );
 }

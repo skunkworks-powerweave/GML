@@ -40,6 +40,9 @@ import { lookupOwn } from "@/lib/lookup";
 import { MobileDetailFrame } from "@/components/shells";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { latestApprovals } from "@/lib/approvals";
+import { cycleTimelines } from "@/lib/observation/timeline";
+import { timelineItems } from "@/lib/observation/timeline-words";
+import { CycleTimeline } from "@/components/observation/CycleTimeline";
 import { cycleScoreSummary, rubricFor } from "@/lib/observation/rubric";
 import { RubricFields, RubricScores } from "./Rubric";
 import {
@@ -131,6 +134,8 @@ export default async function CycleDetailPage({
   const scoreSummary = await cycleScoreSummary(db, cycle);
   // The sign-off request's latest state and the approver's comment.
   const signOff = (await latestApprovals(db, "observation_signoff", [cycleId])).get(cycleId) ?? null;
+  // Who did each step and when, no more: the access check above already covers this cycle.
+  const timeline = (await cycleTimelines(db, [cycleId])).get(cycleId)?.events ?? [];
 
   // invalid_score names the criterion only when it is one of this rubric's:
   // never the raw parameter.
@@ -416,6 +421,16 @@ export default async function CycleDetailPage({
             })}
           </div>
         </div>
+      </section>
+
+      <section className="card" style={{ padding: 16, marginBottom: 18 }} aria-labelledby="cycle-timeline-h" data-cycle-timeline>
+        <h2 id="cycle-timeline-h" className="serif" style={{ fontSize: 16, marginBottom: 10 }}>{t("timeline.title")}</h2>
+        <CycleTimeline
+          items={timelineItems(timeline, (k, v) => t(k, v), (d) => d.toLocaleDateString(intl, { dateStyle: "medium" }))}
+          label={t("timeline.label", { code: cycle.code })}
+          expandAll={t("timeline.expandAll")}
+          collapseAll={t("timeline.collapseAll")}
+        />
       </section>
 
       {/* One column below 768 px, two beside each other above it. This was an

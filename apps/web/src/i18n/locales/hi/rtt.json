@@ -34,6 +34,7 @@
     "keptSubject": "पहले के विद्यालय में शुरू किया",
     "rollUp": "{total} में से {done} पाठ पूरे चिह्नित",
     "assignmentsLink": "मेरे कार्य",
+    "recordLink": "मेरा रिकॉर्ड →",
     "chipAssessments": "क्विज़ उत्तीर्ण {total} में से {done}",
     "chipScorm": "SCORM पूर्ण {total} में से {done}",
     "chipSessions": "उपस्थित सत्र {total} में से {done}"

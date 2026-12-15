@@ -144,6 +144,7 @@
       "markAttendance": "Mark attendance"
     },
     "learning": {
+      "record": "My record",
       "sessionsHeading": "Coming up in the next 14 days",
       "noSessions": "No sessions are scheduled in the next 14 days.",
       "feedbackHeading": "Recent feedback",
@@ -441,6 +442,58 @@
       "note": "This signs you out on other devices.",
       "continuing": "Opening your dashboard…",
       "goToDashboard": "Go to your dashboard"
+    }
+  },
+  "record": {
+    "metaTitle": "My record",
+    "title": "My record",
+    "intro": "Your learning, training, mentoring and observation in one place. Only you see this page.",
+    "seen": "Others can see parts of it: your mentor (with the Mentorship password) sees how many lessons you have marked done and when you last learned, and programme administrators see progress across the programme.",
+    "empty": "There is nothing to show yet. Your record fills in as you learn and take part.",
+    "learning": {
+      "title": "Learning",
+      "none": "No RTT subjects yet.",
+      "summary": "{done} of {total} lessons marked done by you, across {subjects, plural, one {# subject} other {# subjects}}.",
+      "barLabel": "Lessons marked done in {subject}",
+      "lessons": "{done} of {total} lessons marked done by you",
+      "readings": "Readings marked done {done} of {total}",
+      "quizzes": "Quizzes passed {done} of {total}",
+      "modules": "SCORM completed {done} of {total}",
+      "sessions": "Sessions attended {present} of {marked}",
+      "open": "Open subject"
+    },
+    "quizzes": {
+      "title": "Quizzes you have taken",
+      "none": "You have not taken a quiz yet.",
+      "passed": "Passed",
+      "notPassed": "Not passed yet",
+      "attempts": "{count, plural, one {# attempt} other {# attempts}}, latest {date}"
+    },
+    "programmes": {
+      "title": "Programmes",
+      "none": "You are not enrolled in a programme.",
+      "sessions": "Sessions attended {attended} of {held} held",
+      "open": "Open My programmes"
+    },
+    "assignments": {
+      "title": "Work you handed in",
+      "none": "No assignments handed in yet."
+    },
+    "mentorship": {
+      "title": "Mentorship",
+      "locked": "Mentorship is behind its section password.",
+      "unlock": "Unlock Mentorship",
+      "none": "You have no active mentor.",
+      "mentor": "{mentor}, your mentor since {date}",
+      "meetings": "{count, plural, =0 {No meetings held yet} one {# meeting held} other {# meetings held}}",
+      "latest": "Latest meeting {date}"
+    },
+    "observation": {
+      "title": "Classroom observation",
+      "locked": "Classroom observation is behind its section password.",
+      "unlock": "Unlock Observation",
+      "none": "No observation cycles yet.",
+      "open": "Open cycle"
     }
   }
 }

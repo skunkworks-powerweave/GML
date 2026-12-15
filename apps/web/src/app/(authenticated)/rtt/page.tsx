@@ -120,6 +120,11 @@ export default async function RttIndexPage({
               {t("hub.assignmentsLink")}
             </Link>
           ) : null}
+          {viewer.role === "teacher" ? (
+            <Link href="/record" className="btn btn-sm btn-ghost">
+              {t("hub.recordLink")}
+            </Link>
+          ) : null}
           {/* Only for the roles the queue admits (its READ_ROLES): shown to
               everyone, it sent teachers -- this hub's main audience -- to
               /forbidden. */}

@@ -34,6 +34,7 @@
     "keptSubject": "Started at an earlier school",
     "rollUp": "{done} of {total} lessons marked done",
     "assignmentsLink": "My assignments",
+    "recordLink": "My record →",
     "chipAssessments": "Quizzes passed {done} of {total}",
     "chipScorm": "SCORM completed {done} of {total}",
     "chipSessions": "Sessions attended {done} of {total}"
