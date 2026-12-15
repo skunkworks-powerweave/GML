@@ -31,6 +31,21 @@
     "exempt": "Exempt"
   },
   "completedOn": "Completed {date}",
+  "journey": {
+    "heading": "Your ASCEND journey",
+    "label": "Your ASCEND journey: steps from enrolment to completion",
+    "enrolled": "Enrolled",
+    "sessions": "Sessions and phases",
+    "completion": "Completion",
+    "phasesDone": "{done} of {total} phases",
+    "status": {
+      "not_completed": "Not completed",
+      "withdrawn": "Withdrawn",
+      "active": "Active",
+      "paused": "Paused",
+      "completed": "Completed"
+    }
+  },
   "completion": {
     "heading": "Completion",
     "attendance": "Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed",

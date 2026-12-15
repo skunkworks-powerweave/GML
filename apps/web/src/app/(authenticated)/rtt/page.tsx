@@ -13,6 +13,7 @@ import { listOpenAssessments } from "@/lib/rtt/assessments";
 import { keptRttSubjects, placeLabel, placeOptions, rttScope } from "@/lib/rtt/scope";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { rollUp } from "@/lib/learning/progress";
+import { myTasks } from "@/lib/programmes/assignments";
 import { progressBySubject } from "@/lib/rtt/progress";
 import { PlacePicker } from "./place-picker";
 
@@ -80,6 +81,9 @@ export default async function RttIndexPage({
     (scope.isStaff ? [] : await progressBySubject(db, viewer.id, scope.subjectWhere)).map((r) => [r.subjectId, r]),
   );
 
+  // The assignments of her enrolments (/programmes/assignments serves a teacher, but nothing led there): a link only when she has some.
+  const hasAssignments = scope.isStaff ? false : (await myTasks(db, viewer.id)).some((e) => e.tasks.length > 0);
+
   return (
     <div>
       <div className="page-header">
@@ -111,6 +115,11 @@ export default async function RttIndexPage({
               ? t("hub.progressResultsLink")
               : t("hub.myProgressLink")}
           </Link>
+          {hasAssignments ? (
+            <Link href="/programmes/assignments" className="btn btn-sm btn-ghost">
+              {t("hub.assignmentsLink")}
+            </Link>
+          ) : null}
           {/* Only for the roles the queue admits (its READ_ROLES): shown to
               everyone, it sent teachers -- this hub's main audience -- to
               /forbidden. */}

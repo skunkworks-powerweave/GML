@@ -25,11 +25,13 @@ import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, consentDocuments } from "@gml/db/schema";
 import { CONSENT_CHROME } from "@gml/shared/mel/consent-form-chrome";
 import { auth } from "@/auth";
+import { Stepper } from "@/components/ui/Stepper";
 import { INTL_LOCALE, loadMessages, type Locale } from "@/i18n/config";
 import { participantTasks } from "@/lib/mel/tasks";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { completionStatus } from "@/lib/programmes/completion";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
+import { ascendJourney, type JourneyStep } from "@/lib/programmes/journey";
 import { consentFor, participantProgress } from "@/lib/programmes/progress";
 import { ConsentUpload } from "./consent-upload";
 
@@ -164,6 +166,30 @@ export default async function ProgrammesPage() {
     );
   };
 
+  // Her ASCEND journey, from the records above: shown only while she has (or had) an ASCEND enrolment.
+  const ascendEnrolment =
+    enrolments.find((e) => e.programmeId === ASCEND_PROGRAMME_ID && (e.status === "active" || e.status === "paused")) ??
+    enrolments.find((e) => e.programmeId === ASCEND_PROGRAMME_ID && e.status !== "withdrawn");
+  const journey =
+    tasks && ascendEnrolment
+      ? ascendJourney({ enrolmentStatus: ascendEnrolment.status, tasks, phaseStatuses: ascendEnrolment.phases.map((p) => p.status) })
+      : null;
+  const journeyLabel = (k: JourneyStep["key"]) =>
+    k === "consent" ? (
+      <span lang="en">{tme("tasks.consent")}</span>
+    ) : k === "baseline" || k === "endline" ? (
+      tm(`tasks.${k}`)
+    ) : (
+      t(`journey.${k}`)
+    );
+  const journeyHint = (step: JourneyStep) => {
+    const h = step.hint;
+    if (!h) return undefined;
+    if ("task" in h) return step.key === "consent" ? <span lang="en">{tme(`tasks.state.${h.task}`)}</span> : tm(`tasks.state.${h.task}`);
+    if ("phases" in h) return t("journey.phasesDone", h.phases);
+    return t(`journey.status.${h.status}`);
+  };
+
   const stat = (label: string, value: number) => (
     <div key={label} style={{ minWidth: 90 }}>
       <div className="label">{label}</div>
@@ -188,6 +214,12 @@ export default async function ProgrammesPage() {
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {journey ? (
+          <section className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
+            <h2 className="label">{t("journey.heading")}</h2>
+            <Stepper label={t("journey.label")} steps={journey.map((st) => ({ label: journeyLabel(st.key), state: st.state, hint: journeyHint(st) }))} />
+          </section>
+        ) : null}
         {tasks ? (
           <section className="card" data-mel-tasks style={{ padding: 14, display: "grid", gap: 8 }}>
             <h2 className="label">{tm("tasks.heading")}</h2>

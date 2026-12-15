@@ -33,6 +33,7 @@
     "noSubjects": "ད་དུང་སློབ་ཚན་མེད།",
     "keptSubject": "སློབ་གྲྭ་སྔ་མར་འགོ་བཙུགས།",
     "rollUp": "{total} ནང་ནས་སློབ་ཚན་ {done} ཚར་བར་རྟགས་བཀོད་ཡོད།",
+    "assignmentsLink": "ངའི་ལས་ཀ",
     "chipAssessments": "ཚོད་ལྟ་འགྲུབ་པ་ {total} ནང་ནས་ {done}",
     "chipScorm": "SCORM ཚར་བ་ {total} ནང་ནས་ {done}",
     "chipSessions": "ཞུགས་པའི་འདུ་ཚོགས་ {total} ནང་ནས་ {done}"

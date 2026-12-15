@@ -31,6 +31,21 @@
     "exempt": "छूट-प्राप्त"
   },
   "completedOn": "{date} को पूर्ण",
+  "journey": {
+    "heading": "आपकी ASCEND यात्रा",
+    "label": "आपकी ASCEND यात्रा: नामांकन से पूर्णता तक के चरण",
+    "enrolled": "नामांकित",
+    "sessions": "सत्र और चरण",
+    "completion": "पूर्णता",
+    "phasesDone": "{total} में से {done} चरण",
+    "status": {
+      "not_completed": "पूर्ण नहीं हुआ",
+      "withdrawn": "वापस लिया",
+      "active": "सक्रिय",
+      "paused": "रुका हुआ",
+      "completed": "पूर्ण"
+    }
+  },
   "completion": {
     "heading": "पूर्णता",
     "attendance": "आवश्यक सत्रों में उपस्थिति: {required} में से {attended} ({pct}%), कम से कम {min}% आवश्यक",

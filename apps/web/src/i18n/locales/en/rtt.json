@@ -33,6 +33,7 @@
     "noSubjects": "no subjects yet",
     "keptSubject": "Started at an earlier school",
     "rollUp": "{done} of {total} lessons marked done",
+    "assignmentsLink": "My assignments",
     "chipAssessments": "Quizzes passed {done} of {total}",
     "chipScorm": "SCORM completed {done} of {total}",
     "chipSessions": "Sessions attended {done} of {total}"

@@ -48,7 +48,7 @@ async function participantTodos(t: Translate, userId: string): Promise<Programme
   if (!(await actorIsParticipant(userId).catch(() => false))) return [];
   const me = await myParticipant(db, userId);
   if (!me) return [];
-  const [consent, enrolments] = await Promise.all([consentFor(db, me.id, ASCEND_PROGRAMME_ID), myTasks(db, userId)]);
+  const consent = await consentFor(db, me.id, ASCEND_PROGRAMME_ID);
 
   const todos: ProgrammeTodo[] = [];
   const mel = await getTranslations("mel");
@@ -61,6 +61,18 @@ async function participantTodos(t: Translate, userId: string): Promise<Programme
   if (consent.state === "none" || consent.state === "rejected") {
     todos.push({ id: "consent", text: t(consent.state === "none" ? "todos.consentNone" : "todos.consentRejected"), href: "/programmes" });
   }
+  return todos;
+}
+
+/**
+ * What her assignments ask of her, for ANY login with an enrolment: an RTT teacher's
+ * (programme-wide or her cohort's) as well as an ASCEND participant's. These were once
+ * built only for a participant, so a teacher's tasks never reached her Home (and
+ * /programmes/assignments, which already serves her, had no link).
+ */
+async function assignmentTodos(t: Translate, userId: string): Promise<ProgrammeTodo[]> {
+  const enrolments = await myTasks(db, userId);
+  const todos: ProgrammeTodo[] = [];
   for (const e of enrolments) {
     const open = e.status === "active" || e.status === "paused";
     for (const k of e.tasks) {
@@ -80,7 +92,7 @@ async function participantTodos(t: Translate, userId: string): Promise<Programme
   return todos;
 }
 
-/** The rows for this login's staff duties and participant record; none for a login with neither. */
+/** The rows for this login's staff duties, participant record and assignments; none for a login with none of them. */
 export async function programmeTodos(t: Translate, userId: string, when: (d: Date) => string): Promise<ProgrammeTodo[]> {
-  return [...(await staffTodos(t, userId, when)), ...(await participantTodos(t, userId))];
+  return [...(await staffTodos(t, userId, when)), ...(await participantTodos(t, userId)), ...(await assignmentTodos(t, userId))];
 }

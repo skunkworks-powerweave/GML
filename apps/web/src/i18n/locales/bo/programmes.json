@@ -31,6 +31,21 @@
     "exempt": "དགོས་མེད།"
   },
   "completedOn": "{date} ལ་མཇུག་འཁྱོལ།",
+  "journey": {
+    "heading": "ཁྱེད་ཀྱི་ ASCEND འགྲུལ་བཞུད།",
+    "label": "ཁྱེད་ཀྱི་ ASCEND འགྲུལ་བཞུད། ཞུགས་ནས་ཚར་བའི་བར་གྱི་རིམ་པ།",
+    "enrolled": "ཞུགས་ཟིན།",
+    "sessions": "འདུ་ཚོགས་དང་རིམ་པ།",
+    "completion": "ཚར་བ།",
+    "phasesDone": "རིམ་པ་ {total} ནང་ནས་ {done}",
+    "status": {
+      "not_completed": "མ་ཚར།",
+      "withdrawn": "ཕྱིར་བཏོན།",
+      "active": "ལག་ལེན་བྱེད་བཞིན།",
+      "paused": "མཚམས་འཇོག",
+      "completed": "ཚར་ཟིན།"
+    }
+  },
   "completion": {
     "heading": "མཇུག་འཁྱོལ།",
     "attendance": "དགོས་ངེས་དུས་ཚོད་ {required} ནང་ནས་ཡོད་པ་ {attended} ({pct}%)། ཉུང་མཐར་ {min}% དགོས།",
