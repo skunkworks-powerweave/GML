@@ -244,12 +244,15 @@ test("a lesson row parses, and hangs off a module", () => {
   assert.ok(!ADMIN_ENTITIES["rtt-lessons"]!.formFields.includes("videoId"));
 });
 
-test("a reading is an external link -- the form cannot author a 404 button", () => {
+test("a reading is a PDF or an external link -- the form cannot author a 404 button", () => {
   const e = ADMIN_ENTITIES["rtt-readings"]!;
-  // file_key is a MinIO object key and MinIO is out of the stack: nothing can
-  // serve it. The page's fileKey branch routed an rtt_readings id to a viewer
-  // that looks the id up in `resources`, i.e. a guaranteed 404.
-  assert.ok(!e.formFields.includes("fileKey"));
+  // The PDF is uploaded from the form (fields.fileKey.upload, as for resources) and served to
+  // whoever may see the subject by /api/media/reading/[id]. The old reason for keeping the key out
+  // of the form (a MinIO object key nothing could serve, and a viewer that looked the id up in
+  // `resources`) no longer holds. What must still hold: the form cannot name an object the upload
+  // route did not mint, and a reading always has something to open.
+  assert.ok(e.formFields.includes("fileKey"));
+  assert.equal(e.fields?.fileKey?.upload, "pdf");
 
   const ok = parse("rtt-readings", {
     rttSubjectId: UUID_A,
@@ -259,8 +262,22 @@ test("a reading is an external link -- the form cannot author a 404 button", () 
   });
   assert.ok(ok.success, JSON.stringify(ok.success ? null : ok.error.issues));
 
+  const pdf = parse("rtt-readings", {
+    rttSubjectId: UUID_A,
+    sequence: "1",
+    title: "A PDF reading",
+    fileKey: "rtt-readings/6f1e1c9a-0000-4000-8000-000000000000.pdf",
+  });
+  assert.ok(pdf.success, JSON.stringify(pdf.success ? null : pdf.error.issues));
+
   const noLink = parse("rtt-readings", { rttSubjectId: UUID_A, sequence: "1", title: "No link" });
-  assert.deepEqual(failedOn(noLink), ["externalUrl"], "a reading with no link renders nothing to open");
+  assert.deepEqual(failedOn(noLink), ["fileKey"], "a reading with neither a PDF nor a link renders nothing to open");
+
+  // Any other object in the bucket is refused: only a key the upload route minted for readings.
+  for (const fileKey of ["resources/6f1e1c9a-0000-4000-8000-000000000000.pdf", "../x.pdf", "rtt-readings/x.pdf"]) {
+    const bad = parse("rtt-readings", { rttSubjectId: UUID_A, sequence: "1", title: "Planted", fileKey });
+    assert.deepEqual(failedOn(bad), ["fileKey"], fileKey);
+  }
 
   // The value is rendered as an <a href>; a javascript: URL would run in the
   // session of every teacher who clicks "Open".

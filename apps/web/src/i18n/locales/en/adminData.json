@@ -235,7 +235,14 @@
         "rttSubjectId": "RTT subject",
         "sequence": "Seq",
         "title": "Title",
-        "externalUrl": "Link"
+        "externalUrl": "Link",
+        "fileKey": "PDF file"
+      },
+      "fields": {
+        "fileKey": "PDF file"
+      },
+      "help": {
+        "fileKey": "Upload a PDF here, or leave it empty and give a web link below. A teacher who opens the reading sees the PDF if there is one."
       }
     },
     "observation-cycles": {
@@ -1180,7 +1187,8 @@
     "completionItemOneKind": "Choose exactly one of Phase, Task or Session.",
     "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
     "completionItemRttPhase": "RTT does not record phases per enrolment",
-    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue."
+    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue.",
+    "readingFileKey": "Must be a PDF uploaded with this form"
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."

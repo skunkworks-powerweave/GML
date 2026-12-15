@@ -26,6 +26,7 @@ import { listSubjectAssessments } from "@/lib/rtt/assessments";
 import { attendanceOf, doneItems, resumeModule, type AttendanceStatus } from "@/lib/rtt/progress";
 import { ATTENDED } from "@/lib/rtt/attendance";
 import { teachBackDecisions, type TeachBackDecisionState } from "@/lib/rtt/teach-back";
+import { isReadingFileKey } from "@/lib/rtt/reading-file";
 import { rttScope } from "@/lib/rtt/scope";
 import { webLink } from "@/lib/rtt/links";
 import { launchLabel, statusChip, statusLabel } from "@/lib/scorm/format";
@@ -253,6 +254,8 @@ export default async function RttSubjectPage({
     : `/rtt/subject/${id}#modules`;
 
   // The readings and assessment cards, placed per device below.
+  // An uploaded PDF opens in the viewer (the route checks this subject's scope again); a reading that is only a link opens that.
+  const pdfHref = (r: { id: string; fileKey: string | null }) => (isReadingFileKey(r.fileKey) ? `/rtt/subject/${id}/reading/${r.id}` : null);
   const readingsCard = (
     <article id="readings" className="card card-hi">
       <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
@@ -300,13 +303,12 @@ export default async function RttSubjectPage({
               </span>
               <div style={{ overflowWrap: "anywhere" }}>
                 <div style={{ fontWeight: 500, fontSize: 13 }}>
-                  {r.externalUrl ? (
-                    <a
-                      href={r.externalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: "var(--ink)" }}
-                    >
+                  {pdfHref(r) ? (
+                    <Link href={pdfHref(r)!} style={{ color: "var(--ink)" }}>
+                      {r.title}
+                    </Link>
+                  ) : r.externalUrl ? (
+                    <a href={r.externalUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--ink)" }}>
                       {r.title}
                     </a>
                   ) : (
@@ -314,30 +316,21 @@ export default async function RttSubjectPage({
                   )}
                 </div>
                 <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
-                  {r.externalUrl ? t("common.externalLink") : t("subject.reading")}
+                  {pdfHref(r) ? t("subject.reading") : r.externalUrl ? t("common.externalLink") : t("subject.reading")}
                 </div>
                 <div style={{ marginTop: 6 }}>
                   <ProgressToggle kind="reading" itemId={r.id} isDone={done.readings.has(r.id)} t={t} />
                 </div>
               </div>
-              {r.externalUrl ? (
-                <a
-                  href={r.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-sm"
-                >
+              {pdfHref(r) ? (
+                <Link href={pdfHref(r)!} className="btn btn-sm">
+                  {t("subject.open")}
+                </Link>
+              ) : r.externalUrl ? (
+                <a href={r.externalUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm">
                   {t("subject.open")}
                 </a>
               ) : (
-                // NO "View" BUTTON for a fileKey-only reading. It sent an
-                // rtt_readings id to /repo/resource/[id]/view, which looks
-                // the id up in `resources` -- a different table -- so it
-                // 404'd by construction. The branch could not be reached
-                // honestly anyway: file_key is a MinIO object key and
-                // MinIO is out of the stack, so nothing can set or serve
-                // it. Readings are authored at /admin/data/rtt-readings
-                // as external links, which render "Open" above.
                 <span className="chip">—</span>
               )}
             </div>

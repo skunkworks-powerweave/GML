@@ -383,6 +383,12 @@ const EXPECTED: Row[] = [
     call: () => ({ url: `/api/media/pdf/${ID}`, params: { id: ID } }),
   },
   {
+    file: "api/media/reading/[id]/route.ts",
+    method: "GET",
+    who: LEGACY, // a member has no RTT content; a reading outside the viewer's RTT scope is a 404 (tests/behaviour/rtt-reading-pdf.test.ts)
+    call: () => ({ url: `/api/media/reading/${ID}`, params: { id: ID } }),
+  },
+  {
     // Object-level: the fixture video is a `generic` one nobody submitted, which only an administrator may open.
     // Everyone else gets the 404 of a video that does not exist (authz.ts assertCanAccessVideo).
     file: "api/media/playlist/[id]/route.ts",
