@@ -20,12 +20,13 @@
 
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@gml/db";
-import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
 import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
+import { notWithdrawnSince } from "@/lib/mel/consent-rule";
 import { mayReviewSubmission } from "@/lib/programmes/review";
 import { BUCKETS, storage } from "@/lib/video/storage";
 
@@ -126,8 +127,8 @@ export async function storeConsent(input: {
         .from(ascendParticipants)
         .where(eq(ascendParticipants.id, input.participantId))
         .for("key share"); // i18n-ignore: a Postgres lock strength, never shown
-      const [current] = await tx
-        .select({ id: consentDocuments.id })
+      const currents = await tx
+        .select({ id: consentDocuments.id, programmeId: consentDocuments.programmeId, inForce: sql<boolean>`${notWithdrawnSince("consent_documents")}` })
         .from(consentDocuments)
         .where(
           and(
@@ -138,7 +139,11 @@ export async function storeConsent(input: {
           ),
         )
         .for("update");
-      if (current && !admin) return { ok: false as const, error: "conflict" as const };
+      // A withdrawal ends an ASCEND or general consent for good (lib/mel/consent-rule.ts): such a row no longer blocks her own
+      // new hand-in. It still holds the one-current-consent slot, so the new form supersedes it below. Other programmes: all in force.
+      const mayEnd = (input.programmeId ?? null) === null || input.programmeId === ASCEND_PROGRAMME_ID;
+      if (!admin && currents.some((r) => !mayEnd || r.inForce)) return { ok: false as const, error: "conflict" as const };
+      const current = currents.find((r) => r.programmeId === (input.programmeId ?? null));
       const [file] = await tx
         .insert(files)
         .values({
@@ -395,7 +400,9 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
         status: change,
         updatedAt: now,
         ...(reviewed ? { reviewedAt: now, reviewedByUserId: actor.id, reviewNote: note?.trim().slice(0, 240) || null } : {}),
-        ...(change === "withdrawn" ? { withdrawnAt: now } : {}),
+        // The database's clock, as created_at uses, so "withdrawn after she consented" never compares two machines (lib/mel/consent-rule.ts).
+        // Erasing a received or verified consent ends it the same way a withdrawal does; erasing a rejected or superseded form does not.
+        ...(change === "withdrawn" || (change === "erased" && ["received", "verified"].includes(c.status)) ? { withdrawnAt: sql`now()` } : {}),
         ...(change === "erased" ? { erasedAt: now, erasedByUserId: actor.id } : {}),
       })
       .where(eq(consentDocuments.id, consentId));

@@ -30,7 +30,7 @@
 // Personal data stays out of audit rows: ids, the form version and its hash only.
 
 import "server-only";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   ASCEND_PROGRAMME_ID,
   ascendConsentSubmissions,
@@ -97,8 +97,8 @@ export async function submitDigitalConsent(db: Db, actor: Actor, raw: unknown): 
         .for("share");
       if (!enrolment) throw new Refused("not_enrolled");
 
-      const [current] = await tx
-        .select({ id: consentDocuments.id })
+      const currents = await tx
+        .select({ id: consentDocuments.id, programmeId: consentDocuments.programmeId, inForce: sql<boolean>`${notWithdrawnSince("consent_documents")}` })
         .from(consentDocuments)
         .where(
           and(
@@ -106,12 +106,14 @@ export async function submitDigitalConsent(db: Db, actor: Actor, raw: unknown): 
             // the programme's own, or a general one (programme NULL), as consents() reads them
             or(eq(consentDocuments.programmeId, ASCEND_PROGRAMME_ID), isNull(consentDocuments.programmeId)),
             inArray(consentDocuments.status, ["received", "verified"]),
-            // one withdrawn since is no longer in force, so she may consent anew (consent-rule.ts)
-            notWithdrawnSince("consent_documents"),
           ),
         )
         .for("update");
-      if (current) throw new Refused("conflict");
+      // One a later withdrawal has ended is no longer in force, so she may consent anew (consent-rule.ts). It still holds the
+      // one-current-consent slot of her ASCEND consent, so the new one supersedes it.
+      if (currents.some((r) => r.inForce)) throw new Refused("conflict");
+      const ended = currents.find((r) => r.programmeId === ASCEND_PROGRAMME_ID);
+      if (ended) await tx.update(consentDocuments).set({ status: "superseded", updatedAt: new Date() }).where(eq(consentDocuments.id, ended.id));
 
       const [consent] = await tx
         .insert(consentDocuments)
@@ -121,6 +123,7 @@ export async function submitDigitalConsent(db: Db, actor: Actor, raw: unknown): 
           fileId: null,
           source: "digital",
           status: "received",
+          supersedesId: ended?.id ?? null,
           uploadedByUserId: actor.id,
         })
         .returning({ id: consentDocuments.id });

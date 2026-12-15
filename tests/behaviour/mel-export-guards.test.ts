@@ -52,7 +52,7 @@ test("the export refuses an unrecognised filter with 400 and serves nothing, wri
       const get = (qs: string) => mod.GET(new Request(`http://x/api/admin/programmes/mel/export${qs}`));
       const audits = async () => Number((await c.query(`SELECT count(*) FROM audit_log WHERE action = 'mel.export' AND user_id = $1`, [admin])).rows[0].count);
 
-      for (const qs of ["?cohort=garbage", "?district=1", "?zone=%00", "?consent=everything", "?baseline=done", "?endline=VERIFIED", `?cohort=${x.cohort}&consent=nope`, `?cohort=${x.cohort}&cohort=${x.cohort}`, "?set=tracking&cohort=garbage"]) {
+      for (const qs of ["?cohort=garbage", "?district=1", "?zone=%00", "?consent=everything", "?baseline=done", "?endline=VERIFIED", `?cohort=${x.cohort}&consent=nope`, `?cohort=${x.cohort}&cohort=${x.cohort}`, "?set=tracking&cohort=garbage", "?Cohort=" + UUID, "?cohort_id=" + UUID, "?consent=verified&extra=1"]) {
         const res = await get(qs);
         assert.equal(res.status, 400, qs);
         const body = await res.json();

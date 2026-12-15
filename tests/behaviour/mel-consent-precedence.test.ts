@@ -14,7 +14,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { needsDatabase, withClient } from "./_harness.js";
-import { stubSupabaseServer } from "./_ui.js";
+import { createRequire } from "node:module";
+import { stubSupabaseServer, request } from "./_ui.js";
+import { startFakeStorage } from "./_storage.js";
 import { closeAppDb } from "./_server-actions.js";
 import { appDb } from "./_review-world.js";
 import { melWorld, type Person } from "./_mel-world.js";
@@ -24,6 +26,9 @@ const skip = needsDatabase();
 after(async () => {
   if (!skip) await closeAppDb();
 });
+const webRequire = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+const { createClient } = webRequire("@supabase/supabase-js") as typeof import("@supabase/supabase-js");
+const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1");
 const ASCEND = "00000000-0000-0000-0000-000000000102";
 const survey = () => import("../../apps/web/src/lib/mel/survey.ts");
 const dash = () => import("../../apps/web/src/lib/mel/dashboard.ts");
@@ -33,15 +38,28 @@ const BASE = Date.parse("2026-11-01T10:00:00Z");
 const at = (minutes: number) => new Date(BASE + minutes * 60_000).toISOString();
 const NO_FILTER = { cohortId: null, districtId: null, zoneId: null, consent: null, baseline: null, endline: null };
 
-type Given = { status: "received" | "verified" | "withdrawn" | "erased"; programme: string | null; created: number; ended?: number };
+type Given = {
+  status: "received" | "verified" | "rejected" | "superseded" | "withdrawn" | "erased";
+  programme: string | null;
+  created: number;
+  ended?: number;
+  /** For "erased": the status it was erased FROM; changeConsent stamps withdrawn_at only for received and verified. */
+  from?: "received" | "verified" | "rejected" | "superseded";
+};
 
 /** Give `p` the consent rows in `rows`, oldest first, with the stated times. */
 async function give(x: Awaited<ReturnType<typeof melWorld>>, p: Person, rows: Given[]) {
   for (const r of rows) {
-    const id = await x.consent(p, r.status === "erased" ? "received" : r.status, r.programme);
+    const id = await x.consent(p, r.status === "erased" ? "received" : r.status === "superseded" ? "received" : r.status, r.programme);
     await x.c.query(`UPDATE consent_documents SET created_at = $2, reviewed_at = CASE WHEN status = 'verified' THEN $2 ELSE reviewed_at END WHERE id = $1`, [id, at(r.created)]);
     if (r.status === "withdrawn") await x.c.query(`UPDATE consent_documents SET withdrawn_at = $2 WHERE id = $1`, [id, at(r.ended ?? r.created + 1)]);
-    if (r.status === "erased") await x.c.query(`UPDATE consent_documents SET status = 'erased', erased_at = $2 WHERE id = $1`, [id, at(r.ended ?? r.created + 1)]);
+    if (r.status === "superseded") await x.c.query(`UPDATE consent_documents SET status = 'superseded' WHERE id = $1`, [id]);
+    if (r.status === "erased") {
+      const from = r.from ?? "verified";
+      // Erased as changeConsent leaves it: withdrawn_at is stamped when the form was received or verified.
+      const stamp = from === "received" || from === "verified" ? at(r.ended ?? r.created + 1) : null;
+      await x.c.query(`UPDATE consent_documents SET status = 'erased', erased_at = $2, withdrawn_at = $3 WHERE id = $1`, [id, at(r.ended ?? r.created + 1), stamp]);
+    }
   }
 }
 
@@ -82,6 +100,9 @@ test("one rule everywhere: a withdrawal or erasure of ASCEND consent, hers or ge
         { name: "ASCEND withdrawn, then a general one", rows: [{ status: "withdrawn", programme: ASCEND, created: 10, ended: 20 }, { status: "verified", programme: null, created: 30 }], want: { ...COUNTS, state: "verified", task: "verified" } },
         // The tie goes to the withdrawal.
         { name: "withdrawn at the very moment the consent was created", rows: [{ status: "verified", programme: null, created: 20 }, { status: "withdrawn", programme: ASCEND, created: 5, ended: 20 }], want: { ...EXCLUDED, state: "withdrawn", task: "none" } },
+        // Erasing a form that was only ever rejected or superseded is housekeeping: her newer consent stands.
+        { name: "newer consent, older rejected form erased later", rows: [{ status: "verified", programme: ASCEND, created: 10 }, { status: "erased", from: "rejected", programme: null, created: 0, ended: 40 }], want: { ...COUNTS, state: "verified", task: "verified" } },
+        { name: "newer consent, older superseded form erased later", rows: [{ status: "erased", from: "superseded", programme: ASCEND, created: 0, ended: 40 }, { status: "verified", programme: ASCEND, created: 10 }], want: { ...COUNTS, state: "verified", task: "verified" } },
         // Nothing withdrawn: the old behaviour stands.
         { name: "general verified only", rows: [{ status: "verified", programme: null, created: 0 }], want: { ...COUNTS, state: "verified", task: "verified" } },
         { name: "ASCEND received only", rows: [{ status: "received", programme: ASCEND, created: 0 }], want: { ...COUNTS, state: "received", task: "received" } },
@@ -140,6 +161,107 @@ test("after withdrawing from ASCEND with a general consent still on file, she ma
       assert.equal(got.state, "received");
       assert.equal(got.gate, "open");
     } finally {
+      await x.finish();
+    }
+  });
+});
+
+test("a consent a withdrawal has ended is retired, not blocking, when she consents again by form or by upload", { skip }, async () => {
+  const lib = await consentLib();
+  const { storeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  await withClient(async (c) => {
+    const x = await melWorld(c, "mel-cp3");
+    const storage = await startFakeStorage();
+    const participants: string[] = [];
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const statuses = async (p: Person) => (await c.query(`SELECT status, programme_id, supersedes_id, id FROM consent_documents WHERE participant_id = $1 ORDER BY created_at, id`, [p.participant])).rows;
+      // Her ASCEND consent is dead: a general one was withdrawn after it. The ASCEND row still holds the one-current slot.
+      const dead = async (name: string) => {
+        const p = await x.person(name);
+        participants.push(p.participant);
+        await give(x, p, [{ status: "verified", programme: ASCEND, created: 0 }, { status: "withdrawn", programme: null, created: 5, ended: 20 }]);
+        return p;
+      };
+      const formFor = (name: string) => ({
+        partA: { fullName: `Dolma ${name} ${x.t}`, designation: "Principal", zone: "Leh", institution: "GHS Leh", qualification: "M.Ed", totalExperienceYears: "20", timeInCurrent: { years: "3", months: "4" }, previousTraining: { attended: false, details: "" }, mobile: "+91 98765 43210", email: `dolma.${name}.${x.t}@example.test` },
+        commitments: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i + 1), true])),
+        partC: true,
+        declaration: true,
+        signerName: `Dolma ${name} ${x.t}`,
+        place: "Leh",
+      });
+
+      // By the digital form: accepted, the dead row is superseded and the new one points at it.
+      const a = await dead("viaform");
+      const res = await lib.submitDigitalConsent(appDb(), { id: a.user, role: "member" }, formFor("viaform"));
+      assert.equal((res as { ok?: boolean }).ok, true, JSON.stringify(res));
+      const rowsA = await statuses(a);
+      const old = rowsA.find((r) => r.status === "superseded")!;
+      const fresh = rowsA.find((r) => r.status === "received")!;
+      assert.ok(old && fresh, JSON.stringify(rowsA.map((r) => r.status)));
+      assert.equal(fresh.supersedes_id, old.id);
+      assert.ok(rowsA.some((r) => r.status === "withdrawn"), "the withdrawal itself is untouched");
+
+      // By her own upload (the paper path): the same.
+      const b = await dead("viaupload");
+      const up = await storeConsent({ actor: { id: b.user, role: "member" }, participantId: b.participant, programmeId: ASCEND, bytes: PDF, filename: "again.pdf" });
+      assert.equal(up.ok, true, JSON.stringify(up));
+      const rowsB = await statuses(b);
+      assert.deepEqual(rowsB.map((r) => r.status).sort(), ["received", "superseded", "withdrawn"]);
+
+      // A consent that IS in force still blocks both, as before.
+      const live = await x.person("live");
+      participants.push(live.participant);
+      await give(x, live, [{ status: "verified", programme: ASCEND, created: 0 }]);
+      assert.deepEqual(await lib.submitDigitalConsent(appDb(), { id: live.user, role: "member" }, formFor("live")), { ok: false, error: "conflict" });
+      const upLive = await storeConsent({ actor: { id: live.user, role: "member" }, participantId: live.participant, programmeId: ASCEND, bytes: PDF, filename: "again.pdf" });
+      assert.deepEqual(upLive, { ok: false, error: "conflict" });
+      const general = await x.person("general");
+      participants.push(general.participant);
+      await give(x, general, [{ status: "verified", programme: null, created: 0 }]);
+      assert.deepEqual(await storeConsent({ actor: { id: general.user, role: "member" }, participantId: general.participant, programmeId: ASCEND, bytes: PDF, filename: "again.pdf" }), { ok: false, error: "conflict" }, "a live general consent blocks her own ASCEND hand-in, as before");
+    } finally {
+      request.supabaseAdmin = undefined;
+      await storage.close();
+      await x.finish();
+      for (const p of participants) await c.query(`DELETE FROM files WHERE object_key LIKE $1`, [`consent/${p}/%`]).catch(() => undefined);
+    }
+  });
+});
+
+test("erasing a consent that was received or verified stamps the withdrawal; erasing a rejected or superseded form does not", { skip }, async () => {
+  const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+  await withClient(async (c) => {
+    const x = await melWorld(c, "mel-cp4");
+    const storage = await startFakeStorage();
+    try {
+      request.supabaseAdmin = createClient(storage.url, "service-role-test-key", { auth: { persistSession: false, autoRefreshToken: false } });
+      const sa = { id: await x.f.user("super_admin", "sa"), role: "super_admin" };
+      const p = await x.person("erased");
+      const ids: Record<string, string> = {};
+      for (const [k, status] of [["verified", "verified"], ["rejected", "rejected"], ["superseded", "superseded"], ["received", "received"]] as const) {
+        // One consent per programme slot is enough for the check: use a distinct participant each time.
+        const q = await x.person(`e-${k}`);
+        ids[k] = await x.consent(q, status === "superseded" ? "received" : status, ASCEND);
+        if (status === "superseded") await c.query(`UPDATE consent_documents SET status = 'superseded' WHERE id = $1`, [ids[k]]);
+      }
+      void p;
+      for (const k of Object.keys(ids)) assert.deepEqual(await changeConsent(sa as never, ids[k]!, "erased", null), { ok: true }, k);
+      const stamp = async (id: string) => (await c.query(`SELECT status, withdrawn_at IS NOT NULL AS withdrawn, erased_at IS NOT NULL AS erased FROM consent_documents WHERE id = $1`, [id])).rows[0];
+      assert.deepEqual(await stamp(ids.verified!), { status: "erased", withdrawn: true, erased: true });
+      assert.deepEqual(await stamp(ids.received!), { status: "erased", withdrawn: true, erased: true });
+      assert.deepEqual(await stamp(ids.rejected!), { status: "erased", withdrawn: false, erased: true });
+      assert.deepEqual(await stamp(ids.superseded!), { status: "erased", withdrawn: false, erased: true });
+      // A withdrawn one that is later erased keeps its date.
+      const w = await x.person("withdrawnthenerased");
+      const wid = await x.consent(w, "withdrawn", ASCEND);
+      const before = (await c.query(`SELECT withdrawn_at FROM consent_documents WHERE id = $1`, [wid])).rows[0].withdrawn_at as Date;
+      assert.deepEqual(await changeConsent(sa as never, wid, "erased", null), { ok: true });
+      assert.equal(((await c.query(`SELECT withdrawn_at FROM consent_documents WHERE id = $1`, [wid])).rows[0].withdrawn_at as Date).getTime(), before.getTime());
+    } finally {
+      request.supabaseAdmin = undefined;
+      await storage.close();
       await x.finish();
     }
   });

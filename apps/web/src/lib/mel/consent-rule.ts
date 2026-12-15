@@ -5,10 +5,20 @@
 // ── THE RULE ─────────────────────────────────────────────────────────────────
 //
 // A received or verified consent counts unless the participant withdrew her
-// ASCEND consent -- or it was erased -- at or after that consent was created. A
-// withdrawal or erasure applies whether it was recorded on her ASCEND consent
-// or on a general one (programme NULL). A consent created AFTER the withdrawal
-// counts again: she consented anew. The tie goes to the withdrawal.
+// ASCEND consent at or after that consent was created. A withdrawal applies
+// whether it was recorded on her ASCEND consent or on a general one (programme
+// NULL). A consent created AFTER the withdrawal counts again: she consented
+// anew. The tie goes to the withdrawal.
+//
+// "Withdrawn" is the row's withdrawn_at, whatever its status now: changeConsent
+// (lib/documents.ts) stamps it when a consent is withdrawn AND when a received or
+// verified one is erased, so a later erasure of the same row keeps its date. The
+// erasure of a form that was rejected or superseded is housekeeping, not a
+// withdrawal, and leaves her newer consent alone.
+//
+// shortcut: an erased row from before that stamp was added has no withdrawn_at and
+// is not read as a withdrawal; upgrade by a one-off backfill if production holds
+// such a row beside an older live consent.
 //
 // WHY. Every reader used to say "any verified consent wins", so an older
 // verified GENERAL consent kept her answers in the averages and the export, and
@@ -33,5 +43,5 @@ export function notWithdrawnSince(alias: string): SQL {
      WHERE w.participant_id = ${c}.participant_id
        AND (w.programme_id = ${ASCEND_PROGRAMME_ID}::uuid OR w.programme_id IS NULL)
        AND w.status IN ('withdrawn', 'erased')
-       AND coalesce(w.withdrawn_at, w.erased_at) >= ${c}.created_at)`;
+       AND w.withdrawn_at >= ${c}.created_at)`;
 }

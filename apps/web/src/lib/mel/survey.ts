@@ -117,15 +117,17 @@ function windowBlock(w: Awaited<ReturnType<typeof windowOf>>): SurveyBlock | nul
 async function currentConsent(db: DbOrTx, participantId: string, lock: boolean): Promise<"verified" | "received" | null> {
   const rows = await rowsOf(
     db,
-    sql`SELECT c.status FROM consent_documents c
+    // Every received or verified row is read (and locked), in force or not: a withdrawal of one the rule has already set aside
+    // must still wait for this transaction, or it could land between the gate and the answer.
+    sql`SELECT c.status, ${notWithdrawnSince("c")} AS in_force FROM consent_documents c
         WHERE c.participant_id = ${participantId}::uuid
           AND (c.programme_id = ${ASCEND_PROGRAMME_ID}::uuid OR c.programme_id IS NULL)
           AND c.status IN ('received', 'verified')
-          AND ${notWithdrawnSince("c")}
         ${lock ? sql`FOR SHARE` : sql``}`,
   );
-  if (rows.some((r) => r.status === "verified")) return "verified";
-  return rows.length ? "received" : null;
+  const live = rows.filter((r) => r.in_force === true);
+  if (live.some((r) => r.status === "verified")) return "verified";
+  return live.length ? "received" : null;
 }
 const consentMeets = (have: "verified" | "received" | null, need: ConsentRequirement) => (need === "verified" ? have === "verified" : have !== null);
 

@@ -27,6 +27,7 @@ import { csvDownload } from "@/lib/teaching/csv";
 
 export const dynamic = "force-dynamic";
 
+const FILTER_KEYS = ["cohort", "district", "zone", "consent", "baseline", "endline"];
 const RESPONSE_FIELDS = ["participant_ref", "participant_name", "cohort", "district", "zone", "questionnaire", "version", "submitted_at", ...QUESTION_IDS];
 const TRACKING_FIELDS = ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at"];
 
@@ -37,8 +38,12 @@ export async function GET(req: Request) {
   if (limited) return limited;
   const q = new URL(req.url).searchParams;
   // A filter value it does not recognise is refused, never read as "everything" (melFilterStrict).
+  // A parameter name it does not know (a mistyped "Cohort=", "cohort_id=") would be ignored and export everyone: refuse that too.
   const raw: Record<string, string | string[]> = {};
-  for (const k of new Set(q.keys())) raw[k] = q.getAll(k).length > 1 ? q.getAll(k) : q.get(k)!;
+  for (const k of new Set(q.keys())) {
+    if (k !== "set" && !FILTER_KEYS.includes(k)) return NextResponse.json({ error: "invalid_filter", param: "unknown" }, { status: 400 });
+    raw[k] = q.getAll(k).length > 1 ? q.getAll(k) : q.get(k)!;
+  }
   const parsed = melFilterStrict(raw);
   if (!parsed.ok) return NextResponse.json({ error: "invalid_filter", param: parsed.param }, { status: 400 });
   const filter = parsed.filter;
