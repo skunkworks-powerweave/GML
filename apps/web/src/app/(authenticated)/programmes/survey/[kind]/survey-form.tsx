@@ -61,7 +61,7 @@ export function SurveyForm({ kind, initial }: Props) {
           <span data-progress>{t("progress", { current: Math.min(step + 1, SECTIONS.length), total: SECTIONS.length })}</span>
           <span data-answered>{t("answered", { count: answered, total: QUESTION_COUNT })}</span>
         </div>
-        <div role="progressbar" aria-valuemin={0} aria-valuemax={QUESTION_COUNT} aria-valuenow={answered} style={{ height: 6, background: "var(--line)", borderRadius: 3 }}>
+        <div role="progressbar" aria-label={t("answered", { count: answered, total: QUESTION_COUNT })} aria-valuemin={0} aria-valuemax={QUESTION_COUNT} aria-valuenow={answered} style={{ height: 6, background: "var(--line)", borderRadius: 3 }}>
           <div style={{ height: 6, width: `${(answered * 100) / QUESTION_COUNT}%`, background: "var(--lichen)", borderRadius: 3 }} />
         </div>
       </div>

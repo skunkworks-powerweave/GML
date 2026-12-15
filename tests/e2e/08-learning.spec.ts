@@ -282,8 +282,8 @@ test("teacher: the observation timeline expands, collapses and works from the ke
 
 test("teacher: a reading's PDF opens in the viewer and streams as a PDF; others are refused", async ({ page }, info) => {
   await signIn(page, "tsering");
-  await page.goto("/dashboard");
-  await page.locator('a[href*="/rtt/subject/"]').first().click();
+  await page.goto("/rtt");
+  await page.getByRole("link", { name: /Reading comprehension/ }).first().click(); // the subject the seeded reading belongs to
   const link = page.getByRole("link", { name: "A short guide to reading aloud (PDF)" }).first();
   await expect(link).toBeVisible();
   const href = (await link.getAttribute("href"))!;
@@ -388,8 +388,8 @@ test("accessibility: My record (with and without observation), the timeline, a r
   await page.goto("/observation");
   await page.getByRole("link", { name: /OBS-LX-001/ }).first().click();
   await axeScan(page, info, "observation-cycle-timeline");
-  await page.goto("/dashboard");
-  await page.locator('a[href*="/rtt/subject/"]').first().click();
+  await page.goto("/rtt");
+  await page.getByRole("link", { name: /Reading comprehension/ }).first().click();
   await page.getByRole("link", { name: "A short guide to reading aloud (PDF)" }).first().click();
   await axeScan(page, info, "reading-viewer");
   await page.goto("/dashboard");

@@ -397,6 +397,9 @@ test("pages and actions: nothing pre-selected, no author notes, the same gate as
       await x.consent(me);
       out = await render_("baseline");
       assert.ok(out.includes("data-survey-form"));
+      // The progress bar has a name a screen reader can say (axe aria-progressbar-name): the visible "answered" text.
+      const bar = openingTags(out, "div").find((tg) => attr(tg, "role") === "progressbar");
+      assert.ok(bar && (attr(bar, "aria-label") ?? "").length > 0, "the questionnaire's progress bar is named");
       const radios = openingTags(out, "input").filter((tg) => attr(tg, "type") === "radio");
       assert.equal(radios.length, SECTIONS[0]!.questions.length * 5, "the first section only: each question with five options");
       assert.equal(radios.filter((tg) => /\bchecked\b/.test(tg)).length, 0, "nothing is pre-selected");

@@ -274,7 +274,8 @@ test.describe.serial("RTT journeys", () => {
     await signIn(page, "anjali");
     await unlockSection(page, "mentorship", "/mentorship");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pairings");
-    const pairings = page.locator('a[href^="/mentorship/"]');
+    // A pairing row, not the list's own "Mentees needing attention" link (/mentorship/attention).
+    const pairings = page.locator('a[href^="/mentorship/"]:not([href="/mentorship/attention"])');
     await expect(pairings).toHaveCount(5);
     await expect(pairings.filter({ hasText: "Tsering Dolma" })).toHaveCount(1);
     await expect(pairings.filter({ hasText: "Rinchen Angmo" })).toContainText("review");
@@ -412,7 +413,7 @@ test.describe.serial("RTT journeys", () => {
     expect(await navHrefs(page)).toEqual(expect.arrayContaining(["/mentorship", "/training"]));
     await unlockSection(page, "mentorship", "/mentorship");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pairings");
-    await expect(page.locator('a[href^="/mentorship/"]')).toHaveCount(5);
+    await expect(page.locator('a[href^="/mentorship/"]:not([href="/mentorship/attention"])')).toHaveCount(5);
 
     await page.goto("/training");
     await expect(page.locator("li[data-session-id]")).toHaveCount(1);
