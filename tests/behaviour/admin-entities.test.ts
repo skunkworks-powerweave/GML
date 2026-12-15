@@ -239,9 +239,11 @@ test("a lesson row parses, and hangs off a module", () => {
   const r = parse("rtt-lessons", { rttModuleId: UUID_A, sequence: "2", title: "Modelling", bodyMd: "Read the text aloud first." });
   assert.ok(r.success, JSON.stringify(r.success ? null : r.error.issues));
   assert.deepEqual(failedOn(parse("rtt-lessons", { title: "Orphan" })).sort(), ["rttModuleId", "sequence"]);
-  // video_id "lands with spec 036" and has no FK today: a free-text uuid box
-  // would store ids that point at nothing.
-  assert.ok(!ADMIN_ENTITIES["rtt-lessons"]!.formFields.includes("videoId"));
+  // video_id has no FK, so the form takes it as an id that validate() checks against an
+  // administrator's generic video (tests/behaviour/rtt-lesson-video.test.ts); it is optional.
+  assert.ok(ADMIN_ENTITIES["rtt-lessons"]!.formFields.includes("videoId"));
+  assert.ok(parse("rtt-lessons", { rttModuleId: UUID_A, sequence: "3", title: "No video" }).success);
+  assert.deepEqual(failedOn(parse("rtt-lessons", { rttModuleId: UUID_A, sequence: "3", title: "Bad id", videoId: "not-a-uuid" })), ["videoId"]);
 });
 
 test("a reading is a PDF or an external link -- the form cannot author a 404 button", () => {
@@ -288,4 +290,12 @@ test("a reading is a PDF or an external link -- the form cannot author a 404 but
     externalUrl: "javascript:alert(document.cookie)",
   });
   assert.deepEqual(failedOn(script), ["externalUrl"]);
+});
+
+test("a resource cannot name a reading's PDF: that would republish it past the subject's scope", () => {
+  const base = { name: "Handbook", kind: "Handbook", active: "true" };
+  const own = parse("resources", { ...base, fileKey: "resources/6f1e1c9a-0000-4000-8000-000000000000.pdf" });
+  assert.ok(own.success, JSON.stringify(own.success ? null : own.error.issues));
+  const planted = parse("resources", { ...base, fileKey: "rtt-readings/6f1e1c9a-0000-4000-8000-000000000000.pdf" });
+  assert.deepEqual(failedOn(planted), ["fileKey"]);
 });

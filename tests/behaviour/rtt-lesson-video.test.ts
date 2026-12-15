@@ -37,7 +37,12 @@ type W = Awaited<ReturnType<typeof rttWorld>>;
 
 function videos(w: W) {
   const fileIds: string[] = [];
-  const make = async (contextType: string, status: "ready" | "queued" | "transcoding" = "queued", contextId: string | null = null) => {
+  const make = async (
+    contextType: string,
+    status: "ready" | "queued" | "transcoding" = "queued",
+    contextId: string | null = null,
+    by: { uploader?: string; source?: string } = {},
+  ) => {
     const fileId = (
       await w.c.query(`INSERT INTO files (bucket, object_key, mime_type, kind, status) VALUES ('videos-original', $1, 'video/mp4', 'video_original', 'stored') RETURNING id`, [`test/${w.T}/${contextType}/${fileIds.length}`])
     ).rows[0].id as string;
@@ -45,8 +50,8 @@ function videos(w: W) {
     return (
       await w.c.query(
         `INSERT INTO video_submissions (file_id, source, status, context_type, context_id, submitted_by_user_id, hls_master_key, verified_at)
-         VALUES ($1, 'direct', $2::video_status, $3, $4, $5, CASE WHEN $2 = 'ready' THEN 'hls/test/index.m3u8' END, CASE WHEN $2 = 'ready' THEN now() END) RETURNING id`,
-        [fileId, status, contextType, contextId, w.admin.id],
+         VALUES ($1, $6::video_source, $2::video_status, $3, $4, $5, CASE WHEN $2 = 'ready' THEN 'hls/test/index.m3u8' END, CASE WHEN $2 = 'ready' THEN now() END) RETURNING id`,
+        [fileId, status, contextType, contextId, by.uploader ?? w.admin.id, by.source ?? "direct"],
       )
     ).rows[0].id as string;
   };
@@ -79,11 +84,13 @@ test("the lessons form: only a generic video may be attached; an unrelated edit 
     const generic = await v.make("generic");
     const meeting = await v.make("mentor_meeting");
     const teachBack = await v.make("teach_back");
+    const teachersOwn = await v.make("generic", "queued", null, { uploader: w.teacher.id });
+    const fromWhatsapp = await v.make("generic", "queued", null, { source: "whatsapp" });
     signIn({ id: w.admin.id, role: "programme_admin" });
     const base = { entitySlug: "rtt-lessons", rttModuleId: m, sequence: "1" };
     const ok = (await createRowAction(undefined, form({ ...base, title: `With video ${w.T}`, videoId: generic }))) as { ok?: boolean };
     assert.equal(ok.ok, true, JSON.stringify(ok));
-    for (const [label, id] of [["mentor meeting", meeting], ["teach-back", teachBack], ["no such video", "11111111-2222-4333-8444-555555555555"]] as const) {
+    for (const [label, id] of [["mentor meeting", meeting], ["teach-back", teachBack], ["a teacher's own general upload", teachersOwn], ["an unmatched WhatsApp clip", fromWhatsapp], ["no such video", "11111111-2222-4333-8444-555555555555"]] as const) {
       const r = (await createRowAction(undefined, form({ ...base, sequence: "2", title: `Bad ${label} ${w.T}`, videoId: id }))) as { ok?: boolean; fieldErrors?: Record<string, unknown> };
       assert.notEqual(r.ok, true, `${label} is refused`);
     }
@@ -124,17 +131,22 @@ test("playlist and event routes: a lesson in scope opens its generic video for a
     const pointedAtMeeting = await v.make("mentor_meeting");
     const pointedAtCycle = await v.make("observation_cycle");
     const pointedAtTeachBack = await v.make("teach_back");
+    // Someone else's private upload (not the viewing teacher's own, which she may always open).
+    const teachersOwn = await v.make("generic", "queued", null, { uploader: w.mentor.id });
+    const fromWhatsapp = await v.make("generic", "queued", null, { source: "whatsapp" });
     const lessonOk = await lesson(mine, inScope);
     await lesson(theirs, otherZone);
     await lesson(retired, inactive);
     await lesson(mine, pointedAtMeeting);
     await lesson(mine, pointedAtCycle);
     await lesson(mine, pointedAtTeachBack);
+    await lesson(mine, teachersOwn);
+    await lesson(mine, fromWhatsapp);
 
     const teacher = { id: w.teacher.id, role: "teacher", name: w.teacher.name, email: w.teacher.email };
     assert.equal(await statusOf(teacher, inScope), 409, "in scope: access passes, stops only because it is not transcoded");
     assert.notEqual(await statusOf(teacher, inScope, "event"), 404, "a play event is accepted for a lesson video");
-    for (const [label, id] of [["another zone", otherZone], ["inactive subject", inactive], ["attached to nothing", unattached], ["mentor meeting", pointedAtMeeting], ["observation clip", pointedAtCycle], ["teach-back", pointedAtTeachBack]] as const) {
+    for (const [label, id] of [["another zone", otherZone], ["inactive subject", inactive], ["attached to nothing", unattached], ["mentor meeting", pointedAtMeeting], ["observation clip", pointedAtCycle], ["teach-back", pointedAtTeachBack], ["a non-admin's general upload", teachersOwn], ["an unmatched WhatsApp clip", fromWhatsapp]] as const) {
       assert.equal(await statusOf(teacher, id), 404, `${label}: the 404 of a video that does not exist`);
       assert.equal(await statusOf(teacher, id, "event"), 404, `${label}: events too`);
     }
@@ -171,6 +183,9 @@ test("the lesson page: plays a ready video, says so while processing, and never 
     const readyVideo = await v.make("generic", "ready");
     const busyVideo = await v.make("generic", "transcoding");
     const meeting = await v.make("mentor_meeting", "ready");
+    const privateGeneric = await v.make("generic", "ready", null, { uploader: w.teacher.id });
+    const clip = await w.lesson(m, 5, `Clip ${w.T}`);
+    await link(clip, privateGeneric);
     await link(ready, readyVideo);
     await link(busy, busyVideo);
     await link(sneaky, meeting);
@@ -198,6 +213,9 @@ test("the lesson page: plays a ready video, says so while processing, and never 
 
     const refused = await open(teacher, sneaky);
     assert.doesNotMatch(refused, /<video/, "a mentorship recording is never played from a lesson");
+
+    const privateOne = await open(teacher, clip);
+    assert.doesNotMatch(privateOne, /<video/, "a video a teacher uploaded for herself is never played from a lesson");
 
     const none = await open(teacher, plain);
     assert.doesNotMatch(none, /data-lesson-video/);

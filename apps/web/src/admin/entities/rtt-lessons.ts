@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { rttLessons, videoSubmissions } from "@gml/db/schema";
+import { rttLessons } from "@gml/db/schema";
+import { lessonVideoRow } from "../../lib/rtt/lesson-video";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { neverDeletedWithProgress } from "./rtt-progress-guard";
 
@@ -12,11 +12,12 @@ import { neverDeletedWithProgress } from "./rtt-progress-guard";
 // lessons (a native <details> disclosure, no client JavaScript), and this is
 // the table they are authored in.
 //
-// `videoId` is the lesson's video: the id of a `generic` video an administrator uploaded through the
-// existing pipeline (/uploads, context "general"). It has no foreign key, so `validate` checks that it
-// names a generic video -- never a mentorship recording, an observation clip or a teach-back, which
-// every teacher would otherwise be shown. Teachers play it on the lesson page and nowhere else
-// (lib/rtt/lesson-video.ts); the playlist route re-checks every request.
+// `videoId` is the lesson's video: the id of a `generic` video an ADMINISTRATOR uploaded through the
+// existing pipeline (/uploads, context "general"), not one that came from WhatsApp. It has no foreign
+// key, so `validate` checks it (lib/rtt/lesson-video.ts) -- never a mentorship recording, an observation
+// clip, a teach-back, a teacher's private upload or an unmatched WhatsApp clip, which every teacher would
+// otherwise be shown. Teachers play it on the lesson page and nowhere else; the playlist route re-checks
+// every request.
 //
 // Test: tests/behaviour/admin-entities.test.ts.
 async function lessonVideoRule(
@@ -27,8 +28,7 @@ async function lessonVideoRule(
   const id = typeof row.videoId === "string" ? row.videoId : null;
   // Judge only a video being attached or changed: one stored long ago must not block an unrelated edit.
   if (!id || id === (before?.videoId ?? null)) return null;
-  const [video] = await db.select({ contextType: videoSubmissions.contextType }).from(videoSubmissions).where(eq(videoSubmissions.id, id)).limit(1);
-  return video?.contextType === "generic" ? null : { videoId: { key: "validation.lessonVideo" } };
+  return (await lessonVideoRow(db, id)) ? null : { videoId: { key: "validation.lessonVideo" } };
 }
 
 export const rttLessonsEntity: AdminEntity = {

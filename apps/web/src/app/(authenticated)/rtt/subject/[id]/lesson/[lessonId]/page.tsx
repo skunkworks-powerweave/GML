@@ -21,13 +21,14 @@ import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { rttSubjects, videoSubmissions } from "@gml/db/schema";
+import { rttSubjects } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { HlsPlayer } from "@/components/video/HlsPlayer";
 import { RefreshWhileProcessing } from "@/components/video/RefreshWhileProcessing";
 import { uuidOrNotFound } from "@/lib/ids";
 import { lessonNeighbours, moduleCounts, subjectLessons } from "@/lib/learning/progress";
+import { lessonVideoRow } from "@/lib/rtt/lesson-video";
 import { doneItems } from "@/lib/rtt/progress";
 import { rttScope } from "@/lib/rtt/scope";
 import { isVideoProcessing } from "@/lib/video/labels";
@@ -68,15 +69,9 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
   const isDone = done.lessons.has(lesson.id);
   const href = (id: string) => `/rtt/subject/${subjectId}/lesson/${id}`;
 
-  // Its video, if one is attached: only a `generic` one (the same rule lessonVideoAccess applies to the
-  // playlist), so a link to any other kind of recording shows as "not available", never plays.
-  const [video] = lesson.videoId
-    ? await db
-        .select({ id: videoSubmissions.id, status: videoSubmissions.status, hlsMasterKey: videoSubmissions.hlsMasterKey, posterKey: videoSubmissions.posterKey })
-        .from(videoSubmissions)
-        .where(and(eq(videoSubmissions.id, lesson.videoId), eq(videoSubmissions.contextType, "generic")))
-        .limit(1)
-    : [];
+  // Its video, if one is attached and fit to be a lesson's (the rule lessonVideoAccess applies to the
+  // playlist): a link to any other kind of recording shows as "not available" and never plays.
+  const video = lesson.videoId ? await lessonVideoRow(db, lesson.videoId) : null;
   const playable = Boolean(video && video.status === "ready" && video.hlsMasterKey);
   const poster = playable && video!.posterKey ? (await signPosterUrls([video!.posterKey])).get(video!.posterKey) : undefined;
   const tv = await getTranslations("video");

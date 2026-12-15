@@ -1194,7 +1194,8 @@
     "completionItemRttPhase": "RTT does not record phases per enrolment",
     "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue.",
     "readingFileKey": "Must be a PDF uploaded with this form",
-    "lessonVideo": "Must be the id of a general video (one uploaded with the context \"general\"), not a mentorship, observation or teach-back video."
+    "lessonVideo": "Must be the id of a video an administrator uploaded with the context \"general\" (not one from WhatsApp, and not a mentorship, observation or teach-back video).",
+    "resourceFileKey": "A reading's PDF cannot be used here: upload the file again as a resource."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."

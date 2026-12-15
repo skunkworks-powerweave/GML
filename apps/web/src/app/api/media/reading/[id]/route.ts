@@ -59,7 +59,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     headers: {
       "Content-Type": "application/pdf",
       "Content-Length": String(stream.size),
-      "Content-Disposition": `inline; filename="${row.title.replace(/[^\w.\- ]+/g, "_")}.pdf"`,
+      // An ASCII fallback, and the real title (Hindi, Bhoti) as filename* (RFC 5987); neither can carry a quote or a line break.
+      "Content-Disposition": `inline; filename="reading.pdf"; filename*=UTF-8''${encodeURIComponent(row.title)}.pdf`,
       "Cache-Control": "private, max-age=60",
       "X-Content-Type-Options": "nosniff",
     },
