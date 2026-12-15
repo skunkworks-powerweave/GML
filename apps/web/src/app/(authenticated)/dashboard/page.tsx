@@ -66,12 +66,14 @@ import { recordAudit } from "@/lib/audit";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { getActiveGrant } from "@/lib/gates";
 import { countOpenAssessments } from "@/lib/rtt/assessments";
+import { recentFeedback, upcomingSessions } from "@/lib/learning/home";
 import { nextActivity } from "@/lib/learning/progress";
 import { pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
 import { programmePanel } from "@/lib/programmes/panel";
 import { greetingKey, PROGRAMME_TIME_ZONE } from "./greeting";
 import { FieldMapSection } from "./FieldMap";
 import { ProgrammesPanel } from "./ProgrammesPanel";
+import { HomeLearning } from "./HomeLearning";
 import { programmeTodos } from "./programme-todos";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
@@ -756,6 +758,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // (lib/learning/progress.ts). A failure falls back to the old card, which links to /rtt.
   const next = role === "teacher" ? await nextActivity(db, { id: session.user.id, role }).catch(() => null) : null;
 
+  // Her own next fortnight and latest feedback (lib/learning/home.ts); a failed read leaves the cards out, not Home broken.
+  const learner = role === "teacher" || role === "member";
+  const homeSessions = learner ? await upcomingSessions(db, { id: session.user.id, role }, new Date()).catch(() => []) : [];
+  const homeFeedback = learner ? await recentFeedback(db, session.user.id).catch(() => []) : [];
+
   // Best-effort dashboard view audit (does not block render on failure).
   void recordAudit({
     action: "dashboard.viewed",
@@ -923,6 +930,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} tDash={tDash} /> : null}
           </div>
         </section>
+
+        {learner && (role === "teacher" || homeSessions.length > 0 || homeFeedback.length > 0) ? (
+          <HomeLearning t={t} sessions={homeSessions} feedback={homeFeedback} when={when} />
+        ) : null}
 
         {panel ? <ProgrammesPanel t={t} panel={panel} /> : null}
 

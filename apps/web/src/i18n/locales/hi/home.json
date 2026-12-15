@@ -142,6 +142,18 @@
       "label": "त्वरित कार्य",
       "markAttendance": "उपस्थिति दर्ज करें"
     },
+    "learning": {
+      "sessionsHeading": "अगले 14 दिनों में",
+      "noSessions": "अगले 14 दिनों में कोई सत्र निर्धारित नहीं है।",
+      "feedbackHeading": "हाल की प्रतिक्रिया",
+      "noFeedback": "अभी कोई प्रतिक्रिया नहीं। आपके कार्य की समीक्षा होने पर वह यहाँ दिखेगी।",
+      "open": "खोलें",
+      "status": {
+        "approved": "स्वीकृत",
+        "changes_requested": "बदलाव अनुरोधित",
+        "rejected": "स्वीकृत नहीं"
+      }
+    },
     "continue": {
       "label": "सीखना जारी रखें",
       "nextLesson": "अगला पाठ",
