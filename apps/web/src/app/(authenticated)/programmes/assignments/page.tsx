@@ -15,6 +15,7 @@ import { db } from "@gml/db";
 import { getSessionOrRedirect } from "@/lib/guards";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { myTasks } from "@/lib/programmes/assignments";
+import { myParticipant } from "@/lib/programmes/participant";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { startAttemptAction } from "./actions";
 
@@ -34,13 +35,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
   const sections = await myTasks(db, session.user.id);
+  // My programmes is for programme participants; a teacher with tasks only would get "not found" there.
+  const enrolled = await myParticipant(db, session.user.id);
 
   return (
     <div>
       <div className="page-header">
-        <p style={{ fontSize: 12 }}>
-          <Link href="/programmes">{t("back")}</Link>
-        </p>
+        {enrolled ? (
+          <p style={{ fontSize: 12 }}>
+            <Link href="/programmes">{t("back")}</Link>
+          </p>
+        ) : null}
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("intro")}</p>
       </div>

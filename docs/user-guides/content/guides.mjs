@@ -139,7 +139,6 @@ function limits(k) {
   return k.ul([
     "These buttons ask you to confirm first, and **Cancel** changes nothing: consent **Verify** and **Record withdrawal**, **Complete pairing**, **Delete lesson** in a teaching plan, **Sign off cycle**, and the cohort **completion** buttons.",
     "ASCEND **consent** and **questionnaire** submissions are final.",
-    "Mentors and observers see a few links they cannot open. The **My mentees** page is empty for observers.",
     "Times of day are shown in Indian time and marked **IST**.",
     "Some phones cannot show a PDF reading inside the page.",
     "Hindi and Bhoti wording is a draft. Lesson text is in English only.",

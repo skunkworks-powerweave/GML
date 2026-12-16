@@ -1,6 +1,7 @@
 // LOCAL ONLY. For each tester account: sign in, follow every link the role is shown (two clicks deep),
 // report any link that answers "403" or "not found", and send one piece of feedback.
-//   node scripts/uat/verify-testers.mjs <tester-accounts.json> <feedback-dir>   (env: the stack's .env)
+//   node scripts/uat/verify-testers.mjs <tester-accounts.json> <feedback-dir> [only]   (env: the stack's .env)
+// [only] is a pattern of account names; CRAWL_MAX raises the number of addresses followed (default 90).
 // Prints no password. Writes only sign-ins and feedback; reset the copy afterwards.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -9,9 +10,10 @@ import { join } from "node:path";
 const { chromium } = createRequire(join(process.cwd(), "tests/e2e/package.json"))("@playwright/test");
 const BASE = process.env.UAT_VERIFY_URL ?? "http://localhost:3212";
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname)) throw new Error("local only");
-const [accountsFile, feedbackDir] = process.argv.slice(2);
+const [accountsFile, feedbackDir, only] = process.argv.slice(2);
+const MAX = Number(process.env.CRAWL_MAX ?? 90);
 const read = JSON.parse(readFileSync(accountsFile, "utf8"));
-const accounts = Array.isArray(read) ? read : read.accounts;
+const accounts = (Array.isArray(read) ? read : read.accounts).filter((a) => !only || new RegExp(only).test(a.slot ?? a.email));
 const GATES = { observation: process.env.GATE_PASSWORD_OBSERVATION, mentorship: process.env.GATE_PASSWORD_MENTORSHIP, admin: process.env.GATE_PASSWORD_ADMIN };
 const shape = (p) => p.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, "[id]");
 const SKIP = /^\/(api|login|auth|gate|_next)(\/|$)|\.(pdf|csv|png|jpg|mp4)$/;
@@ -37,7 +39,7 @@ for (const account of accounts) {
     const done = new Set();
     const perShape = new Map();
     const dead = [];
-    while (queue.length && done.size < 90) {
+    while (queue.length && done.size < MAX) {
       const [path, from, depth] = queue.shift();
       if (done.has(path) || (perShape.get(shape(path)) ?? 0) >= 2) continue;
       done.add(path);

@@ -183,6 +183,9 @@ export default async function RepoHomePage() {
     .orderBy(asc(sessions.scheduledDate), asc(sessions.scheduledTime))
     .limit(8);
 
+  // /repo/students answers only these roles (spec 054).
+  const listsLearners = ["teacher", "programme_admin", "super_admin"].includes(actor.role);
+
   const browse: { id: string; href?: string; label: string; n: number; icon: string }[] = [
     { id: "schools", label: t("home.browseItems.schools"), n: stats.schools, icon: "school" },
     { id: "subjects", label: t("home.browseItems.subjects"), n: stats.subjects, icon: "book" },
@@ -193,7 +196,7 @@ export default async function RepoHomePage() {
     // href is explicit: the Browse card derives its link from `id`, and the
     // learners page is served at /repo/students, so this one row 404d while
     // every other entry in the list happened to match its route name.
-    { id: "learners", href: "/repo/students", label: t("home.browseItems.learners"), n: stats.learners, icon: "users" },
+    ...(listsLearners ? [{ id: "learners", href: "/repo/students", label: t("home.browseItems.learners"), n: stats.learners, icon: "users" }] : []),
     { id: "resources", label: t("home.browseItems.resources"), n: stats.resources, icon: "file" },
   ];
 

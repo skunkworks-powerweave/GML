@@ -385,20 +385,25 @@ export default async function RepoSchoolDetailPage({
                 </span>
               </KVRow>
               <KVRow label={t("common.learners")}>
-                <Link
-                  // /repo/school/<id>/learners has never existed -- the only learners
-                  // sub-route is under /repo/class/<id>. /repo/students already takes a
-                  // ?school= filter, which is exactly this view.
-                  href={`/repo/students?school=${school.id}`}
-                  style={{
-                    fontSize: 12,
-                    color: "var(--indigo)",
-                    textDecoration: "none",
-                    fontWeight: 500,
-                  }}
-                >
-                  {t("school.viewRoster")}
-                </Link>
+                {/* The roster answers only these roles (spec 054). */}
+                {["teacher", "programme_admin", "super_admin"].includes(actor.role) ? (
+                  <Link
+                    // /repo/school/<id>/learners has never existed -- the only learners
+                    // sub-route is under /repo/class/<id>. /repo/students already takes a
+                    // ?school= filter, which is exactly this view.
+                    href={`/repo/students?school=${school.id}`}
+                    style={{
+                      fontSize: 12,
+                      color: "var(--indigo)",
+                      textDecoration: "none",
+                      fontWeight: 500,
+                    }}
+                  >
+                    {t("school.viewRoster")}
+                  </Link>
+                ) : (
+                  "—"
+                )}
               </KVRow>
             </div>
           </SectionCard>
