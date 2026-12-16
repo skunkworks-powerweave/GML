@@ -49,11 +49,16 @@ export const SHOTS = [
   { name: "q-login", path: "/login", crop: ["form"], pad: 40, marks: ["input[type=email]", "input[type=password]", "button[type=submit]"] },
   { name: "q-welcome", who: "tashi", path: "/dashboard", welcome: true, overlay: true, crop: [".ftux-caption"], pad: 90, marks: [role("button", "Start my tour"), role("button", "Maybe later")] },
   { name: "q-help", who: "tsering", path: "/dashboard", act: openHelp, overlay: true, crop: ["[data-help-panel]"], maxH: 520, pad: 0, marks: [role("button", "Take a tour of this page"), role("button", "Restart my introduction"), role("button", "Report a problem or give feedback"), "[data-help-panel] summary"] },
-  { name: "q-tour", who: "tsering", path: "/dashboard", act: startPageTour, overlay: true, crop: [".ftux-caption", ".ftux-ring"], pad: 30, marks: [".ftux-caption button:has-text('Next')", ".ftux-caption button:has-text('Skip tour')"] },
+  { name: "q-tour", who: "tsering", path: "/dashboard", act: startPageTour, overlay: true, crop: [".ftux-caption:has(.ftux-dots)", ".ftux-ring"], pad: 30, marks: [".ftux-caption button:has-text('Next')", ".ftux-caption button:has-text('Skip tour')"] },
   { name: "q-feedback", who: "tsering", path: "/dashboard", act: openFeedback, overlay: true, crop: ["[data-help-actions]"], pad: 0, maxH: 640, tall: true, marks: ["[data-help-actions] fieldset", "[data-help-actions] input.text", "[data-help-actions] textarea", "[data-help-actions] button[type=submit]"] },
   { name: "q-help-guides", who: "tsering", path: "/dashboard", act: openGuides, overlay: true, crop: ["[data-help-actions]"], pad: 0, maxH: 420, marks: ["[data-help-actions] summary", "[data-help-actions] details ul"] },
   { name: "q-home-phone", who: "tsering", phone: true, path: "/dashboard", overlay: true, marks: ["[data-help-anchor='topbar-help'] >> visible=true", "[data-help-anchor='nav-more'] >> visible=true"] },
   { name: "q-tour-phone", who: "tsering", phone: true, path: "/dashboard", act: startPageTourPhone, overlay: true, marks: [".ftux-caption button:has-text('Next')", ".ftux-caption button:has-text('Skip tour')"] },
+
+  // The same views without numbered markers, for the enhancement summary.
+  { name: "x-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520 },
+  { name: "x-subject", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Modules (3)"), text("Your progress"), text("Including every child")], maxH: 560 },
+  { name: "x-journey", who: "tashi", path: "/programmes", crop: [text("My programmes"), (p) => p.locator(main).getByText("Open", { exact: true }).nth(2)], pad: 30, maxH: 660 },
 
   // ── Teacher ──
   { name: "t-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520, marks: [role("link", /^Continue/), text("What's next")] },
@@ -66,7 +71,7 @@ export const SHOTS = [
   { name: "t-lesson-foot", who: "tsering", go: lesson("Effective Classroom Management", "Rules children help to make"), crop: [inMain("button", "Undo"), inMain("link", /^Next/), text("Course outline")], pad: 50, maxH: 300, marks: [inMain("button", "Undo"), text("Course outline"), inMain("link", /^Next/)] },
   { name: "t-video", who: "tsering", go: lesson("Reading comprehension", "Giving children time to answer"), chrome: true, crop: ["h1", "video >> visible=true"], pad: 24, maxH: 640, marks: ["video >> visible=true"] },
   { name: "t-reading", who: "tsering", go: reading("Reading comprehension", "A short guide to reading aloud (PDF)"), chrome: true, wait: 3000, crop: [`${main}`], maxH: 560, marks: [text("A short guide to reading aloud (PDF)"), "iframe"] },
-  { name: "t-subject-side", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Required readings"), text("Upload a teach-back video")], pad: 40, maxH: 680, tight: true, marks: [text("Required readings"), role("link", /^Start/), role("link", /Upload a teach-back video/)] },
+  { name: "t-subject-side", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Required readings"), text("Upload a teach-back video")], pad: 40, maxH: 680, tight: true, marks: [text("Required readings"), (p) => p.locator(main).locator("a[href^='/quizzes/']").first(), role("link", /Upload a teach-back video/)] },
   { name: "t-sessions", who: "tsering", width: 1400, go: subject("Effective Classroom Management"), crop: [text("Cohort sessions"), (p) => p.locator(main).locator("table").last()], pad: 30, maxH: 420, tight: true, marks: [text("Cohort sessions")] },
   { name: "t-quiz", who: "probe", path: "/quizzes/reading-comprehension-check", crop: [text("Reading comprehension: check your understanding"), role("button", /Next/)], maxH: 620, marks: [text("Question 1"), role("button", /Next/)] },
   { name: "t-quiz-history", who: "tsering", path: "/quizzes/reading-comprehension-check/history", crop: [`${main}`], maxH: 420 },

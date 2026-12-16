@@ -373,8 +373,8 @@ function summary(h) {
         ["Everyone", "A short introduction at first sign-in, a tour of the page you are on from the **?** button, guides to download and a feedback form."],
       ],
     ) +
-    k.shots([["t-home", "Home: the next thing to do, one press away."]], { maxH: 62 }) +
-    k.shots([["t-subject", "A subject: modules, lessons and your progress."]], { maxH: 66 }) +
+    k.shots([["x-home", "Home: the next thing to do, one press away."]], { maxH: 62 }) +
+    k.shots([["x-subject", "A subject: modules, lessons and your progress."]], { maxH: 66 }) +
     k.h2("care", "How people and records are protected") +
     k.ul([
       "Progress is shown as separate facts: lessons you marked done, quizzes passed, activities completed and sessions attended. They are never combined into one score, and there is no ranking.",
@@ -384,7 +384,7 @@ function summary(h) {
       "Once consent is withdrawn, a person's ASCEND answers are left out of results and downloads. Questionnaire downloads carry the participant's reference number and name, are for administrators only and are recorded.",
       "Times of day are shown in Indian Standard Time.",
     ]) +
-    k.shots([["a-journey", "My programmes: an ASCEND participant's journey."]], { maxH: 70 }) +
+    k.shots([["x-journey", "My programmes: an ASCEND participant's journey."]], { maxH: 70 }) +
     k.h2("join", "How to take part") +
     k.ol([
       "You receive the address, a personal access code and a test account by private message.",
