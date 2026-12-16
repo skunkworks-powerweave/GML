@@ -1,5 +1,6 @@
 // LOCAL UAT ONLY. Signs in as each role, crawls the pages that role can reach by its own links, and
-// checks on every page that each tour step's target is there and on screen. Writes a coverage report.
+// checks on every page that each tour step's target is there and on screen. Each screen's tour is also
+// run once: Next to the end, Back, Got it, replay, Skip, Escape, with no write but the tour preference.
 //   node --import tsx scripts/uat/verify-tours.ts <out-dir>        (env: the UAT .env)
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
@@ -25,6 +26,64 @@ const PHONE = process.argv.includes("--phone");
 
 type Seen = { who: string; url: string; steps: number; missing: string[] };
 const results = new Map<string, Seen[]>();
+const controlled = new Map<string, string[]>();
+
+/** Run the page's tour through every control. Returns what went wrong, and any write the tour caused. */
+async function controls(page: any): Promise<string[]> {
+  const bad: string[] = [];
+  const onRequest = (r: any) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(r.method()) && !r.url().endsWith("/api/user-prefs")) bad.push(`wrote ${r.method()} ${new URL(r.url()).pathname}`);
+  };
+  const address = page.url();
+  const card = page.locator(".ftux-root .ftux-caption");
+  const step = async () => (await card.innerText()).match(/(\d+) of (\d+)/) ?? ["", "0", "0"];
+  const open = async () => {
+    await page.locator('[data-help-anchor="topbar-help"]:visible').first().click({ timeout: 10000 });
+    await page.locator("[data-help-actions] button.btn-primary").click({ timeout: 10000 });
+    await card.waitFor({ timeout: 10000 });
+  };
+  const at = async (n: number, what: string) => {
+    await page.waitForTimeout(350);
+    if (Number((await step())[1]) !== n) bad.push(`${what} did not reach step ${n}`);
+    const box = await card.boundingBox();
+    const size = page.viewportSize();
+    if (!box || box.x < -1 || box.y < -1 || box.x + box.width > size.width + 1 || box.y + box.height > size.height + 1) bad.push(`step ${n} card off screen`);
+  };
+  const closed = async (how: string) => {
+    await page.waitForTimeout(200);
+    if (await card.count()) bad.push(`${how} did not close the tour`);
+  };
+  page.on("request", onRequest);
+  try {
+    await open();
+    const total = Number((await step())[2]);
+    await at(1, "Opening");
+    for (let n = 2; n <= total; n += 1) {
+      await card.getByRole("button", { name: /Next/ }).click({ timeout: 10000 });
+      await at(n, "Next");
+    }
+    if (total > 1) {
+      await card.getByRole("button", { name: /Back/ }).click({ timeout: 10000 });
+      await at(total - 1, "Back");
+      await card.getByRole("button", { name: /Next/ }).click({ timeout: 10000 });
+    }
+    await card.locator("button.btn-primary").click({ timeout: 10000 });
+    await closed("Got it");
+    await open();
+    await at(1, "Replay");
+    await card.getByRole("button", { name: /Skip tour/ }).click({ timeout: 10000 });
+    await closed("Skip");
+    await open();
+    await page.keyboard.press("Escape");
+    await closed("Escape");
+    if (page.url() !== address) bad.push("the tour changed the address");
+  } catch (e) {
+    bad.push((e as Error).message.split("\n")[0]!);
+    await page.keyboard.press("Escape").catch(() => undefined);
+  }
+  page.off("request", onRequest);
+  return bad;
+}
 const problems: string[] = [];
 
 (async () => {
@@ -41,6 +100,9 @@ const problems: string[] = [];
     await page.locator('input[type="password"]').fill(a.password);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((u: URL) => !u.pathname.startsWith("/login"), { timeout: 30000 });
+    // The first-visit welcome, if it shows, is put away as a person would.
+    const later = page.getByRole("button", { name: "Maybe later" });
+    if (await later.waitFor({ timeout: 5000 }).then(() => true, () => false)) await later.click();
 
     const queue = ["/dashboard", "/menu", "/inbox", "/settings", "/record", "/programmes", "/rtt", "/teaching", "/repo", "/observation", "/mentorship", "/admin", "/approvals", "/training", "/videos", "/uploads", "/forms", "/attendance", "/progress/students", "/rtt/progress", "/programmes/consent", "/programmes/profile", "/programmes/assignments", "/programmes/survey/baseline", "/programmes/survey/endline", "/observation/new", "/mentorship/attention"];
     // Detail screens nothing links to: direct addresses, per account, from EXTRA_PATHS_FILE.
@@ -84,6 +146,7 @@ const problems: string[] = [];
         if (!ok) missing.push(s.target);
       }
       results.set(tour.route, [...(results.get(tour.route) ?? []), { who, url: here, steps: steps.length, missing }]);
+      if (!controlled.has(tour.route)) controlled.set(tour.route, await controls(page));
       const hrefs: string[] = await page.$$eval("a[href^='/']", (as: Element[]) => as.map((x) => x.getAttribute("href")!));
       for (const h of hrefs) {
         const p = h.split(/[?#]/)[0]!;
@@ -95,16 +158,16 @@ const problems: string[] = [];
   }
   await browser.close();
 
-  const lines = [`# Tour coverage (${PHONE ? "phone, Pixel 7" : "desktop 1366x900"})`, "", "| Screen | Who can open | Steps | Checked as | Result |", "|---|---|---|---|---|"];
+  const lines = [`# Tour coverage (${PHONE ? "phone, Pixel 7" : "desktop 1366x900"})`, "", "| Screen | Who can open | Steps | Checked as | Targets | Next, Back, replay, Skip, Escape |", "|---|---|---|---|---|---|"];
   let checked = 0;
   for (const t of [...TOURS].sort((a, b) => a.route.localeCompare(b.route))) {
     const seen = results.get(t.route) ?? [];
     if (seen.length) checked += 1;
     // A target counts as missing only if no account that opened the page found it.
     const never = t.steps.map((s) => s.target).filter((sel) => seen.length && seen.every((v) => v.missing.includes(sel)));
-    lines.push(`| ${t.route} | ${t.roles?.join(", ") ?? "any signed-in"} | ${t.steps.length} | ${[...new Set(seen.map((v) => v.who))].join(", ") || "not reached"} | ${!seen.length ? "not verified in browser" : never.length ? `target not found: ${never.join(" ")}` : "all targets found"} |`);
+    lines.push(`| ${t.route} | ${t.roles?.join(", ") ?? "any signed-in"} | ${t.steps.length} | ${[...new Set(seen.map((v) => v.who))].join(", ") || "not reached"} | ${!seen.length ? "not verified in browser" : never.length ? `target not found: ${never.join(" ")}` : "all targets found"} | ${!seen.length ? "not verified" : controlled.get(t.route)?.length ? controlled.get(t.route)!.join("; ") : "all work, nothing written"} |`);
   }
   lines.push("", `Screens with a tour: ${TOURS.length}. Opened in the browser: ${checked}.`, "", "## Page errors", ...(problems.length ? problems.map((p) => `- ${p}`) : ["- none"]));
   writeFileSync(join(out, `TOUR_COVERAGE${PHONE ? "_phone" : ""}.md`), lines.join("\n") + "\n");
-  console.log(`opened ${checked} of ${TOURS.length}; page errors ${problems.length}`);
+  console.log(`opened ${checked} of ${TOURS.length}; control failures ${[...controlled.values()].filter((v) => v.length).length}; page errors ${problems.length}`);
 })();

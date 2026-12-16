@@ -1,6 +1,7 @@
 // Drives the public UAT address the way a tester would and prints pass/fail lines. No secrets printed.
 // Uses the throwaway probe account and a temporary access code that is removed again.
 //   node scripts/uat-remote/verify-remote.mjs <remote-dir> <video.mp4>
+// UAT_LOCAL_TLS=3443 runs the same journey with the tunnel off, through local-tls.mjs on this computer.
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -19,6 +20,21 @@ const setCode = (value) => {
   writeFileSync(codesFile, JSON.stringify(all, null, 2));
 };
 const SKIP = { "ngrok-skip-browser-warning": "1" };
+const LOCAL = process.env.UAT_LOCAL_TLS;
+const HOST = new URL(BASE).host;
+// Asked from inside the page, so it goes where the browser goes (the tunnel, or the local stand-in).
+const get = (page, path) =>
+  page.evaluate(async (p) => {
+    const r = await fetch(p);
+    return { status: r.status, type: r.headers.get("content-type") ?? "" };
+  }, path);
+// The seeded demonstration subject: it has the captioned video, the PDF reading and teach-back.
+async function demoSubject(page) {
+  await page.goto("/rtt");
+  const href = await page.locator("#main-content a").filter({ hasText: "Reading comprehension" }).first().getAttribute("href");
+  await page.goto(href);
+  return href.split(/[?#]/)[0];
+}
 let failed = 0;
 const check = (name, ok, extra = "") => {
   if (!ok) failed += 1;
@@ -42,7 +58,7 @@ const watch = (page) => {
 };
 
 async function signedIn(browser, opts) {
-  const ctx = await browser.newContext({ baseURL: BASE, extraHTTPHeaders: SKIP, ...opts });
+  const ctx = await browser.newContext({ baseURL: BASE, extraHTTPHeaders: SKIP, ignoreHTTPSErrors: !!LOCAL, ...opts });
   const page = await ctx.newPage();
   watch(page);
   await page.goto("/");
@@ -67,10 +83,10 @@ const step = async (name, run) => {
 };
 
 setCode(code);
-const browser = await chromium.launch();
+const browser = await chromium.launch(LOCAL ? { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${LOCAL}`] } : {});
 try {
   await step("visitors without a code", async () => {
-    const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: SKIP });
+    const anon = await request.newContext({ baseURL: LOCAL ? `https://127.0.0.1:${LOCAL}` : BASE, extraHTTPHeaders: SKIP, ignoreHTTPSErrors: !!LOCAL });
     for (const path of ["/", "/dashboard", "/login", "/api/health", "/api/guide?doc=quick", "/rest/v1/users", "/auth/v1/health", "/storage/v1/bucket", "/_next/static/chunks/x.js"]) {
       const r = await anon.get(path, { maxRedirects: 0 });
       const text = await r.text();
@@ -117,7 +133,8 @@ try {
 
   await step("lesson video", async () => {
     // The seeded captioned video ("Instructions in three steps").
-    await page.goto("/rtt/subject/de7975a0-8079-4cf1-a138-c9ce6ffeaae6/lesson/b31ec6b2-5abd-4dd9-a40b-96f89a212c4f");
+    await demoSubject(page);
+    await page.locator("#main-content a").filter({ hasText: "Giving children time to answer" }).first().click();
     await page.locator("video").waitFor({ timeout: 30000 });
     await page.locator("video").evaluate((v) => ((v.muted = true), v.play()));
     await page.waitForFunction(() => document.querySelector("video").currentTime > 1, null, { timeout: 60000 });
@@ -126,19 +143,19 @@ try {
   });
 
   await step("PDF reading", async () => {
-    await page.goto("/rtt/subject/de7975a0-8079-4cf1-a138-c9ce6ffeaae6");
+    await demoSubject(page);
     const href = await page.locator('a[href*="/reading/"]').first().getAttribute("href");
     await page.goto(href);
     const id = href.split("/reading/")[1].split(/[?#]/)[0];
-    const r = await ctx.request.get(`/api/media/reading/${id}`);
-    check("PDF opens", r.status() === 200 && /pdf/.test(r.headers()["content-type"]), String(r.status()));
+    const r = await get(page, `/api/media/reading/${id}`);
+    check("PDF opens", r.status === 200 && /pdf/.test(r.type), String(r.status));
   });
 
   await step("guide download", async () => {
-    const r = await ctx.request.get("/api/guide?doc=quick");
-    check("Quick Start guide downloads", r.status() === 200 && /pdf/.test(r.headers()["content-type"]), String(r.status()));
-    const other = await ctx.request.get("/api/admin/uat-feedback");
-    check("a tester cannot read the feedback list", other.status() === 403, String(other.status()));
+    const r = await get(page, "/api/guide?doc=quick");
+    check("Quick Start guide downloads", r.status === 200 && /pdf/.test(r.type), String(r.status));
+    const other = await get(page, "/api/admin/uat-feedback");
+    check("a tester cannot read the feedback list", other.status === 403, String(other.status));
   });
 
   await step("phone", async () => {
@@ -148,7 +165,8 @@ try {
     // The phone upload screen (its file picker) is where teachers upload from.
     if (!video || !existsSync(video)) check("upload (no test video given)", false);
     else {
-      await m.page.goto("/uploads?context=teach_back&contextId=de7975a0-8079-4cf1-a138-c9ce6ffeaae6");
+      const subject = (await demoSubject(m.page)).split("/").pop();
+      await m.page.goto(`/uploads?context=teach_back&contextId=${subject}`);
       await m.page.getByTestId("gallery-input").setInputFiles(video);
       const sent = m.page.waitForResponse((r) => r.url().includes("/storage/v1/upload/resumable") && ((r.request().method() === "POST" && r.status() === 201) || r.status() === 204), { timeout: 90000 });
       const start = m.page.getByTestId("start-upload");

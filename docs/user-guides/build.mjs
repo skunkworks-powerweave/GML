@@ -1,4 +1,4 @@
-// Builds the nine PDF user guides from content/*.mjs and the screenshots.
+// Builds the ten PDFs from content/*.mjs and the screenshots.
 // Run: node docs/user-guides/build.mjs  (see README.md)
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
@@ -161,11 +161,14 @@ function readSecrets() {
     if (v && typeof v === "object") return Object.entries(v).forEach(([key, val]) => walk(val, key));
     if (typeof v === "string" && /pass|email|secret|code|mentorship|observation|admin/i.test(k) && v.length >= 6) out.push(v);
   };
-  for (const f of ["D:/GML/lx/uat/state/accounts.json", "D:/GML/lx/uat/state/lx-accounts.json", "D:/GML/lx/uat/remote/tester-accounts.json"]) {
-    if (existsSync(f)) walk(JSON.parse(readFileSync(f, "utf8")));
+  // Both local copies: the owner's and the stakeholders'.
+  for (const root of ["D:/GML/lx/uat", "D:/GML/lx/stake"]) {
+    for (const f of ["state/accounts.json", "state/lx-accounts.json", "remote/tester-accounts.json"]) {
+      if (existsSync(`${root}/${f}`)) walk(JSON.parse(readFileSync(`${root}/${f}`, "utf8")));
+    }
+    if (existsSync(`${root}/remote/access-codes.json`)) out.push(...Object.values(JSON.parse(readFileSync(`${root}/remote/access-codes.json`, "utf8"))));
+    if (existsSync(`${root}/state/.env`)) out.push(...[...readFileSync(`${root}/state/.env`, "utf8").matchAll(/^(?:GATE_PASSWORD_\w+|SUPABASE_SERVICE_ROLE_KEY)=['"]?(.+?)['"]?\s*$/gm)].map((m) => m[1]));
   }
-  const codes = "D:/GML/lx/uat/remote/access-codes.json";
-  if (existsSync(codes)) out.push(...Object.values(JSON.parse(readFileSync(codes, "utf8"))));
   return out.filter((s) => s.length >= 8);
 }
 

@@ -1,4 +1,4 @@
-// The nine PDFs. Each is a title page, a contents list and sections built from tests.mjs.
+// The ten PDFs. Each is a title page, a contents list and sections built from tests.mjs.
 import { SECTIONS, TESTS, WHO, EXTRAS } from "./tests.mjs";
 
 const byId = Object.fromEntries(TESTS.map((t) => [t.id, t]));
@@ -74,7 +74,7 @@ function gettingIn(k, seen) {
   return (
     k.ol([
       "Open the **address you were sent**. Use an up-to-date Chrome, Edge or Safari.",
-      "If a warning page from the free connection service appears first, press **Visit Site**. It shows once.",
+      "The test site is reached through **ngrok**, a free connection service. On your first visit ngrok shows its own warning page: **You are about to visit**, then the address. This is expected for every free ngrok site. Check that the address is the one you were sent, then press **Visit Site**.",
       "A page titled **Golden Mile Learning: testing site** asks for your **Access code**. Type the code you were given and press **Continue**. Your browser remembers it for 7 days.",
       "The **Sign in** page opens. Type the **e-mail** and **password** of your test account, then press **Sign in**.",
     ]) +
@@ -137,10 +137,10 @@ function trouble(k) {
 
 function limits(k) {
   return k.ul([
-    "These buttons act on **one press, with no confirmation**: consent **Verify** and **Record withdrawal**, **Complete pairing**, **Delete lesson** in a teaching plan, **Sign off cycle**, and the cohort **completion** buttons.",
+    "These buttons ask you to confirm first, and **Cancel** changes nothing: consent **Verify** and **Record withdrawal**, **Complete pairing**, **Delete lesson** in a teaching plan, **Sign off cycle**, and the cohort **completion** buttons.",
     "ASCEND **consent** and **questionnaire** submissions are final.",
     "Mentors and observers see a few links they cannot open. The **My mentees** page is empty for observers.",
-    "Times on the audit and job screens are in UTC, not Indian time.",
+    "Times of day are shown in Indian time and marked **IST**.",
     "Some phones cannot show a PDF reading inside the page.",
     "Hindi and Bhoti wording is a draft. Lesson text is in English only.",
   ]);
@@ -353,7 +353,59 @@ const complete = userGuide(
   "To test the platform, use the Testing Guide: the same activities with numbers, expected results and feedback lines.",
 );
 
+// ── Enhancement summary (for stakeholders; not offered inside the app) ──
+
+function summary(h) {
+  const k = kit(h);
+  return (
+    k.title("Platform Enhancement Summary", "What has changed in this version, and what we would like you to try. December 2026.") +
+    k.note(PRACTICE) +
+    k.h2("why", "Why these changes") +
+    k.p("The platform already holds lessons, quizzes, attendance, programme and observation records, but people had to hunt for them: lessons were folded rows on a subject page, progress was a table of numbers, and there was no obvious next step. This version keeps the same records and roles and makes them easier to use.") +
+    k.h2("new", "What is new") +
+    k.table(
+      ["For", "What you can now do"],
+      [
+        ["Teachers", "**Continue** from Home to your next lesson or activity. Open each lesson on its own page with **Previous**, **Next** and a course outline. See progress for each module and subject, read PDF readings, watch lesson videos and open your own **My record** page."],
+        ["ASCEND participants", "Follow your journey on **My programmes**: consent, questionnaires, tasks and sessions. Fill in the consent form online in English and Hindi, or upload a signed paper form."],
+        ["Mentors", "See which of your own mentees need attention, and follow an observation from nomination to sign-off."],
+        ["Observers", "Follow each observation cycle on a timeline."],
+        ["Programme administrators", "Browse the curriculum as a tree, preview it as a learner, see module completion with a download, and view ASCEND monitoring figures."],
+        ["Everyone", "A short introduction at first sign-in, a tour of the page you are on from the **?** button, guides to download and a feedback form."],
+      ],
+    ) +
+    k.shots([["t-home", "Home: the next thing to do, one press away."]], { maxH: 62 }) +
+    k.shots([["t-subject", "A subject: modules, lessons and your progress."]], { maxH: 66 }) +
+    k.h2("care", "How people and records are protected") +
+    k.ul([
+      "Progress is shown as separate facts: lessons you marked done, quizzes passed, activities completed and sessions attended. They are never combined into one score, and there is no ranking.",
+      "An administrator can no longer delete a lesson or reading that a teacher has marked as done.",
+      "Actions that are hard to undo, such as withdrawing consent, deleting files or changing someone's role, ask for confirmation and say what will happen. **Cancel** changes nothing.",
+      "No new role or password was added. One addition to note: a mentor can see how many lessons their own mentees have marked done and when they were last active.",
+      "Once consent is withdrawn, a person's ASCEND answers are left out of results and downloads. Questionnaire downloads carry the participant's reference number and name, are for administrators only and are recorded.",
+      "Times of day are shown in Indian Standard Time.",
+    ]) +
+    k.shots([["a-journey", "My programmes: an ASCEND participant's journey."]], { maxH: 70 }) +
+    k.h2("join", "How to take part") +
+    k.ol([
+      "You receive the address, a personal access code and a test account by private message.",
+      "A warning page from ngrok, our free connection service, may appear first. Check the address and press **Visit Site**.",
+      "Read the Quick Start Guide, then do the numbered activities in the Testing Guide for your role.",
+      "Press **?** > **Report a problem or give feedback**, and quote the test number.",
+    ]) +
+    k.h2("mind", "What to keep in mind") +
+    k.ul([
+      "This is a testing version. It is not live, and nothing in it affects real records.",
+      "The site is available only while the computer that hosts it is switched on and the connection is started.",
+      "The free connection service has a monthly allowance. Please do not replay videos more than you need to.",
+      "Hindi and Bhoti wording is a draft awaiting review by native speakers. Lesson text is in English.",
+      "Certificates, offline use and saving your place in a video are not part of this version.",
+    ])
+  );
+}
+
 export const GUIDES = [
+  { file: "GML_Platform_Enhancement_Summary.pdf", title: "GML Platform Enhancement Summary", render: summary },
   { file: "GML_Quick_Start_Guide.pdf", title: "GML Quick Start Guide", render: quick },
   { file: "GML_Complete_User_Guide.pdf", title: "GML Complete User Guide", render: complete },
   { file: "GML_UAT_Testing_Guide.pdf", title: "GML Testing Guide", render: testing },

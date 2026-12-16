@@ -426,7 +426,7 @@ export const TESTS = [
     tests: "That submitted work can be reviewed.",
     improved: "The cohort page is unchanged apart from the page tour.",
     expected: "The request leaves the waiting list and shows your decision.",
-    warn: "**Record as completed** and **Record as not completed** on the cohort page need a reason and then act at once, with no confirmation. Do not press them unless you mean to.",
+    warn: "**Record as completed** and **Record as not completed** on the cohort page need a reason and then ask you to confirm. Press **Cancel** unless you mean to.",
     print: ["p-cohort"],
     shots: [["p-programmes", "Programmes: 1 reports and tools, 2 cohorts."], ["p-cohort", "A cohort: 1 downloads, 2 completion buttons (act at once)."], ["p-approvals", "Approvals: 1 status, 2 type."]],
   },
@@ -513,7 +513,7 @@ export const TESTS = [
     tests: "That mentoring is recorded against the right person.",
     improved: "No change to this page, apart from the page tour.",
     expected: "Your entries are still there after you reload.",
-    warn: "Submitting a quarterly form closes that quarter. **Complete pairing** acts at once: do not press it.",
+    warn: "Submitting a quarterly form closes that quarter. **Complete pairing** ends the pairing: when the box appears, press **Cancel** unless you mean it.",
     shots: [["m-pairing", "A pairing (example data): 1 the progress form, 2 meetings."], ["m-pairing-more", "1 quarterly feedback, 2 commitments."]],
   },
   {
@@ -678,7 +678,7 @@ export const EXTRAS = {
     click: "**Classes**, **Students**, **Lesson plans**, **Classroom sessions**, **Marks**, **Progress**, **My uploads**.",
     do: ["Add a class, then its students.", "Write a lesson plan. It is yours alone until you first send it for approval.", "Plan a session, take attendance, and enter marks."],
     see: ["Anything an administrator sends back appears under **Sent back to you**."],
-    warn: "**Delete lesson** inside a teaching plan acts at once, with no confirmation.",
+    warn: "**Delete lesson** inside a teaching plan asks you to confirm. A deleted lesson cannot be brought back.",
     shots: [["t-teaching", "My teaching (example data)."]],
   },
   myObservation: {
@@ -719,7 +719,7 @@ export const EXTRAS = {
     click: "**Create account**, **Onboard these people**, **Verify**, **Reject**.",
     do: ["Create accounts and hand the password over yourself: the platform does not send e-mail here.", "Onboard a list of participants from a CSV file.", "Open each consent form before you verify or reject it."],
     see: ["Waiting consent forms are listed first."],
-    warn: "**Verify** and **Record withdrawal** act at once, with no confirmation.",
+    warn: "**Verify** and **Record withdrawal** ask you to confirm. Press **Cancel** to change nothing.",
     shots: [["p-home", "Administrator Home: 1 quick actions."], ["p-consent", "Consent forms: 1 the actions."]],
   },
 };
