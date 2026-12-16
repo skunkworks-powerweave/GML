@@ -59,7 +59,8 @@ export async function signInWith(page: Page, email: string, password: string): P
 export async function skipTour(page: Page): Promise<void> {
   await page.locator("nav a[href], aside a[href]").first().waitFor().catch(() => undefined);
   if ((await page.locator(".ftux-root").count()) === 0) return;
-  const skip = page.getByRole("button", { name: /skip tour/i });
+  // The welcome card says "Maybe later"; a tour already under way says "Skip tour".
+  const skip = page.getByRole("button", { name: /maybe later|skip tour/i });
   await skip.waitFor({ state: "visible", timeout: 10_000 });
   const saved = page.waitForResponse((r) => r.url().includes("/api/user-prefs") && r.request().method() === "PUT", { timeout: 10_000 }).catch(() => null);
   await skip.click();
