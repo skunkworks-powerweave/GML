@@ -29,7 +29,7 @@
     "phaseOf": "चरण {sequence} / {total}",
     "yourPhase": "आपका चरण",
     "phaseSubjects": "{count} विषय",
-    "phaseTerms": "{count} टर्म",
+    "phaseTerms": "{count, plural, one {# टर्म} other {# टर्म}}",
     "noSubjects": "अभी कोई विषय नहीं",
     "keptSubject": "पहले के विद्यालय में शुरू किया",
     "rollUp": "{total} में से {done} पाठ पूरे चिह्नित",

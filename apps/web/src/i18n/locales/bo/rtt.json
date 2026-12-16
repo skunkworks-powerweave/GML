@@ -29,7 +29,7 @@
     "phaseOf": "དུས་རིམ་ {sequence} / {total}",
     "yourPhase": "ཁྱེད་ཀྱི་དུས་རིམ།",
     "phaseSubjects": "སློབ་ཚན་ {count}",
-    "phaseTerms": "སློབ་དུས་ {count}",
+    "phaseTerms": "{count, plural, other {སློབ་དུས་ #}}",
     "noSubjects": "ད་དུང་སློབ་ཚན་མེད།",
     "keptSubject": "སློབ་གྲྭ་སྔ་མར་འགོ་བཙུགས།",
     "rollUp": "{total} ནང་ནས་སློབ་ཚན་ {done} ཚར་བར་རྟགས་བཀོད་ཡོད།",

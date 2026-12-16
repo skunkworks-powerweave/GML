@@ -1,5 +1,6 @@
 // LOCAL ONLY. For each tester account: sign in, follow every link the role is shown (two clicks deep),
-// report any link that answers "403" or "not found", and send one piece of feedback.
+// report any link that answers "403" or "not found", check that the things their tests need are there
+// (read only, nothing is submitted), and send one piece of feedback.
 //   node scripts/uat/verify-testers.mjs <tester-accounts.json> <feedback-dir> [only]   (env: the stack's .env)
 // [only] is a pattern of account names; CRAWL_MAX raises the number of addresses followed (default 90).
 // Prints no password. Writes only sign-ins and feedback; reset the copy afterwards.
@@ -17,6 +18,52 @@ const accounts = (Array.isArray(read) ? read : read.accounts).filter((a) => !onl
 const GATES = { observation: process.env.GATE_PASSWORD_OBSERVATION, mentorship: process.env.GATE_PASSWORD_MENTORSHIP, admin: process.env.GATE_PASSWORD_ADMIN };
 const shape = (p) => p.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, "[id]");
 const SKIP = /^\/(api|login|auth|gate|_next)(\/|$)|\.(pdf|csv|png|jpg|mp4)$/;
+
+// What a tester of each kind needs for their own tests: [page or link to follow, words that must be on it].
+const subject = ["/rtt", "Effective Classroom Management"];
+const teacher = [
+  [["/rtt"], "Effective Classroom Management"],
+  [[...subject], "Mark done"],
+  [[...subject], "Sample: classroom management check"],
+  [[...subject], "Sample: what would you do?"],
+  [[...subject, "Upload a teach-back video"], "This video is for"],
+  [["/programmes/assignments"], "Plan one why-question lesson"],
+];
+const ascend = [
+  [["/programmes"], "Consent form"],
+  [["/programmes/consent"], "consent"],
+  [["/programmes/assignments"], "School improvement plan"],
+];
+const NEEDS = {
+  teacher: () => teacher,
+  ascend: () => ascend,
+  dual: () => [...teacher, ...ascend],
+  mentor: (n) => [[["/mentorship"], `Tester Teacher ${2 * n - 1}`], [["/mentorship"], `Tester Teacher ${2 * n}`]],
+  observer: (n) => [[["/observation"], `OBS-TEST-00${n}`]],
+  admin: () => [[["/admin", "Curriculum"], "Effective Classroom Management"], [["/admin/quizzes"], "classroom management"], [["/admin/programmes"], "ASCEND 0.1"]],
+};
+
+async function unlock(page) {
+  const gate = /^\/gate\/([a-z]+)/.exec(new URL(page.url()).pathname)?.[1];
+  if (!gate || !GATES[gate]) return;
+  await page.locator('input[type="password"]').fill(GATES[gate]);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/gate/"), { timeout: 20000 });
+  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => undefined);
+}
+
+/** Opens `start`, follows the named links from there, and looks for `words`. */
+async function has(page, [start, ...links], words) {
+  await page.goto(start, { waitUntil: "networkidle", timeout: 45000 });
+  await unlock(page);
+  for (const name of links) {
+    const href = await page.locator("#main-content a").filter({ hasText: name }).first().getAttribute("href", { timeout: 10000 });
+    await page.goto(href, { waitUntil: "networkidle", timeout: 45000 });
+    await unlock(page);
+  }
+  if ((await page.locator('[data-testid="forbidden-page"], [data-testid="not-found-page"]').count()) > 0) return false;
+  return ((await page.locator("#main-content").textContent()) ?? "").toLowerCase().includes(words.toLowerCase());
+}
 
 let failures = 0;
 const browser = await chromium.launch();
@@ -48,13 +95,7 @@ for (const account of accounts) {
       try {
         res = await page.goto(path, { waitUntil: "domcontentloaded", timeout: 45000 });
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => undefined);
-        const gate = /^\/gate\/([a-z]+)/.exec(new URL(page.url()).pathname)?.[1];
-        if (gate && GATES[gate]) {
-          await page.locator('input[type="password"]').fill(GATES[gate]);
-          await page.locator('button[type="submit"]').click();
-          await page.waitForURL((u) => !u.pathname.startsWith("/gate/"), { timeout: 20000 });
-          await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => undefined);
-        }
+        await unlock(page);
       } catch (e) {
         dead.push(`${from} -> ${path}: ${e.message.split("\n")[0]}`);
         continue;
@@ -73,6 +114,14 @@ for (const account of accounts) {
       }
     }
 
+    const [, kind, n] = /^([a-z]+)(\d+)$/.exec(name) ?? [];
+    const needs = NEEDS[kind]?.(Number(n)) ?? [];
+    let able = 0;
+    for (const [route, words] of needs) {
+      if (await has(page, route, words).catch(() => false)) able += 1;
+      else dead.push(`activity: "${words}" missing via ${route.join(" > ")}`);
+    }
+
     await page.goto("/dashboard");
     await page.locator('[data-help-anchor="topbar-help"]:visible').first().click();
     await page.getByRole("button", { name: "Report a problem or give feedback" }).click();
@@ -83,7 +132,7 @@ for (const account of accounts) {
 
     const ok = !dead.length && saved && !errors.length;
     if (!ok) failures += 1;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name} (${account.role ?? "?"}): ${done.size} addresses, ${dead.length} dead links, feedback ${saved ? "saved" : "NOT saved"}, ${errors.length} page errors`);
+    console.log(`${ok ? "PASS" : "FAIL"}  ${name} (${account.role ?? "?"}): ${done.size} addresses, ${able}/${needs.length} activities, ${dead.length} problems, feedback ${saved ? "saved" : "NOT saved"}, ${errors.length} page errors`);
     for (const d of [...new Set(dead)]) console.log(`      dead: ${d}`);
     for (const e of errors.slice(0, 5)) console.log(`      error: ${e}`);
   } catch (e) {

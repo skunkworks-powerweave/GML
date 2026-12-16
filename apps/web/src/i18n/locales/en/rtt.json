@@ -29,7 +29,7 @@
     "phaseOf": "PHASE {sequence} / {total}",
     "yourPhase": "Your phase",
     "phaseSubjects": "{count} subjects",
-    "phaseTerms": "{count} terms",
+    "phaseTerms": "{count, plural, one {# term} other {# terms}}",
     "noSubjects": "no subjects yet",
     "keptSubject": "Started at an earlier school",
     "rollUp": "{done} of {total} lessons marked done",
