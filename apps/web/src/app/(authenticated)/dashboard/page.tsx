@@ -884,7 +884,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
         {/* One card, the counts side by side inside it -- none for a role with no counts (a member). */}
         {stats.length ? (
-          <section className="card card-hi" style={{ padding: "14px 20px" }}>
+          <section className="card card-hi" style={{ padding: "14px 20px" }} data-tour="home-counts">
             <div
               style={{
                 display: "grid",
@@ -910,7 +910,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
         <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <article className="card card-hi">
+          <article className="card card-hi" data-tour="home-tasks">
             <header style={{ padding: "18px 20px 12px" }}>
               <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
                 {role === "teacher" ? tDash("whatsNext") : tDash("today")}
@@ -1092,7 +1092,7 @@ function AdminQuickActions({ t, tNav, tDash }: { t: Translate; tNav: Translate; 
     { href: "/admin", icon: "grid", label: tNav("allTables") },
   ];
   return (
-    <article className="card card-hi">
+    <article className="card card-hi" data-tour="home-quick">
       <header style={{ padding: "18px 20px 6px" }}>
         <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
       </header>
@@ -1177,6 +1177,7 @@ function ContinueLearning({
       : null;
   return (
     <article
+      data-tour="home-continue"
       style={{
         position: "relative",
         overflow: "hidden",

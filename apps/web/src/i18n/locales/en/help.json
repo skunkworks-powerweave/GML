@@ -164,6 +164,59 @@
           }
         }
       }
+    },
+    "tourMenu": {
+      "page": "Take a tour of this page",
+      "intro": "Restart my introduction",
+      "resume": "Continue my previous tour",
+      "guide": "Download my user guide",
+      "quick": "Quick start (PDF)",
+      "mine": "Guide for my role (PDF)",
+      "complete": "Complete guide (PDF)",
+      "testing": "Testing guide (PDF)",
+      "report": "Report a problem or give feedback",
+      "none": "There is no tour for this page.",
+      "failed": "That did not work. Please try again."
+    },
+    "feedback": {
+      "legend": "How did this page go?",
+      "works": "Everything works",
+      "confusing": "Something is confusing",
+      "broken": "Something is not working",
+      "idea": "I have a suggestion",
+      "testId": "Test number (optional)",
+      "comment": "Tell us more (optional)",
+      "privacy": "Do not type passwords or personal details. We record the page name, your account, your role, the time and whether you use a phone or a computer.",
+      "send": "Send feedback",
+      "sent": "Thank you. Your feedback was saved."
+    },
+    "public": {
+      "summary": "Need help with this page?",
+      "login": {
+        "1": "Type the email and password you were given, then select the sign-in button.",
+        "2": "You can change the language on this page.",
+        "3": "If it does not work, check the spelling and ask the person who invited you."
+      },
+      "forgot": {
+        "1": "Use this page if you cannot remember your password.",
+        "2": "Follow what the page says. If it says to contact someone, contact your programme administrator."
+      },
+      "reset": {
+        "1": "Choose a new password here and type it twice.",
+        "2": "Do not use a password you use elsewhere."
+      },
+      "request": {
+        "1": "Use this page only if you do not have an account yet.",
+        "2": "An administrator reads your request before an account is made."
+      },
+      "gate": {
+        "1": "This section holds private records, so it has its own password.",
+        "2": "Ask your programme administrator for it. After five wrong tries the section locks for a while."
+      },
+      "forbidden": {
+        "1": "Your account is not allowed to open this page. Nothing is broken.",
+        "2": "Use the button on this page to go back. If you think you should have access, ask your programme administrator."
+      }
     }
   },
   "ticket": {

@@ -211,7 +211,7 @@ export default async function RepoSchoolsIndexPage({
 
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {/* Filter card */}
-        <div
+        <div data-tour="schools-filter"
           className="card"
           style={{ padding: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -295,7 +295,7 @@ export default async function RepoSchoolsIndexPage({
               than shown-and-refused: offering a control that answers 403 reads
               as a broken page, not as a permission boundary. */}
           {canExport ? (
-            <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <div data-tour="schools-export" style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
               <Link
                 href="/api/admin/data/schools/export"
                 className="btn btn-sm"
@@ -337,7 +337,7 @@ export default async function RepoSchoolsIndexPage({
         ) : null}
 
         {/* Table card */}
-        <div className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
+        <div data-tour="schools-list" className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
           {visible.length === 0 ? (
             <div
               style={{

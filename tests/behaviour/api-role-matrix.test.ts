@@ -204,6 +204,13 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/mel/export?set=tracking" }),
   },
   {
+    // Local UAT only (404 unless UAT_FEEDBACK_DIR is set): every tester's feedback, so super admin alone.
+    file: "api/admin/uat-feedback/route.ts",
+    method: "GET",
+    who: SUPER,
+    call: () => ({ url: "/api/admin/uat-feedback" }),
+  },
+  {
     file: "api/admin/system-settings/route.ts",
     method: "GET",
     who: SUPER,
@@ -373,6 +380,15 @@ const EXPECTED: Row[] = [
     method: "PUT",
     who: ANY,
     call: () => ({ url: "/api/user-prefs", ...asJson({}) }),
+  },
+
+  // ── /api/guide ─────────────────────────────────────────────────────────────────
+  {
+    // Local UAT only: the user-guide PDFs, fixed names, the caller's own role for "mine" (tests/behaviour/uat-feedback.test.ts).
+    file: "api/guide/route.ts",
+    method: "GET",
+    who: ANY,
+    call: () => ({ url: "/api/guide?doc=quick" }),
   },
 
   // ── /api/media, /api/videos ────────────────────────────────────────────────────

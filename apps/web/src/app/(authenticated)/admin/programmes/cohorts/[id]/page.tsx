@@ -126,7 +126,7 @@ export default async function CohortPage({
           {t("cohort.totals", { enrolments: tot.enrolments, withdrawn: tot.withdrawn, held: tot.sessions.held, attended: tot.attended, possible: tot.possible })}
         </p>
         {/* A plain link: a prefetch would download, and audit, the report. */}
-        <a href={`/api/admin/programmes/cohorts/${id}/report`} className="btn btn-sm" style={{ marginTop: 6 }}>
+        <a data-tour="cohort-download" href={`/api/admin/programmes/cohorts/${id}/report`} className="btn btn-sm" style={{ marginTop: 6 }}>
           {t("cohort.download")}
         </a>
         <a href={`/api/admin/programmes/cohorts/${id}/allocation`} className="btn btn-sm" style={{ marginTop: 6, marginInlineStart: 6 }}>
@@ -141,7 +141,7 @@ export default async function CohortPage({
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`cohort.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`cohort.error.${error}`)}</p> : null}
         {progress.enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("cohort.empty")}</p> : null}
-        <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        <ul data-tour="cohort-people" className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {progress.enrolments.map((e, i) => {
             const req = tasks.get(e.enrolmentId);
             const warnings = completionIndicators(e, req);
@@ -227,7 +227,7 @@ export default async function CohortPage({
                         ))}
                       </ul>
                     ) : null}
-                    <form action={completionAction} style={formRow}>
+                    <form data-tour="cohort-decide" action={completionAction} style={formRow}>
                       <input type="hidden" name="cohortId" value={id} />
                       <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                       <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
@@ -240,7 +240,7 @@ export default async function CohortPage({
             );
           })}
         </ul>
-        <section className="card" data-section="allocation">
+        <section data-tour="cohort-allocation" className="card" data-section="allocation">
           <h2 className="label" style={{ padding: "12px 14px 0" }}>{t("cohort.allocation.title")}</h2>
           {allocation.sessions.length === 0 ? (
             <p style={{ margin: 0, padding: "8px 14px 12px", fontSize: 13, color: "var(--ink-3)" }}>{t("cohort.allocation.noSessions")}</p>

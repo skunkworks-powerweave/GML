@@ -92,6 +92,7 @@ export default async function AdminUsersPage() {
       </header>
 
       <section
+        data-tour="users-create"
         style={{
           border: "1px solid var(--line)",
           borderRadius: "var(--r-2, 8px)",
@@ -144,7 +145,7 @@ export default async function AdminUsersPage() {
       </section>
 
       {unlinkedTeachers.length + unlinkedMentors.length > 0 ? (
-        <section style={{ marginTop: 28 }}>
+        <section data-tour="users-awaiting" style={{ marginTop: 28 }}>
           <h2 style={{ fontSize: 15, marginBottom: 6 }}>{t("users.awaitingHeading")}</h2>
           <p style={{ fontSize: 12, color: "var(--ink-3)", marginBottom: 10, lineHeight: 1.5 }}>
             {t("users.awaitingHelp")}

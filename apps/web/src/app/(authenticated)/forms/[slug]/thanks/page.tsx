@@ -155,7 +155,7 @@ export default async function FormThanksPage({
           : t.rich("thanks.recorded", { title, strong: (chunks) => <strong>{chunks}</strong> })}
       </p>
 
-      <div
+      <div data-tour="thanks-next"
         style={{
           marginTop: 26,
           display: "flex",

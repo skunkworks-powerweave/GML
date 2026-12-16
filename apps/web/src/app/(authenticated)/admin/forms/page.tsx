@@ -93,7 +93,7 @@ export default async function AdminFormsIndexPage() {
 
       <div className="page-body">
         <div className="card card-hi" style={{ overflow: "hidden" }}>
-          <table className="t">
+          <table data-tour="forms-table" className="t">
             <thead>
               <tr>
                 <th>{t("forms.columns.title")}</th>

@@ -291,6 +291,7 @@ export default async function WhatsappIngestLogPage({
       ) : null}
 
       <form
+        data-tour="whatsapp-filters"
         method="get"
         className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4 text-sm"
       >
@@ -337,7 +338,7 @@ export default async function WhatsappIngestLogPage({
         )}
       </form>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="whatsapp-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>

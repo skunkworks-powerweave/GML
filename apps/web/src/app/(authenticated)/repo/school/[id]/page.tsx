@@ -235,7 +235,7 @@ export default async function RepoSchoolDetailPage({
       <section className="page-body grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Left column — Classes + Recent sessions */}
         <div style={{ display: "grid", gap: 16 }}>
-          <SectionCard
+          <SectionCard tour="school-classes"
             title={t("school.classesTitle", { count: classRows.length })}
             sub={t("school.classesSub")}
           >
@@ -293,7 +293,7 @@ export default async function RepoSchoolDetailPage({
             )}
           </SectionCard>
 
-          <SectionCard
+          <SectionCard tour="school-sessions"
             title={t("school.sessionsTitle", { count: sessionRows.length })}
             sub={t("common.mostRecentFirst")}
           >
@@ -360,7 +360,7 @@ export default async function RepoSchoolDetailPage({
 
         {/* Right column — Details + Teachers list */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="school-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("common.code")}>
                 <span className="mono">{school.code}</span>
@@ -402,7 +402,7 @@ export default async function RepoSchoolDetailPage({
             </div>
           </SectionCard>
 
-          <SectionCard
+          <SectionCard tour="school-teachers"
             title={t("school.teachersTitle", { count: teacherRows.length })}
             sub={t("school.teachersSub")}
           >
@@ -496,13 +496,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <div className="card card-hi" style={{ overflow: "hidden" }}>
+    <div data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header
         style={{
           padding: "12px 16px",

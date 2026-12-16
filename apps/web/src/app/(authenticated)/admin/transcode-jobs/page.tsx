@@ -407,7 +407,7 @@ export default async function TranscodeJobsAdminPage({
         })}
       </nav>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="jobs-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>

@@ -25,6 +25,7 @@
 // Spec 034 governance contract — the literal Hindi / Ladakhi labels still live
 // inside DesktopLogin.tsx, preserved verbatim from the original lift.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import { getDeviceType } from "@/lib/device";
 import { authEmailEnabled } from "@/lib/auth-email";
 import { DesktopLogin } from "./DesktopLogin";
@@ -47,9 +48,14 @@ export default async function LoginPage({
   const from = sp.from ?? sp.next ?? "";
   const linkError = LINK_ERRORS.find((code) => code === sp.error);
 
-  return device === "mobile" ? (
-    <MobileLogin from={from} emailEnabled={emailEnabled} linkError={linkError} />
-  ) : (
-    <DesktopLogin from={from} emailEnabled={emailEnabled} linkError={linkError} />
+  return (
+    <>
+      {device === "mobile" ? (
+        <MobileLogin from={from} emailEnabled={emailEnabled} linkError={linkError} />
+      ) : (
+        <DesktopLogin from={from} emailEnabled={emailEnabled} linkError={linkError} />
+      )}
+      <PublicHelp page="login" />
+    </>
   );
 }

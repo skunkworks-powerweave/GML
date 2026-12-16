@@ -76,7 +76,7 @@ export default async function GradingAdminPage({ searchParams }: { searchParams?
             );
           })}
 
-          <details className="card" style={{ padding: 14 }}>
+          <details data-tour="grading-new-scale" className="card" style={{ padding: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 500 }}>{t("admin.newScale")}</summary>
             <ActionForm action={createScaleAction} style={{ display: "grid", gap: 10, marginTop: 12, maxWidth: 480 }} testId="new-scale-form">
               <label style={fieldLabel}>

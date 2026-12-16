@@ -89,7 +89,7 @@ export function OnboardingForm({ cohorts, sample, maxRows }: { cohorts: Array<{ 
   const c = result?.counts;
   return (
     <section className="card" style={{ padding: 14, display: "grid", gap: 10 }}>
-      <form onSubmit={onSubmit} style={{ display: "grid", gap: 10 }}>
+      <form data-tour="onboarding-upload" onSubmit={onSubmit} style={{ display: "grid", gap: 10 }}>
         <label style={{ display: "grid", gap: 4 }}>
           <span style={labelText}>{t("cohort")}</span>
           <select name="cohortId" required value={cohortId} onChange={(e) => setCohortId(e.target.value)} style={field}>

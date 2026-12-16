@@ -24,6 +24,7 @@
 // The value is NOT exposed to the client (no NEXT_PUBLIC_ prefix), so an
 // attacker cannot enumerate which deployments have email by reading bundled JS.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { authEmailEnabled } from "@/lib/auth-email";
@@ -86,6 +87,7 @@ export default async function ForgotPasswordPage() {
             </Link>
           </>
         )}
+        <PublicHelp page="forgot" />
       </div>
     </div>
   );

@@ -98,7 +98,7 @@ export default async function RevokeProgrammeRolePage({
         <section className="card card-hi" style={{ padding: 14 }}>
           <h2 style={{ fontWeight: 600, fontSize: 14 }}>{t("title")}</h2>
           <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "4px 0 12px" }}>{t("effects", { duties: duties?.n ?? 0 })}</p>
-          <form action={revokeProgrammeRoleAction} style={{ display: "grid", gap: 12 }}>
+          <form data-tour="role-revoke" action={revokeProgrammeRoleAction} style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="programmeStaffId" value={id} />
             <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
               {t("reason")}

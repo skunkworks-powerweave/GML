@@ -65,7 +65,9 @@ export default async function StudentProgressPage({ searchParams }: { searchPara
             </div>
           </section>
         ) : (
-          <SortLinks t={t} basePath="/teaching/progress" current={order} />
+          <div data-tour="progress-order">
+            <SortLinks t={t} basePath="/teaching/progress" current={order} />
+          </div>
         )}
         {groups.map(({ link, students, figures, lowCount }) => (
           <Card key={link.linkId} id={`class-${link.linkId}`} title={classLabel(t, link.grade, link.section)} sub={t("students.count", { count: figures.students })}>
@@ -84,7 +86,9 @@ export default async function StudentProgressPage({ searchParams }: { searchPara
             )}
           </Card>
         ))}
-        <RuleNote t={t} />
+        <div data-tour="progress-rules">
+          <RuleNote t={t} />
+        </div>
       </div>
     </div>
   );

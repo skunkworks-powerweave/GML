@@ -801,7 +801,7 @@ export default async function FormRunnerPage({
           <p style={{ color: "var(--ink-3)", marginTop: 4 }}>{description}</p>
         ) : null}
 
-        <div
+        <div data-tour="form-status"
           style={{
             display: "flex",
             gap: 6,
@@ -911,7 +911,7 @@ export default async function FormRunnerPage({
           </div>
         ) : null}
 
-        <section
+        <section data-tour="form-body"
           className="card card-hi"
           style={{
             background: "var(--card-hi)",

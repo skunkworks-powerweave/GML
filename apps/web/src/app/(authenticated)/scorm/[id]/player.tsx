@@ -120,7 +120,7 @@ export function ScormPlayer({
   );
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div data-tour="activity-player" style={{ display: "grid", gap: 10 }}>
       {unsaved ? (
         <div role="status" className="card" style={{ padding: "8px 12px", fontSize: 13, borderColor: "var(--rust)" }}>
           {t("unsaved")}

@@ -35,7 +35,7 @@ export default async function MenuPage() {
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontWeight: 500, fontSize: 30, lineHeight: 1.15, color: "var(--navy)" }}>{tNav("menu")}</h1>
       </div>
-      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 760 }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 760 }} data-tour="menu-list">
         {sections.map((section) => {
           const sectionLabel = tSection(section.section);
           return (

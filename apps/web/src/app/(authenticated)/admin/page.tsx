@@ -150,7 +150,7 @@ export default async function AdminIndexPage() {
         </p>
       </header>
 
-      <section className="mb-8" data-curriculum-links>
+      <section data-tour="admin-curriculum" className="mb-8" data-curriculum-links>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("curriculum.title")}
         </h2>
@@ -160,7 +160,7 @@ export default async function AdminIndexPage() {
         </div>
       </section>
 
-      <section className="mb-8">
+      <section data-tour="admin-data" className="mb-8">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.data")}
         </h2>
@@ -197,7 +197,7 @@ export default async function AdminIndexPage() {
         </div>
       </section>
 
-      <section>
+      <section data-tour="admin-system">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.system")}
         </h2>

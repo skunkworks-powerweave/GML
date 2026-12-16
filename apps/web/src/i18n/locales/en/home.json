@@ -356,6 +356,31 @@
         "observerTeachBack": {
           "title": "Teach-back reviews",
           "body": "Teachers record themselves teaching an RTT lesson. Watch each one, then approve it or ask for changes."
+        },
+        "homeContinue": {
+          "title": "Continue learning",
+          "body": "This card names your next unfinished lesson. Select Continue to open it."
+        },
+        "homeTodo": {
+          "title": "Your tasks",
+          "body": "Your open tasks are listed here. Select one to go straight to it."
+        },
+        "memberInbox": {
+          "title": "Messages",
+          "body": "Notices about your programme arrive in the Inbox."
+        }
+      },
+      "welcome": {
+        "title": "Welcome to Golden Mile Learning!",
+        "start": "Start my tour",
+        "later": "Maybe later",
+        "body": {
+          "teacher": "This short tour shows where your learning, your tasks and your help are. It takes about a minute.",
+          "mentor": "This short tour shows where your mentees, observations and help are. It takes about a minute.",
+          "observer": "This short tour shows where observations, videos and help are. It takes about a minute.",
+          "programme_admin": "This short tour shows where to manage content, people and reports. It takes about a minute.",
+          "super_admin": "This short tour shows where to manage people, schools and the system. It takes about a minute.",
+          "member": "This short tour shows where your programme, your messages and your help are. It takes about a minute."
         }
       }
     },

@@ -204,7 +204,7 @@ export default async function ProgrammesPage() {
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("intro")}</p>
-        <p style={{ marginTop: 8 }}>
+        <p data-tour="prog-links" style={{ marginTop: 8 }}>
           <Link href="/programmes/profile" className="btn btn-sm">
             {t("profileLink")}
           </Link>{" "}
@@ -215,13 +215,13 @@ export default async function ProgrammesPage() {
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {journey ? (
-          <section className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
+          <section data-tour="prog-journey" className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
             <h2 className="label">{t("journey.heading")}</h2>
             <Stepper label={t("journey.label")} steps={journey.map((st) => ({ label: journeyLabel(st.key), state: st.state, hint: journeyHint(st) }))} />
           </section>
         ) : null}
         {tasks ? (
-          <section className="card" data-mel-tasks style={{ padding: 14, display: "grid", gap: 8 }}>
+          <section data-tour="prog-tasks" className="card" data-mel-tasks style={{ padding: 14, display: "grid", gap: 8 }}>
             <h2 className="label">{tm("tasks.heading")}</h2>
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
               {tasks.map((k) => {
@@ -246,7 +246,7 @@ export default async function ProgrammesPage() {
         ) : null}
         {enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("noEnrolments")}</p> : null}
         {enrolments.map((e) => (
-          <section key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
+          <section data-tour="prog-enrolment" key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
               <h2 style={{ fontWeight: 500, fontSize: 15 }}>
                 {e.programmeName} · {e.cohortLabel}
@@ -286,7 +286,7 @@ export default async function ProgrammesPage() {
         ))}
 
         {/* English whatever the page's language (AP-K), the upload form's words too. */}
-        <section className="card" data-consent={consent.state} lang="en" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="prog-consent" className="card" data-consent={consent.state} lang="en" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{te("consent.title")}</h2>
           <p style={{ fontSize: 13 }}>{te(`consent.${consent.state}`)}</p>
           {consent.state === "rejected" && consent.reviewNote ? <p style={{ fontSize: 13 }}>{te("consent.reason", { note: consent.reviewNote })}</p> : null}
@@ -325,13 +325,13 @@ export default async function ProgrammesPage() {
 
         {sessions.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("sessions.none")}</p> : null}
         {upcoming.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section style={{ display: "grid", gap: 6 }} data-tour="prog-sessions">
             <h2 className="label">{t("sessions.upcoming")}</h2>
             {sessionList(upcoming, false)}
           </section>
         ) : null}
         {earlier.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section style={{ display: "grid", gap: 6 }} data-tour="prog-sessions">
             <h2 className="label">{t("sessions.earlier")}</h2>
             {sessionList(earlier, true)}
           </section>

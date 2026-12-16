@@ -70,7 +70,7 @@ export function UploadScormForm({ subjects, maxBytes }: { subjects: Array<{ id: 
   }
 
   return (
-    <form onSubmit={onSubmit} className="card card-hi" style={{ padding: 14, display: "grid", gap: 10, maxWidth: 640 }}>
+    <form data-tour="scorm-upload" onSubmit={onSubmit} className="card card-hi" style={{ padding: 14, display: "grid", gap: 10, maxWidth: 640 }}>
       <div style={{ fontWeight: 600, fontSize: 13 }}>{t("scormUpload.heading")}</div>
       <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
         {t("scormUpload.subject")}

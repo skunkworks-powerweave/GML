@@ -56,7 +56,7 @@ export function SurveyForm({ kind, initial }: Props) {
   const section = SECTIONS[step];
   return (
     <div ref={top} data-survey-form data-kind={kind} style={{ display: "grid", gap: 14 }}>
-      <div style={{ display: "grid", gap: 4 }}>
+      <div data-tour="survey-progress" style={{ display: "grid", gap: 4 }}>
         <div style={{ fontSize: 12, color: "var(--ink-3)", display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
           <span data-progress>{t("progress", { current: Math.min(step + 1, SECTIONS.length), total: SECTIONS.length })}</span>
           <span data-answered>{t("answered", { count: answered, total: QUESTION_COUNT })}</span>
@@ -67,7 +67,7 @@ export function SurveyForm({ kind, initial }: Props) {
       </div>
 
       {!review && section ? (
-        <section className="card" data-section={section.id} style={{ padding: 14, display: "grid", gap: 16 }}>
+        <section data-tour="survey-questions" className="card" data-section={section.id} style={{ padding: 14, display: "grid", gap: 16 }}>
           <div>
             <h2 style={{ fontWeight: 600, fontSize: 15 }}>
               {section.id}. {section.title}
@@ -139,7 +139,7 @@ export function SurveyForm({ kind, initial }: Props) {
         </section>
       )}
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div data-tour="survey-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {step > 0 ? (
           <button type="button" className="btn" disabled={pending} onClick={() => go(step - 1)}>
             {t("previous")}

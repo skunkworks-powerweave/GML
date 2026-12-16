@@ -62,6 +62,7 @@ export function QuizSchemaEditor({ quizId, initialJson }: Props) {
 
   return (
     <div
+      data-tour="quiz-editor"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",

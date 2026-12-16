@@ -167,7 +167,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
       <section className="page-body grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div style={{ display: "grid", gap: 16 }}>
           {/* Subjects taught at this grade */}
-          <SectionCard title={t("class.subjectsTitle", { count: subjectRows.length })} sub={t("class.subjectsSub")}>
+          <SectionCard tour="class-subjects" title={t("class.subjectsTitle", { count: subjectRows.length })} sub={t("class.subjectsSub")}>
             {subjectRows.length === 0 ? (
               <div style={{ padding: 18, color: "var(--ink-3)", fontSize: 13 }}>
                 {t("class.noSubjects")}
@@ -215,7 +215,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
           </SectionCard>
 
           {/* Sessions held in this class */}
-          <SectionCard title={t("class.sessionsTitle", { count: sessionRows.length })} sub={t("common.mostRecentFirst")}>
+          <SectionCard tour="class-sessions" title={t("class.sessionsTitle", { count: sessionRows.length })} sub={t("common.mostRecentFirst")}>
             {sessionRows.length === 0 ? (
               <div style={{ padding: 18, color: "var(--ink-3)", fontSize: 13 }}>
                 {t("class.noSessions")}
@@ -282,7 +282,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
 
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
           {/* Details KV */}
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="class-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("common.school")}>
                 {school ? (
@@ -314,7 +314,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
           {/* PII-gated link to the learner roster — JSX prototype showed learners inline,
               but SM-9 (audit on view) requires moving the actual roster to /learners. */}
           {canSeeRoster ? (
-            <Link
+            <Link data-tour="class-roster"
               href={`/repo/class/${id}/learners`}
               className="card card-hi"
               style={{
@@ -333,7 +333,7 @@ export default async function RepoClassDetailPage({ params }: { params: Promise<
               </div>
             </Link>
           ) : (
-            <div
+            <div data-tour="class-roster"
               style={{
                 background: "var(--paper-2)",
                 border: "1px dashed var(--line)",
@@ -364,13 +364,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <div className="card card-hi" style={{ overflow: "hidden" }}>
+    <div data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header
         style={{
           padding: "12px 16px",

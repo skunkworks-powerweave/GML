@@ -84,7 +84,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           </p>
         ) : null}
 
-        <form method="get" data-filters style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
+        <form data-tour="mel-filters" method="get" data-filters style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
           <label style={field}>
             {t("dashboard.filters.cohort")}
             <select name="cohort" defaultValue={filter.cohortId ?? ""} style={select}>
@@ -156,7 +156,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           ) : null}
         </form>
 
-        <section className="card" data-counts style={card}>
+        <section data-tour="mel-counts" className="card" data-counts style={card}>
           <h2 style={h2}>{t("dashboard.counts.heading")}</h2>
           <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, fontSize: 13 }}>
             <div data-count="enrolments">
@@ -243,7 +243,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           )}
         </section>
 
-        <section className="card" data-list style={card}>
+        <section data-tour="mel-list" className="card" data-list style={card}>
           <h2 style={h2}>{t("dashboard.list.heading")}</h2>
           {rows.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.list.empty")}</p>
@@ -284,7 +284,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           )}
         </section>
 
-        <section className="card" data-results style={card}>
+        <section data-tour="mel-results" className="card" data-results style={card}>
           <h2 style={h2}>{t("dashboard.results.heading")}</h2>
           <p style={note}>{t("dashboard.results.note", { min: MIN_CELL })}</p>
           <p style={note}>{t("dashboard.results.population")}</p>
@@ -385,7 +385,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           </div>
         </section>
 
-        <section className="card" data-export style={card}>
+        <section data-tour="mel-export" className="card" data-export style={card}>
           <h2 style={h2}>{t("dashboard.export.heading")}</h2>
           <p style={note}>{t("dashboard.export.note")}</p>
           {/* Plain links: a prefetch would download, and audit, the file. */}

@@ -159,7 +159,7 @@ export default async function RepoSubjectsIndexPage({
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <form
+        <form data-tour="subjects-filter"
           method="GET"
           action="/repo/subjects"
           className="card"
@@ -241,7 +241,7 @@ export default async function RepoSubjectsIndexPage({
             })}
           />
         ) : null}
-        <div className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
+        <div data-tour="subjects-list" className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
           {rows.length === 0 ? (
             <div style={{ padding: 32, color: "var(--ink-3)", fontSize: 13 }}>
               {t("subjects.empty")}

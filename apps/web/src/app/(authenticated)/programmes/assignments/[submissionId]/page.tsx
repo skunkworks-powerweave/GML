@@ -105,14 +105,14 @@ export default async function AttemptPage({ params, searchParams }: Props) {
         {open ? null : <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{tt("closed")}</p>}
 
         {a.instructions ? (
-          <section className="card" style={{ padding: "12px 14px", display: "grid", gap: 6 }}>
+          <section className="card" style={{ padding: "12px 14px", display: "grid", gap: 6 }} data-tour="attempt-instructions">
             <h2 className="label">{t("instructions")}</h2>
             <p style={plain}>{a.instructions}</p>
           </section>
         ) : null}
 
         {a.feedback ? (
-          <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 6 }}>
+          <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 6 }} data-tour="attempt-feedback">
             <h2 className="label">{t("feedback")}</h2>
             <p style={plain}>{a.feedback}</p>
           </section>
@@ -120,13 +120,13 @@ export default async function AttemptPage({ params, searchParams }: Props) {
 
         {editable ? (
           <>
-            <section className="card" style={{ padding: "12px 14px", display: "grid", gap: 8 }}>
+            <section className="card" style={{ padding: "12px 14px", display: "grid", gap: 8 }} data-tour="attempt-files">
               <h2 className="label">{t("filesTitle")}</h2>
               <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("filesHelp", { max: ATTEMPT_MAX_FILES })}</p>
               {files}
               <EvidenceUpload submissionId={id} />
             </section>
-            <form action={saveAttemptAction} className="card" data-attempt-form style={{ padding: "12px 14px", display: "grid", gap: 10 }}>
+            <form data-tour="attempt-form" action={saveAttemptAction} className="card" data-attempt-form style={{ padding: "12px 14px", display: "grid", gap: 10 }}>
               <input type="hidden" name="submissionId" value={id} />
               <h2 className="label">{t("answer")}</h2>
               <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("answerHelp")}</p>
@@ -137,7 +137,7 @@ export default async function AttemptPage({ params, searchParams }: Props) {
                 <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("linkHelp")}</span>
               </label>
               <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("submitHelp")}</p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <div data-tour="attempt-send" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 <button type="submit" name="intent" value="save" className="btn">
                   {t("save")}
                 </button>

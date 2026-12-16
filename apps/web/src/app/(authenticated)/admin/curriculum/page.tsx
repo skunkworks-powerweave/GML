@@ -31,7 +31,7 @@ export default async function CurriculumPage() {
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("curriculum.title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("curriculum.intro")}</p>
-        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <div data-tour="curriculum-links" style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           <Link href="/admin/curriculum/completion" className="btn btn-sm">
             {t("curriculum.completionLink")}
           </Link>
@@ -40,7 +40,7 @@ export default async function CurriculumPage() {
           </Link>
         </div>
       </div>
-      <div className="page-body" style={{ display: "grid", gap: 16 }} data-curriculum>
+      <div data-tour="curriculum-tree" className="page-body" style={{ display: "grid", gap: 16 }} data-curriculum>
         {tree.length === 0 ? <p style={{ color: "var(--ink-3)" }}>{t("curriculum.empty")}</p> : null}
         {tree.map((phase) => (
           <section key={phase.id} className="card" data-phase={phase.id} style={{ padding: 16 }}>
@@ -51,7 +51,7 @@ export default async function CurriculumPage() {
                 <h3 style={{ fontSize: 15, fontWeight: 600 }}>{term.name}</h3>
                 {term.subjects.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("curriculum.noSubjects")}</p> : null}
                 {term.subjects.map((subject) => (
-                  <details key={subject.id} data-subject={subject.id} style={{ marginTop: 8, borderTop: "1px solid var(--paper-2)", paddingTop: 8 }}>
+                  <details data-tour="curriculum-subject" key={subject.id} data-subject={subject.id} style={{ marginTop: 8, borderTop: "1px solid var(--paper-2)", paddingTop: 8 }}>
                     <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 500 }}>
                       {subject.name}
                       {!subject.active ? <span className="chip" style={{ marginLeft: 8 }}>{t("curriculum.inactive")}</span> : null}

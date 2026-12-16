@@ -128,7 +128,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
           away entirely. */}
       <div className="page-body grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <SectionCard title={t("detail.player")} sub={t("detail.playerSub")}>
-          <div style={{ padding: 14, position: "relative" }}>
+          <div style={{ padding: 14, position: "relative" }} data-tour="video-player">
             {video.source === "external_link" && video.externalUrl ? (
               <ExternalEmbed url={video.externalUrl} watermark={watermark} />
             ) : playerSrc ? (
@@ -157,7 +157,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
                       : t("detail.state.none")}
               </div>
             )}
-            <p
+            <p data-tour="video-notice"
               style={{
                 marginTop: 12,
                 fontSize: 12,
@@ -175,7 +175,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
         </SectionCard>
 
         <SectionCard title={t("detail.metadata")}>
-          <div style={{ padding: "0 14px 10px", fontSize: 12 }}>
+          <div style={{ padding: "0 14px 10px", fontSize: 12 }} data-tour="video-details">
             <KVRow label={t("detail.field.videoId")}>
               <span className="mono" style={{ fontSize: 11 }}>{id}</span>
             </KVRow>

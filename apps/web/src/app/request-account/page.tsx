@@ -10,6 +10,7 @@
 // The school list is the active schools, by name: public knowledge, and what
 // a teacher needs to say where she teaches.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
@@ -60,6 +61,7 @@ export default async function RequestAccountPage() {
         <p style={{ marginTop: 24, fontSize: 14 }}>
           <Link href="/login">{t("requestAccount.back")}</Link>
         </p>
+        <PublicHelp page="request" />
       </main>
     </div>
   );

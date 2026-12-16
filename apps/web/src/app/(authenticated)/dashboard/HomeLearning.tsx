@@ -11,7 +11,7 @@ type Translate = Awaited<ReturnType<typeof getTranslations>>;
 export function HomeLearning({ t, sessions, feedback, when }: { t: Translate; sessions: HomeSession[]; feedback: HomeFeedback[]; when: (d: Date) => string }) {
   return (
     <section data-home-learning className="grid grid-cols-1 gap-[18px] md:grid-cols-2">
-      <article className="card" data-home-sessions>
+      <article className="card" data-home-sessions data-tour="home-sessions">
         <header style={{ padding: "16px 18px 8px" }}>
           <h2 style={{ fontFamily: "var(--serif)", fontSize: 18, fontWeight: 500, color: "var(--navy)" }}>{t("learning.sessionsHeading")}</h2>
         </header>
@@ -34,7 +34,7 @@ export function HomeLearning({ t, sessions, feedback, when }: { t: Translate; se
           )}
         </div>
       </article>
-      <article className="card" data-home-feedback>
+      <article className="card" data-home-feedback data-tour="home-feedback">
         <header style={{ padding: "16px 18px 8px" }}>
           <h2 style={{ fontFamily: "var(--serif)", fontSize: 18, fontWeight: 500, color: "var(--navy)" }}>{t("learning.feedbackHeading")}</h2>
         </header>
@@ -64,7 +64,7 @@ export function HomeLearning({ t, sessions, feedback, when }: { t: Translate; se
         </div>
       </article>
       <p className="md:col-span-2" style={{ margin: 0 }}>
-        <Link href="/record" style={{ fontSize: 14, fontWeight: 500, color: "var(--teal-deep)" }}>
+        <Link data-tour="home-record" href="/record" style={{ fontSize: 14, fontWeight: 500, color: "var(--teal-deep)" }}>
           {t("learning.record")} →
         </Link>
       </p>

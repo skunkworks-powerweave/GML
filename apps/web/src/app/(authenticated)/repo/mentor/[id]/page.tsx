@@ -143,7 +143,7 @@ export default async function RepoMentorDetailPage({
 
       <div className="page-body">
         {/* KV summary card */}
-        <section
+        <section data-tour="mentor-summary"
           className="card card-hi"
           style={{
             padding: 16,
@@ -164,7 +164,7 @@ export default async function RepoMentorDetailPage({
         </section>
 
         {/* Pairings grouped by status */}
-        <section>
+        <section data-tour="mentor-pairings">
           <h2
             style={{
               fontFamily: "var(--serif)",

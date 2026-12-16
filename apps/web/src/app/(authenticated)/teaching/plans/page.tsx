@@ -85,7 +85,7 @@ export default async function MyPlansPage() {
     <div>
       <PageHeader label={t("hub.label")} title={t("plans.title")} intro={t("plans.intro")} back={{ href: "/teaching", text: t("hub.title") }} />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <Card title={t("plans.mineTitle", { count: mine.length })}>
+        <Card id="tour-plans-mine" title={t("plans.mineTitle", { count: mine.length })}>
           {mine.length === 0 ? (
             <Empty>{t("plans.mineEmpty")}</Empty>
           ) : (
@@ -112,7 +112,7 @@ export default async function MyPlansPage() {
           )}
         </Card>
 
-        <Card title={t("plans.createTitle")} sub={t("plans.createSub")}>
+        <Card id="tour-plans-new" title={t("plans.createTitle")} sub={t("plans.createSub")}>
           <details>
             <summary className="btn btn-primary" style={{ listStyle: "none", cursor: "pointer", display: "inline-flex" }}>
               {t("plans.create")}
@@ -169,7 +169,7 @@ export default async function MyPlansPage() {
           </details>
         </Card>
 
-        <Card title={t("plans.programmeTitle")} sub={t("plans.programmeSub")}>
+        <Card id="tour-plans-programme" title={t("plans.programmeTitle")} sub={t("plans.programmeSub")}>
           {programme.length === 0 ? (
             <Empty>{t("plans.programmeEmpty")}</Empty>
           ) : (

@@ -135,7 +135,7 @@ export default async function RevokeCertificationPage({
           <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "4px 0 12px" }}>
             {t("effects", { roles: roles.length, duties: duties?.n ?? 0 })}
           </p>
-          <form action={revokeCertificationAction} style={{ display: "grid", gap: 12 }}>
+          <form data-tour="certification-revoke" action={revokeCertificationAction} style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="certificationId" value={id} />
             <label style={{ display: "grid", gap: 4 }}>
               <span style={labelText}>{t("reason")}</span>

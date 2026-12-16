@@ -31,7 +31,7 @@ export default async function ModuleCompletionPage() {
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("curriculum.completionTitle")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("curriculum.completionIntro")}</p>
         <div style={{ marginTop: 12 }}>
-          <a href="/api/admin/curriculum/completion" className="btn btn-sm" download>{t("curriculum.downloadCsv")}</a>
+          <a data-tour="completion-download" href="/api/admin/curriculum/completion" className="btn btn-sm" download>{t("curriculum.downloadCsv")}</a>
         </div>
       </div>
       <div className="page-body">
@@ -39,7 +39,7 @@ export default async function ModuleCompletionPage() {
           <p style={{ color: "var(--ink-3)" }}>{t("curriculum.empty")}</p>
         ) : (
           <div className="card" style={{ overflowX: "auto" }} role="region" aria-label={t("curriculum.completionTitle")} tabIndex={0}>
-            <table data-module-report style={{ width: "100%", borderCollapse: "collapse" }}>
+            <table data-tour="completion-table" data-module-report style={{ width: "100%", borderCollapse: "collapse" }}>
               <caption style={{ ...cell, fontWeight: 600 }}>{t("curriculum.completionTitle")}</caption>
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--paper-2)" }}>

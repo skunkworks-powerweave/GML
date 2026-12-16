@@ -346,7 +346,7 @@ export default async function RttSubjectPage({
   // endline locked until a mid-unit is passed) because nothing in the
   // programme defines one, so none is pretended here.
   const assessmentCard = (
-    <article className="card card-hi">
+    <article className="card card-hi" data-tour="subject-assessment">
       <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
         <div style={{ fontWeight: 600, fontSize: 13 }}>{t("subject.assessment")}</div>
       </div>
@@ -686,7 +686,7 @@ export default async function RttSubjectPage({
             )}
           </article>
 
-          <article className="card card-hi">
+          <article className="card card-hi" data-tour="subject-sessions">
             <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{t("subject.cohortSessions", { count: sessions.length })}</div>
               <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -790,7 +790,7 @@ export default async function RttSubjectPage({
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, alignContent: "start" }}>
-          <article className="card card-hi">
+          <article className="card card-hi" data-tour="subject-progress">
             <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{t("subject.yourProgress")}</div>
             </div>

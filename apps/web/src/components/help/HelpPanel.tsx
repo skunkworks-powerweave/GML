@@ -46,6 +46,8 @@ import { useTranslations } from "next-intl";
 import { HELP, HELP_GROUPS, helpFor, searchHelp, type HelpText } from "@/lib/help";
 import { Icon } from "@/components/nav/Icon";
 import { useHelpEntries } from "./useHelpEntries";
+import { HelpActions } from "@/components/tour/HelpActions";
+import { PageTour } from "@/components/tour/PageTour";
 
 /**
  * Custom DOM event the rest of the app can dispatch to open the panel on a
@@ -274,7 +276,14 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     }
   }, [pageSlug, topic]);
 
-  if (!open) return null;
+  // Outside the panel: a page tour starts after the panel has closed.
+  if (!open) {
+    return (
+      <>
+        <PageTour />
+      </>
+    );
+  }
 
   const contextHint = words
     ? t("panel.contactTopic", { title: words.title, page: pageSlug })
@@ -324,6 +333,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
 
   return (
     <>
+      <PageTour />
       <div
         data-help-backdrop
         onClick={() => setOpen(false)}
@@ -380,6 +390,8 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
             {t("panel.close")}
           </button>
         </header>
+
+        <HelpActions onClose={() => setOpen(false)} />
 
         <div role="tablist" aria-label={tg("tabsLabel")} className="gml-guide-tabs">
           {GUIDE_TABS.map((id) => (

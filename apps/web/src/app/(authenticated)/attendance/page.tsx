@@ -67,7 +67,7 @@ export default async function AttendancePage({
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4, maxWidth: 620 }}>{t("marking.intro")}</p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <form
+        <form data-tour="attendance-filter"
           method="get"
           aria-label={t("marking.filterLabel")}
           style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}
@@ -98,7 +98,7 @@ export default async function AttendancePage({
         </form>
 
         {groups.kind === "day" ? (
-          <section style={{ display: "grid", gap: 8 }}>
+          <section data-tour="attendance-list" style={{ display: "grid", gap: 8 }}>
             <h2 style={{ fontSize: 14, fontWeight: 600 }}>
               {t("marking.onDate", {
                 date: new Date(`${groups.day}T00:00:00Z`).toLocaleDateString(intl, {
@@ -113,7 +113,7 @@ export default async function AttendancePage({
           </section>
         ) : (
           <>
-            <section style={{ display: "grid", gap: 8 }}>
+            <section data-tour="attendance-list" style={{ display: "grid", gap: 8 }}>
               <h2 style={{ fontSize: 14, fontWeight: 600 }}>{t("marking.recent")}</h2>
               {list(groups.recent, t("marking.noneRecent"))}
             </section>

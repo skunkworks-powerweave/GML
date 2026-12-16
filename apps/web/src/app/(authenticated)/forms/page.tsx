@@ -251,7 +251,7 @@ export default async function FormsIndexPage({
           {t("forms.empty")}
         </p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }} data-tour="forms-list">
           {forms.map((f) => {
             const slug = `${f.kind}-${f.audience}-${f.version}`;
             const done = answered.has(f.id);

@@ -86,7 +86,7 @@ export function DeleteRowButton({ entitySlug, rowId, rowLabel, warning }: Props)
   }
 
   return (
-    <form onSubmit={handleSubmit} className="inline" data-confirm-delete="true">
+    <form data-tour="data-delete" onSubmit={handleSubmit} className="inline" data-confirm-delete="true">
       <input type="hidden" name="entitySlug" value={entitySlug} />
       <input type="hidden" name="rowId" value={rowId} />
       <button

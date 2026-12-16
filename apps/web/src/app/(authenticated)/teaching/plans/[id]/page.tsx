@@ -175,7 +175,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {approver && !isProgramme ? <ApproverBanner t={t} teacher={plan.ownerName ?? ""} /> : null}
         {isProgramme ? (
-          <section className="card card-hi" style={{ padding: 14, display: "grid", gap: 10 }}>
+          <section data-tour="plan-programme" className="card card-hi" style={{ padding: 14, display: "grid", gap: 10 }}>
             <p style={{ margin: 0, fontSize: 13, color: "var(--ink-2)" }}>{t("plan.programmeNote")}</p>
             {teacher ? (
               <div style={wrapRow}>
@@ -193,19 +193,21 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
             ) : null}
           </section>
         ) : (
-          <ApprovalPanel
-            t={t}
-            state={plan.state}
-            history={history}
-            itemId={plan.id}
-            readOnly={approver}
-            submit={mine ? submitPlanAction : undefined}
-            blocker={lessons.length === 0 ? t("plan.needsLessons") : null}
-          />
+          <div data-tour="plan-approval">
+            <ApprovalPanel
+              t={t}
+              state={plan.state}
+              history={history}
+              itemId={plan.id}
+              readOnly={approver}
+              submit={mine ? submitPlanAction : undefined}
+              blocker={lessons.length === 0 ? t("plan.needsLessons") : null}
+            />
+          </div>
         )}
 
         {editable ? (
-          <Card title={t("plan.detailsTitle")}>
+          <Card id="tour-plan-details" title={t("plan.detailsTitle")}>
             <ActionForm action={updatePlanAction}>
               <input type="hidden" name="id" value={plan.id} />
               <div style={fieldGrid}>
@@ -262,7 +264,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
             </details>
           </Card>
         ) : (
-          <Card title={t("plan.outcomesTitle")}>
+          <Card id="tour-plan-outcomes" title={t("plan.outcomesTitle")}>
             {plan.outcomes.length === 0 ? (
               <Empty>{t("plan.noOutcomes")}</Empty>
             ) : (
@@ -277,7 +279,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </Card>
         )}
 
-        <Card title={t("plan.lessonsTitle", { count: lessons.length })} sub={editable ? t("plan.lessonsSub") : undefined}>
+        <Card id="tour-plan-lessons" title={t("plan.lessonsTitle", { count: lessons.length })} sub={editable ? t("plan.lessonsSub") : undefined}>
           {lessons.length === 0 ? (
             <Empty>{t("plan.noLessons")}</Empty>
           ) : (

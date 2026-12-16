@@ -101,7 +101,7 @@ export default async function RepoClassLearnersPage({ params }: { params: Promis
       </div>
 
       <div className="page-body">
-        <div className="card card-hi" style={{ padding: 16 }}>
+        <div data-tour="learners-table" className="card card-hi" style={{ padding: 16 }}>
           {rows.length === 0 ? (
             <p style={{ fontSize: 12, color: "var(--ink-3)", padding: 20, textAlign: "center" }}>
               {t("learners.empty")}

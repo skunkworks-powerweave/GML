@@ -76,6 +76,7 @@ export function FormSchemaEditor({ formId, initialSchema, initialVersion }: Edit
 
   return (
     <div
+      data-tour="form-editor"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",
@@ -255,6 +256,7 @@ export function FormSchemaPreview({ initialSchema }: PreviewProps) {
 
   return (
     <div
+      data-tour="form-preview"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",

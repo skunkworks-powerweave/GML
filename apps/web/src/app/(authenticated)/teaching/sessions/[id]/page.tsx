@@ -227,21 +227,25 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         }
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <Stepper steps={steps} label={t("session.steps.label")} />
+        <div data-tour="session-steps">
+          <Stepper steps={steps} label={t("session.steps.label")} />
+        </div>
         {approver ? <ApproverBanner t={t} teacher={s.teacherName ?? ""} /> : null}
-        <ApprovalPanel
-          t={t}
-          state={s.state}
-          history={history}
-          itemId={s.id}
-          readOnly={approver}
-          submit={mine ? submitSessionAction : undefined}
-          blocker={blocker ? t(`errors.${blocker}`) : null}
-          draftHint={t("approval.hint.draftShared")}
-        />
+        <div data-tour="session-approval">
+          <ApprovalPanel
+            t={t}
+            state={s.state}
+            history={history}
+            itemId={s.id}
+            readOnly={approver}
+            submit={mine ? submitSessionAction : undefined}
+            blocker={blocker ? t(`errors.${blocker}`) : null}
+            draftHint={t("approval.hint.draftShared")}
+          />
+        </div>
 
         {editable ? (
-          <Card title={t("session.detailsTitle")}>
+          <Card id="tour-session-details" title={t("session.detailsTitle")}>
             <ActionForm action={updateSessionAction}>
               <input type="hidden" name="id" value={s.id} />
               <SessionFields
@@ -268,7 +272,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </ActionForm>
           </Card>
         ) : (
-          <Card title={t("session.detailsTitle")}>
+          <Card id="tour-session-details" title={t("session.detailsTitle")}>
             <dl style={{ margin: 0, display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
               {facts
                 .filter(([, v]) => v)
@@ -282,7 +286,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </Card>
         )}
 
-        <Card
+        <Card id="tour-session-attendance"
           title={t("session.attendanceTitle")}
           sub={s.total > 0 ? t("sessions.attendanceCount", { attended: s.attended, total: s.total }) : t("session.attendanceNotTaken")}
         >

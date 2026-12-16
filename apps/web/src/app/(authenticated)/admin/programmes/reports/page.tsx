@@ -62,7 +62,7 @@ export default async function ProgrammeReportsPage({
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>
         {/* A plain GET form: works with no JavaScript on a slow link. */}
-        <form method="get" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
+        <form data-tour="report-filters" method="get" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
           <label style={field}>
             {t("report.filters.programme")}
             <select name="programme" defaultValue={filter.programmeId ?? ""} style={select}>

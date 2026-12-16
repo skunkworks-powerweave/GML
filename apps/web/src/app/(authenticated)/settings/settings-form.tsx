@@ -198,7 +198,7 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
 
   return (
     <>
-      <SectionCard title={t("display")} badge={saveBadge} sub={t("zoomHint")}>
+      <SectionCard title={t("display")} tour="settings-display" badge={saveBadge} sub={t("zoomHint")}>
         {/* ONLY WHAT TAKES EFFECT. Density and Text size were here and saved
             without changing anything: there are no density rules at all, and
             nearly every size in the app is an inline px value a body
@@ -245,7 +245,7 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
         </div>
       </SectionCard>
 
-      <SectionCard title={t("language")} sub={t("languageNote")}>
+      <SectionCard title={t("language")} tour="settings-language" sub={t("languageNote")}>
         {/* Each language by its own name, in its own script (language.*), so a
             user can find theirs whatever the page is in. */}
         <div style={{ display: "grid", gap: 0 }}>
@@ -261,7 +261,7 @@ export function SettingsForm({ initial, email, roleLabel, roleChipKind, password
         </div>
       </SectionCard>
 
-      <SectionCard title={t("account")}>
+      <SectionCard title={t("account")} tour="settings-account">
         <KvRow label={t("email")} first>
           <span className="mono" style={{ fontSize: 12 }}>{email}</span>
         </KvRow>
@@ -367,15 +367,17 @@ function SectionCard({
   children,
   badge,
   sub,
+  tour,
 }: {
   title: string;
   children: React.ReactNode;
   badge?: React.ReactNode;
   /** One line under the title saying what the card is for. */
   sub?: string;
+  tour?: string;
 }) {
   return (
-    <article className="card card-hi" style={{ overflow: "hidden" }}>
+    <article className="card card-hi" data-tour={tour} style={{ overflow: "hidden" }}>
       <header style={{ padding: "14px 18px", borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <h2 style={{ fontFamily: "var(--sans)", fontSize: 16, fontWeight: 600, color: "var(--ink)", margin: 0 }}>{title}</h2>

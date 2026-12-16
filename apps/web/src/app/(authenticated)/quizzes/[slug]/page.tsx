@@ -518,7 +518,7 @@ export default async function QuizRunnerPage({
 
   if (device === "mobile") {
     return (
-      <main>
+      <main data-tour="quiz-runner">
         <MobileQuizRunner
           key={runnerKey}
           slug={slug}
@@ -535,7 +535,7 @@ export default async function QuizRunnerPage({
   }
 
   return (
-    <main>
+    <main data-tour="quiz-runner">
       <div className="page-header" style={{ paddingBottom: 0 }}>
         <Link
           href="/dashboard"

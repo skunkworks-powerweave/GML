@@ -103,7 +103,7 @@ export default async function RttIndexPage({
             page. Two finished features reachable only by someone who already
             knew the URL, which in practice means nobody. /rtt is where they
             belong: it is the section root for everything RTT. */}
-        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }} data-tour="rtt-links">
           <Link href="/rtt/online/synchronous" className="btn btn-sm">
             {t("hub.webinarsLink")}
           </Link>
@@ -182,7 +182,7 @@ export default async function RttIndexPage({
             {/* Phase strip. The card minimum is min(100%, 260px), as on the
                 self-paced units, so a card never overflows a narrow phone's
                 column (F11). */}
-            <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 14 }}>
+            <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 14 }} data-tour="rtt-phases">
               {phaseRows.map((p) => {
                 const phaseTerms = termRows.filter((t) => t.phaseId === p.id).sort((a, b) => a.sequence - b.sequence);
                 const phaseSubjectCount = subjectRows.filter((s) =>
@@ -222,7 +222,7 @@ export default async function RttIndexPage({
               const phaseTerms = termRows.filter((t) => t.phaseId === p.id).sort((a, b) => a.sequence - b.sequence);
               if (phaseTerms.length === 0) return null;
               return (
-                <section key={`phase-${p.id}`} style={{ display: "grid", gap: 12 }}>
+                <section key={`phase-${p.id}`} style={{ display: "grid", gap: 12 }} data-tour="rtt-subjects">
                   <div className="label">{p.label}</div>
                   {phaseTerms.map((term) => {
                     const termSubjects = subjectRows.filter((s) => s.termId === term.id);

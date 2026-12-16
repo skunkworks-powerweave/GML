@@ -108,12 +108,12 @@ export default async function RepoResourceViewPage({
         </p>
       </header>
 
-      <section style={{ maxWidth: 1080 }}>
+      <section data-tour="pdf-viewer" style={{ maxWidth: 1080 }}>
         <PdfViewer src={signedUrl} watermark={watermark} resourceId={res.id} />
       </section>
 
       {/* SM-4 disclosure footer — anti-download deterrent is honest about its limits. */}
-      <footer
+      <footer data-tour="pdf-note"
         style={{
           marginTop: 14,
           maxWidth: 1080,

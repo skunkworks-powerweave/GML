@@ -156,14 +156,14 @@ export default async function MentorshipListPage({
         </p>
         {/* Her own mentees' learning, for a mentor only: the page answers 404 to anyone else. */}
         {actor.role === "mentor" ? (
-          <Link href="/mentorship/attention" className="btn btn-sm" style={{ marginTop: 10 }}>
+          <Link data-tour="pairings-attention" href="/mentorship/attention" className="btn btn-sm" style={{ marginTop: 10 }}>
             {t("attention.link")}
           </Link>
         ) : null}
       </div>
 
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <div
+        <div data-tour="pairings-filter"
           className="card"
           style={{ padding: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -194,7 +194,7 @@ export default async function MentorshipListPage({
             );
           })}
         </div>
-        <section
+        <section data-tour="pairings-list"
           style={{
             display: "grid",
             // min(100%, ...): a 320 px minimum is wider than a phone's content

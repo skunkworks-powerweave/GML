@@ -400,7 +400,7 @@ export default async function CycleDetailPage({
       ) : null}
 
       {/* Cycle Flow Diagram */}
-      <section style={{ marginBottom: 24 }}>
+      <section data-tour="cycle-steps" style={{ marginBottom: 24 }}>
         <div className="card card-hi" style={{ padding: 14 }}>
           {/* flex-wrap: five steps in one row are ~500 px, so on a phone
               "Post-form" and "Complete" sat off screen. */}
@@ -438,7 +438,7 @@ export default async function CycleDetailPage({
           textarea was 96 px wide and the Evidence card, with the upload tray
           teachers use from their phones, was pushed off screen. */}
       <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <article className="card card-hi" style={{ padding: 16 }}>
+        <article data-tour="cycle-forms" className="card card-hi" style={{ padding: 16 }}>
           <div className="label" style={{ marginBottom: 6 }}>{t("cycle.formsLabel", { count: forms.length })}</div>
           <h2 className="serif" style={{ fontSize: 16, marginBottom: 12 }}>{t("cycle.formsTitle")}</h2>
           <SubmittedForms forms={forms} />
@@ -478,7 +478,7 @@ export default async function CycleDetailPage({
           ) : null}
         </article>
 
-        <article className="card card-hi" style={{ padding: 16 }}>
+        <article data-tour="cycle-video" className="card card-hi" style={{ padding: 16 }}>
           <div className="label" style={{ marginBottom: 6 }}>{t("cycle.evidenceLabel", { count: evidence.length })}</div>
           <h2 className="serif" style={{ fontSize: 16, marginBottom: 12 }}>{t("cycle.evidenceTitle")}</h2>
           {evidence.length === 0 ? (
@@ -581,7 +581,7 @@ export default async function CycleDetailPage({
           record of an observer's judgement about a named teacher's lesson, so
           the fix is to make the UI honest about that rather than to make the
           action destructive. */}
-      <section className="card card-hi" style={{ marginTop: 18, padding: 16 }}>
+      <section data-tour="cycle-notes" className="card card-hi" style={{ marginTop: 18, padding: 16 }}>
         <div className="label" style={{ marginBottom: 6 }}>{t("cycle.remarkLabel")}</div>
         {/* "Notes", not "Mentor notes": observers and administrators write
             here too, and each entry now names its author and role. */}

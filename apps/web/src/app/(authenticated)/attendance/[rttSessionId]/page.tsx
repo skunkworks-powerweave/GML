@@ -106,7 +106,7 @@ export default async function AttendanceSessionPage({
 
   // The roster: radios for an admin, each row's mark for a reader.
   const card = (
-    <section className="card card-hi">
+    <section data-tour="attendance-roster" className="card card-hi">
       <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
         <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t(cohort ? "marking.rosterTitleCohort" : "marking.rosterTitle", { count: roster.length })}</h2>
         <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -241,7 +241,7 @@ export default async function AttendanceSessionPage({
           <SheetForm style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="rttSessionId" value={session.id} />
             {card}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <div data-tour="attendance-save" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <SubmitButton name="intent" value="save" className="btn btn-primary">
                 {t("marking.save")}
               </SubmitButton>

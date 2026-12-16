@@ -51,7 +51,7 @@ export default async function MyRecordPage() {
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("record.title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("record.intro")}</p>
-        <p style={{ color: "var(--ink-3)", fontSize: 12, marginTop: 2 }} data-record-visibility>{t("record.seen")}</p>
+        <p style={{ color: "var(--ink-3)", fontSize: 12, marginTop: 2 }} data-tour="record-seen" data-record-visibility>{t("record.seen")}</p>
       </div>
       <div className="page-body" data-record style={{ display: "grid", gap: 24 }}>
         {nothing ? <p style={{ color: "var(--ink-3)" }}>{t("record.empty")}</p> : null}

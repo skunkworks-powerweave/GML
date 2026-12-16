@@ -231,7 +231,7 @@ export default async function RepoSubjectDetailPage({
           column is minmax(0, 1fr) so the tables scroll in their cards. */}
       <div className="page-body" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
         {/* 4-stat strip */}
-        <section className="grid grid-cols-2 gap-[14px] md:grid-cols-4">
+        <section data-tour="subject-stats" className="grid grid-cols-2 gap-[14px] md:grid-cols-4">
           <StatTile label={t("common.gradesCovered")} value={gradesLabel} />
           <StatTile label={t("common.courseOutlines")} value={String(outlinesTotal)} />
           <StatTile label={t("common.sessions")} value={String(sessionsTotal)} />
@@ -239,7 +239,7 @@ export default async function RepoSubjectDetailPage({
         </section>
 
         {/* Course outlines */}
-        <SectionCard
+        <SectionCard tour="subject-outlines"
           title={t("subject.outlinesTitle", { count: outlinesTotal })}
           sub={t("subject.outlinesSub")}
         >
@@ -297,7 +297,7 @@ export default async function RepoSubjectDetailPage({
         </SectionCard>
 
         {/* Recent sessions */}
-        <SectionCard
+        <SectionCard tour="subject-sessions"
           title={scope.own ? t("own.sessionsTitle", { count: sessionsTotal }) : t("subject.recentTitle", { count: sessionsTotal })}
         >
           <table className="t">
@@ -370,7 +370,7 @@ export default async function RepoSubjectDetailPage({
             scope.own ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
           }
         >
-          <SectionCard title={t("subject.readingTitle", { count: readingsTotal })}>
+          <SectionCard tour="subject-reading" title={t("subject.readingTitle", { count: readingsTotal })}>
             <table className="t">
               <thead>
                 <tr>
@@ -426,7 +426,7 @@ export default async function RepoSubjectDetailPage({
           </SectionCard>
 
           {scope.own ? null : (
-            <SectionCard
+            <SectionCard tour="subject-teachers"
               title={t("subject.teachersTitle", { count: teacherRows.length })}
               sub={t("subject.teachersSub")}
             >
@@ -532,13 +532,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <div className="card">
+    <div data-tour={tour} className="card">
       <div
         style={{
           display: "flex",

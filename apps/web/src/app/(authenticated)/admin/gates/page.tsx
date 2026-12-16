@@ -186,7 +186,7 @@ export default async function AdminGatesPage() {
             ? rotatorById.get(g.latest.rotatedByUserId) ?? "—"
             : "—";
           return (
-            <article
+            <article data-tour="gate-card"
               key={g.slug}
               className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4"
               data-gate-slug={g.slug}

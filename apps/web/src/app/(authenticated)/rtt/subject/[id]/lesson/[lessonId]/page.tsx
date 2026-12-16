@@ -95,7 +95,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
           {t("subject.modulePosition", { n: lesson.moduleSequence, title: lesson.moduleTitle })} ·{" "}
           {t("subject.lessonPosition", { n: nav.index + 1, total: nav.total })}
         </p>
-        <div style={{ maxWidth: 360, marginTop: 10 }}>
+        <div style={{ maxWidth: 360, marginTop: 10 }} data-tour="lesson-progress">
           <ProgressBar
             done={here.done}
             total={here.total}
@@ -107,7 +107,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
 
       <div className="page-body" style={{ display: "grid", gap: 16, maxWidth: 820 }}>
         {lesson.videoId ? (
-          <section className="card card-hi" style={{ padding: 14 }} aria-labelledby="lesson-video-h" data-lesson-video>
+          <section className="card card-hi" style={{ padding: 14 }} aria-labelledby="lesson-video-h" data-lesson-video data-tour="lesson-video">
             <RefreshWhileProcessing active={Boolean(video && isVideoProcessing(video.status))} />
             <h2 id="lesson-video-h" style={{ fontSize: 14, fontWeight: 600, margin: "0 0 10px" }}>{t("subject.videoTitle")}</h2>
             {playable ? (
@@ -127,7 +127,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
             )}
           </section>
         ) : null}
-        <article className="card card-hi" style={{ padding: 20 }}>
+        <article className="card card-hi" style={{ padding: 20 }} data-tour="lesson-text">
           {lesson.bodyMd ? (
             // Plain text with the author's line breaks kept. Never rendered as
             // markup: it is typed into an admin grid and shown to every teacher.
@@ -140,14 +140,14 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
         {scope.isStaff ? (
           // The learner's layout with its action switched off: staff have no progress of their own, so
           // there is no form (nothing can be posted from here) and the button is inert. This is the learner preview.
-          <div data-preview style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div data-tour="lesson-done" data-preview style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button type="button" className="btn btn-primary" disabled aria-disabled="true">
               {t("subject.markDone")}
             </button>
             <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>{t("subject.staffNote")}</p>
           </div>
         ) : (
-          <form action={markProgressAction} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <form action={markProgressAction} style={{ display: "flex", alignItems: "center", gap: 8 }} data-tour="lesson-done">
             <input type="hidden" name="kind" value="lesson" />
             <input type="hidden" name="itemId" value={lesson.id} />
             <input type="hidden" name="done" value={isDone ? "false" : "true"} />
@@ -159,7 +159,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
           </form>
         )}
 
-        <details className="card" style={{ padding: 0 }}>
+        <details className="card" style={{ padding: 0 }} data-tour="lesson-outline">
           <summary style={{ cursor: "pointer", padding: "12px 14px", fontWeight: 600, fontSize: 13 }}>{t("subject.outline")}</summary>
           <div style={{ padding: "0 14px 14px", display: "grid", gap: 12 }}>
             {outline.map((m) => (
@@ -187,7 +187,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
         </details>
 
         {/* Sticky, so Previous / Next stay in reach however long the lesson. */}
-        <nav
+        <nav data-tour="lesson-nav"
           aria-label={t("subject.outline")}
           style={{
             position: "sticky",

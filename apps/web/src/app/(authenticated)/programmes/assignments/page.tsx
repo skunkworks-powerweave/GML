@@ -54,7 +54,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         {sections.map((s) => {
           const open = s.status === "active" || s.status === "paused";
           return (
-            <section key={s.enrolmentId} className="card" data-enrolment-id={s.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
+            <section data-tour="tasks-list" key={s.enrolmentId} className="card" data-enrolment-id={s.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
               <h2 style={{ fontWeight: 500, fontSize: 15 }}>
                 {s.programmeName} · {s.cohortLabel}
               </h2>

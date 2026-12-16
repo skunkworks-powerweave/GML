@@ -48,7 +48,7 @@ export default async function DigitalConsentPage({ params }: { params: Promise<{
           </p>
         ) : null}
       </div>
-      <div className="page-body">
+      <div data-tour="consent-record" className="page-body">
         {read.status === "ok" ? <ConsentRecord record={read.record} intl={intl} /> : null}
         {read.status === "unavailable" ? (
           <p role="alert" style={{ fontSize: 13, color: "var(--rust)" }}>

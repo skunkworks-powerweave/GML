@@ -76,7 +76,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         {t("consent.handedIn", { when: when(c.createdAt), by: c.uploadedBy ?? t("consent.someone") })}
         {c.reviewNote ? ` · ${c.reviewNote}` : null}
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+      <div data-tour="consent-actions" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         {/* A digital consent has no file (/api/documents/null): it is read on its own page. */}
         {c.source === "digital" && c.status !== "erased" ? (
           <a href={`/admin/programmes/consent/${c.id}`} className="btn btn-sm" data-digital>
@@ -107,7 +107,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
           </form>
         ) : null}
         {isSuper && c.status !== "erased" ? (
-          <form action={consentAction} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <form data-tour="consent-erase" action={consentAction} style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <input type="hidden" name="consentId" value={c.id} />
             <label style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
               <input type="checkbox" name="confirm" value="yes" required />
@@ -126,12 +126,12 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
         <Link href="/admin" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>{t("consent.back")}</Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("consent.title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("consent.intro")}</p>
-        <Link href="/admin/programmes/consent/retention" className="btn btn-sm" style={{ marginTop: 8 }}>{t("consent.retention.link")}</Link>
+        <Link data-tour="consent-retention-link" href="/admin/programmes/consent/retention" className="btn btn-sm" style={{ marginTop: 8 }}>{t("consent.retention.link")}</Link>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`consent.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`consent.error.${error}`)}</p> : null}
-        <section className="card card-hi">
+        <section data-tour="consent-waiting" className="card card-hi">
           <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0, padding: "12px 14px" }}>{t("consent.waiting", { count: waiting.length })}</h2>
           {waiting.length ? <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{waiting.map(row)}</ul> : <p style={{ padding: "0 14px 12px", fontSize: 12, color: "var(--ink-3)" }}>{t("consent.none")}</p>}
         </section>

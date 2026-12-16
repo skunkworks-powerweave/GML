@@ -375,7 +375,7 @@ export default async function QuizResultPage({
             })}
           </div>
 
-          <div
+          <div data-tour="result-actions"
             style={{
               marginTop: 24,
               display: "flex",

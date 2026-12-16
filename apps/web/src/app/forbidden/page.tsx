@@ -34,6 +34,7 @@
 // nothing. The paths that redirect here write their own audit rows, so SM-1
 // coverage is preserved at the source.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
@@ -93,6 +94,7 @@ export default async function Forbidden({
       >
         {primaryLabel}
       </Link>
+      <PublicHelp page="forbidden" />
     </main>
   );
 }

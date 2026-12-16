@@ -114,7 +114,7 @@ export default async function RepoResourceDetailPage({
             viewer at /repo/resource/<id>/view (watermark + audit + signed
             URL); no path here should advertise a download.
           */}
-          <div style={{ display: "flex", gap: 6 }}>
+          <div data-tour="resource-open" style={{ display: "flex", gap: 6 }}>
             {res.fileKey ? (
               <Link
                 href={`/repo/resource/${res.id}/view`}
@@ -146,7 +146,7 @@ export default async function RepoResourceDetailPage({
         className="page-body grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
         style={{ padding: 0 }}
       >
-        <SectionCard title={t("resource.aboutTitle")}>
+        <SectionCard tour="resource-about" title={t("resource.aboutTitle")}>
           <div
             style={{
               padding: "8px 18px 16px",
@@ -170,7 +170,7 @@ export default async function RepoResourceDetailPage({
         </SectionCard>
 
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="resource-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("common.kind")}>
                 <Chip>{kindLabel}</Chip>
@@ -212,9 +212,9 @@ export default async function RepoResourceDetailPage({
   );
 }
 
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+function SectionCard({ title, tour, children }: { title: string; tour?: string; children: React.ReactNode }) {
   return (
-    <section className="card card-hi" style={{ overflow: "hidden" }}>
+    <section data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header
         className="serif"
         style={{

@@ -197,7 +197,7 @@ export default async function InboxPage({
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             {/* Filter tabs — Unread / All. aria-current: which tab is on was shown
                 only visually (fill and weight), so a screen reader never said. */}
-            <nav style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <nav style={{ display: "flex", flexWrap: "wrap", gap: 8 }} data-tour="inbox-filter">
               <Link
                 href="/inbox?filter=unread"
                 aria-current={filter === "unread" ? "page" : undefined}
@@ -242,7 +242,7 @@ export default async function InboxPage({
             </nav>
 
             {/* Mark all read — POSTs to /api/notifications/mark-read (endpoint not in this spec). */}
-            <form action="/api/notifications/mark-read" method="post">
+            <form action="/api/notifications/mark-read" method="post" data-tour="inbox-mark">
               <button
                 type="submit"
                 disabled={unreadCount === 0}
@@ -291,7 +291,7 @@ export default async function InboxPage({
             </p>
           </section>
         ) : (
-          <section style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+          <section style={{ display: "flex", flexDirection: "column", gap: 22 }} data-tour="inbox-list">
             {bucketOrder.map((bucket) => {
               const bucketRows = buckets[bucket];
               if (bucketRows.length === 0) return null;

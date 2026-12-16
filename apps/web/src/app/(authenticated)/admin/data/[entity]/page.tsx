@@ -757,7 +757,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           )}
         </section>
       ) : canMutate ? (
-        <section className="mb-8 rounded-lg border border-neutral-200 bg-white p-4">
+        <section data-tour="data-add" className="mb-8 rounded-lg border border-neutral-200 bg-white p-4">
           {/* "Add new" (adminData.grid.addNew) */}
           <h2 className="mb-3 text-sm font-medium text-neutral-700">{t("grid.addNew")}</h2>
           <RowForm entitySlug={slug} mode="create" options={refOptions} text={formText} />
@@ -774,7 +774,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
 
       {/* Spec 114: column-filter toolbar. URL-driven (`?filter[<col>]=<value>`).
           Mirrors admin.jsx::AdminTable toolbar (lines 111-114). */}
-      <section className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
+      <section data-tour="data-filters" className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
         {Object.keys(skippedFilters).length > 0 ? (
           <p
             role="status"
@@ -881,7 +881,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
 
       {device === "mobile" ? (
         <>
-          <section className="mb-4">
+          <section data-tour="data-rows" className="mb-4">
             <MobileEntityCardList
               entitySlug={slug}
               entityLabel={title}
@@ -919,6 +919,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       ) : null}
 
       <section
+        data-tour="data-rows"
         className="rounded-lg border border-neutral-200 bg-white"
         style={device === "mobile" ? { display: "none" } : undefined}
         aria-hidden={device === "mobile"}

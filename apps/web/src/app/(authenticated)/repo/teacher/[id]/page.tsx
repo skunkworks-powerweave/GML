@@ -277,7 +277,7 @@ export default async function RepoTeacherDetailPage({
           columns stayed side by side and the page scrolled sideways. */}
       <div className="page-body grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* LEFT: Sessions list */}
-        <section className="card card-hi" style={{ overflow: "hidden" }}>
+        <section data-tour="teacher-sessions" className="card card-hi" style={{ overflow: "hidden" }}>
           <div
             style={{
               display: "flex",
@@ -358,7 +358,7 @@ export default async function RepoTeacherDetailPage({
 
         {/* RIGHT: Details + pairing + cycles */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <section className="card card-hi">
+          <section data-tour="teacher-details" className="card card-hi">
             <div
               style={{
                 display: "flex",
@@ -451,7 +451,7 @@ export default async function RepoTeacherDetailPage({
             </dl>
           </section>
 
-          <section className="card card-hi">
+          <section data-tour="teacher-postings" className="card card-hi">
             <div
               style={{
                 display: "flex",
@@ -536,7 +536,7 @@ export default async function RepoTeacherDetailPage({
             </section>
           ) : null}
 
-          <section className="card card-hi">
+          <section data-tour="teacher-pairing" className="card card-hi">
             <div
               style={{
                 display: "flex",
@@ -617,7 +617,7 @@ export default async function RepoTeacherDetailPage({
             </div>
           </section>
 
-          <section className="card card-hi">
+          <section data-tour="teacher-cycles" className="card card-hi">
             <div
               style={{
                 display: "flex",

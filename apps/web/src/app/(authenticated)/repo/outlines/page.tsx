@@ -121,7 +121,7 @@ export default async function RepoOutlinesIndexPage({
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <form
+        <form data-tour="outlines-filter"
           method="GET"
           action="/repo/outlines"
           className="card"
@@ -233,7 +233,7 @@ export default async function RepoOutlinesIndexPage({
             })}
           />
         ) : null}
-        <div className="card card-hi" style={device === "mobile" ? { display: "none", overflow: "hidden" } : { overflow: "hidden" }} aria-hidden={device === "mobile"}>
+        <div data-tour="outlines-list" className="card card-hi" style={device === "mobile" ? { display: "none", overflow: "hidden" } : { overflow: "hidden" }} aria-hidden={device === "mobile"}>
           {rows.length === 0 ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--ink-3)" }}>
               {t("outlines.empty")}

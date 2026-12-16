@@ -93,7 +93,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ kind: s
   } else {
     body = (
       <div style={{ display: "grid", gap: 14 }}>
-        <section className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
+        <section className="card" style={{ padding: 14, display: "grid", gap: 6 }} data-tour="survey-instructions">
           <h2 style={{ fontWeight: 600, fontSize: 13 }}>{Q.instructionsHeading}</h2>
           {Q.instructions.map((p, i) => (
             <p key={i} style={{ margin: 0, fontSize: 13 }}>

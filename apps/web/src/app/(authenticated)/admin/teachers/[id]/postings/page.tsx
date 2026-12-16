@@ -59,7 +59,8 @@ function Select({ name, label, children, required = true }: { name: string; labe
   );
 }
 
-function Card({ title, help, action, teacherId, children, submit }: {
+function Card({ tour, title, help, action, teacherId, children, submit }: {
+  tour: string;
   title: string;
   help: string;
   action: (formData: FormData) => Promise<void>;
@@ -68,7 +69,7 @@ function Card({ title, help, action, teacherId, children, submit }: {
   submit: string;
 }) {
   return (
-    <section className="card card-hi" style={{ padding: 14 }}>
+    <section className="card card-hi" style={{ padding: 14 }} data-tour={tour}>
       <h2 style={{ fontWeight: 600, fontSize: 14 }}>{title}</h2>
       <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "4px 0 12px" }}>{help}</p>
       <form action={action} style={{ display: "grid", gap: 12 }}>
@@ -177,7 +178,7 @@ export default async function TeacherPostingsPage({
         </p>
       ) : null}
 
-      <section className="card card-hi" style={{ overflowX: "auto" }}>
+      <section data-tour="posting-history" className="card card-hi" style={{ overflowX: "auto" }}>
         <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", fontWeight: 600, fontSize: 13 }}>
           {t("historyTitle")}
         </div>
@@ -231,7 +232,7 @@ export default async function TeacherPostingsPage({
         </section>
       ) : null}
 
-      <Card title={t("transfer.title")} help={t("transfer.help")} action={transferAction} teacherId={id} submit={t("transfer.submit")}>
+      <Card tour="posting-transfer" title={t("transfer.title")} help={t("transfer.help")} action={transferAction} teacherId={id} submit={t("transfer.submit")}>
         <div style={grid}>
           <Select name="toSchoolId" label={t("transfer.toSchool")}>
             {schoolOptions(elsewhere)}
@@ -252,7 +253,7 @@ export default async function TeacherPostingsPage({
         </label>
       </Card>
 
-      <Card title={t("correct.title")} help={t("correct.help")} action={correctAction} teacherId={id} submit={t("correct.submit")}>
+      <Card tour="posting-correct" title={t("correct.title")} help={t("correct.help")} action={correctAction} teacherId={id} submit={t("correct.submit")}>
         <div style={grid}>
           <Select name="schoolId" label={t("correct.school")}>
             {schoolOptions(elsewhere)}
@@ -260,7 +261,7 @@ export default async function TeacherPostingsPage({
         </div>
       </Card>
 
-      <Card title={t("earlier.title")} help={t("earlier.help")} action={addEarlierAction} teacherId={id} submit={t("earlier.submit")}>
+      <Card tour="posting-earlier" title={t("earlier.title")} help={t("earlier.help")} action={addEarlierAction} teacherId={id} submit={t("earlier.submit")}>
         <div style={grid}>
           <Select name="schoolId" label={t("earlier.school")}>
             {schoolOptions(options)}

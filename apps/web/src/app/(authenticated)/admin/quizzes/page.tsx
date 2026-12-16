@@ -90,7 +90,7 @@ export default async function AdminQuizzesIndexPage() {
 
       <div className="page-body">
         <div className="card card-hi" style={{ overflow: "hidden" }}>
-          <table className="t">
+          <table data-tour="quizzes-table" className="t">
             <thead>
               <tr>
                 <th>{t("quizzes.columns.title")}</th>

@@ -236,7 +236,7 @@ export default async function SystemSettingsPage({
 
       <form action={updateSystemSettings} className="flex flex-col gap-8">
         {/* Section 1 — Programme */}
-        <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4">
+        <section data-tour="settings-programme" className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4">
           <h2 className="font-serif text-lg">{t("systemSettings.programme.heading")}</h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
@@ -266,7 +266,7 @@ export default async function SystemSettingsPage({
         </section>
 
         {/* Section 2 — Video pipeline */}
-        <section className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4">
+        <section data-tour="settings-video" className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4">
           <h2 className="font-serif text-lg">{t("systemSettings.video.heading")}</h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
@@ -357,7 +357,7 @@ export default async function SystemSettingsPage({
         </section>
 
         <div className="flex items-center gap-3">
-          <button
+          <button data-tour="settings-save"
             type="submit"
             className="rounded bg-teal hover:bg-teal-deep px-4 py-2 text-sm font-semibold text-white"
           >
@@ -376,6 +376,7 @@ export default async function SystemSettingsPage({
 
       {/* Section 5 — Status display (read-only) */}
       <section
+        data-tour="settings-status"
         data-system-status
         className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4"
       >

@@ -146,6 +146,15 @@ function tourAt(vw: number, vh: number, anchors: Record<string, Box>) {
   return { restore };
 }
 
+/** Past the welcome card: "Start my tour", and the steps are showing. */
+function startTour(m: { tree: unknown; rerender: () => void }) {
+  const start = hostElements(m.tree).find((e) => e.type === "button" && /Start my tour/.test(textOf(e)));
+  assert.ok(start, "the welcome offers to start the tour");
+  (start.props.onClick as () => void)();
+  m.rerender(); // the steps are set; the effect measures the first target
+  m.rerender(); // ...and the measured rect is drawn
+}
+
 function caption(tree: unknown): { style: Record<string, number>; next?: () => void } {
   const els = hostElements(tree);
   const cap = els.find((e) => e.props.className === "ftux-caption");
@@ -170,6 +179,8 @@ test("F128: on a phone with no tour target, the caption and its Next button are 
     try {
       const m = mount(FTUXTour as (p: unknown) => unknown, { role: "mentor", ftuxSeenAt: null }, { effects: true, intl: "en" });
       m.rerender();
+      assertInside(caption(m.tree).style, vw, vh, `${vw}x${vh}, welcome`);
+      startTour(m);
       assertInside(caption(m.tree).style, vw, vh, `${vw}x${vh}, step 1`);
       m.unmount();
     } finally {
@@ -186,6 +197,7 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
     const env = tourAt(vw, vh, { [steps[steps.length - 1].target]: fab });
     try {
       const m = mount(FTUXTour as (p: unknown) => unknown, { role: "mentor", ftuxSeenAt: null }, { effects: true, intl: "en" });
+      startTour(m);
       for (let s = 1; s < steps.length; s += 1) {
         caption(m.tree).next!();
         m.rerender(); // the step changes; its effect measures the target

@@ -145,7 +145,7 @@ export default async function ApprovalsPage({
         <p style={{ fontSize: 14, color: "var(--slate)", marginTop: 6, lineHeight: 1.5 }}>{t("queue.intro")}</p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <nav aria-label={t("queue.statusNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <nav data-tour="approvals-status" aria-label={t("queue.statusNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {APPROVAL_STATUSES.map((s) => (
             <Link
               key={s}
@@ -159,7 +159,7 @@ export default async function ApprovalsPage({
           ))}
         </nav>
         {types.length > 1 ? (
-          <nav aria-label={t("queue.typeNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <nav data-tour="approvals-types" aria-label={t("queue.typeNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             <Link href={queueHref(status)} className="chip gml-chip-tight" aria-current={!type ? "true" : undefined} style={chip(!type)}>
               {t("queue.allTypes")}
             </Link>

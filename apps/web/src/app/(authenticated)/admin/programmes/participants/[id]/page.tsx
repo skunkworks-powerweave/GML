@@ -215,7 +215,7 @@ export default async function AscendParticipantPage({
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`ascendParticipant.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`ascendParticipant.error.${error}`)}</p> : null}
 
-        <section className="card" data-section="profile" style={{ padding: 14 }}>
+        <section data-tour="participant-profile" className="card" data-section="profile" style={{ padding: 14 }}>
           <h2 className="label">{t("ascendParticipant.profile")}</h2>
           <dl style={{ margin: "8px 0 0" }}>
             <Row label={tCol("phone")}>{p.phone ? <span className="mono" style={{ fontSize: 12 }}>{p.phone}</span> : null}</Row>
@@ -234,7 +234,7 @@ export default async function AscendParticipantPage({
           </dl>
         </section>
 
-        <section className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="participant-login" className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.login.title")}</h2>
           {p.userId ? (
             <>
@@ -290,7 +290,7 @@ export default async function AscendParticipantPage({
           )}
         </section>
 
-        <section className="card" data-section="enrolments">
+        <section data-tour="participant-enrolments" className="card" data-section="enrolments">
           <h2 className="label" style={{ padding: "12px 14px 0" }}>{t("ascendParticipant.enrolments.title")}</h2>
           {enrolments.length ? (
             <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
@@ -314,7 +314,7 @@ export default async function AscendParticipantPage({
           )}
         </section>
 
-        <section className="card" data-section="consent" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="participant-consent" className="card" data-section="consent" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.consent.title")}</h2>
           {enrolled.length ? (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>

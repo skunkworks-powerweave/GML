@@ -340,7 +340,7 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
             </table>
           </div>
         )}
-        <div
+        <div data-tour="history-actions"
           style={{
             marginTop: 18,
             display: "flex",

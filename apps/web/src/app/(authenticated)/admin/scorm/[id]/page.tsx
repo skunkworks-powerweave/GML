@@ -59,7 +59,7 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
         <p style={{ color: "var(--ink-3)", marginTop: 4 }}>
           {t("scorm.learners", { count: pkg.learners, finished: String(pkg.finished) })}
         </p>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div data-tour="scorm-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/scorm/${pkg.id}`} className="btn btn-sm">
             {t("scorm.tracking.openAsLearner")}
           </Link>
@@ -74,7 +74,7 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
       </div>
 
       <div className="page-body">
-        <div className="card card-hi" style={{ overflowX: "auto" }}>
+        <div data-tour="scorm-learners" className="card card-hi" style={{ overflowX: "auto" }}>
           <table className="t">
             <thead>
               <tr>

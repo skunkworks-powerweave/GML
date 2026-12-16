@@ -69,7 +69,7 @@ export function DecisionForm({
   const commentId = `decision-comment-${approvalId}`;
   const hintId = `${commentId}-hint`;
   return (
-    <form action={formAction} style={{ display: "grid", gap: 8 }}>
+    <form data-tour="approvals-decide" action={formAction} style={{ display: "grid", gap: 8 }}>
       <input type="hidden" name="approvalId" value={approvalId} />
       <label htmlFor={commentId} style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>
         {t("comment")}

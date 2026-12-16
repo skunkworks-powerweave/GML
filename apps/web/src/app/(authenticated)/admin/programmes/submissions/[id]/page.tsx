@@ -57,7 +57,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       </div>
       <div className="page-body" style={{ display: "grid", gap: 14 }}>
         {pending ? (
-          <p style={{ margin: 0 }}>
+          <p data-tour="submission-decide" style={{ margin: 0 }}>
             <Link href={`/approvals/${pending.id}`} className="btn btn-primary btn-sm">{t("submission.decide")}</Link>
           </p>
         ) : null}

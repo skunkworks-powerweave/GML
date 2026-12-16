@@ -41,7 +41,7 @@ export async function FieldMapSection({ schools }: { schools: FieldMapSchool[] }
     return { ...s, x, y, color: d.color };
   });
   return (
-    <article className="card card-hi">
+    <article className="card card-hi" data-tour="home-map">
       <header style={{ padding: "18px 20px 12px" }}>
         <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
           {t("title")}

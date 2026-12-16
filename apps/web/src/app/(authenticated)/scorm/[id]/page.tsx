@@ -46,7 +46,7 @@ export default async function ScormLaunchPage({ params }: { params: Promise<{ id
   return (
     <div>
       <header style={{ marginBottom: 12 }}>
-        <Link href={backHref} className="btn btn-sm btn-ghost">
+        <Link href={backHref} className="btn btn-sm btn-ghost" data-tour="activity-back">
           ← {pkg.subjectName}
         </Link>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6, flexWrap: "wrap" }}>

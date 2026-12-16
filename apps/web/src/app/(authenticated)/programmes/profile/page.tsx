@@ -56,7 +56,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("intro")}</p>
       </div>
       <div className="page-body">
-        <dl className="card" style={{ margin: 0, padding: 14, display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        <dl data-tour="profile-details" className="card" style={{ margin: 0, padding: 14, display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
           {rows.map(([key, value]) => (
             <div key={key} data-field={key}>
               <dt className="label">{t(`fields.${key}`)}</dt>
@@ -64,7 +64,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             </div>
           ))}
         </dl>
-        <form action={saveMyDesignationAction} className="card" data-designation-form style={{ margin: "14px 0 0", padding: 14, display: "grid", gap: 8 }}>
+        <form data-tour="profile-designation" action={saveMyDesignationAction} className="card" data-designation-form style={{ margin: "14px 0 0", padding: 14, display: "grid", gap: 8 }}>
           {sp.error === "invalid" ? (
             <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--rust)" }}>
               {t("designationForm.invalid")}

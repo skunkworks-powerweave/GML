@@ -361,7 +361,7 @@ export default async function TeachBackQueuePage({
       {/* Wraps: three tabs with their counts are wider than a phone. A named
           nav, like the other RTT filters, and the tab that is on says so
           (aria-current): it was shown by its fill alone (F135). */}
-      <nav aria-label={t("teachBack.filterLabel")} style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
+      <nav data-tour="teachback-filter" aria-label={t("teachBack.filterLabel")} style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
         {(
           [
             { v: undefined, l: t("common.all"), n: counts.all },
@@ -395,7 +395,7 @@ export default async function TeachBackQueuePage({
           pane were an inline "minmax(0, 2fr) minmax(0, 3fr)" at every width:
           on a phone, a ~120 px list beside a ~180 px pane whose label column
           alone is 120 px. Below 768 px the pane now sits under the list. */}
-      <section
+      <section data-tour="teachback-list"
         className={
           selected
             ? "grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"

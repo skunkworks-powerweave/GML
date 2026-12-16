@@ -418,6 +418,7 @@ export default async function PairingDetailPage({
             )}
             {canLogMeeting ? (
               <Link
+                data-tour="pairing-log"
                 href={`/mentorship/${pairingId}?logMeeting=1`}
                 className="btn btn-sm btn-primary"
                 aria-label={t("pairing.logMeetingAria")}
@@ -426,7 +427,7 @@ export default async function PairingDetailPage({
               </Link>
             ) : null}
             {canComplete && pairing.status !== "complete" ? (
-              <form action={completePairingAction}>
+              <form data-tour="pairing-complete" action={completePairingAction}>
                 <input type="hidden" name="pairingId" value={pairingId} />
                 <SubmitButton
                   className="btn btn-sm"
@@ -654,7 +655,7 @@ export default async function PairingDetailPage({
           ~130 px right-hand column holding the whole commitment register. */}
       <div className="page-body grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div style={{ display: "grid", gap: 14 }}>
-          <div className="card card-hi">
+          <div data-tour="pairing-meetings" className="card card-hi">
             <div
               style={{
                 padding: "14px 16px",
@@ -1016,7 +1017,7 @@ export default async function PairingDetailPage({
               could tick an item, see nothing change, reload, and find it
               untouched. It was the one place in the application that showed
               invented content as real programme data. */}
-          <div className="card card-hi">
+          <div data-tour="pairing-commitments" className="card card-hi">
             <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--line)" }}>
               <h2 style={{ fontFamily: "var(--serif)", fontSize: 16, margin: 0 }}>
                 {t("pairing.commitments.title")}

@@ -56,7 +56,7 @@ export default async function ScormAdminPage() {
         ) : (
           <p style={{ fontSize: 12, color: "var(--ink-3)", margin: 0, maxWidth: 640 }}>{t("scorm.uploadOnlySuper")}</p>
         )}
-        <div className="card card-hi" style={{ overflowX: "auto" }}>
+        <div data-tour="scorm-table" className="card card-hi" style={{ overflowX: "auto" }}>
           <table className="t">
             <thead>
               <tr>

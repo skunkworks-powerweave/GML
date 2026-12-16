@@ -215,7 +215,7 @@ export default async function RttOnlineAsynchronousPage({
       </header>
 
       {/* Subject tab strip */}
-      <nav
+      <nav data-tour="async-filter"
         aria-label={t("async.filterLabel")}
         style={{
           display: "flex",
@@ -246,7 +246,7 @@ export default async function RttOnlineAsynchronousPage({
           280 px minimum overflows any column narrower than that (a small
           phone, or this page inside the usual page padding) and widens the
           page (F11). */}
-      <section
+      <section data-tour="async-cards"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",

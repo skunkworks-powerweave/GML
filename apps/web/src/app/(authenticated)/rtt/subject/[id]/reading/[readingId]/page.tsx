@@ -50,7 +50,7 @@ export default async function ReadingViewPage({ params }: { params: Promise<{ id
   return (
     <div>
       <header style={{ marginBottom: 18 }}>
-        <Link href={`/rtt/subject/${subjectId}`} style={{ fontSize: 12, color: "var(--ink-3)", textDecoration: "none" }}>
+        <Link data-tour="reading-back" href={`/rtt/subject/${subjectId}`} style={{ fontSize: 12, color: "var(--ink-3)", textDecoration: "none" }}>
           ← {row.subject}
         </Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 24, marginTop: 8 }}>{row.title}</h1>
@@ -58,7 +58,7 @@ export default async function ReadingViewPage({ params }: { params: Promise<{ id
       <section style={{ maxWidth: 1080 }}>
         <PdfViewer src={`/api/media/reading/${readingId}`} watermark={watermark} />
       </section>
-      <footer
+      <footer data-tour="reading-note"
         style={{ marginTop: 14, maxWidth: 1080, padding: "10px 14px", background: "var(--card-hi)", border: "1px solid var(--line)", borderRadius: "var(--r-2)", fontSize: 12, color: "var(--ink-3)", lineHeight: 1.55 }}
       >
         {t("view.footer")}

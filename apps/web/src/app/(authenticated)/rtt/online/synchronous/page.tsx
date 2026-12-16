@@ -235,7 +235,7 @@ export default async function RttOnlineSynchronousPage() {
         // have something on (see the classes in the grid and WeekRow).
         <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,2.2fr)_minmax(280px,1fr)]">
           {/* ── 3-week Mon-Fri grid ─────────────────────────────────────── */}
-          <article
+          <article data-tour="sync-calendar"
             style={{
               background: "var(--card-hi)",
               border: "1px solid var(--line)",
@@ -290,7 +290,7 @@ export default async function RttOnlineSynchronousPage() {
           </article>
 
           {/* ── Upcoming 5 side panel ───────────────────────────────────── */}
-          <aside
+          <aside data-tour="sync-upcoming"
             style={{
               background: "var(--card-hi)",
               border: "1px solid var(--line)",

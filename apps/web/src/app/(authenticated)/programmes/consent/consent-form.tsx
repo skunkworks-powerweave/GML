@@ -75,7 +75,7 @@ export function ConsentForm({ prefill, signedOn }: { prefill: Record<string, str
 
   return (
     <form action={formAction} noValidate data-consent-form key={state.attempt ?? 0} style={{ display: "grid", gap: 16 }}>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }} data-typed-notice>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }} data-typed-notice data-tour="consent-notice">
         <Bi p={K.typedNotice} />
       </p>
       {Object.keys(prefillKeys(prefill)).length ? (
@@ -89,7 +89,7 @@ export function ConsentForm({ prefill, signedOn }: { prefill: Record<string, str
         </p>
       ) : null}
 
-      <section className="card" style={{ padding: 14, display: "grid", gap: 12 }}>
+      <section className="card" style={{ padding: 14, display: "grid", gap: 12 }} data-tour="consent-details">
         <h2 style={{ fontWeight: 600, fontSize: 14 }}>
           <Bi p={C.partA.heading} />
         </h2>
@@ -140,7 +140,7 @@ export function ConsentForm({ prefill, signedOn }: { prefill: Record<string, str
         {textField("partA.email", "partA.email", C.partA.fields[9]!, "email", { inputMode: "email", autoComplete: "email" })}
       </section>
 
-      <section className="card" style={{ padding: 14, display: "grid", gap: 12 }}>
+      <section className="card" style={{ padding: 14, display: "grid", gap: 12 }} data-tour="consent-commitments">
         <h2 style={{ fontWeight: 600, fontSize: 14 }}>
           <Bi p={C.partB.heading} />
         </h2>
@@ -179,7 +179,7 @@ export function ConsentForm({ prefill, signedOn }: { prefill: Record<string, str
         {err("partC")}
       </section>
 
-      <section className="card" style={{ padding: 14, display: "grid", gap: 10 }}>
+      <section className="card" style={{ padding: 14, display: "grid", gap: 10 }} data-tour="consent-sign">
         <h2 style={{ fontWeight: 600, fontSize: 14 }}>
           <Bi p={C.partD.heading} />
         </h2>
@@ -200,7 +200,7 @@ export function ConsentForm({ prefill, signedOn }: { prefill: Record<string, str
         {textField("place", "place", K.place)}
       </section>
 
-      <div>
+      <div data-tour="consent-submit">
         <button type="submit" className="btn btn-primary" disabled={pending}>
           {K.submit.en} / {K.submit.hi}
         </button>
