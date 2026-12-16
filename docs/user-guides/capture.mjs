@@ -66,7 +66,7 @@ export const SHOTS = [
   { name: "t-lesson-foot", who: "tsering", go: lesson("Effective Classroom Management", "Rules children help to make"), crop: [inMain("button", "Undo"), inMain("link", /^Next/), text("Course outline")], pad: 50, maxH: 300, marks: [inMain("button", "Undo"), text("Course outline"), inMain("link", /^Next/)] },
   { name: "t-video", who: "tsering", go: lesson("Reading comprehension", "Giving children time to answer"), chrome: true, crop: ["h1", "video >> visible=true"], pad: 24, maxH: 640, marks: ["video >> visible=true"] },
   { name: "t-reading", who: "tsering", go: reading("Reading comprehension", "A short guide to reading aloud (PDF)"), chrome: true, wait: 3000, crop: [`${main}`], maxH: 560, marks: [text("A short guide to reading aloud (PDF)"), "iframe"] },
-  { name: "t-subject-side", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Required readings"), text("Upload a teach-back video")], pad: 40, maxH: 560, tight: true, marks: [text("Required readings"), role("link", /^Start/), role("link", /Upload a teach-back video/)] },
+  { name: "t-subject-side", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Required readings"), text("Upload a teach-back video")], pad: 40, maxH: 680, tight: true, marks: [text("Required readings"), role("link", /^Start/), role("link", /Upload a teach-back video/)] },
   { name: "t-sessions", who: "tsering", width: 1400, go: subject("Effective Classroom Management"), crop: [text("Cohort sessions"), (p) => p.locator(main).locator("table").last()], pad: 30, maxH: 420, tight: true, marks: [text("Cohort sessions")] },
   { name: "t-quiz", who: "probe", path: "/quizzes/reading-comprehension-check", crop: [text("Reading comprehension: check your understanding"), role("button", /Next/)], maxH: 620, marks: [text("Question 1"), role("button", /Next/)] },
   { name: "t-quiz-history", who: "tsering", path: "/quizzes/reading-comprehension-check/history", crop: [`${main}`], maxH: 420 },
@@ -74,7 +74,7 @@ export const SHOTS = [
   { name: "t-assign", who: "tsering", path: "/programmes/assignments", crop: [`${main}`], maxH: 460, marks: [text("Plan one why-question lesson"), exact("Start")] },
   { name: "t-teachback", who: "tsering", go: teachBack("Effective Classroom Management"), crop: [`${main}`], maxH: 620, marks: [text("Teach-back video for"), text("Upload video")] },
   { name: "t-record", who: "tsering", path: "/record", crop: [`${main}`], maxH: 520, marks: [text("Only you see this page"), text("lessons marked done by you, across")] },
-  { name: "t-record-obs", who: "tsering", path: "/record", crop: [text("OBS-LX-002"), text("Sign-off")], pad: 30, maxH: 430, marks: [text("Expand all"), text("Observation and rubric")] },
+  { name: "t-record-obs", who: "tsering", go: recordWithObservation, crop: [text("OBS-LX-002"), text("Sign-off")], pad: 30, maxH: 430, marks: [text("Expand all"), text("Observation and rubric")] },
   { name: "t-settings", who: "tsering", path: "/settings", crop: [text("Used for UI labels"), text("Replay tour")], pad: 44, maxH: 560, marks: [exact("English"), text("Change password"), text("Replay tour")] },
   { name: "t-teaching", who: "tsering", path: "/teaching", crop: [`${main}`], maxH: 430 },
   { name: "t-inbox", who: "tsering", path: "/inbox", crop: [`${main}`], maxH: 380 },
@@ -84,7 +84,7 @@ export const SHOTS = [
   { name: "t-menu-phone", who: "tsering", phone: true, path: "/menu" },
 
   // ── ASCEND participant ──
-  { name: "a-home", who: "tashi", path: "/dashboard", crop: [text("Good "), text("Coming up in the next 14 days")], maxH: 420, marks: [text("Send your consent form")] },
+  { name: "a-home", who: "tashi", path: "/dashboard", crop: [text(/Good |Late night/), text("Coming up in the next 14 days")], maxH: 420, marks: [text("Send your consent form")] },
   { name: "a-journey", who: "tashi", path: "/programmes", crop: [text("My programmes"), (p) => p.locator(main).getByText("Open", { exact: true }).nth(2)], pad: 30, maxH: 660, marks: [text("Your ASCEND journey"), text("My profile"), text("My tasks"), text("My ASCEND tasks")] },
   { name: "a-attendance", who: "tashi", path: "/programmes", crop: [text("Sessions held"), text("ASCEND Phase 3")], pad: 40, maxH: 420, marks: [text("Sessions held"), exact("Phases")] },
   { name: "a-sessions", who: "tashi", path: "/programmes", crop: [text("Fill in the consent form online"), text("Upcoming sessions")], pad: 60, maxH: 600, marks: [text("Fill in the consent form online"), text("Choose a file"), text("Upcoming sessions")] },
@@ -108,7 +108,7 @@ export const SHOTS = [
   { name: "d-403", who: "padma", path: "/admin", overlay: true, crop: [(p) => p.getByText("403").first(), (p) => p.getByText("Go home").first()], pad: 110, maxH: 420 },
 
   // ── Mentor ──
-  { name: "m-home", who: "anjali", path: "/dashboard", crop: [text("Good "), text("need a word")], pad: 30, maxH: 560, marks: [text("Active mentees"), text("Things waiting on you")] },
+  { name: "m-home", who: "anjali", path: "/dashboard", crop: [text(/Good |Late night/), text("need a word")], pad: 30, maxH: 560, marks: [text("Active mentees"), text("Things waiting on you")] },
   { name: "m-list", who: "anjali", path: "/mentorship", crop: [`${main}`], maxH: 520, marks: [role("link", /Mentees needing attention/), tour("pairings-filter")] },
   { name: "m-attention", who: "anjali", path: "/mentorship/attention", crop: [`${main}`], maxH: 560 },
   { name: "m-pairing", who: "anjali", go: pairing("Tsering Dolma"), crop: [`${main}`], maxH: 680, marks: [role("link", /Fill .*form/), text("Meetings")] },
@@ -116,14 +116,14 @@ export const SHOTS = [
   { name: "m-teachback", who: "anjali", path: "/rtt/teach-back?status=review_pending", crop: [`${main}`], maxH: 240 },
 
   // ── Observer ──
-  { name: "o-home", who: "observer", path: "/dashboard", crop: [text("Good "), text("Fill observer form")], pad: 30, maxH: 520, marks: [text("Things waiting on you")] },
+  { name: "o-home", who: "observer", path: "/dashboard", crop: [text(/Good |Late night/), text("Fill observer form")], pad: 30, maxH: 520, marks: [text("Things waiting on you")] },
   { name: "o-list", who: "observer", path: "/observation", width: 1300, crop: [`${main}`], maxH: 560, marks: [tour("observation-filters"), text("OBS-LX-003")] },
   { name: "o-cycle", who: "observer", go: cycle("OBS-LX-003"), crop: [`${main}`], maxH: 700, marks: [tour("cycle-steps"), text("Expand all"), text("Pre-observation form")] },
   { name: "o-rubric", who: "observer", go: cycle("OBS-2026-004"), crop: [text("Rubric scores"), text("Classroom climate")], maxH: 460, marks: [text("Score the rubric")] },
   { name: "o-gate", who: "observer", path: "/gate/observation", overlay: true, crop: ["input[type=password]", role("button", /Unlock/)], pad: 90, marks: ["input[type=password]", role("button", /Unlock/)] },
 
   // ── Programme administrator ──
-  { name: "p-home", who: "progadmin", path: "/dashboard", crop: [text("Good "), text("Student progress")], pad: 30, maxH: 640, marks: [text("Quick actions")] },
+  { name: "p-home", who: "progadmin", path: "/dashboard", crop: [text(/Good |Late night/), text("Student progress")], pad: 30, maxH: 640, marks: [text("Quick actions")] },
   { name: "p-admin", who: "progadmin", path: "/admin", crop: [`${main}`], maxH: 480, marks: [tour("admin-curriculum")] },
   { name: "p-curriculum", who: "progadmin", go: curriculum, crop: [(p) => ecm(p).locator("summary"), (p) => ecm(p).locator("li[data-lesson]").nth(2)], pad: 20, maxH: 560, marks: [(p) => ecm(p).getByRole("link", { name: "Preview" }).first(), (p) => ecm(p).getByRole("link", { name: "Add or edit lessons" })] },
   { name: "p-preview", who: "progadmin", go: preview, crop: ["[data-preview]"], pad: 150, maxH: 380, marks: ["[data-preview]"] },
@@ -251,6 +251,11 @@ async function curriculum(page) {
 async function preview(page) {
   await curriculum(page);
   await page.goto(await ecm(page).getByRole("link", { name: "Preview" }).first().getAttribute("href"), { waitUntil: "networkidle" });
+}
+async function recordWithObservation(page) {
+  await page.goto("/observation", { waitUntil: "networkidle" });
+  await unlock(page);
+  await page.goto("/record", { waitUntil: "networkidle" });
 }
 async function quizEditor(page) {
   await page.goto("/admin/quizzes", { waitUntil: "networkidle" });

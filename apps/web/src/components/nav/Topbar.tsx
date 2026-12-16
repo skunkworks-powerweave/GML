@@ -39,7 +39,7 @@ import LanguagePicker from "./LanguagePicker";
 import { SignOutButton } from "./SignOutButton";
 
 type TopbarProps = {
-  user: { name?: string | null; email?: string | null; role: RoleName; image?: string | null };
+  user: { name?: string | null; email?: string | null; role: RoleName; image?: string | null; programmes?: boolean };
   breadcrumbs?: string[];
   /** Spec 128 — unread notifications count. Defaults to 0 → bell shows no chip. */
   unreadCount?: number;
@@ -110,7 +110,7 @@ export async function Topbar({
           style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-3)", overflow: "hidden" }}
         >
           {breadcrumbs.length === 0 ? (
-            <Breadcrumbs />
+            <Breadcrumbs programmes={user.programmes === true} />
           ) : (
             breadcrumbs.map((crumb, i) => (
               <span key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>

@@ -72,6 +72,8 @@ test("F131: every crumb links exactly when its path is a page, and the current p
 test("F131: the cases the audit reported", async () => {
   const { buildCrumbs } = await import("../../apps/web/src/components/nav/Breadcrumbs.tsx");
   assert.equal(buildCrumbs("/admin/data/teachers", crumbs_en)[1].href, null, "/admin/data is not a page");
+  assert.equal(buildCrumbs("/programmes/assignments", crumbs_en)[0].href, "/programmes");
+  assert.equal(buildCrumbs("/programmes/assignments", crumbs_en, false)[0].href, null, "a non-participant is refused there");
   assert.equal(buildCrumbs("/admin/data/teachers", crumbs_en)[0].href, "/admin");
   assert.equal(buildCrumbs("/quizzes/audit-ux-quiz/history", crumbs_en)[0].href, null, "/quizzes is not a page");
   assert.equal(buildCrumbs("/quizzes/audit-ux-quiz/history", crumbs_en)[1].href, "/quizzes/audit-ux-quiz");

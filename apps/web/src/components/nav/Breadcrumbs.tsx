@@ -300,7 +300,7 @@ type Crumb = { label: string; href: string | null };
  * The trail for `pathname`. `t` reads the `crumb` namespace -- the
  * component's useTranslations("crumb") -- so the function itself stays pure.
  */
-export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb[] {
+export function buildCrumbs(pathname: string, t: (key: string) => string, programmes = true): Crumb[] {
   const segments = pathname.split("/").filter(Boolean);
   const out: Crumb[] = [];
 
@@ -310,7 +310,8 @@ export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb
     // Linked only if that path is a page (ROUTABLE): `/repo/teacher` and
     // `/admin/users` look alike in a URL but only one of them is a page, and
     // linking blind manufactures 404s in the chrome.
-    const link = isPage(href) ? href : null;
+    // My programmes answers participants only; a teacher with set tasks has none.
+    const link = isPage(href) && (programmes || href !== "/programmes") ? href : null;
 
     // An id is not a name. The raw uuid is noise, and dropping it silently
     // would make /repo/teacher/<id> read as though it were the teacher LIST.
@@ -330,12 +331,12 @@ export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb
   return out;
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ programmes = false }: { programmes?: boolean }) {
   const pathname = usePathname() ?? "";
   // Under the authenticated layout's NextIntlClientProvider, whose messages
   // already include this namespace: no extra payload.
   const t = useTranslations("crumb");
-  const crumbs = buildCrumbs(pathname, t);
+  const crumbs = buildCrumbs(pathname, t, programmes);
 
   if (crumbs.length === 0) {
     return <span style={{ color: "var(--ink-3)" }}>—</span>;
