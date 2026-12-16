@@ -351,12 +351,13 @@ export default async function proxy(request: NextRequest) {
   // bar still shows the attempted path, with an explicit 403 status so curl,
   // fetch and monitoring probes see the right code without scraping the body --
   // a default rewrite would return 200.
+  // Next then resets a rewritten page's status to 200, so gate=role has the page send the 403 itself.
   if (policy.roles && !hasAnyRole(effectiveRole, policy.roles)) {
     // Back to the page itself: reloaded, it gets the 403 view below.
     if (isAction) return sendAction(nextUrl, 403);
     const target = nextUrl.clone();
     target.pathname = "/forbidden";
-    target.search = "";
+    target.search = "?gate=role";
     return carryCookies(response, NextResponse.rewrite(target, { status: 403 }));
   }
 

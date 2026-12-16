@@ -20,6 +20,7 @@ import { auth } from "@/auth";
 import { actorFrom, assertCanAccessPairing } from "@/lib/authz";
 import { pairingResponses } from "@/lib/forms/responses";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export default async function PairingResponsesPage({ params }: { params: Promise
               <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>
                 {r.byViewer ? t("responses.you") : (r.respondentName ?? t("responses.formerUser"))} ·{" "}
                 <span className="mono">
-                  {new Date(r.submittedAt).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short" })}
+                  {dateTimeIst(r.submittedAt, intl)}
                 </span>
               </div>
               {r.answers.length === 0 ? (

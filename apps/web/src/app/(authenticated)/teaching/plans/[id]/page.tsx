@@ -329,7 +329,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
                           <input type="hidden" name="id" value={plan.id} />
                           <input type="hidden" name="lessonId" value={l.id} />
                           <div>
-                            <SubmitButton className="btn btn-sm">{t("plan.deleteLesson")}</SubmitButton>
+                            <SubmitButton action="lessonDelete" className="btn btn-sm">{t("plan.deleteLesson")}</SubmitButton>
                           </div>
                         </ActionForm>
                       </div>

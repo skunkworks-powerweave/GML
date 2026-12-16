@@ -13,7 +13,7 @@
 // names are made unique per run, so a repeat on the same data creates others.
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fetchHref, figure, istToday, navHrefs, openSheet, openTable, parseCsv, SEEDED_ACTIVE_TEACHERS, signIn, signInWith, signOut } from "./support";
+import { fetchHref, figure, istToday, navHrefs, openSheet, openTable, parseCsv, SEEDED_ACTIVE_TEACHERS, signIn, signInWith, signOut, pressAndConfirm } from "./support";
 
 
 const run = Date.now().toString(36);
@@ -119,7 +119,7 @@ test.describe.serial("Administrator journeys", () => {
       await page.getByTestId("password-changed-go").click();
 
       await expect(page).toHaveURL(/\/dashboard/);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(/Good (morning|afternoon|evening), Tenzin\./);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(/(Good (morning|afternoon|evening)|Late night), Tenzin\./);
       await expect(page.getByText("Nothing pending — your queue is clear.")).toBeVisible();
       // A member with no duties: no Training, no Programmes, no admin.
       const offered = await navHrefs(page);
@@ -376,7 +376,7 @@ test.describe.serial("Administrator journeys", () => {
     await openCohort(page, DEMO_B);
     const revoke = rule().locator("form").filter({ has: page.getByRole("button", { name: "Revoke completion" }) });
     await revoke.getByLabel("Why it is revoked").fill("Marked present at session 2 by mistake: she joined the recording later.");
-    await revoke.getByRole("button", { name: "Revoke completion" }).click();
+    await pressAndConfirm(revoke.getByRole("button", { name: "Revoke completion" }));
     await expect(page.getByRole("status").filter({ hasText: "Completion revoked." })).toBeVisible();
     await expect(enrolmentRow(page, "Sonam Dolkar").locator(".chip").first()).toHaveText("Active");
     // The rule never records it again by itself.
@@ -415,7 +415,7 @@ test.describe.serial("Administrator journeys", () => {
     const upload = async () => {
       await page.getByLabel("Cohort").selectOption({ label: "ASCEND · ASCEND 0.1" });
       await page.getByLabel("CSV file").setInputFiles({ name: "onboarding.csv", mimeType: "text/csv", buffer: file });
-      await page.getByRole("button", { name: "Onboard these people" }).click();
+      await pressAndConfirm(page.getByRole("button", { name: "Onboard these people" }));
       return page.getByTestId("onboarding-report");
     };
     const line = (report: Locator, name: string) => report.locator("tr[data-outcome]").filter({ hasText: name });

@@ -15,7 +15,9 @@ import { rttSessions, rttSubjects, sessionStaff, terms, phases, users, RTT_PROGR
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { rttScope } from "@/lib/rtt/scope";
+import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { webLink } from "@/lib/rtt/links";
+import { IST } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +78,7 @@ function isoDateKey(d: Date): string {
 }
 
 function fmtTime(d: Date, intl: string): string {
-  return d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit", hour12: true });
+  return `${d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit", hour12: true, timeZone: IST })} IST`;
 }
 
 function fmtMonthDay(d: Date, intl: string): string {
@@ -96,6 +98,8 @@ export default async function RttOnlineSynchronousPage() {
   // Sessions of the subjects this viewer is shown (lib/rtt/scope.ts): a
   // retired subject's webinars stayed on the calendar for everyone.
   const scope = await rttScope(db, { id: session.user.id, role: session.user.role });
+  // The schedule is kept on an admin page: only an administrator is sent there.
+  const canAdmin = hasAnyRole(session.user.role, ADMIN_ROLES);
 
   const now = new Date();
   const weekStart = startOfWeekMonday(now);
@@ -217,13 +221,13 @@ export default async function RttOnlineSynchronousPage() {
             {/* /admin/data/sessions manages the CLASSROOM sessions table, which is
                 not what this calendar renders -- nothing entered there has ever
                 appeared here. This calendar reads rtt_sessions. */}
-            {t.rich("sync.empty", {
+            {canAdmin ? t.rich("sync.empty", {
               link: (chunks) => (
                 <Link href="/admin/data/rtt-sessions" style={{ color: "var(--indigo)" }}>
                   {chunks}
                 </Link>
               ),
-            })}
+            }) : t("sync.none")}
           </p>
         </div>
       ) : (
@@ -377,6 +381,7 @@ export default async function RttOnlineSynchronousPage() {
               </ul>
             )}
 
+            {canAdmin ? (
             <footer style={{ marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--line)", fontSize: 11, color: "var(--ink-3)" }}>
               {t.rich("sync.scheduleChanges", {
                 link: (chunks) => (
@@ -386,6 +391,7 @@ export default async function RttOnlineSynchronousPage() {
                 ),
               })}
             </footer>
+            ) : null}
           </aside>
         </section>
       )}

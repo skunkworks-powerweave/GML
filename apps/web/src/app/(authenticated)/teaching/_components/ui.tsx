@@ -223,7 +223,7 @@ export async function ApprovalPanel({
               <textarea name="note" className="text" rows={2} maxLength={1000} />
             </Field>
             <div>
-              <SubmitButton className="btn btn-primary" pendingLabel={t("approval.sending")}>
+              <SubmitButton action="sendForApproval" className="btn btn-primary" pendingLabel={t("approval.sending")}>
                 {t("approval.submit")}
               </SubmitButton>
             </div>

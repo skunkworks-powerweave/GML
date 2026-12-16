@@ -44,6 +44,7 @@ import { PickedMark } from "./PickedMark";
 import { useQuizAnswers } from "./answer-drafts";
 import { loadLatencyMs } from "./deadline";
 import { TIME_UP_NOTHING_SENT, timeWarning } from "./time-warning";
+import { ConfirmButton } from "@/components/ui/ConfirmDialog";
 
 export type MobileQuizRunnerQuestion = {
   id: string;
@@ -569,19 +570,19 @@ export function MobileQuizRunner({
             {t("next")}
           </button>
         ) : (
-          <button
-            type="button"
+          <ConfirmButton
+            action="quizSubmit"
             className="btn btn-primary"
             data-testid="mobile-quiz-submit"
             disabled={selection === undefined || isPending}
-            onClick={onSubmit}
+            onConfirm={onSubmit}
             style={{
               flex: 1.6,
               minHeight: 48,
             }}
           >
             {isPending ? t("submitting") : t("submit")}
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </div>

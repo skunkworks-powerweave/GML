@@ -28,6 +28,7 @@ import { SubmissionDetail } from "@/components/programmes/SubmissionDetail";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { STATUS_CHIP, openApproval, recordLink, requireDecider } from "../data";
 import { DecisionForm } from "../decision-form";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const when = (d: Date) =>
-    d.toLocaleString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+    dateTimeIst(d, intl);
   const kind = t(`kinds.${approval.itemType}`);
   const openHref = `/approvals/${approval.id}`;
   const recordHref = recordLink(actor, summary, openHref);

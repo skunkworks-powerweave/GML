@@ -37,6 +37,7 @@ import { recordAudit } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 import { whatsappHealth } from "@/lib/health";
 import { resendTranscodeAction, retryWhatsAppFetchAction } from "./actions";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -374,7 +375,7 @@ export default async function WhatsappIngestLogPage({
                 return (
                   <tr key={r.id} className="border-t border-neutral-100">
                     <td className="px-3 py-2 text-xs">
-                      {r.createdAt?.toISOString().slice(0, 19).replace("T", " ") ?? "—"}
+                      {stampIst(r.createdAt, true)}
                     </td>
                     <td className="px-3 py-2 text-xs font-mono">{phone}</td>
                     <td className="px-3 py-2 text-xs" title={caption}>

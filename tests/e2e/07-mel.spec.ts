@@ -8,7 +8,7 @@
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { expectNoHorizontalOverflow, outcomeOf, signIn, signInWith } from "./support";
+import { expectNoHorizontalOverflow, outcomeOf, signIn, signInWith, pressAndConfirm } from "./support";
 
 const MEL_FILE = process.env.E2E_MEL_ACCOUNTS ?? resolve(__dirname, "../../workspace/demo/mel-accounts.json");
 const SHOTS = process.env.E2E_SHOTS ?? resolve(__dirname, "../../workspace/e2e-shots-mel");
@@ -179,7 +179,7 @@ test.describe.serial("ASCEND MEL journey", () => {
     await page.goto("/admin/programmes/mel");
     const row = page.locator("form").filter({ has: page.getByRole("button", { name: EN.dashboard.availability.close }) }).filter({ hasText: EN.dashboard.kind.endline });
     await expect(row.first()).toBeVisible();
-    await row.first().getByRole("button", { name: EN.dashboard.availability.close }).click();
+    await pressAndConfirm(row.first().getByRole("button", { name: EN.dashboard.availability.close }));
     await expect(page.getByText(EN.dashboard.notice.closed)).toBeVisible();
     await shot(page, info, "admin-endline-closed");
     // A participant who finished her baseline cannot reach the closed endline by its address.

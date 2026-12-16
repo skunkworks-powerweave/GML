@@ -9,6 +9,7 @@ import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import { setAscendMembershipAction } from "./membership-actions";
 import type { UserActionState } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export type PanelSummary = {
   rtt: { teacherId: string | null; enrolmentStatus: string | null };
@@ -132,9 +133,9 @@ export function MembershipPanel({ userId, roleLabel, eligible, summary, cohorts,
           )}
           {answer === "yes" && !a ? <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-3)" }}>{t("profileHelp")}</p> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <button type="submit" disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
+            <SubmitButton action={answer === "yes" ? "ascendAdd" : "ascendWithdraw"} disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
               {pending ? t("saving") : t("save")}
-            </button>
+            </SubmitButton>
             {state?.error ? (
               <span role="alert" style={{ fontSize: 12, color: "var(--danger, #b91c1c)" }}>
                 {state.error}

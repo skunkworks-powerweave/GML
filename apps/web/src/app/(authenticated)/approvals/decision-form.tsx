@@ -14,6 +14,7 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import type { ApprovalDecision } from "@gml/db/schema";
 import { decideAction, type DecisionState } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export function DecisionForm({
   approvalId,
@@ -101,26 +102,26 @@ export function DecisionForm({
         </p>
       ) : null}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-        <button
-          type="submit"
+        <SubmitButton
+          action="approvalApprove"
           name="decision"
           value="approved"
           className="btn btn-primary"
           disabled={pending}
-          aria-busy={pending || undefined}
+          pendingLabel={t("saving")}
           style={{ minHeight: 40 }}
         >
-          {pending ? t("saving") : t("approve")}
-        </button>
+          {t("approve")}
+        </SubmitButton>
         {allowChanges ? (
           <button type="submit" name="decision" value="changes_requested" className="btn" disabled={pending} style={{ minHeight: 40 }}>
             {t("requestChanges")}
           </button>
         ) : null}
         {allowReject ? (
-          <button type="submit" name="decision" value="rejected" className="btn" disabled={pending} style={{ minHeight: 40 }}>
+          <SubmitButton action="approvalReject" name="decision" value="rejected" className="btn" disabled={pending} pendingLabel={t("saving")} style={{ minHeight: 40 }}>
             {t("reject")}
-          </button>
+          </SubmitButton>
         ) : null}
       </div>
     </form>

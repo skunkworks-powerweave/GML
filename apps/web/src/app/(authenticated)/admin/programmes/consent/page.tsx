@@ -91,19 +91,19 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
           <>
             <form action={consentAction}>
               <input type="hidden" name="consentId" value={c.id} />
-              <SubmitButton name="change" value="verified" className="btn btn-sm btn-primary">{t("consent.verify")}</SubmitButton>
+              <SubmitButton action="consentVerify" name="change" value="verified" className="btn btn-sm btn-primary">{t("consent.verify")}</SubmitButton>
             </form>
             <form action={consentAction} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <input type="hidden" name="consentId" value={c.id} />
               <input name="note" required maxLength={240} aria-label={t("consent.reason")} placeholder={t("consent.reason")} style={{ fontSize: 12, padding: "4px 8px" }} />
-              <SubmitButton name="change" value="rejected" className="btn btn-sm">{t("consent.reject")}</SubmitButton>
+              <SubmitButton action="consentReject" name="change" value="rejected" className="btn btn-sm">{t("consent.reject")}</SubmitButton>
             </form>
           </>
         ) : null}
         {c.status === "received" || c.status === "verified" ? (
           <form action={consentAction}>
             <input type="hidden" name="consentId" value={c.id} />
-            <SubmitButton name="change" value="withdrawn" className="btn btn-sm btn-ghost">{t("consent.withdraw")}</SubmitButton>
+            <SubmitButton action="consentWithdraw" name="change" value="withdrawn" className="btn btn-sm btn-ghost">{t("consent.withdraw")}</SubmitButton>
           </form>
         ) : null}
         {isSuper && c.status !== "erased" ? (
@@ -113,7 +113,7 @@ export default async function ConsentQueuePage({ searchParams }: { searchParams:
               <input type="checkbox" name="confirm" value="yes" required />
               {t("consent.eraseConfirm")}
             </label>
-            <SubmitButton name="change" value="erased" className="btn btn-sm btn-ghost">{t("consent.erase")}</SubmitButton>
+            <SubmitButton action="consentErase" name="change" value="erased" className="btn btn-sm btn-ghost">{t("consent.erase")}</SubmitButton>
           </form>
         ) : null}
       </div>

@@ -148,13 +148,19 @@ test("the admin index is Hindi, and names roles instead of showing their codes",
       const out = text(await inLocale("hi", async () => render(await AdminIndexPage())));
       speaks(out, [
         ["बिना कोड के डेटा प्रबंधन", "No-code data management"],
-        ["सिस्टम सेटिंग्स", "System settings"],
         ["वीडियो प्रोसेसिंग कार्य", "Transcode jobs"],
         ["खाते बनाएँ, भूमिकाएँ तय करें", "Create accounts, set roles"],
         [`भूमिकाएँ: ${hiRole("programme_admin")}, ${hiRole("super_admin")}`, "roles: programme_admin"],
       ]);
       // (Each data table's title is the grid's, adminData.entities.<slug>.label,
       // which tests/behaviour for the grid covers.)
+      // Gates and system settings refuse a programme admin, so she is not offered them.
+      assert.ok(!out.includes("सिस्टम सेटिंग्स"), "no system settings for a programme admin");
+
+      actAs(await f.user("super_admin", "sadmin"), "super_admin");
+      const asSuper = await inLocale("hi", async () => render(await AdminIndexPage()));
+      speaks(text(asSuper), [["सिस्टम सेटिंग्स", "System settings"]]);
+      for (const href of ["/admin/gates", "/admin/system-settings"]) assert.ok(asSuper.includes(`href="${href}"`), `${href} is offered to a super admin`);
     } finally {
       await f.cleanup();
     }

@@ -25,6 +25,7 @@ import { listWindows } from "@/lib/mel/windows";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { placeOptions } from "@/lib/rtt/scope";
 import { setWindowAction } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -234,9 +235,9 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
                   <button type="submit" name="action" value="open" className="btn btn-sm btn-primary">
                     {t("dashboard.availability.open")}
                   </button>
-                  <button type="submit" name="action" value="close" className="btn btn-sm" disabled={w.state === "not_opened" || w.state === "closed"}>
+                  <SubmitButton action="windowClose" name="action" value="close" className="btn btn-sm" disabled={w.state === "not_opened" || w.state === "closed"}>
                     {t("dashboard.availability.close")}
-                  </button>
+                  </SubmitButton>
                 </form>
               ))}
             </div>

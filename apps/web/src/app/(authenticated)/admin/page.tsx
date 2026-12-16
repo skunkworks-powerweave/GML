@@ -105,7 +105,9 @@ const CHEVRON_STYLE = { color: "var(--slate-3)" } as const;
 const GROUP_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] items-start gap-4";
 
 export default async function AdminIndexPage() {
-  await requireRole(["programme_admin", "super_admin"]);
+  const session = await requireRole(["programme_admin", "super_admin"]);
+  // Gates and system settings are the super admin's; a card that would answer 403 is not shown.
+  const isSuper = session.user.role === "super_admin";
 
   const entries = Object.entries(ADMIN_ENTITIES);
 
@@ -237,6 +239,7 @@ export default async function AdminIndexPage() {
                   </span>
                 </Link>
               </li>
+              {isSuper ? (
               <li>
                 <Link href="/admin/gates" className={ROW} style={ROW_STYLE}>
                   <span className={ICON_BOX} style={ICON_BOX_STYLE}>
@@ -253,6 +256,7 @@ export default async function AdminIndexPage() {
                   </span>
                 </Link>
               </li>
+              ) : null}
             </ul>
           </div>
 
@@ -392,6 +396,7 @@ export default async function AdminIndexPage() {
             </ul>
           </div>
 
+          {isSuper ? (
           <div className={GROUP_CARD}>
             <h3 className="label px-2 pb-1">{t("index.system")}</h3>
             <ul className="divide-y divide-[var(--paper-2)]">
@@ -413,6 +418,7 @@ export default async function AdminIndexPage() {
               </li>
             </ul>
           </div>
+          ) : null}
         </div>
       </section>
     </main>

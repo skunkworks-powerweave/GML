@@ -218,7 +218,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                   <textarea className="text" name="note" rows={2} maxLength={1000} />
                 </label>
                 <div>
-                  <SubmitButton className="btn btn-primary btn-sm">{t("marks.form.submit")}</SubmitButton>
+                  <SubmitButton action="sendForApproval" className="btn btn-primary btn-sm">{t("marks.form.submit")}</SubmitButton>
                 </div>
               </ActionForm>
             </section>

@@ -39,6 +39,7 @@ function save(owner: string, value: SavedTour): void {
 /** Go back to the page of an unfinished tour and carry on from its step. */
 export function resumeTour(saved: SavedTour): void {
   window.sessionStorage.setItem(PENDING, saved.path);
+  // A full load on purpose: it starts the tour even when she is already on that page.
   window.location.assign(saved.path);
 }
 

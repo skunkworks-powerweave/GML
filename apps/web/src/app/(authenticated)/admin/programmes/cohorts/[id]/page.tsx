@@ -111,7 +111,7 @@ export default async function CohortPage({
         <input type="hidden" name="cohortId" value={id} />
         <input type="hidden" name="completionId" value={c.id} />
         <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
-        <SubmitButton className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
+        <SubmitButton action="completionRevoke" className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
       </form>
     </div>
   );
@@ -134,7 +134,7 @@ export default async function CohortPage({
         </a>
         <form action={recheckAction} style={{ display: "inline", marginInlineStart: 6 }}>
           <input type="hidden" name="cohortId" value={id} />
-          <SubmitButton className="btn btn-sm" style={{ marginTop: 6 }}>{t("cohort.recheck")}</SubmitButton>
+          <SubmitButton action="completionCheck" className="btn btn-sm" style={{ marginTop: 6 }}>{t("cohort.recheck")}</SubmitButton>
         </form>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>
@@ -211,7 +211,7 @@ export default async function CohortPage({
                           <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                           <input type="hidden" name="ruleId" value={r.ruleId} />
                           <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                          <SubmitButton name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
+                          <SubmitButton action="completionCycle" name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
                         </form>
                       ) : null}
                     </div>
@@ -231,8 +231,8 @@ export default async function CohortPage({
                       <input type="hidden" name="cohortId" value={id} />
                       <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                       <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                      <SubmitButton name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
-                      <SubmitButton name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
+                      <SubmitButton action="completionDone" name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
+                      <SubmitButton action="completionNot" name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
                     </form>
                   </>
                 ) : null}

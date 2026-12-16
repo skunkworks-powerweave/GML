@@ -127,7 +127,7 @@ export default async function MyStudentsPage() {
                               <input type="hidden" name="learnerId" value={s.id} />
                               <p style={{ ...mutedText, margin: 0 }}>{t("students.removeHint")}</p>
                               <div>
-                                <SubmitButton className="btn btn-sm btn-danger">{t("students.remove")}</SubmitButton>
+                                <SubmitButton action="studentRemove" className="btn btn-sm btn-danger">{t("students.remove")}</SubmitButton>
                               </div>
                             </ActionForm>
                           </div>

@@ -23,6 +23,7 @@ import { accountRequestDetails } from "@/lib/approvals/account-requests";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { APPROVAL_STATUSES, STATUS_CHIP, grantKind, parseStatus, parseType, recordLink, requestLogins, requireDecider } from "./data";
 import { DecisionForm } from "./decision-form";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function ApprovalsPage({
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const when = (d: Date) =>
-    d.toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+    dateTimeIst(d, intl);
 
   const entries = await listApprovals(db as never, actor, { status, itemType: type });
   const accounts = await accountRequestDetails(

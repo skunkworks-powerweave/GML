@@ -8,6 +8,7 @@ import { AUDIT_EXPORT_ROW_CAP } from "@/admin/audit-export";
 import { recentAuditActions } from "@/admin/audit-lookups";
 import { istDayRange } from "@/admin/dates";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -248,7 +249,7 @@ export default async function AuditViewer({
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="border-t border-neutral-100">
-                  <td className="px-3 py-2 text-xs">{r.createdAt?.toISOString().slice(0, 19).replace("T", " ")}</td>
+                  <td className="px-3 py-2 text-xs">{stampIst(r.createdAt, true)}</td>
                   <td className="px-3 py-2 text-xs">
                     {r.userId ? (
                       // A person's events are one click away; this is also the

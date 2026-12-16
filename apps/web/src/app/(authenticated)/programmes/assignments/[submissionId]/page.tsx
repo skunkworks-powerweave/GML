@@ -24,6 +24,7 @@ import { myAttempt } from "@/lib/programmes/assignments";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { saveAttemptAction, startAttemptAction } from "../actions";
 import { EvidenceUpload } from "./evidence-upload";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -141,9 +142,9 @@ export default async function AttemptPage({ params, searchParams }: Props) {
                 <button type="submit" name="intent" value="save" className="btn">
                   {t("save")}
                 </button>
-                <button type="submit" name="intent" value="submit" className="btn btn-primary">
+                <SubmitButton action="assignmentSend" name="intent" value="submit" className="btn btn-primary">
                   {t("submit")}
-                </button>
+                </SubmitButton>
               </div>
             </form>
           </>

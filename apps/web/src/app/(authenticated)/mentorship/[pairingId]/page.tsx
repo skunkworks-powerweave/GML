@@ -53,6 +53,7 @@ import {
   toggleCommitmentAction,
   addCommitmentAction,
 } from "./actions";
+import { IST } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -430,6 +431,7 @@ export default async function PairingDetailPage({
               <form data-tour="pairing-complete" action={completePairingAction}>
                 <input type="hidden" name="pairingId" value={pairingId} />
                 <SubmitButton
+                  action="pairingComplete"
                   className="btn btn-sm"
                   pendingLabel={tAction("saving")}
                   aria-label={t("pairing.completeAria")}
@@ -713,7 +715,7 @@ export default async function PairingDetailPage({
                       <div>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ fontWeight: 500 }}>
-                            {d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit" })}
+                            {d.toLocaleTimeString(intl, { hour: "numeric", minute: "2-digit", timeZone: IST })} IST
                           </span>
                           {cancelled || !upcoming ? (
                             <span className="chip" data-meeting-status={status}>{t(`pairing.meetings.status.${status}`)}</span>

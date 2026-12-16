@@ -30,6 +30,7 @@ import { auth } from "@/auth";
 import { lookupOwn } from "@/lib/lookup";
 import { quizGrader } from "@/lib/grading/quiz";
 import { quizShownTo } from "../quiz-scope";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -38,16 +39,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("history.metaTitle") };
 }
 
-// Spec 159 — render a `submittedAt` Date as a deterministic ISO YYYY-MM-DD
-// HH:MM string in UTC. We deliberately avoid `toLocaleString` here because
-// the server's locale can disagree with the user's (server runs in UTC;
-// the user might be in IST). The mono font + UTC-anchored slice is the
-// least-surprising read-out across server-render + client-rehydrate.
-function formatSubmittedAt(d: Date): string {
-  const iso = d.toISOString();
-  // "2026-06-01T14:32:11.123Z" → "2026-06-01 14:32"
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-}
+// The time it was sent, the same on the server and in the browser (spec 159), on the programme's clock.
+const formatSubmittedAt = (d: Date): string => stampIst(d);
 
 type Props = {
   params: Promise<{ slug: string }>;

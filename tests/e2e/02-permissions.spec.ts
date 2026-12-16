@@ -55,8 +55,9 @@ test("dawa (kept login): the teacher's pages answer 403, Training answers 200", 
   await signIn(page, "dawa");
   for (const path of ["/teaching", "/rtt"]) {
     const res = await page.goto(path);
-    // Refused whichever way the page says it: the status, or the /forbidden page it sends her to.
-    expect(res?.status() === 403 || new URL(page.url()).pathname === "/forbidden", `${path} is refused`).toBe(true);
+    // A real 403 at the address she asked for, with the refusal page.
+    expect(res?.status(), `${path} is refused`).toBe(403);
+    await expect(page.getByTestId("forbidden-page")).toBeVisible();
   }
   // The way back is readable: Go home's text keeps its own colour on its teal, at rest and hovered (WT-09).
   await page.goto("/forbidden");

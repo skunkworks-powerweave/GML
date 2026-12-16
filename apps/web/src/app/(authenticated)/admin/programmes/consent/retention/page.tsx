@@ -108,7 +108,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
               <input type="checkbox" name="confirm" value="yes" required />
               {t("consent.retention.confirm")}
             </label>
-            <SubmitButton className="btn btn-sm">{t("consent.retention.delete", { count: deletable.length })}</SubmitButton>
+            <SubmitButton action="originalsDelete" className="btn btn-sm">{t("consent.retention.delete", { count: deletable.length })}</SubmitButton>
           </form>
         ) : null}
       </div>

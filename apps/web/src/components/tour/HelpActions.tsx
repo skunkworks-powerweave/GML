@@ -39,6 +39,8 @@ export function HelpActions({ onClose }: { onClose: () => void }) {
   };
   const restart = async () => {
     await fetch("/api/user-prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ftuxSeenAt: null }) });
+    // A full load on purpose: the welcome is decided again from the saved preference.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/dashboard");
   };
 

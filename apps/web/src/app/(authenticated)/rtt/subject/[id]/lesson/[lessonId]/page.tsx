@@ -34,6 +34,7 @@ import { rttScope } from "@/lib/rtt/scope";
 import { isVideoProcessing } from "@/lib/video/labels";
 import { signPosterUrls } from "@/lib/video/storage";
 import { markProgressAction } from "../../actions";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
   const poster = playable && video!.posterKey ? (await signPosterUrls([video!.posterKey])).get(video!.posterKey) : undefined;
   const tv = await getTranslations("video");
   const viewerName = session.user.name ?? session.user.email ?? tv("detail.viewer");
-  const watermark = `${viewerName} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const watermark = `${viewerName} · ${stampIst(new Date())}`;
 
   const outline = [...new Set(lessons.map((l) => l.moduleId))].map((moduleId) => ({
     moduleId,

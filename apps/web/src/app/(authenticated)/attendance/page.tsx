@@ -20,8 +20,9 @@ import { rttSubjects } from "@gml/db/schema";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
-import { listMarkingSessions, parseDay, PROGRAMME_TIME_ZONE, SESSION_LIST_LIMIT, type MarkingSessionRow } from "@/lib/rtt/attendance";
+import { listMarkingSessions, parseDay, SESSION_LIST_LIMIT, type MarkingSessionRow } from "@/lib/rtt/attendance";
 import { placeLabel } from "@/lib/rtt/scope";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -172,11 +173,7 @@ function SessionList({ rows, empty, t, intl }: { rows: MarkingSessionRow[]; empt
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span className="mono" style={{ fontSize: 12, color: "var(--ink-2)" }}>
                   {s.scheduledAt
-                    ? new Date(s.scheduledAt).toLocaleString(intl, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: PROGRAMME_TIME_ZONE,
-                      })
+                    ? dateTimeIst(s.scheduledAt, intl)
                     : t("common.unscheduled")}
                 </span>
                 <span className={complete ? "chip chip-lichen" : s.marked > 0 ? "chip chip-saffron" : "chip"}>

@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import Papa from "papaparse";
 import { CSV_EXPORT_OPTIONS } from "@/admin/csv-safety";
 import { onboardAction } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 type OnboardingResult = Awaited<ReturnType<typeof onboardAction>>;
 
@@ -105,9 +106,9 @@ export function OnboardingForm({ cohorts, sample, maxRows }: { cohorts: Array<{ 
           <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("limit", { max: maxRows })}</span>
         </label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="submit" className="btn btn-sm btn-primary" disabled={!csv || !cohortId || busy}>
+          <SubmitButton action="onboard" className="btn btn-sm btn-primary" disabled={!csv || !cohortId || busy}>
             {busy ? t("sending") : t("submit")}
-          </button>
+          </SubmitButton>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => download("onboarding-sample.csv", sample)}>
             {t("sampleDownload")}
           </button>

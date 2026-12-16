@@ -340,5 +340,178 @@
   "password": {
     "tooShort": "The password must be at least {min} characters.",
     "tooLong": "The password is too long: at most {max} characters (fewer in Hindi or Tibetan script)."
+  },
+  "confirm": {
+    "cancel": "Cancel",
+    "consentVerify": {
+      "title": "Accept this consent form?",
+      "body": "The form is marked as checked and accepted. It cannot be put back to waiting.",
+      "ok": "Accept the form"
+    },
+    "consentReject": {
+      "title": "Reject this consent form?",
+      "body": "The form is marked as not accepted, with your reason. This cannot be changed back.",
+      "ok": "Reject the form"
+    },
+    "consentWithdraw": {
+      "title": "Record a withdrawal?",
+      "body": "This records that the person has withdrawn consent. Their questionnaire answers are left out of results and downloads. This cannot be undone here. If this is their ASCEND consent, they cannot take the questionnaire until they consent again.",
+      "ok": "Record withdrawal"
+    },
+    "consentErase": {
+      "title": "Erase this consent for good?",
+      "body": "The form and its personal details are deleted. If the consent was still active, it also counts as withdrawn. This cannot be undone.",
+      "ok": "Erase for good"
+    },
+    "originalsDelete": {
+      "title": "Delete these original files?",
+      "body": "The uploaded files are deleted for good. This cannot be undone. The review note goes too, and a form still waiting cannot be reviewed afterwards.",
+      "ok": "Delete files"
+    },
+    "ascendAdd": {
+      "title": "Add this person to ASCEND?",
+      "body": "They are enrolled in ASCEND and will see its tasks. You can choose No later.",
+      "ok": "Add to ASCEND"
+    },
+    "ascendWithdraw": {
+      "title": "Withdraw this person from ASCEND?",
+      "body": "Their ASCEND enrolment ends and its tasks disappear for them. Their past records are kept.",
+      "ok": "Withdraw"
+    },
+    "userRole": {
+      "title": "Change this person's role?",
+      "body": "It changes what they can see and do. If their access is reduced, they are signed out.",
+      "ok": "Change role"
+    },
+    "userDeactivate": {
+      "title": "Deactivate this account?",
+      "body": "The person is signed out and cannot sign in until you reactivate the account.",
+      "ok": "Deactivate"
+    },
+    "completionCycle": {
+      "title": "Record this cycle as completed?",
+      "body": "The completion is added to the person's record. You can revoke it later with a reason.",
+      "ok": "Record it"
+    },
+    "completionDone": {
+      "title": "Record as completed?",
+      "body": "The person is marked completed and their enrolment is closed. You can revoke it later with a reason.",
+      "ok": "Record completed"
+    },
+    "completionNot": {
+      "title": "Record as not completed?",
+      "body": "The person is marked not completed and their enrolment is closed. This page cannot undo it.",
+      "ok": "Record not completed"
+    },
+    "completionRevoke": {
+      "title": "Revoke this completion?",
+      "body": "The completion is cancelled. It stays in the history with your reason.",
+      "ok": "Revoke"
+    },
+    "completionCheck": {
+      "title": "Check completion now?",
+      "body": "Everyone in this cohort is checked against the rules. Those who meet them are recorded as completed, and their enrolment may close.",
+      "ok": "Check now"
+    },
+    "windowClose": {
+      "title": "Close this questionnaire?",
+      "body": "Participants can no longer open or send it. You can open it again.",
+      "ok": "Close it"
+    },
+    "onboard": {
+      "title": "Add these people?",
+      "body": "Accounts and enrolments are created from your file. There is no single undo.",
+      "ok": "Add people"
+    },
+    "importRows": {
+      "title": "Import these rows?",
+      "body": "Records are created or changed from your file. There is no single undo.",
+      "ok": "Import"
+    },
+    "approvalApprove": {
+      "title": "Approve this request?",
+      "body": "Your decision is final and the sender is told. Approving an account request creates a login.",
+      "ok": "Approve"
+    },
+    "approvalReject": {
+      "title": "Reject this request?",
+      "body": "Your decision is final and the sender is told.",
+      "ok": "Reject"
+    },
+    "teachBackApprove": {
+      "title": "Approve this video?",
+      "body": "The teacher is told it is approved.",
+      "ok": "Approve"
+    },
+    "cycleSignOff": {
+      "title": "Sign off this observation?",
+      "body": "This closes the observation. Its forms and scores cannot be changed afterwards.",
+      "ok": "Sign off"
+    },
+    "observationSubmit": {
+      "title": "Send this form?",
+      "body": "Check your answers first. After sending, you can change it only if it is sent back to you.",
+      "ok": "Send"
+    },
+    "pairingComplete": {
+      "title": "Complete this pairing?",
+      "body": "The mentoring pairing ends. This page cannot reopen it.",
+      "ok": "Complete pairing"
+    },
+    "lessonDelete": {
+      "title": "Delete this lesson?",
+      "body": "The lesson is removed from your plan for good.",
+      "ok": "Delete lesson"
+    },
+    "studentRemove": {
+      "title": "Remove this student?",
+      "body": "The student leaves your class list. Past marks are kept.",
+      "ok": "Remove"
+    },
+    "sendForApproval": {
+      "title": "Send for approval?",
+      "body": "After sending, you can edit it only if it is sent back to you.",
+      "ok": "Send"
+    },
+    "jobDrop": {
+      "title": "Drop this video job?",
+      "body": "The video will never be processed. It would have to be uploaded again.",
+      "ok": "Drop job"
+    },
+    "scormWithdraw": {
+      "title": "Withdraw this package?",
+      "body": "Learners can no longer open it. Their progress is kept and you can restore it.",
+      "ok": "Withdraw"
+    },
+    "transfer": {
+      "title": "Record this transfer?",
+      "body": "The teacher moves to the new school from the year you chose. To undo it you would need another transfer or a correction.",
+      "ok": "Record transfer"
+    },
+    "correctSchool": {
+      "title": "Correct the school?",
+      "body": "The current school is replaced with no history entry, and class links at other schools are removed.",
+      "ok": "Correct school"
+    },
+    "trainingObservation": {
+      "title": "Submit this observation?",
+      "body": "Submitting is final. You cannot change it afterwards.",
+      "ok": "Submit"
+    },
+    "assignmentSend": {
+      "title": "Send your work?",
+      "body": "You cannot change this attempt after sending it.",
+      "ok": "Send"
+    },
+    "consentSend": {
+      "title": "Send your signed form?",
+      "body": "The team will check it. You cannot remove it yourself after sending.",
+      "ok": "Send"
+    },
+    "quizSubmit": {
+      "title": "Send your answers?",
+      "body": "Your answers are marked and this counts as one try. You cannot change them afterwards.",
+      "ok": "Send answers"
+    }
   }
 }

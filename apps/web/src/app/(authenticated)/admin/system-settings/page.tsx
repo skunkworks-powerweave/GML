@@ -37,6 +37,7 @@ import { requireRole } from "@/lib/guards";
 import { recordAudit } from "@/lib/audit";
 import { lastAuditAt } from "@/admin/audit-lookups";
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_KEYS, type NotificationKind } from "@/lib/notification-kinds";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -366,7 +367,7 @@ export default async function SystemSettingsPage({
           <span className="text-xs text-neutral-500">
             {t.rich("systemSettings.lastUpdated", {
               when: settings.updatedAt
-                ? new Date(settings.updatedAt).toISOString().slice(0, 16).replace("T", " ")
+                ? stampIst(new Date(settings.updatedAt))
                 : "—",
               mono: (chunks) => <span className="font-mono">{chunks}</span>,
             })}
@@ -388,7 +389,7 @@ export default async function SystemSettingsPage({
             </dt>
             <dd className="font-mono">
               {lastBackupAt
-                ? lastBackupAt.toISOString().slice(0, 16).replace("T", " ")
+                ? stampIst(lastBackupAt)
                 : t("systemSettings.status.backupNotReported")}
             </dd>
           </div>
@@ -398,7 +399,7 @@ export default async function SystemSettingsPage({
             </dt>
             <dd className="font-mono">
               {lastRestoreAt
-                ? lastRestoreAt.toISOString().slice(0, 16).replace("T", " ")
+                ? stampIst(lastRestoreAt)
                 : t("systemSettings.status.restoreNotReported")}
             </dd>
           </div>

@@ -11,6 +11,7 @@ import {
 } from "./actions";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
+import { SubmitButton } from "@/components/SubmitButton";
 
 type Props = {
   user: {
@@ -164,9 +165,9 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
                 </option>
               ))}
             </select>
-            <button type="submit" disabled={rolePending} style={{ ...control, cursor: "pointer" }}>
-              {rolePending ? t("userRow.saving") : t("userRow.setRole")}
-            </button>
+            <SubmitButton action="userRole" disabled={rolePending} pendingLabel={t("userRow.saving")} style={{ ...control, cursor: "pointer" }}>
+              {t("userRow.setRole")}
+            </SubmitButton>
           </form>
 
           <form
@@ -177,13 +178,14 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
           >
             <input type="hidden" name="userId" value={user.id} />
             <input type="hidden" name="active" value={user.active ? "false" : "true"} />
-            <button
-              type="submit"
+            <SubmitButton
+              action={user.active ? "userDeactivate" : undefined}
               disabled={activePending}
+              pendingLabel={t("userRow.saving")}
               style={{ ...control, cursor: "pointer" }}
             >
-              {activePending ? t("userRow.saving") : user.active ? t("userRow.deactivate") : t("userRow.reactivate")}
-            </button>
+              {user.active ? t("userRow.deactivate") : t("userRow.reactivate")}
+            </SubmitButton>
           </form>
 
           <button

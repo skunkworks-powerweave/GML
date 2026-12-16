@@ -17,7 +17,7 @@
 //   reason="session_expired"    -> the access token aged out and could not be
 //                                  refreshed. Encourages re-sign-in.
 //   default                     -> role gate. proxy.ts rewrites here with an
-//                                  explicit 403.
+//                                  explicit 403 (gate=role, below).
 //
 // THE `locked` VARIANT IS GONE, along with the machinery behind it. This page
 // used to call auth() purely to read `session.user.locked_until` and render
@@ -36,6 +36,7 @@
 
 import { PublicHelp } from "@/components/tour/PublicHelp";
 import Link from "next/link";
+import { forbidden } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 type ForbiddenReason = "rate_limited" | "email_unavailable" | "session_expired" | "default";
@@ -66,7 +67,10 @@ export default async function Forbidden({
 }: {
   searchParams?: Promise<{ reason?: string }>;
 }) {
-  const sp = searchParams ? await searchParams : {};
+  const sp: { reason?: string; gate?: string } = searchParams ? await searchParams : {};
+  // proxy.ts rewrites a role refusal here with gate=role. This throws to app/forbidden.tsx, which
+  // shows this same page with a 403.
+  if (sp.gate === "role") forbidden();
   const reason = resolveReason(sp.reason);
 
   // In the reader's language (home.forbidden.<reason>); "Sign in" is the

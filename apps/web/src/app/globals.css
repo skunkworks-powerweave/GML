@@ -213,6 +213,13 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 .btn-ghost:hover { background: var(--hairline); border-color: transparent; }
 .btn-danger { background: var(--card-hi); color: var(--error); border-color: #f3c9c4; }
 .btn-danger:hover { background: var(--error-tint); border-color: var(--error); }
+/* The "are you sure?" box (components/ui/ConfirmDialog). */
+.confirm-dialog { margin: auto; max-width: min(26rem, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-2); border-radius: var(--r-4); background: var(--card-hi); color: var(--ink); box-shadow: var(--shadow-3); font-size: 14px; line-height: 1.5; text-align: start; white-space: normal; }
+.confirm-dialog::backdrop { background: rgba(14, 22, 38, 0.45); }
+.confirm-dialog h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.confirm-dialog p { margin: 0 0 16px; color: var(--ink-2); }
+.confirm-dialog div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.confirm-dialog button { min-height: 44px; }
 .btn-sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 /* An outlined ink button that is a link: ink, not the link colour. */
 .gml-btn-ink, .gml-btn-ink:visited { color: var(--ink); }

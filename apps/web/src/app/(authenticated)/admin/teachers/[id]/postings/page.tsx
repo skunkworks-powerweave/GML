@@ -22,6 +22,8 @@ import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { keptRttSubjects } from "@/lib/rtt/scope";
 import { postingHistory, postingYearOptions } from "@/lib/teachers/postings";
 import { addEarlierAction, correctAction, transferAction } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
+import type { ConfirmKey } from "@/components/ui/ConfirmDialog";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +61,7 @@ function Select({ name, label, children, required = true }: { name: string; labe
   );
 }
 
-function Card({ tour, title, help, action, teacherId, children, submit }: {
+function Card({ tour, title, help, action, teacherId, children, submit, ask }: {
   tour: string;
   title: string;
   help: string;
@@ -67,6 +69,7 @@ function Card({ tour, title, help, action, teacherId, children, submit }: {
   teacherId: string;
   children: React.ReactNode;
   submit: string;
+  ask?: ConfirmKey;
 }) {
   return (
     <section className="card card-hi" style={{ padding: 14 }} data-tour={tour}>
@@ -76,9 +79,9 @@ function Card({ tour, title, help, action, teacherId, children, submit }: {
         <input type="hidden" name="teacherId" value={teacherId} />
         {children}
         <div>
-          <button type="submit" className="btn btn-sm">
+          <SubmitButton action={ask} className="btn btn-sm">
             {submit}
-          </button>
+          </SubmitButton>
         </div>
       </form>
     </section>
@@ -232,7 +235,7 @@ export default async function TeacherPostingsPage({
         </section>
       ) : null}
 
-      <Card tour="posting-transfer" title={t("transfer.title")} help={t("transfer.help")} action={transferAction} teacherId={id} submit={t("transfer.submit")}>
+      <Card ask="transfer" tour="posting-transfer" title={t("transfer.title")} help={t("transfer.help")} action={transferAction} teacherId={id} submit={t("transfer.submit")}>
         <div style={grid}>
           <Select name="toSchoolId" label={t("transfer.toSchool")}>
             {schoolOptions(elsewhere)}
@@ -253,7 +256,7 @@ export default async function TeacherPostingsPage({
         </label>
       </Card>
 
-      <Card tour="posting-correct" title={t("correct.title")} help={t("correct.help")} action={correctAction} teacherId={id} submit={t("correct.submit")}>
+      <Card ask="correctSchool" tour="posting-correct" title={t("correct.title")} help={t("correct.help")} action={correctAction} teacherId={id} submit={t("correct.submit")}>
         <div style={grid}>
           <Select name="schoolId" label={t("correct.school")}>
             {schoolOptions(elsewhere)}

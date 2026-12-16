@@ -24,6 +24,7 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { getDeviceType } from "@/lib/device";
 import { MobileDetailFrame } from "@/components/shells";
 import { districtLabel, enumLabel, type RepoTranslator } from "@/components/repo/repo-i18n";
+import { toIstDate } from "@/admin/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -379,7 +380,7 @@ export default async function RepoSchoolDetailPage({
               <KVRow label={t("school.onboarded")}>
                 <span className="mono">
                   {school.createdAt
-                    ? new Date(school.createdAt).toISOString().slice(0, 10)
+                    ? toIstDate(new Date(school.createdAt))
                     : "—"}
                 </span>
               </KVRow>

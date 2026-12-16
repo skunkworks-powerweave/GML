@@ -87,6 +87,12 @@ export async function unlockSection(page: Page, slug: "observation" | "mentorshi
 }
 
 /** The hrefs of every link in the app's navigation (sidebar, phone tabs, menus). */
+/** Press a button that asks "are you sure?", and say yes. */
+export async function pressAndConfirm(button: Locator): Promise<void> {
+  await button.click();
+  await button.page().locator("[data-confirm-ok]").click();
+}
+
 export async function navHrefs(page: Page): Promise<string[]> {
   return page.$$eval("nav a[href], aside a[href]", (els) => [...new Set(els.map((e) => e.getAttribute("href") ?? ""))]);
 }

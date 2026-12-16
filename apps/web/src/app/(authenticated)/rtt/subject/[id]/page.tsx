@@ -34,6 +34,7 @@ import { subjectPackages } from "@/lib/scorm/store";
 import { getDeviceType } from "@/lib/device";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { markProgressAction } from "./actions";
+import { dateTimeIst } from "@/lib/ist";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
@@ -732,10 +733,7 @@ export default async function RttSubjectPage({
                         <tr key={s.id}>
                           <td className="mono" style={{ fontSize: 12 }}>
                             {s.scheduledAt ? (
-                              new Date(s.scheduledAt).toLocaleString(intl, {
-                                dateStyle: "medium",
-                                timeStyle: "short",
-                              })
+                              dateTimeIst(s.scheduledAt, intl)
                             ) : (
                               <span className="empty-dash">{t("common.unscheduled")}</span>
                             )}

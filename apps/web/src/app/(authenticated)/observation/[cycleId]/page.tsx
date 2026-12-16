@@ -54,6 +54,7 @@ import {
   saveScoresAction,
   addNoteAction,
 } from "./actions";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -263,7 +264,7 @@ export default async function CycleDetailPage({
     canSignOff && !ownSignOff ? (
       <form action={signOffCycleAction}>
         <input type="hidden" name="cycleId" value={cycleId} />
-        <SubmitButton className="btn btn-primary btn-sm">
+        <SubmitButton action="cycleSignOff" className="btn btn-primary btn-sm">
           {t("cycle.signOff")}
         </SubmitButton>
       </form>
@@ -372,7 +373,7 @@ export default async function CycleDetailPage({
                   style={{ fontSize: 13 }}
                 />
                 <div>
-                  <SubmitButton className="btn btn-primary btn-sm">{t("cycle.signOff")}</SubmitButton>
+                  <SubmitButton action="cycleSignOff" className="btn btn-primary btn-sm">{t("cycle.signOff")}</SubmitButton>
                 </div>
               </form>
               <form action={sendBackCycleAction} style={{ display: "grid", gap: 8 }}>
@@ -448,7 +449,7 @@ export default async function CycleDetailPage({
             <form action={submitPreFormAction} style={{ marginTop: 12, display: "grid", gap: 8 }}>
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="pre" drafts={drafts} t={t} />
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitPre")}
               </SubmitButton>
             </form>
@@ -460,7 +461,7 @@ export default async function CycleDetailPage({
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="observer" drafts={drafts} t={t} />
               {rubric ? <RubricFields rubric={rubric} drafts={drafts} t={t} /> : null}
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitObserver")}
               </SubmitButton>
             </form>
@@ -471,7 +472,7 @@ export default async function CycleDetailPage({
             <form action={submitPostFormAction} style={{ marginTop: 12, display: "grid", gap: 8 }}>
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="post" drafts={drafts} t={t} />
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitPost")}
               </SubmitButton>
             </form>
@@ -603,7 +604,7 @@ export default async function CycleDetailPage({
                         author: (chunks) => <strong style={{ color: "var(--ink)" }}>{chunks}</strong>,
                       })
                     : t("cycle.earlierNote")}
-                  {n.at ? <span className="mono">{` · ${n.at} UTC`}</span> : null}
+                  {n.at ? <span className="mono">{` · ${stampIst(`${n.at.replace(" ", "T")}Z`)}`}</span> : null}
                 </div>
                 {/* pre-wrap keeps the line breaks inside the note. */}
                 <p

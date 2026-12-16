@@ -139,6 +139,7 @@ export default async function SettingsPage() {
           />
         </section>
 
+        {role === "programme_admin" || role === "super_admin" ? (
         <footer
           style={{
             fontSize: 13.5,
@@ -158,6 +159,7 @@ export default async function SettingsPage() {
             ),
           })}
         </footer>
+        ) : null}
       </div>
     </div>
   );

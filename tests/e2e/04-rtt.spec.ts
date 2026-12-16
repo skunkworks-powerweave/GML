@@ -9,7 +9,7 @@
 // The steps run in order and share the demo data: run on a fresh
 // `bash scripts/demo/up.sh --reset --no-app` (03 and 04 touch different rows).
 import { expect, test, type Page } from "@playwright/test";
-import { navHrefs, openSheet, openTable, SEEDED_ACTIVE_TEACHERS, signIn, unlockSection } from "./support";
+import { navHrefs, openSheet, openTable, SEEDED_ACTIVE_TEACHERS, signIn, unlockSection, pressAndConfirm } from "./support";
 
 
 const READING = "Reading comprehension: live webinar";
@@ -102,7 +102,7 @@ test.describe.serial("RTT journeys", () => {
     await expect(page.getByText("Halves and quarters with folded paper").first()).toBeVisible();
 
     await page.getByLabel(/Note for the approver/).fill("Ready for the Term 2 review.");
-    await page.getByRole("button", { name: "Send for approval" }).click();
+    await pressAndConfirm(page.getByRole("button", { name: "Send for approval" }));
     await expect(page.getByText("Sent for approval. It is locked until a programme administrator decides.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Send for approval" })).toHaveCount(0);
 
@@ -234,7 +234,7 @@ test.describe.serial("RTT journeys", () => {
     await expect(section).toContainText("Trainer");
 
     // An empty form cannot be submitted.
-    await section.getByRole("button", { name: "Submit" }).click();
+    await pressAndConfirm(section.getByRole("button", { name: "Submit" }));
     await expect(page.getByRole("alert").filter({ hasText: "Write something in at least one field before submitting." })).toBeVisible();
 
     // The five parts and the overall comment, as the form names them.
@@ -254,7 +254,7 @@ test.describe.serial("RTT journeys", () => {
     await page.reload();
     await expect(page.locator("section[data-observed-id] textarea[name=\"deliveryFeedback\"]")).toHaveValue(feedback.deliveryFeedback);
 
-    await page.locator("section[data-observed-id]").getByRole("button", { name: "Submit" }).click();
+    await pressAndConfirm(page.locator("section[data-observed-id]").getByRole("button", { name: "Submit" }));
     await expect(page.getByRole("status").filter({ hasText: "Observation submitted." })).toBeVisible();
 
     // Final: the words are shown, and there is nothing left to edit or submit.
@@ -363,7 +363,7 @@ test.describe.serial("RTT journeys", () => {
     await transfer.locator('select[name="toSchoolId"]').selectOption({ label: "GHS Kargil (GHS-KGL) · Kargil · Kargil" });
     await transfer.locator('select[name="leftYear"]').selectOption(year);
     await transfer.locator('select[name="startYear"]').selectOption(year);
-    await page.getByRole("button", { name: "Record transfer" }).click();
+    await pressAndConfirm(page.getByRole("button", { name: "Record transfer" }));
     await expect(page.getByRole("status").filter({ hasText: "Transfer recorded." })).toBeVisible();
     await expect(page.getByText("Current school: GHS Kargil (GHS-KGL).")).toBeVisible();
     await expect(history.locator("tbody tr")).toHaveCount(2);

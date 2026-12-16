@@ -13,6 +13,7 @@ import { signPosterUrls } from "@/lib/video/storage";
 import { contextTypeLabel, isVideoProcessing, sourceLabel, statusLabel, type VideoTranslate } from "@/lib/video/labels";
 import { RefreshWhileProcessing } from "@/components/video/RefreshWhileProcessing";
 import { ExternalEmbed } from "@/components/video/ExternalEmbed";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
   const t = await getTranslations("video");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const viewer = session.user.name ?? session.user.email ?? t("detail.viewer");
-  const watermark = `${viewer} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const watermark = `${viewer} · ${stampIst(new Date())}`;
 
   const statusChipKind =
     video.status === "ready"

@@ -142,7 +142,7 @@ export default async function ObserveTrainingPage({
                     <SubmitButton name="intent" value="save" className="btn">
                       {t("observe.save")}
                     </SubmitButton>
-                    <SubmitButton name="intent" value="submit" className="btn btn-primary">
+                    <SubmitButton action="trainingObservation" name="intent" value="submit" className="btn btn-primary">
                       {t("observe.submit")}
                     </SubmitButton>
                     <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("observe.submitHint")}</span>

@@ -27,6 +27,7 @@ import { latestApprovals } from "@/lib/approvals";
 import { parsePage } from "@/lib/observation/list";
 import { mayReviewTeachBack } from "@/lib/rtt/teach-back";
 import { isPendingTeachBackReview, pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -755,8 +756,8 @@ export default async function TeachBackQueuePage({
               isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null }) ? (
               mayReview ? (
                 // Approve, or Request changes with the feedback she needs. One
-                // form, two submit buttons (decision=...): works with no
-                // JavaScript, and a single column at phone width.
+                // form, two submit buttons (decision=...). Approve asks first, so
+                // it waits for JavaScript. A single column at phone width.
                 <form
                   method="POST"
                   action={`/api/teach-back/${selected.id}/review`}
@@ -789,8 +790,8 @@ export default async function TeachBackQueuePage({
                     </p>
                   ) : null}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      action="teachBackApprove"
                       name="decision"
                       value="approved"
                       style={{
@@ -805,7 +806,7 @@ export default async function TeachBackQueuePage({
                       }}
                     >
                       {t("teachBack.approve")}
-                    </button>
+                    </SubmitButton>
                     <button
                       type="submit"
                       name="decision"

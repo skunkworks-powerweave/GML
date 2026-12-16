@@ -15,7 +15,7 @@
 // MEL (consent, questionnaires) is not part of this page: its tasks stay on /programmes.
 
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { ascendParticipants, assignmentSubmissions, assignments, mentorMeetings, mentorPairings, mentors, programmeEnrolments, quizSubmissions, quizzes, teachers } from "@gml/db/schema";
+import { ascendParticipants, assignmentSubmissions, assignments, mentorMeetings, mentorPairings, mentors, programmeEnrolments, quizSubmissions, quizzes } from "@gml/db/schema";
 import { ownEnrolmentWhere } from "@/lib/assignments";
 import { ownCycles, type OwnCycle } from "@/lib/observation/timeline";
 import { rollUp } from "@/lib/learning/progress";

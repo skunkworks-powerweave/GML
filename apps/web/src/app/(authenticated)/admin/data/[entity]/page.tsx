@@ -522,7 +522,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     const v = row[col.key];
     if (col.format) return col.format(v);
     if (v === null || v === undefined) return "—";
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v instanceof Date) return toIstDate(v);
     if (typeof v === "object") return JSON.stringify(v);
     if (typeof v === "boolean") return yesNo(v);
     return String(v);

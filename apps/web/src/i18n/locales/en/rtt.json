@@ -74,6 +74,7 @@
     "intro": "Webinars and live quizzes scheduled across the next three working weeks.",
     "introWithCount": "Webinars and live quizzes scheduled across the next three working weeks. {count, plural, one {# session} other {# sessions}} in window.",
     "empty": "No webinars scheduled. Schedule via <link>/admin/data/rtt-sessions</link>.",
+    "none": "No webinars scheduled.",
     "calendar": "3-week calendar",
     "nextUp": "Next up",
     "upcoming": "Upcoming webinars",
