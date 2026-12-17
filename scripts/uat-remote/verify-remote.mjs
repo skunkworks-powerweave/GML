@@ -134,7 +134,7 @@ try {
   await step("lesson video", async () => {
     // The seeded captioned video ("Instructions in three steps").
     await demoSubject(page);
-    await page.locator("#main-content a").filter({ hasText: "Giving children time to answer" }).first().click();
+    await page.goto(await page.locator("#main-content a").filter({ hasText: "Giving children time to answer" }).first().getAttribute("href"));
     await page.locator("video").waitFor({ timeout: 30000 });
     await page.locator("video").evaluate((v) => ((v.muted = true), v.play()));
     await page.waitForFunction(() => document.querySelector("video").currentTime > 1, null, { timeout: 60000 });

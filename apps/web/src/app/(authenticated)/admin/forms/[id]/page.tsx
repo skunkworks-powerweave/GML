@@ -123,10 +123,10 @@ export default async function AdminFormDetailPage({ params }: Props) {
       </header>
 
       <section
+        className="gml-form-split"
         style={{
           display: "grid",
-          // Side by side on a wide screen, stacked on a phone.
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))",
+          gridTemplateColumns: "1fr 1fr",
           gap: 18,
           alignItems: "start",
         }}

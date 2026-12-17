@@ -597,6 +597,11 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
   .gml-kv dd { margin: 0 0 10px !important; }
 }
 
+/* The form editor's two columns (their columns are inline, hence !important). */
+@media (max-width: 768px) {
+  .gml-form-split { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
 /* Page shell helpers */
 .page-header { padding: 8px 32px 8px; }
 /* Page titles and card headings in the design's navy Newsreader, wherever a
