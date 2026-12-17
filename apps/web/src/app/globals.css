@@ -725,7 +725,7 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 .stepper .step.done .num { background: var(--lichen); color: #fff; border-color: var(--lichen); }
 .stepper .step.active .num { background: var(--teal); color: #fff; border-color: var(--teal); }
 .stepper .step.active { color: var(--ink); font-weight: 600; }
-.stepper .sep { color: var(--line-2); }
+.stepper .sep { color: var(--ink-3); }
 /* The stepper as a row of cards (a teaching session's stages). Wraps to
    fewer per row, down to one, on a phone. The cards in a row share one
    height when a hint wraps. */
