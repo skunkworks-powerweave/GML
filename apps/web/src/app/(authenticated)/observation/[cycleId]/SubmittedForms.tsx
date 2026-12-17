@@ -42,7 +42,7 @@ export async function SubmittedForms({ forms }: { forms: SubmittedFormView[] }) 
                 <div key={`${e.label}-${i}`}>
                   <dt className="label" style={{ fontSize: 10 }}>{e.label}</dt>
                   {/* pre-wrap keeps the line breaks the submitter typed. */}
-                  <dd style={{ margin: 0, fontSize: 13, color: "var(--ink-2)", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                  <dd style={{ margin: 0, fontSize: 13, color: "var(--ink-2)", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {e.value}
                   </dd>
                 </div>

@@ -50,7 +50,7 @@ export default async function ScormAdminPage() {
         <p style={{ color: "var(--ink-3)", marginTop: 4, maxWidth: 640 }}>{t("scorm.intro")}</p>
       </div>
 
-      <div className="page-body" style={{ display: "grid", gap: 14 }}>
+      <div className="page-body" style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
         {canUpload ? (
           <UploadScormForm subjects={subjects} maxBytes={SCORM_LIMITS.maxPackageBytes} />
         ) : (

@@ -125,7 +125,8 @@ export default async function AdminFormDetailPage({ params }: Props) {
       <section
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          // Side by side on a wide screen, stacked on a phone.
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))",
           gap: 18,
           alignItems: "start",
         }}

@@ -2,6 +2,9 @@
 // checks on every page that each tour step's target is there and on screen. Each screen's tour is also
 // run once: Next to the end, Back, Got it, replay, Skip, Escape, with no write but the tour preference.
 //   node --import tsx scripts/uat/verify-tours.ts <out-dir>        (env: the UAT .env)
+// UAT_APP_BUILD: the .next folder of the app being checked (default apps/web/.next).
+// TOUR_ONLY: a JSON file {account: [addresses]} to re-check just those screens, following no links.
+// TOUR_NO_CONTROLS: only look for targets and, with --phone, screens wider than the phone.
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -19,8 +22,8 @@ const accounts = [
   ...read(process.env.LX_ACCOUNTS_FILE!).accounts,
   ...(process.env.PROBE_ACCOUNTS_FILE ? read(process.env.PROBE_ACCOUNTS_FILE).accounts : []),
 ] as Array<{ email: string; password: string }>;
-const WHO = ["superadmin@demo.gml.test", "progadmin@demo.gml.test", "tsering@demo.gml.test", "padma@demo.gml.test", "anjali@demo.gml.test", "observer@demo.gml.test", "tashi@demo.gml.test", "uat1@lx.uat.test", "uat2@lx.uat.test", "stanzin@demo.gml.test", ...(process.env.PROBE_ACCOUNTS_FILE ? ["probe@testers.uat.test"] : [])];
-const ROLE: Record<string, string> = { superadmin: "super_admin", progadmin: "programme_admin", tsering: "teacher", padma: "teacher", anjali: "mentor", observer: "observer", probe: "teacher" };
+const WHO = ["superadmin@demo.gml.test", "progadmin@demo.gml.test", "tsering@demo.gml.test", "padma@demo.gml.test", "anjali@demo.gml.test", "observer@demo.gml.test", "tashi@demo.gml.test", "uat1@lx.uat.test", "uat2@lx.uat.test", "stanzin@demo.gml.test", "karma@demo.gml.test", "rinchen@demo.gml.test", ...(process.env.PROBE_ACCOUNTS_FILE ? ["probe@testers.uat.test"] : [])];
+const ROLE: Record<string, string> = { superadmin: "super_admin", progadmin: "programme_admin", tsering: "teacher", padma: "teacher", anjali: "mentor", observer: "observer", probe: "teacher", rinchen: "teacher" };
 const GATES: Record<string, string | undefined> = { observation: process.env.GATE_PASSWORD_OBSERVATION, mentorship: process.env.GATE_PASSWORD_MENTORSHIP, admin: process.env.GATE_PASSWORD_ADMIN };
 const PHONE = process.argv.includes("--phone");
 
@@ -28,15 +31,25 @@ type Seen = { who: string; url: string; steps: number; missing: string[] };
 const results = new Map<string, Seen[]>();
 const controlled = new Map<string, string[]>();
 
+// Opening Help and a tour calls three server actions that only read. Any other POST counts as a write.
+const ACTIONS = JSON.parse(readFileSync(join(process.env.UAT_APP_BUILD ?? "apps/web/.next", "server/server-reference-manifest.json"), "utf8"));
+const READS = new Set(
+  Object.entries<{ exportedName: string }>({ ...ACTIONS.node, ...ACTIONS.edge })
+    .filter(([, v]) => ["helpEntries", "helpConfig", "pageTour"].includes(v.exportedName))
+    .map(([id]) => id),
+);
+if (READS.size !== 3) throw new Error(`expected the three Help lookups in the build, found ${READS.size}`);
+
 /** Run the page's tour through every control. Returns what went wrong, and any write the tour caused. */
 async function controls(page: any): Promise<string[]> {
   const bad: string[] = [];
   const onRequest = (r: any) => {
-    if (!["GET", "HEAD", "OPTIONS"].includes(r.method()) && !r.url().endsWith("/api/user-prefs")) bad.push(`wrote ${r.method()} ${new URL(r.url()).pathname}`);
+    if (["GET", "HEAD", "OPTIONS"].includes(r.method()) || r.url().endsWith("/api/user-prefs") || READS.has(r.headers()["next-action"])) return;
+    bad.push(`wrote ${r.method()} ${new URL(r.url()).pathname}`);
   };
   const address = page.url();
   const card = page.locator(".ftux-root .ftux-caption");
-  const step = async () => (await card.innerText()).match(/(\d+) of (\d+)/) ?? ["", "0", "0"];
+  const step = async () => (await card.innerText()).match(/(\d+) of (\d+)/i) ?? ["", "0", "0"];
   const open = async () => {
     await page.locator('[data-help-anchor="topbar-help"]:visible').first().click({ timeout: 10000 });
     await page.locator("[data-help-actions] button.btn-primary").click({ timeout: 10000 });
@@ -78,6 +91,7 @@ async function controls(page: any): Promise<string[]> {
     await closed("Escape");
     if (page.url() !== address) bad.push("the tour changed the address");
   } catch (e) {
+    if (ONLY) console.log((e as Error).message.split("\n").slice(0, 14).join("\n"));
     bad.push((e as Error).message.split("\n")[0]!);
     await page.keyboard.press("Escape").catch(() => undefined);
   }
@@ -85,12 +99,15 @@ async function controls(page: any): Promise<string[]> {
   return bad;
 }
 const problems: string[] = [];
+const wide = new Map<string, string>();
+const ONLY: Record<string, string[]> | null = process.env.TOUR_ONLY ? read(process.env.TOUR_ONLY) : null;
 
 (async () => {
   const browser = await chromium.launch();
   for (const email of WHO) {
     const a = accounts.find((x) => x.email === email)!;
     const who = email.split("@")[0]!;
+    if (ONLY && !ONLY[who]) continue;
     const role = ROLE[who] ?? "member";
     const ctx = await browser.newContext({ baseURL: BASE, ...(PHONE ? devices["Pixel 7"] : { viewport: { width: 1366, height: 900 } }) });
     const page = await ctx.newPage();
@@ -107,9 +124,10 @@ const problems: string[] = [];
     const queue = ["/dashboard", "/menu", "/inbox", "/settings", "/record", "/programmes", "/rtt", "/teaching", "/repo", "/observation", "/mentorship", "/admin", "/approvals", "/training", "/videos", "/uploads", "/forms", "/attendance", "/progress/students", "/rtt/progress", "/programmes/consent", "/programmes/profile", "/programmes/assignments", "/programmes/survey/baseline", "/programmes/survey/endline", "/observation/new", "/mentorship/attention"];
     // Detail screens nothing links to: direct addresses, per account, from EXTRA_PATHS_FILE.
     if (process.env.EXTRA_PATHS_FILE) queue.unshift(...(read(process.env.EXTRA_PATHS_FILE)[who] ?? []));
+    if (ONLY) queue.splice(0, queue.length, ...ONLY[who]!);
     const done = new Set<string>();
     const perPattern = new Map<string, number>();
-    while (queue.length && done.size < 220) {
+    while (queue.length && done.size < 2500) {
       const path = queue.shift()!;
       if (done.has(path)) continue;
       // Opening a quiz or an activity writes a "started" record: only the throwaway account does that.
@@ -146,9 +164,12 @@ const problems: string[] = [];
         if (!ok) missing.push(s.target);
       }
       results.set(tour.route, [...(results.get(tour.route) ?? []), { who, url: here, steps: steps.length, missing }]);
-      if (!controlled.has(tour.route)) controlled.set(tour.route, await controls(page));
+      // A page wider than the phone makes the browser zoom out, which pushes the Help button about.
+      const width: number = PHONE ? await page.evaluate(() => window.innerWidth) : 0;
+      if (width > devices["Pixel 7"].viewport.width + 1) wide.set(tour.route, `${who} ${here} (${width}px)`);
+      if (!process.env.TOUR_NO_CONTROLS && !controlled.has(tour.route)) controlled.set(tour.route, await controls(page));
       const hrefs: string[] = await page.$$eval("a[href^='/']", (as: Element[]) => as.map((x) => x.getAttribute("href")!));
-      for (const h of hrefs) {
+      for (const h of ONLY ? [] : hrefs) {
         const p = h.split(/[?#]/)[0]!;
         if (!done.has(p) && !p.startsWith("/api") && !p.startsWith("/gate") && !p.startsWith("/login")) queue.push(p);
       }
@@ -167,7 +188,8 @@ const problems: string[] = [];
     const never = t.steps.map((s) => s.target).filter((sel) => seen.length && seen.every((v) => v.missing.includes(sel)));
     lines.push(`| ${t.route} | ${t.roles?.join(", ") ?? "any signed-in"} | ${t.steps.length} | ${[...new Set(seen.map((v) => v.who))].join(", ") || "not reached"} | ${!seen.length ? "not verified in browser" : never.length ? `target not found: ${never.join(" ")}` : "all targets found"} | ${!seen.length ? "not verified" : controlled.get(t.route)?.length ? controlled.get(t.route)!.join("; ") : "all work, nothing written"} |`);
   }
+  if (PHONE) lines.push("", "## Wider than the phone screen", ...(wide.size ? [...wide].map(([route, seen]) => `- ${route}: ${seen}`) : ["- none"]));
   lines.push("", `Screens with a tour: ${TOURS.length}. Opened in the browser: ${checked}.`, "", "## Page errors", ...(problems.length ? problems.map((p) => `- ${p}`) : ["- none"]));
   writeFileSync(join(out, `TOUR_COVERAGE${PHONE ? "_phone" : ""}.md`), lines.join("\n") + "\n");
-  console.log(`opened ${checked} of ${TOURS.length}; control failures ${[...controlled.values()].filter((v) => v.length).length}; page errors ${problems.length}`);
+  console.log(`opened ${checked} of ${TOURS.length}; control failures ${[...controlled.values()].filter((v) => v.length).length}; page errors ${problems.length}${PHONE ? `; wider than the phone ${wide.size}` : ""}`);
 })();
