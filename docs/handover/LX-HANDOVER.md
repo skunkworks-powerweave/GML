@@ -1,6 +1,6 @@
 # Learning-experience branch: handover (18 Dec 2026)
 
-Branch `feat/gml-learning-experience`, on top of `origin/main` at `672aad7c` (v1.0.0-rc.2, production). The branch also contains the ASCEND MEL branch `feat/ascend-mel` (`457daf90`). It is **local work: nothing has been pushed, merged into `main` or deployed**, and per the owner's decisions it must stay that way until the owner approves in words. A merge to `main` is a production deploy (external build job, see `IT-HANDOVER.md`). This repository is public: this document contains no credentials, addresses or personal data, and none may be added.
+Branch `feat/gml-learning-experience`, on top of `origin/main` at `672aad7c` (v1.0.0-rc.2, production). The branch also contains the ASCEND MEL branch `feat/ascend-mel` (`457daf90`). The branch was pushed to origin once, on 18 Dec 2026, at the owner's request (branch only). **No pull request exists, nothing was merged into `main` and nothing was deployed**; `main` is unchanged. Any pull request, merge or further push needs the owner's approval in words. A merge to `main` is a production deploy (external build job, see `IT-HANDOVER.md`). This repository is public: this document contains no credentials, addresses or personal data, and none may be added.
 
 ## What the branch changes
 
@@ -35,13 +35,13 @@ Two browser tests also fail on `origin/main` and were not fixed: a refused page 
 2. Self-reported lesson completion is acceptable.
 3. Quizzes, SCORM and readings stay at subject level for this release.
 4. Certificates are deferred.
-5. Local commits only; no remote push without explicit approval.
+5. No remote push without explicit approval (the feature branch was pushed once, 18 Dec; a pull request or merge needs a new yes).
 6. Hindi and Bhoti text is draft until a native speaker reviews it.
 7. The work was started after a restart, with bounded resource use.
 
 ## Before this can go to production (none of it done)
 
-1. Owner approval to push and open a pull request.
+1. Owner approval to open a pull request and to merge it.
 2. The ASCEND release items listed in `docs/ascend-mel.md` (R-01, R-02, R-04, R-05, R-06; R-07 and R-08 are product questions), the named-export decision (R-09, recorded in the MEL handover kept outside this repository), and a database backup by the operations team.
 3. Native review of the Hindi and Bhoti strings.
 4. A decision on migration 0053 (optional).
