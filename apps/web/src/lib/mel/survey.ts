@@ -114,7 +114,7 @@ function windowBlock(w: Awaited<ReturnType<typeof windowOf>>): SurveyBlock | nul
 }
 
 /** Her current consent: the programme's own or a general one, received or verified, and not withdrawn since (consent-rule.ts). `lock` takes it FOR SHARE. */
-async function currentConsent(db: DbOrTx, participantId: string, lock: boolean): Promise<"verified" | "received" | null> {
+export async function currentConsent(db: DbOrTx, participantId: string, lock: boolean): Promise<"verified" | "received" | null> {
   const rows = await rowsOf(
     db,
     // Every received or verified row is read (and locked), in force or not: a withdrawal of one the rule has already set aside
