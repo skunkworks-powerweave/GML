@@ -94,6 +94,8 @@ export const lockEnrolment = (tx: Tx, a: WorkbookAccess) =>
 export const lockRelease = (tx: Tx, a: WorkbookAccess) =>
   tx.select({ id: workbookReleases.id }).from(workbookReleases).where(eq(workbookReleases.id, a.release.id)).for("share");
 
+const progressWhere = (a: WorkbookAccess) => and(eq(workbookProgress.enrolmentId, a.enrolment.id), eq(workbookProgress.activityId, a.activity.id));
+
 /** Takes the locks in the order of _post/030 and returns her latest attempt at the task, locked. */
 async function lockActivity(tx: Tx, a: WorkbookAccess): Promise<AttemptRow | null | typeof AGAIN> {
   await releaseTurn(tx, a.release.id, "shared");
@@ -101,6 +103,8 @@ async function lockActivity(tx: Tx, a: WorkbookAccess): Promise<AttemptRow | nul
   if (!task) {
     await lockEnrolment(tx, a);
     await lockRelease(tx, a);
+    // No attempt to queue on here: her progress row is what a move of version and a write take turns on.
+    await tx.select({ id: workbookProgress.id }).from(workbookProgress).where(progressWhere(a)).for("update");
     return null;
   }
   const latest = () =>
@@ -166,8 +170,6 @@ export async function writtenFor(tx: Tx, a: WorkbookAccess, versionId: unknown):
     .where(and(eq(workbookActivityVersions.id, versionId), eq(workbookActivityVersions.activityId, a.activity.id), isNotNull(workbookActivityVersions.publishedAt)));
   return row ? { id: row.id, definition: (await definitionsOf(tx, [row.id])).get(row.id)! } : null;
 }
-
-const progressWhere = (a: WorkbookAccess) => and(eq(workbookProgress.enrolmentId, a.enrolment.id), eq(workbookProgress.activityId, a.activity.id));
 
 /** Her progress here, locked; started now when this is the first thing she does. Only while she may write. */
 export async function startedProgress(tx: Tx, a: WorkbookAccess): Promise<ProgressRow> {

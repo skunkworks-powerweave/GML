@@ -22,6 +22,7 @@ import { and, asc, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzl
 import {
   assignmentSubmissions,
   cohorts,
+  learningMedia,
   programmeEnrolments,
   programmeStaff,
   users,
@@ -84,6 +85,7 @@ export async function participantWork(db: DbOrTx, userId: string, pick: { activi
         code: workbookActivities.code,
         moduleId: workbookActivities.moduleId,
         programmeId: workbookActivities.programmeId,
+        // Shown as it is today, not pinned to the version of her work.
         minutes: workbookActivities.minutes,
       },
       module: { id: workbookModules.id, code: workbookModules.code, position: workbookModules.position, content: workbookModules.content },
@@ -158,6 +160,18 @@ const OWN_BLOCKS = ["choice", "longText", "note", "acknowledge"];
 /** The questions, ticks and note boxes only: what gives her own work its meaning, without the content. */
 const ownWorkOnly = (a: Activity): Activity => ({ ...a, parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => OWN_BLOCKS.includes(b.type)) })) });
 
+/** A reading whose rights are not approved is given without its text; the block stays, so the page can say so. */
+async function hideLostReadings(db: DbOrTx, definitions: Activity[]) {
+  const readings = definitions.flatMap((x) => x.parts.flatMap((part) => part.blocks)).flatMap((b) => (b.type === "reading" && b.mediaId ? [b] : []));
+  if (!readings.length) return;
+  const rows = await db
+    .select({ id: learningMedia.id })
+    .from(learningMedia)
+    .where(and(inArray(learningMedia.id, [...new Set(readings.map((b) => b.mediaId!))]), eq(learningMedia.rightsStatus, "approved")));
+  const approved = new Set(rows.map((x) => x.id));
+  for (const b of readings) if (!approved.has(b.mediaId!)) b.sections = [];
+}
+
 export type WorkbookAccess = {
   enrolment: WorkRow["enrolment"];
   release: WorkRow["release"];
@@ -183,6 +197,7 @@ export async function accessList(db: DbOrTx, userId: string, activityId: string,
         b.work.enrolment.enrolledOn.localeCompare(a.work.enrolment.enrolledOn),
     );
   const definitions = await definitionsOf(db, rows.map((r) => r.work.versionId));
+  await hideLostReadings(db, [...definitions.values()]);
   return rows.map(({ work, mode }) => {
     const definition = definitions.get(work.versionId)!;
     return {
@@ -240,5 +255,6 @@ export async function trainerWorkbookAccess(db: DbOrTx, userId: string, activity
     );
   if (!row) return null;
   const definition = (await definitionsOf(db, [row.release.versionId])).get(row.release.versionId)!;
+  await hideLostReadings(db, [definition]);
   return { release: row.release, activity: row.activity, version: { id: row.release.versionId, definition } };
 }
