@@ -696,12 +696,12 @@
       },
       "help": {
         "code": "A short code, e.g. ASCEND.",
-        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments and progress only."
+        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments, progress and, where released, a workbook."
       },
       "enum": {
         "workflow": {
           "rtt": "RTT (content-led)",
-          "tracking": "Tracking (attendance, assignments, progress)"
+          "tracking": "Tracking (attendance, assignments, progress, workbook)"
         }
       }
     },

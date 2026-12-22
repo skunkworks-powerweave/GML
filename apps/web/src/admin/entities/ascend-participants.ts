@@ -5,8 +5,8 @@ import type { RoleName } from "@gml/shared/auth/roles";
 import { toIstDate } from "../dates";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 
-// An ASCEND leader's profile (migration 0048; spec 172 AS-01..AS-04, BD-3:
-// tracking only, no ASCEND content). PERSONAL DATA: reading the grid is audited
+// An ASCEND leader's profile (migration 0048; spec 172 AS-01..AS-04).
+// PERSONAL DATA: reading the grid is audited
 // (`ascend_participants.view`, piiAudited) and an update's audit row names the
 // fields that changed, never their values. A COMPLIANCE RECORD too: every grid
 // and CSV write is audited inside its own transaction (auditInTransaction).

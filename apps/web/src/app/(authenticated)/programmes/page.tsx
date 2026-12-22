@@ -4,7 +4,7 @@
 // each, where she stands on the completion rule that applies to it (the
 // database's figures, as the cohort page and its CSV read them: no method, no
 // revoke), her sessions with her own attendance mark, and her consent form.
-// Tracking only (BD-3): no course content is shown or hosted here.
+// The workbook has its own pages under /programmes/learn (BD-3b, spec 174).
 //
 // Whose data: the signed-in login's own ascend_participants row, found by
 // user_id. Nothing in the URL or a form names a participant, so there is no id

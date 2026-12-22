@@ -1,4 +1,4 @@
-// ASCEND, the education-leaders programme (spec 172, R5: AS-01; ADR-16, ADR-17; BD-3 tracking only).
+// ASCEND, the education-leaders programme (spec 172, R5: AS-01; ADR-16, ADR-17).
 //
 //   designations         a reference list of professional positions (Principal,
 //                        ZEO, ...). A description of the person, never a
@@ -10,8 +10,8 @@
 //                        private file and only ever served through
 //                        /api/documents (AS-03)
 //
-// ASCEND content stays outside the LMS (BD-3): there are no ASCEND content
-// tables. Sessions, attendance, enrolments and phases are the shared ones.
+// The workbook's content and private notes are in ./workbook.ts (BD-3b, spec
+// 174). Sessions, attendance, enrolments and phases are the shared ones.
 //
 // Where a leader works is one of three shapes (ascend_participants_institution_shape):
 // a school on the roster, a named institution (a DIET, an office), or none

@@ -6,7 +6,7 @@
 |---|---|---|
 | BD-1 | Trainers, assistant and indigenous trainers, training observers, volunteers and ASCEND participants all sign in | 17 Oct 2026 |
 | BD-2 | Posting history in years only; the current posting is open-ended | 17 Oct 2026 |
-| BD-3 | ASCEND v1 is tracking only | 17 Oct 2026 |
+| BD-3 | ASCEND v1 is tracking only. Replaced for learning content by BD-3b on 23 Dec 2026 (`specs/174-ascend-workbook/spec.md`) | 17 Oct 2026 |
 | BD-4 | Indigenous-trainer certification is recorded and required before assignment | 17 Oct 2026 |
 | — | Execute the master plan (`plan.md`): Phase 0, then R1–R7, with ADR-01 to ADR-28 as written | 17 Oct 2026 |
 

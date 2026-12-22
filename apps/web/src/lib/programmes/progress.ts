@@ -1,4 +1,5 @@
-// Programme progress for tracking programmes (spec 172, R5: AS-09; BD-3: tracking only).
+// Programme progress for tracking programmes (spec 172, R5: AS-09). Workbook
+// progress is separate: lib/workbook (BD-3b, spec 174).
 //
 // What an enrolment shows, and what a cohort adds up to: sessions, attendance,
 // per-phase status and the consent state. Pure reads that take the database as

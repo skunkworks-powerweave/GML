@@ -1,0 +1,20 @@
+# Plan
+
+| Part | Where |
+|---|---|
+| Activity definition, visible blocks, answer check, progress maths | `packages/shared/src/workbook/` |
+| Tables | `packages/db/src/schema/workbook.ts`, migration `0053_ascend_workbook.sql` |
+| Database rules | `_post/030_ascend_workbook_guards.sql` |
+| Server logic | `apps/web/src/lib/workbook/` |
+| Participant pages | `apps/web/src/app/(authenticated)/programmes/learn/`, `programmes/notes/` |
+| Administrator pages | `apps/web/src/app/(authenticated)/admin/programmes/workbook/` |
+| Phone app | `apps/mobile/`, `apps/web/src/app/api/app/v1/` |
+
+## Order
+Foundation, web pilot (one activity from start to report), Android offline proof, all activities and the
+editor, full offline, whole ASCEND app, RTT in the app, assessments, final checks, release preparation.
+
+## Database change in short
+Nine new tables and four columns on `assignment_submissions`. No existing function or trigger is replaced.
+Three existing tables gain one extra check on each write; ordinary rows leave it at the first line.
+To remove everything while no participant has work: `contracts/remove-0053.sql`.

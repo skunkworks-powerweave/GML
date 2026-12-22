@@ -11,7 +11,7 @@ export const RTT_PROGRAMME_ID = "00000000-0000-0000-0000-000000000101";
 /** RTT's default cohort: every RTT participant until GML defines intakes. */
 export const RTT_DEFAULT_COHORT_ID = "00000000-0000-0000-0000-000000000201";
 
-/** rtt: the existing content-led RTT workflow. tracking: attendance, assignments and progress only (BD-3). */
+/** rtt: the existing content-led RTT workflow. tracking: attendance, assignments, progress and, where released, a workbook (BD-3b, spec 174). */
 export const PROGRAMME_WORKFLOWS = ["rtt", "tracking"] as const;
 export const COHORT_STATUSES = ["planned", "running", "closed"] as const;
 
