@@ -119,7 +119,14 @@ export default async function AttemptPage({ params, searchParams }: Props) {
           </section>
         ) : null}
 
-        {editable ? (
+        {a.href ? (
+          // A workbook attempt is written, sent and read on its activity's page.
+          <p style={{ margin: 0 }}>
+            <Link href={a.href} className="btn btn-primary">
+              {tt("open")}
+            </Link>
+          </p>
+        ) : editable ? (
           <>
             <section className="card" style={{ padding: "12px 14px", display: "grid", gap: 8 }} data-tour="attempt-files">
               <h2 className="label">{t("filesTitle")}</h2>
@@ -168,7 +175,7 @@ export default async function AttemptPage({ params, searchParams }: Props) {
           </section>
         )}
 
-        {a.canStartNext ? (
+        {a.canStartNext && !a.href ? (
           <form action={startAttemptAction}>
             <input type="hidden" name="assignmentId" value={a.assignmentId} />
             <button type="submit" className="btn btn-primary">

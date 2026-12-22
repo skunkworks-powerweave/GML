@@ -9,6 +9,10 @@
 // submitted. "Changes requested" closes the attempt; she starts the next.
 // _post/021 holds the same rules for every writer.
 //
+// A task that belongs to a workbook activity (spec 174) is none of this: it is
+// saved by lib/workbook/draft.ts and sent by lib/workbook/submit.ts, and every
+// write here refuses it (_post/030 holds that too).
+//
 // Whose attempt: the login of the enrolment's participant -- her
 // ascend_participants row, or the teachers row of an RTT or ASCEND teacher --
 // either one active (BQ-20: a deactivated record has no tasks).
@@ -23,6 +27,7 @@ import {
   programmeEnrolments,
   teachers,
 } from "@gml/db/schema";
+import { isWorkbookTask } from "@/admin/entities/assignments";
 import { recordAuditTx } from "./audit";
 import type { Actor, Db } from "./visibility";
 
@@ -39,7 +44,10 @@ export async function ownAttempt(db: Db, userId: string, submissionId: string) {
   const [row] = await db
     .select({
       id: assignmentSubmissions.id,
+      assignmentId: assignmentSubmissions.assignmentId,
       status: assignmentSubmissions.status,
+      // Set only inside the transaction that sends workbook work, and kept once sent (_post/030).
+      keyed: sql<boolean>`${assignmentSubmissions.submitKey} IS NOT NULL`,
       body: assignmentSubmissions.body,
       linkUrl: assignmentSubmissions.linkUrl,
       requiresReview: assignments.requiresReview,
@@ -68,6 +76,7 @@ export async function startAttempt(db: Db, actor: Actor, assignmentId: string): 
     .where(and(eq(assignments.id, assignmentId), ownEnrolmentWhere(actor.id), inArray(programmeEnrolments.status, ["active", "paused"])))
     .limit(1);
   if (!enrolment) return { ok: false, error: "not_found" };
+  if (await isWorkbookTask(db, assignmentId)) return { ok: false, error: "not_open" };
   const [last] = await db
     .select({ attempt: assignmentSubmissions.attempt, status: assignmentSubmissions.status })
     .from(assignmentSubmissions)
@@ -105,7 +114,9 @@ export function cleanLink(raw: string | null | undefined): string | null | "inva
 export async function saveDraft(db: Db, actor: Actor, submissionId: string, input: { body: string | null; linkUrl: string | null }) {
   const attempt = await ownAttempt(db, actor.id, submissionId);
   if (!attempt) return { ok: false as const, error: "not_found" as const };
-  if (attempt.status !== "draft" || !attempt.enrolmentOpen) return { ok: false as const, error: "not_draft" as const };
+  if (attempt.status !== "draft" || !attempt.enrolmentOpen || (await isWorkbookTask(db, attempt.assignmentId))) {
+    return { ok: false as const, error: "not_draft" as const };
+  }
   const link = cleanLink(input.linkUrl);
   if (link === "invalid") return { ok: false as const, error: "invalid_link" as const };
   await db
@@ -123,7 +134,9 @@ export async function saveDraft(db: Db, actor: Actor, submissionId: string, inpu
 export async function submitWithoutReview(db: Db, actor: Actor, submissionId: string) {
   const attempt = await ownAttempt(db, actor.id, submissionId);
   if (!attempt) return { ok: false as const, error: "not_found" as const };
-  if (attempt.status !== "draft" || attempt.requiresReview || !attempt.enrolmentOpen) return { ok: false as const, error: "not_draft" as const };
+  if (attempt.status !== "draft" || attempt.requiresReview || !attempt.enrolmentOpen || (await isWorkbookTask(db, attempt.assignmentId))) {
+    return { ok: false as const, error: "not_draft" as const };
+  }
   if (!attempt.body?.trim() && !attempt.linkUrl && attempt.files === 0) return { ok: false as const, error: "empty" as const };
   return db.transaction(async (tx) => {
     const [moved] = await tx

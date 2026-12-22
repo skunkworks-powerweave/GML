@@ -89,12 +89,18 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                     </div>
                     {k.latest?.feedback ? <p style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{t("feedback", { text: k.latest.feedback })}</p> : null}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                      {k.latest ? (
+                      {k.href ? (
+                        // A workbook task is started, written and sent on its activity's page.
+                        <Link href={k.href} className="btn btn-sm">
+                          {!k.latest ? t(k.canStart ? "start" : "open") : k.latest.status === "draft" && open ? t("continue") : k.canStart ? t("startNext", { n: k.nextAttempt }) : t("open")}
+                        </Link>
+                      ) : null}
+                      {!k.href && k.latest ? (
                         <Link href={`/programmes/assignments/${k.latest.id}`} className="btn btn-sm">
                           {k.latest.status === "draft" && open ? t("continue") : t("open")}
                         </Link>
                       ) : null}
-                      {k.canStart ? (
+                      {!k.href && k.canStart ? (
                         <form action={startAttemptAction}>
                           <input type="hidden" name="assignmentId" value={k.assignmentId} />
                           <button type="submit" className="btn btn-sm btn-primary">

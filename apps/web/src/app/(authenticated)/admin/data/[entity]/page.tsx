@@ -64,7 +64,7 @@ import { getDeviceType } from "@/lib/device";
 import { MobileEntityCardList } from "@/admin/components/MobileEntityCardList";
 import { importLinkFields, referenceLabels, referenceOptions, withCurrentValues, type RefContext } from "@/admin/references";
 import { exportRolesFor, inScope } from "@/admin/access";
-import { CONSTRAINT_MESSAGES } from "@/admin/db-errors";
+import { CONSTRAINT_MESSAGES, TRIGGER_RULES } from "@/admin/db-errors";
 import { istDayRange, toIstDate, toIstDateTime } from "@/admin/dates";
 import { dateInputType, enumOptions } from "@/admin/zod-shape";
 import { adminMessage, columnLabel, entityLabel, enumLabel, fieldLabel, rowFormText, type Translate } from "@/admin/labels";
@@ -590,7 +590,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
   // own (actions.ts gridErrorQuery): a phase a completion rule lists, an
   // enrolment with a completion record. The sentence is admin/db-errors.ts's,
   // so only a constraint mapped there says anything.
-  const refusedKey = rawError === "refused" ? lookupOwn(CONSTRAINT_MESSAGES, sp.constraint) : undefined;
+  const refusedKey = rawError === "refused" ? (lookupOwn(CONSTRAINT_MESSAGES, sp.constraint) ?? lookupOwn(TRIGGER_RULES, sp.constraint)?.fallback) : undefined;
   // `locked` names the row a guard refused to delete (actions.ts
   // gridErrorQuery); the sentence -- why a signed-off cycle cannot be deleted
   // -- is the entity guard's own, asked again here. Nothing typed into the

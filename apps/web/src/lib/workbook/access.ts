@@ -42,6 +42,10 @@ import type { DbOrTx } from "../approvals/types";
 
 export type Mode = "work" | "read" | "own";
 
+/** The address of one of her activities: codes, not ids; the enrolment picks among her own. */
+export const activityHref = (module: string, activity: string, enrolmentId: string) =>
+  `/programmes/learn/${encodeURIComponent(module)}/${encodeURIComponent(activity)}?enrolment=${enrolmentId}`;
+
 export const isOpenStatus = (status: string) => status === "active" || status === "paused";
 
 /**

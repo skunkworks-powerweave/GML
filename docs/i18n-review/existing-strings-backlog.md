@@ -316,6 +316,8 @@ Suggested order: `programmes` first (what a participant reads: the completion bl
 | `dbError.completionItemTwice` | this rule already lists that requirement |
 | `dbError.completionItemLink` | A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first. |
 | `dbError.enrolmentHasCompletion` | this enrolment has a completion record, so it cannot be deleted |
+| `dbError.workbookEnrolmentKept` | This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn. |
+| `dbError.workbookTask` | This task belongs to a workbook activity. Change it in the workbook. |
 | `guard.enrolmentRttActiveTeacher` | An active teacher always has an RTT enrolment, so this one cannot be deleted. Withdraw it instead, or deactivate the teacher. |
 | `guard.enrolmentRttClosedKept` | An active teacher always keeps an RTT enrolment, so a closed one of hers is deleted only while she has an open one. Set another of her RTT enrolments to active first, or deactivate the teacher. |
 | `guard.staffRoleUndeletable` | A programme role is a record of who served and is not deleted. To end it, use Revoke beside it, with a reason. |

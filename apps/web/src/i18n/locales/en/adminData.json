@@ -1317,7 +1317,9 @@
     "completionItemOneKind": "a requirement is exactly one of a phase, a task or a session",
     "completionItemTwice": "this rule already lists that requirement",
     "completionItemLink": "A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first.",
-    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted"
+    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted",
+    "workbookEnrolmentKept": "This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn.",
+    "workbookTask": "This task belongs to a workbook activity. Change it in the workbook."
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",

@@ -10,11 +10,22 @@
 
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers } from "@gml/db/schema";
+import type { Activity, Answers } from "@gml/shared/workbook";
 import type { Db } from "../visibility";
+import { definitionsOf } from "../workbook/access";
 
 export type SubmissionForReview = NonNullable<Awaited<ReturnType<typeof submissionForReview>>>;
 
-/** The attempt `id` with its files and its earlier attempts, oldest first; null when there is none. */
+/** The questions of a definition only: an answer is read beside its question, and the content keeps its own access. */
+export const questionsOnly = (a: Activity): Activity => ({
+  ...a,
+  parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => b.type === "choice" || b.type === "longText") })),
+});
+
+/**
+ * The attempt `id` with its files and its earlier attempts, oldest first; null when there is none, and for a workbook
+ * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`.
+ */
 export async function submissionForReview(db: Db, id: string) {
   const [s] = await db
     .select({
@@ -26,6 +37,8 @@ export async function submissionForReview(db: Db, id: string) {
       body: assignmentSubmissions.body,
       linkUrl: assignmentSubmissions.linkUrl,
       submittedAt: assignmentSubmissions.submittedAt,
+      versionId: assignmentSubmissions.activityVersionId,
+      answers: assignmentSubmissions.answers,
       title: assignments.title,
       instructions: assignments.instructions,
       who: sql<string | null>`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})`,
@@ -37,7 +50,7 @@ export async function submissionForReview(db: Db, id: string) {
     .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
     .where(eq(assignmentSubmissions.id, id))
     .limit(1);
-  if (!s) return null;
+  if (!s || (s.versionId && s.status === "draft")) return null;
   const [evidence, earlier] = await Promise.all([
     db
       .select({ id: files.id, name: files.originalFilename, type: files.mimeType })
@@ -51,5 +64,7 @@ export async function submissionForReview(db: Db, id: string) {
       .where(and(eq(assignmentSubmissions.assignmentId, s.assignmentId), eq(assignmentSubmissions.enrolmentId, s.enrolmentId), sql`${assignmentSubmissions.attempt} < ${s.attempt}`))
       .orderBy(asc(assignmentSubmissions.attempt)),
   ]);
-  return { ...s, evidence, earlier };
+  const { versionId, answers, ...attempt } = s;
+  const version = versionId ? questionsOnly((await definitionsOf(db, [versionId])).get(versionId)!) : null;
+  return { ...attempt, version, answers: version ? (answers as Answers) : null, evidence, earlier };
 }

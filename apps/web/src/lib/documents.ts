@@ -24,6 +24,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { isWorkbookTask } from "@/admin/entities/assignments";
 import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
 import { notWithdrawnSince } from "@/lib/mel/consent-rule";
@@ -297,7 +298,8 @@ export async function storeAssignmentFile(input: { actor: Actor; submissionId: s
 > {
   const attempt = await ownAttempt(db, input.actor.id, input.submissionId);
   if (!attempt) return { ok: false, error: "not_found" };
-  if (attempt.status !== "draft" || !attempt.enrolmentOpen) return { ok: false, error: "not_draft" };
+  // A workbook attempt takes no file until an activity can ask for one (_post/030 holds the same).
+  if (attempt.status !== "draft" || !attempt.enrolmentOpen || (await isWorkbookTask(db, attempt.assignmentId))) return { ok: false, error: "not_draft" };
   if (attempt.files >= ATTEMPT_MAX_FILES) return { ok: false, error: "too_many" };
   const sniffed = sniffDocument(input.bytes);
   if ("refused" in sniffed) return { ok: false, error: sniffed.refused };

@@ -101,6 +101,8 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   completion_rule_items_assignment_fk: "dbError.completionItemLink",
   completion_rule_items_session_fk: "dbError.completionItemLink",
   enrolment_completions_enrolment_fk: "dbError.enrolmentHasCompletion",
+  // _post/030 (spec 174): a constraint trigger, so it is catalogued like a constraint.
+  workbook_assignment_agrees: "dbError.workbookTask",
 };
 
 /**
@@ -149,6 +151,9 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
   // _post/022: a task and an enrolment are fixed once records were made under them (one reason each).
   assignment_keeps_submissions: { fallback: "dbError.assignmentKeepsRules", reasons: [] },
   programme_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
+  // _post/030 (spec 174): an enrolment with workbook records is not handed on or deleted.
+  workbook_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
+  workbook_enrolment_kept: { fallback: "dbError.workbookEnrolmentKept", reasons: [] },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",
     reasons: [[/cannot change/, "dbError.observationSubmitted"]],

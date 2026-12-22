@@ -521,6 +521,8 @@ const DELETE_SENTENCES: ReadonlySet<string> = new Set([
   "completion_rule_items_assignment_fk",
   "completion_rule_items_session_fk",
   "enrolment_completions_enrolment_fk",
+  // A trigger's (spec 174): one sentence whether the record is a note, a saved copy or progress.
+  "workbook_enrolment_kept",
 ]);
 
 /**
@@ -546,13 +548,14 @@ function gridErrorQuery(err: unknown): string {
     return params.toString();
   }
   const { code, table, constraint } = (err ?? {}) as { code?: string; table?: string; constraint?: string };
-  // A refusal with a sentence of its own: the constraint, which the page says
-  // through admin/db-errors.ts.
-  if (code === "23503" && constraint && DELETE_SENTENCES.has(constraint)) {
+  // A refusal with a sentence of its own (a foreign key's, or a trigger's): the
+  // constraint, which the page says through admin/db-errors.ts.
+  if ((code === "23503" || code === "23514") && constraint && DELETE_SENTENCES.has(constraint)) {
     return new URLSearchParams({ error: "refused", constraint }).toString();
   }
   const params = new URLSearchParams({ error: describeDbError(err) });
-  if (code === "23503" && table && /^[a-z_]+$/.test(table)) params.set("ref", table);
+  // Never a workbook table's name: some hold private records.
+  if (code === "23503" && table && /^[a-z_]+$/.test(table) && !table.startsWith("workbook_")) params.set("ref", table);
   return params.toString();
 }
 

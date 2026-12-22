@@ -7,9 +7,23 @@
 // Takes the database as a parameter so the behaviour suite can run it.
 
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { assignmentSubmissionFiles, assignmentSubmissions, assignments, cohorts, files, programmeEnrolments, programmes } from "@gml/db/schema";
+import {
+  assignmentSubmissionFiles,
+  assignmentSubmissions,
+  assignments,
+  cohorts,
+  files,
+  programmeEnrolments,
+  programmes,
+  workbookActivities,
+  workbookModules,
+  workbookReleases,
+} from "@gml/db/schema";
+import type { Answers } from "@gml/shared/workbook";
 import { ownAttempt, ownEnrolmentWhere } from "../assignments";
 import type { Db } from "../visibility";
+import { activityHref, definitionsOf, modeOf, participantWork } from "../workbook/access";
+import { questionsOnly } from "./submission";
 
 /** The enrolment is open: she may start attempts at its tasks (_post/021). */
 const isOpen = (status: string) => status === "active" || status === "paused";
@@ -27,6 +41,8 @@ export type Task = {
   /** Start (the next) attempt: open enrolment, open task, and none yet or the last was sent back. */
   canStart: boolean;
   nextAttempt: number;
+  /** A workbook task's activity page, where it is done instead of on the attempt page; null for an ordinary task. */
+  href: string | null;
 };
 
 export type EnrolmentTasks = { enrolmentId: string; programmeName: string; cohortLabel: string; status: string; tasks: Task[] };
@@ -49,6 +65,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       dueOn: assignments.dueOn,
       requiresReview: assignments.requiresReview,
       active: assignments.active,
+      release: workbookReleases.id,
     })
     .from(programmeEnrolments)
     .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
@@ -57,6 +74,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       assignments,
       and(eq(assignments.programmeId, programmeEnrolments.programmeId), or(isNull(assignments.cohortId), eq(assignments.cohortId, programmeEnrolments.cohortId))),
     )
+    .leftJoin(workbookReleases, eq(workbookReleases.assignmentId, assignments.id))
     .where(ownEnrolmentWhere(userId))
     .orderBy(asc(programmes.name), asc(cohorts.label), sql`${assignments.dueOn} NULLS LAST`, asc(assignments.title));
 
@@ -82,8 +100,19 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
     if (!latest.has(key)) latest.set(key, { id: a.id, attempt: a.attempt, status: a.status, feedback: a.feedback });
   }
 
+  // A workbook task is listed once its activity has opened to her: lib/workbook/access.ts says to whom. Exempted, she is not asked to start it.
+  const opened = new Map(
+    rows.some((r) => r.release)
+      ? (await participantWork(db, userId))
+          .filter((w) => w.everOpened && modeOf(w))
+          .map((w) => [`${w.enrolment.id}:${w.release.assignmentId}`, { href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) }])
+      : [],
+  );
+
   const out = new Map<string, EnrolmentTasks>();
   for (const r of rows) {
+    const workbook = r.release ? opened.get(`${r.enrolmentId}:${r.assignmentId}`) : null;
+    if (workbook === undefined) continue;
     const last = latest.get(`${r.enrolmentId}:${r.assignmentId}`) ?? null;
     const open = isOpen(r.status);
     if (!last && !(open && r.active)) continue;
@@ -95,8 +124,9 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       dueOn: r.dueOn,
       requiresReview: r.requiresReview,
       latest: last,
-      canStart: open && r.active && (!last || last.status === "changes_requested"),
+      canStart: open && r.active && !workbook?.exempt && (!last || last.status === "changes_requested"),
       nextAttempt: (last?.attempt ?? 0) + 1,
+      href: workbook?.href ?? null,
     });
     out.set(r.enrolmentId, section);
   }
@@ -105,7 +135,8 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
 
 /**
  * One of her attempts with its task, files and earlier attempts -- or null if it
- * is not hers (ownAttempt), whoever's it is.
+ * is not hers (ownAttempt), whoever's it is. A workbook attempt also has its
+ * `answers`, the questions they answer (`version`) and its activity's `href`.
  */
 export async function myAttempt(db: Db, userId: string, submissionId: string) {
   const own = await ownAttempt(db, userId, submissionId);
@@ -124,10 +155,17 @@ export async function myAttempt(db: Db, userId: string, submissionId: string) {
       dueOn: assignments.dueOn,
       taskActive: assignments.active,
       enrolmentStatus: programmeEnrolments.status,
+      versionId: assignmentSubmissions.activityVersionId,
+      answers: assignmentSubmissions.answers,
+      moduleCode: workbookModules.code,
+      activityCode: workbookActivities.code,
     })
     .from(assignmentSubmissions)
     .innerJoin(assignments, eq(assignments.id, assignmentSubmissions.assignmentId))
     .innerJoin(programmeEnrolments, eq(programmeEnrolments.id, assignmentSubmissions.enrolmentId))
+    .leftJoin(workbookReleases, eq(workbookReleases.assignmentId, assignments.id))
+    .leftJoin(workbookActivities, eq(workbookActivities.id, workbookReleases.activityId))
+    .leftJoin(workbookModules, eq(workbookModules.id, workbookActivities.moduleId))
     .where(eq(assignmentSubmissions.id, submissionId))
     .limit(1);
   const [evidence, others] = await Promise.all([
@@ -144,9 +182,14 @@ export async function myAttempt(db: Db, userId: string, submissionId: string) {
       .orderBy(asc(assignmentSubmissions.attempt)),
   ]);
   const latestAttempt = others.at(-1)!.attempt;
+  const { versionId, answers, moduleCode, activityCode, ...task } = row!;
+  const version = versionId ? questionsOnly((await definitionsOf(db, [versionId])).get(versionId)!) : null;
   return {
     ...own,
-    ...row!,
+    ...task,
+    version,
+    answers: version ? (answers as Answers) : null,
+    href: version ? activityHref(moduleCode!, activityCode!, row!.enrolmentId) : null,
     evidence,
     earlier: others.filter((o) => o.attempt < row!.attempt),
     /** Sent back, still the latest, and the task and enrolment are open: she may start the next. */
