@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 53,
+  "numberedApplied": 54,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -30,7 +30,8 @@
     "026_completion_lapse_sweep.sql",
     "027_completion_lapse_guard.sql",
     "028_teacher_draft_plans.sql",
-    "029_ascend_mel_guards.sql"
+    "029_ascend_mel_guards.sql",
+    "030_ascend_workbook_guards.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
@@ -78,6 +79,7 @@
     "grading_scales",
     "jobs",
     "learners",
+    "learning_media",
     "mel_instruments",
     "mentor_meetings",
     "mentor_pairings",
@@ -129,6 +131,14 @@
     "user_prefs",
     "users",
     "video_submissions",
+    "workbook_activities",
+    "workbook_activity_versions",
+    "workbook_modules",
+    "workbook_notes",
+    "workbook_progress",
+    "workbook_releases",
+    "workbook_saved_copies",
+    "workbook_version_media",
     "zones"
   ],
   "tablesWithRlsOff": [],

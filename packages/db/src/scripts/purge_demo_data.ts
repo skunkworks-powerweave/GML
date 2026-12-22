@@ -227,9 +227,10 @@ const pairingWhy = (r: Row) =>
 /**
  * A teacher (alias `t`) with a login, an upload, a classroom session, an
  * attendance mark (hers, or one of her programme enrolments'), an assignment
- * submission on an enrolment or a certification. The seed gives its teachers
- * none of these, and the last three are ON DELETE RESTRICT: her enrolments go
- * with her, but not what hangs on them.
+ * submission or a workbook activity started on an enrolment, or a
+ * certification. The seed gives its teachers none of these, and the last four
+ * are ON DELETE RESTRICT: her enrolments go with her, but not what hangs on
+ * them. An exemption alone is an administrator's entry, not her work.
  */
 const TEACHER_WORK = sql`
   t.user_id,
@@ -241,12 +242,14 @@ const TEACHER_WORK = sql`
      OR a.enrolment_id IN (SELECT e.id FROM programme_enrolments e WHERE e.teacher_id = t.id))::int AS marks,
   (SELECT count(*) FROM assignment_submissions b
      JOIN programme_enrolments e ON e.id = b.enrolment_id WHERE e.teacher_id = t.id)::int AS submissions,
+  (SELECT count(*) FROM workbook_progress w
+     JOIN programme_enrolments e ON e.id = w.enrolment_id WHERE e.teacher_id = t.id AND w.started_at IS NOT NULL)::int AS workbook,
   (SELECT count(*) FROM certifications z WHERE z.teacher_id = t.id)::int AS certifications`;
 const ownWork = (r: Row) =>
-  r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) + n(r.submissions) + n(r.certifications) > 0;
+  r.user_id !== null || n(r.uploads) + n(r.sessions) + n(r.marks) + n(r.submissions) + n(r.workbook) + n(r.certifications) > 0;
 const teacherWhy = (r: Row) =>
   `login=${r.user_id ? "set" : "none"} uploads=${n(r.uploads)} sessions=${n(r.sessions)} marks=${n(r.marks)} ` +
-  `submissions=${n(r.submissions)} certifications=${n(r.certifications)}`;
+  `submissions=${n(r.submissions)} workbook=${n(r.workbook)} certifications=${n(r.certifications)}`;
 
 /**
  * What keeps a school (alias `s`): a teacher at it who is not in `leaving`, a
@@ -364,7 +367,9 @@ async function plan(q: Exec): Promise<Plan> {
          AND approval_status <> 'draft')::int AS unowned_outlines,
       (SELECT count(*) FROM programme_enrolments WHERE teacher_id IN (${tch}))::int AS enrolments,
       (SELECT count(*) FROM enrolment_completions WHERE enrolment_id IN
-         (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS completions`);
+         (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS completions,
+      (SELECT count(*) FROM workbook_progress WHERE enrolment_id IN
+         (SELECT id FROM programme_enrolments WHERE teacher_id IN (${tch})))::int AS exemptions`);
 
   const doomedTeacherIds = new Set(doomedTeachers.map((r) => String(r.id)));
   return {
@@ -398,6 +403,7 @@ function report(p: Plan): void {
     console.log(`    observation form templates  ${n(a.templates)}  unsubmitted, on the cycles above`);
     console.log(`    programme enrolments        ${n(a.enrolments)}  and their phase records, of the teachers above`);
     console.log(`    completion records          ${n(a.completions)}  on those enrolments`);
+    console.log(`    workbook exemptions         ${n(a.exemptions)}  on those enrolments`);
     console.log(`    unsent lesson plans         ${n(a.unsent_plans)}  never sent for approval, of the teachers above`);
     console.log(`    their lessons               ${n(a.unsent_plan_lessons)}  on those plans`);
     console.log("  and, kept but no longer linked to them:");
@@ -502,11 +508,14 @@ async function remove(q: Exec, p: Plan): Promise<void> {
   // the check makes this fail instead of taking it.
   //
   // Their programme enrolments go first (programme_enrolments.teacher_id is
-  // RESTRICT), and the completion records (which RESTRICT the enrolment) and
-  // per-phase rows under them: a demo teacher's enrolment is the backfill's
-  // or an admin's entry about a seed name, not their work.
+  // RESTRICT), and the completion records (which RESTRICT the enrolment),
+  // per-phase rows and workbook exemptions under them: a demo teacher's
+  // enrolment is the backfill's or an admin's entry about a seed name, not
+  // their work. Workbook progress someone started, notes and saved copies are
+  // not deleted here: they RESTRICT the enrolment and make this fail instead.
   await q.execute(sql`DELETE FROM enrolment_completions WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
   await q.execute(sql`DELETE FROM enrolment_phases WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
+  await q.execute(sql`DELETE FROM workbook_progress WHERE started_at IS NULL AND enrolment_id IN (SELECT id FROM programme_enrolments WHERE teacher_id IN (${teachers}))`);
   await q.execute(sql`DELETE FROM programme_enrolments WHERE teacher_id IN (${teachers})`);
   await q.execute(sql`DELETE FROM teachers WHERE id IN (${teachers})`);
 
