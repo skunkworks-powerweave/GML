@@ -11,7 +11,9 @@
     "./mel/*": "./src/mel/*.ts",
     "./storage/*": "./src/storage/*.ts",
     "./sql/*": "./src/sql/*.ts",
-    "./whatsapp/*": "./src/whatsapp/*.ts"
+    "./whatsapp/*": "./src/whatsapp/*.ts",
+    "./workbook": "./src/workbook/index.ts",
+    "./workbook/*": "./src/workbook/*.ts"
   },
   "dependencies": {
     "zod": "^3.23.0",
