@@ -16,6 +16,7 @@ export default function Layout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="activity/[enrolment]/[activity]" options={{ title: "" }} />
           <Stack.Screen name="subject/[subject]" options={{ title: "" }} />
+          <Stack.Screen name="quiz/[slug]" options={{ title: "" }} />
           <Stack.Screen name="task/[enrolment]/[task]" options={{ title: "" }} />
           <Stack.Screen name="lesson/[subject]/[lesson]" options={{ title: "" }} />
           <Stack.Screen name="reading/[subject]/[reading]" options={{ title: "" }} />

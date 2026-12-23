@@ -8,7 +8,7 @@ import { LOCALE_NAMES, LOCALES } from "../../i18n";
 import { emit, setLocale, signOut } from "../../native/app";
 import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
 import { NotifySwitch } from "../../ui/NotifySwitch";
-import { Banners } from "../../ui/parts";
+import { Banners, Unsent } from "../../ui/parts";
 import { months, useApp } from "../../ui/useApp";
 import { useFetched } from "../../ui/useOnline";
 
@@ -52,6 +52,8 @@ export default function Me() {
           <Button title={t("me.notes")} onPress={() => router.push("/notes")} />
         </>
       ) : null}
+      {/* A teacher has an RTT record also when she is not in ASCEND. */}
+      {!kept?.participant && kept?.record.learning ? <Button title={t("me.record")} onPress={() => router.push("/record")} /> : null}
       <Button title={t("me.notifications")} onPress={() => router.push("/notifications")} />
       <NotifySwitch notify={open.notify} t={t} />
       {kept?.participant ? (
@@ -79,6 +81,7 @@ export default function Me() {
         <Banner>
           <P live>{unsent ? t("signOut.unsent", { count: unsent }) : t("unsent.none")}</P>
           {notSent && unsent ? <P bad live>{t("signOut.notSent")}</P> : null}
+          {store.quizzesWaiting().length ? <Unsent app={app} open={open} /> : null}
           {unsent ? <Button kind="primary" title={t("signOut.send")} disabled={busy || !app.online} onPress={() => void send()} /> : null}
           <Button title={t("signOut.stay")} disabled={busy} onPress={() => setAsking(false)} />
           {unsent ? (

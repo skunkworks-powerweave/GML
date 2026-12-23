@@ -21,7 +21,8 @@ import { iso, sha256 } from "./common";
 const id = z.string().uuid();
 const count = z.number().int().nonnegative();
 
-const progress = z
+/** Her counts in one subject (lib/rtt/progress.ts). */
+export const rttProgress = z
   .object({
     lessonsDone: count,
     lessonsTotal: count,
@@ -53,7 +54,7 @@ export const rttHomeResponse = z
           /** Hers from before a move to another school. */
           kept: z.boolean(),
           /** null: staff have no progress of their own. */
-          progress: progress.nullable(),
+          progress: rttProgress.nullable(),
         })
         .strict(),
     ),
@@ -121,6 +122,7 @@ export const rttSubjectResponse = z
           title: z.string(),
           passThreshold: z.number().int(),
           maxAttempts: z.number().int().nullable(),
+          timeLimitSeconds: z.number().int().nullable(),
           attempts: count,
           bestScore: z.number().int().nullable(),
           passed: z.boolean(),

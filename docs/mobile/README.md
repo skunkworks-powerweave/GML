@@ -141,6 +141,19 @@ off no ticket is given, none opens and no window is served. The ticket is in the
 address: the edge server removes it from its logs (`docker/Caddyfile`), and any
 other proxy in front of the server has to do the same.
 
+## Quizzes that count
+
+RTT quizzes open from their subject, ASCEND assessments from *My learning*. Both
+need internet to start and to send (`POST /api/app/v1/quizzes/{slug}/start` and
+`/submit`); GML keeps the time and the number of attempts, and marks. The phone
+keeps only what she picked, in her encrypted database, until GML has answered:
+never which answers are right. Without a network she can go on choosing, and is
+told that her time is still running. When the time is up, what she chose is sent
+by itself, once, if the screen is open and there is a network. Answers that did
+not reach GML are listed with her unsent work, and signing out asks about them.
+The countdown is a help, not the rule: a phone that sleeps for less than 30
+seconds at a time can show more time than GML allows (`core/quiz.ts`).
+
 ## ASCEND screens in *Me*
 
 | Screen | On the phone |
@@ -176,7 +189,8 @@ entitlement is off in `app.json` (`enableRemoteNotifications`) until then.
 
 ## What the app does not do yet
 
-- RTT: quizzes, teach-backs, mentorship and observation are on the website.
+- RTT: teach-backs, mentorship and observation are on the website, and so are
+  certificates and practice quizzes.
 - It has no camera button. A photo or PDF is chosen with the phone's own file
   picker, which offers the camera only where the system does.
 - A photo is not made smaller: one over 9 MB is not taken.

@@ -5,6 +5,7 @@
 //   records   what the server said: activities with her work, notes, saved copies
 //   outbox    what she did and the server has not decided, and what it refused
 //   content_versions, media_files   the material, only what may be kept
+//   meta "quiz:..."   her picks in a quiz attempt she has not sent (core/quiz.ts)
 //
 // An edit and its queue entry are one transaction. A change that has been in a
 // message is never edited. Text is only let go when the server has it, or she
@@ -47,6 +48,12 @@ export type FileStep = ({ activityId: string; versionId: string; assignmentId?: 
 export type Attached = { id: string; name: string | null; type: string; size: number | null; pending: boolean };
 export type Queued = { seq: number; change: Change | FileStep; title: ActivityRecord["title"] | null; sent: boolean; refused: string | null };
 export type MediaFile = { mediaId: string; bytes: number; sha256: string; done: boolean; paused: boolean; error: string | null };
+/**
+ * Her picks in one quiz attempt, by question: never anything about which are right. `sent`: the answers have left the
+ * phone and GML may have them. `until`: by the phone's clock, when a timed attempt can take nothing more. `subject`:
+ * of an RTT quiz.
+ */
+export type KeptQuiz = { attemptId: string; title: string; picks: Record<string, number | number[]>; sent?: boolean; until?: number; subject?: string };
 
 type Of<K extends Change["kind"]> = Extract<Change, { kind: K }>;
 type Latest = NonNullable<MyTask["latest"]>;
@@ -246,7 +253,28 @@ export class Store {
   /** Refused: the server has not kept these, so the phone does. */
   kept = () => this.rows("WHERE refused IS NOT NULL");
   /** How many things she did that have not reached GML. A place in a video is not one. */
-  unsent = () => this.rows().filter((r) => (KEPT.has(r.change.kind) || r.change.kind === "parts") && !isMarker(r.change)).length;
+  unsent = () => this.rows().filter((r) => (KEPT.has(r.change.kind) || r.change.kind === "parts") && !isMarker(r.change)).length + this.quizzesWaiting().length;
+
+  // ── quizzes that count ───────────────────────────────────────────────────
+  // Not in the queue: a quiz is sent by her, while online (core/quiz.ts).
+
+  quiz = (slug: string) => this.setting<KeptQuiz>(`quiz:${slug}`) ?? null;
+  keepQuiz(slug: string, kept: KeptQuiz): void {
+    this.act(() => this.set(`quiz:${slug}`, kept), undefined);
+  }
+  /** Only that attempt's: an answer that comes late takes no newer attempt's picks with it. */
+  dropQuiz(slug: string, attemptId: string): void {
+    this.act(() => {
+      if (this.quiz(slug)?.attemptId === attemptId) this.db.run("DELETE FROM meta WHERE k = ?", `quiz:${slug}`);
+    }, undefined);
+  }
+  /** Picks GML has not answered for, while it can still take them: signing out would lose them. */
+  quizzesWaiting(): (KeptQuiz & { slug: string })[] {
+    return this.db
+      .all<{ k: string; v: string }>("SELECT k, v FROM meta WHERE k LIKE ?", "quiz:%")
+      .map(({ k, v }) => ({ slug: k.slice("quiz:".length), ...(JSON.parse(v) as KeptQuiz) }))
+      .filter((q) => Object.keys(q.picks).length > 0 && (q.until === undefined || q.until > Date.now()));
+  }
 
   private add<C extends Queued["change"]>(change: C, p: Place | null, title: Queued["title"] = p ? (this.activity(p)?.title ?? null) : null): C {
     this.db.run("INSERT INTO outbox (id, change, about) VALUES (?, ?, ?)", change.id, JSON.stringify(change), JSON.stringify(title));

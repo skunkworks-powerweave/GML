@@ -1,6 +1,6 @@
 // One RTT subject (F16 R2): modules and lessons, readings, quizzes, interactive
-// modules and sessions. Lessons and readings are ticked here; quizzes, PDFs and
-// videos are on the website for now. A web link opens in the phone's browser.
+// modules and sessions. Lessons and readings are ticked here, and a quiz opens its
+// own screen. A web link opens in the phone's browser.
 
 import { Linking, Pressable, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -79,7 +79,12 @@ export default function SubjectScreen() {
               <P>{q.title}</P>
               {q.bestScore !== null ? <P soft>{t("rtt.best", { score: q.bestScore })}</P> : null}
               {q.passed ? <P soft>{t("rtt.passed")}</P> : null}
-              <P soft>{t("rtt.onWebsite")}</P>
+              {/* With picks kept she must be able to get back in, also when the list says there is no attempt left. */}
+              {!q.spent || open.account.store.quiz(q.slug) ? (
+                <Button title={t("quiz.take")} label={`${t("quiz.take")}: ${q.title}`} onPress={() => router.push({ pathname: "/quiz/[slug]", params: { slug: q.slug, subject: id } })} />
+              ) : (
+                <P soft>{t("quiz.attempts_exhausted")}</P>
+              )}
             </Card>
           ))}
           {subject.scorm.length ? <H small>{t("rtt.scorm")}</H> : null}

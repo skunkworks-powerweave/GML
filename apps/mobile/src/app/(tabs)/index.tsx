@@ -11,9 +11,11 @@ import { emit } from "../../native/app";
 import { Intro } from "../../ui/Intro";
 import { Card, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
+import { Assessments } from "../../ui/Quizzes";
 import { RttHome } from "../../ui/RttHome";
 import { TaskList } from "../../ui/Tasks";
 import { useOpened } from "../../ui/useOpened";
+import { useFetched } from "../../ui/useOnline";
 import { months, useApp } from "../../ui/useApp";
 
 export default function Learning() {
@@ -22,10 +24,15 @@ export default function Learning() {
   const { t, open, online } = app;
   // The RTT list also when a sync run could not finish: a subject that is no longer hers leaves (F14 row 11).
   useOpened(open, online, "rtt", (rtt) => rtt.refresh());
+  // Her assessments come with sessions and My record; a copy a minute old is enough.
+  useFetched(open, online, (o) => o.account.ascend.refresh(60_000));
   if (!open) return null;
   const { store, engine } = open.account;
   if (!store.setting("intro") && !app.lock) return <Intro app={app} open={open} />;
-  const refresh = () => void open.runner.now();
+  const refresh = () => {
+    void open.runner.now();
+    void open.account.ascend.refresh().then(emit);
+  };
   const records = new Map(store.activities().map((a) => [`${a.enrolmentId}/${a.id}`, a]));
   const enrolments = [...store.enrolments()].sort((a, b) => Number(b.workbook?.current ?? false) - Number(a.workbook?.current ?? false));
 
@@ -84,6 +91,7 @@ export default function Learning() {
           ) : null,
         )
       )}
+      {app.lock || (both && programme !== "ascend") ? null : <Assessments app={app} open={open} />}
       {app.lock ? null : <TaskList app={app} open={open} ascend={both ? programme === "ascend" : undefined} />}
     </Screen>
   );

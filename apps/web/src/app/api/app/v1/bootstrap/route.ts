@@ -10,13 +10,16 @@ import { NextResponse } from "next/server";
 import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
 import { apiRateLimit, requireApiSession } from "@/lib/api-guards";
 import { decidableTypes } from "@/lib/approvals";
-import { myRecord } from "@/lib/learning/record";
+import { myRecord, type RecordQuiz } from "@/lib/learning/record";
 import { myTasks } from "@/lib/programmes/assignments";
 import { ordinaryTasks } from "@/lib/programmes/ordinary-tasks";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
+import { myAssessments } from "@/lib/quizzes/programme";
 import { answered, iso, learningOf, notesOf, offlineUntil, snapshot } from "../shown";
 
 export const dynamic = "force-dynamic";
+
+const taken = (list: RecordQuiz[]) => list.map((q) => ({ title: q.title, passed: q.passed, attempts: q.attempts, lastAt: q.lastAt.toISOString() }));
 
 export async function GET(request: Request) {
   const gate = await requireApiSession(request);
@@ -51,10 +54,20 @@ export async function GET(request: Request) {
           })),
           workbook: rec.workbook.map((w) => ({ title: w.title, reviewed: w.reviewed, versionNo: w.versionNo, date: w.date.toISOString() })),
           assignments: rec.assignments.map((a) => ({ id: a.id, title: a.title, status: a.status, at: a.at.toISOString() })),
+          ...(rec.learning && {
+            learning: {
+              lessonsDone: rec.learning.roll.lessonsDone,
+              lessonsTotal: rec.learning.roll.lessonsTotal,
+              subjects: rec.learning.subjects.map(({ subjectId, subjectName, termName, phaseLabel, ...counts }) => ({ id: subjectId, name: subjectName, term: termName, phase: phaseLabel, ...counts })),
+            },
+          }),
+          ...(rec.quizzes.length > 0 && { quizzes: taken(rec.quizzes) }),
+          ...(rec.assessments.length > 0 && { assessments: taken(rec.assessments) }),
         },
         reviewer: (await decidableTypes(tx, { id: userId, role })).includes("assignment_submission"),
         enrolments,
         myTasks: await ordinaryTasks(tx, userId, tasks),
+        assessments: await myAssessments(tx, userId),
         notes: await notesOf(tx, userId),
         media,
         sessions: me

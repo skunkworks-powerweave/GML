@@ -67,6 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         title: q.title,
         passThreshold: q.passThreshold,
         maxAttempts: q.maxAttempts,
+        timeLimitSeconds: q.timeLimitSeconds,
         attempts: q.attempts,
         bestScore: q.bestScore,
         passed: q.passed,

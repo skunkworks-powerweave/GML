@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { day, iso, reviewed, sha256, text } from "./common";
+import { rttProgress } from "./rtt";
 
 export const uuid = z.string().uuid();
 const answers = z.record(z.union([z.string(), z.array(z.string())]));
@@ -100,7 +101,10 @@ export const media = z
   })
   .strict();
 
-/** The ASCEND part of My record (lib/learning/record.ts): counts and titles, never an answer. */
+/** A quiz she has sent, as My record names it: never an answer or a key. */
+const taken = z.object({ title: z.string(), passed: z.boolean(), attempts: z.number().int(), lastAt: iso }).strict();
+
+/** My record (lib/learning/record.ts), without mentorship and observation: counts and titles, never an answer. */
 export const record = z
   .object({
     programmes: z.array(
@@ -118,6 +122,18 @@ export const record = z
     ),
     workbook: z.array(z.object({ title: text, reviewed, versionNo: z.number().int(), date: iso }).strict()),
     assignments: z.array(z.object({ id: uuid, title: z.string(), status: z.string(), at: iso }).strict()),
+    /** RTT, for a teacher; left out for anybody else, as are the two lists below when empty. */
+    learning: z
+      .object({
+        lessonsDone: z.number().int(),
+        lessonsTotal: z.number().int(),
+        subjects: z.array(rttProgress.extend({ id: uuid, name: z.string(), phase: z.string(), term: z.string() })),
+      })
+      .strict()
+      .optional(),
+    quizzes: z.array(taken).optional(),
+    /** ASCEND assessments: under their own heading, never among the workbook. */
+    assessments: z.array(taken).optional(),
   })
   .strict();
 
@@ -170,6 +186,23 @@ export const bootstrapResponse = z
     reviewer: z.boolean(),
     enrolments: z.array(enrolmentWith(activity)),
     myTasks: z.array(myTask),
+    /** The programme quizzes she may take or has sent (lib/quizzes/programme.ts). */
+    assessments: z.array(
+      z
+        .object({
+          slug: z.string(),
+          title: z.string(),
+          programmeName: z.string(),
+          /** Done on the website: nothing of it is saved. */
+          practice: z.boolean(),
+          canTake: z.boolean(),
+          attempts: z.number().int(),
+          passed: z.boolean(),
+          timeLimitSeconds: z.number().int().nullable(),
+          maxAttempts: z.number().int().nullable(),
+        })
+        .strict(),
+    ),
     notes: z.array(note),
     media: z.array(media),
     sessions: z.array(

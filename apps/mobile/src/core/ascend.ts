@@ -1,5 +1,5 @@
 // The ASCEND screens on the phone (plan F4, F5, E6). Two kinds:
-//   kept          sessions, My record and notifications: the last copy, as `meta`
+//   kept          sessions, My record, her assessments and notifications: the last copy, as `meta`
 //                 rows "asc:..." of the account's encrypted database;
 //   online only   consent, questionnaire, reviews, progress: `online` is given no
 //                 database, so nothing of them can be written.
@@ -23,7 +23,8 @@ export async function online<T>(api: Pick<Api, "call">, path: string, field: key
   return { out: r.status === 404 || error === "forbidden" ? "gone" : "later", error };
 }
 
-export type Kept = Pick<BootstrapResponse, "sessions" | "record" | "reviewer"> & { participant: boolean; at: number };
+/** `assessments` is missing from a copy an earlier version of the app kept. */
+export type Kept = Pick<BootstrapResponse, "sessions" | "record" | "reviewer"> & Partial<Pick<BootstrapResponse, "assessments">> & { participant: boolean; at: number };
 
 export class Ascend {
   private stopped = false;
@@ -58,7 +59,7 @@ export class Ascend {
     return "done";
   }
 
-  /** Sessions and My record, from bootstrap. `maxAge`: a copy younger than this is left as it is. */
+  /** Sessions, My record and assessments, from bootstrap. `maxAge`: a copy younger than this is left as it is. */
   async refresh(maxAge = 0): Promise<Fetched> {
     const kept = this.me();
     if (maxAge && kept && Date.now() - kept.at < maxAge) return "done";
@@ -67,7 +68,7 @@ export class Ascend {
       // Her tasks are read and changed by the store (core/store.ts), under the same name. Where a change was
       // taken while this answer was on its way, what is kept is newer than what the answer says.
       if (this.raw("tasks") === tasks) this.write("tasks", b.myTasks ?? []);
-      return { participant: b.participant !== null, reviewer: b.reviewer, sessions: b.sessions, record: b.record, at: Date.now() } satisfies Kept;
+      return { participant: b.participant !== null, reviewer: b.reviewer, sessions: b.sessions, record: b.record, assessments: b.assessments, at: Date.now() } satisfies Kept;
     });
   }
 

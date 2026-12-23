@@ -91,11 +91,21 @@ const KIND: Partial<Record<Queued["change"]["kind"], Key>> = {
 export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?: Place; all?: boolean }) {
   const { t } = app;
   const { store } = open.account;
+  const router = useRouter();
   const rows = notReceived(store, of ?? null, all);
-  if (!rows.length) return of ? null : <P soft>{t("unsent.none")}</P>;
+  // A quiz is not in the queue: she sends it from its own screen.
+  const quizzes = of ? [] : store.quizzesWaiting();
+  if (!rows.length && !quizzes.length) return of ? null : <P soft>{t("unsent.none")}</P>;
   return (
     <View style={{ gap: 8 }}>
       <H small>{t(all ? "unsent.title" : "refused.title")}</H>
+      {quizzes.map((q) => (
+        <Card key={q.slug}>
+          <P>{t("quiz.waiting", { title: q.title })}</P>
+          <P soft>{t("quiz.fromItsScreen")}</P>
+          {app.lock ? null : <Button title={t("quiz.open")} label={`${t("quiz.open")}: ${q.title}`} onPress={() => router.push({ pathname: "/quiz/[slug]", params: q.subject ? { slug: q.slug, subject: q.subject } : { slug: q.slug } })} />}
+        </Card>
+      ))}
       {rows.map((row) => {
         const text = textOf(app, open, row);
         const kind = KIND[row.change.kind];
