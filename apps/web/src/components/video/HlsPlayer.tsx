@@ -125,14 +125,24 @@ type HlsPlayerProps = {
   poster?: string;
   /** Track ID for audit; emitted on play/pause events. */
   videoId?: string;
+  /** WebVTT caption tracks and the words of the switch. The first is on to start with. */
+  captions?: { label: string; off: string; tracks: { lang: string; label: string; src: string }[] };
+  chapters?: { label: string; list: { start: number; title: string }[] };
+  /** Where to start the first time, in seconds. It does not start playing. */
+  startAt?: number;
+  /** Told where the viewer is: at most every few seconds while it plays, and on pause. */
+  onPosition?: (seconds: number) => void;
 };
+
+const POSITION_MS = 5000;
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 // Speed presets — match the prototype set with one tweak: drop the
 // 0.75× option (rarely used on lesson video) and add 1.25× + 2× to
 // cover the mentor "skim ahead" workflow.
 const SPEED_PRESETS = [1, 1.25, 1.5, 2] as const;
 
-export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPlayerProps) {
+export function HlsPlayer({ src, onRefresh, watermark, poster, videoId, captions, chapters, startAt, onPosition }: HlsPlayerProps) {
   const t = useTranslations("video.client");
   const tAction = useTranslations("action");
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -159,6 +169,28 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPla
   const [failure, setFailure] = useState<PlayerFailure | null>(null);
   const [playbackRate, setPlaybackRateState] = useState<number>(1);
   const [quality, setQuality] = useState<string>("auto");
+  const [caption, setCaption] = useState<string | null>(captions?.tracks[0]?.lang ?? null);
+  const startedRef = useRef(false);
+  const saidAtRef = useRef(0);
+
+  function showCaption(video: HTMLVideoElement | null) {
+    if (!captions) return;
+    for (const track of Array.from(video?.textTracks ?? [])) track.mode = track.language === caption ? "showing" : "disabled";
+  }
+  useEffect(() => showCaption(videoRef.current), [caption, currentSrc]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function loaded(video: HTMLVideoElement) {
+    // Once: after a re-sign the effect below puts her back. Not within the last seconds: there is nothing left to see.
+    if (!startedRef.current && startAt && video.currentTime < 1 && startAt < video.duration - 5) video.currentTime = startAt;
+    startedRef.current = true;
+    showCaption(video);
+  }
+
+  function say(video: HTMLVideoElement, now: boolean) {
+    if (!onPosition || !(video.currentTime >= 1) || (!now && Date.now() - saidAtRef.current < POSITION_MS)) return;
+    saidAtRef.current = Date.now();
+    onPosition(Math.floor(video.currentTime));
+  }
 
   useEffect(() => {
     const video = videoRef.current;
@@ -297,8 +329,13 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPla
           controls
           playsInline
           poster={poster}
+          onLoadedMetadata={(e) => loaded(e.currentTarget)}
+          onTimeUpdate={(e) => say(e.currentTarget, false)}
           onPlay={() => logEvent("play")}
-          onPause={() => logEvent("pause")}
+          onPause={(e) => {
+            logEvent("pause");
+            if (onPosition) say(e.currentTarget, true);
+          }}
           onEnded={() => logEvent("ended")}
           style={{
             width: "100%",
@@ -308,7 +345,11 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPla
             pointerEvents: "auto",
           }}
           onContextMenu={(e) => e.preventDefault()}
-        />
+        >
+          {captions?.tracks.map((c, i) => (
+            <track key={c.lang} kind="captions" src={c.src} srcLang={c.lang} label={c.label} default={i === 0} />
+          ))}
+        </video>
 
         {/* Watermark overlay — user · timestamp burned into the viewport (SM-4 deterrence) */}
         <div
@@ -409,6 +450,32 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPla
           })}
         </div>
 
+        {captions?.tracks.length ? (
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4 }} role="group" aria-label={captions.label}>
+            <span style={{ color: "var(--ink-3)", fontSize: 11 }}>{captions.label}</span>
+            {[{ lang: null, label: captions.off }, ...captions.tracks].map((c) => {
+              const isActive = caption === c.lang;
+              return (
+                <button
+                  key={c.lang ?? "off"}
+                  type="button"
+                  onClick={() => setCaption(c.lang)}
+                  className="btn btn-sm"
+                  aria-pressed={isActive}
+                  style={{
+                    minHeight: 44,
+                    background: isActive ? "var(--ink)" : "transparent",
+                    color: isActive ? "var(--paper)" : "var(--ink-2)",
+                    borderColor: isActive ? "var(--ink)" : "var(--line)",
+                  }}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
           <label htmlFor="hls-quality" style={{ color: "var(--ink-3)", fontSize: 11 }}>
             {t("player.quality")}
@@ -433,6 +500,27 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId }: HlsPla
           </select>
         </div>
       </div>
+
+      {chapters?.list.length ? (
+        <nav aria-label={chapters.label} style={{ marginTop: 10 }}>
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {chapters.list.map((c) => (
+              <li key={c.start}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ minHeight: 44, textAlign: "start" }}
+                  onClick={() => {
+                    if (videoRef.current) videoRef.current.currentTime = c.start;
+                  }}
+                >
+                  {clock(c.start)} {c.title}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
     </div>
   );
 }

@@ -96,6 +96,7 @@ type Row = {
 
 const ID = randomUUID(); // no row has it
 let video = ""; // a `generic` video nobody submitted: administrators only, until the user's own upload or a context grants it
+let captioned = ""; // that video's approved media record, with one caption
 let db: Client;
 let sessionTag = "";
 
@@ -420,6 +421,14 @@ const EXPECTED: Row[] = [
     call: () => ({ url: `/api/media/playlist/${video}`, params: { id: video } }),
   },
   {
+    // The same permission as the playlist: a media record of that video, which only an administrator may open here.
+    file: "api/media/captions/[id]/route.ts",
+    method: "GET",
+    who: ADMINS,
+    denied: { status: 404 },
+    call: () => ({ url: `/api/media/captions/${captioned}`, params: { id: captioned } }),
+  },
+  {
     file: "api/videos/[id]/event/route.ts",
     method: "POST",
     who: ADMINS,
@@ -583,6 +592,8 @@ before(async () => {
     status: "stored",
   });
   video = await f.row("video_submissions", { file_id: file, source: "direct", status: "queued", context_type: "generic" });
+  const captions = JSON.stringify({ en: [{ start: 0, end: 1, text: "Invented" }] });
+  captioned = await f.row("learning_media", { kind: "video", video_submission_id: video, title: sessionTag, rights_status: "approved", captions });
 });
 
 after(async () => {

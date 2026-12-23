@@ -19,8 +19,12 @@ import { finishAction, submitAction } from "@/app/(authenticated)/programmes/lea
 import { contentText, TYPED } from "./content";
 import { newId } from "./saver";
 import { conflictBox, leftBox, stateLine, troubleBox, useSaver } from "./saving";
+import { WorkbookVideo } from "./WorkbookVideo";
+import type { PlayerMedia } from "@/lib/workbook/media";
 
-export type PlayerMediaLine = { available: boolean; attribution: string | null; withdrawnOn?: string };
+export type PlayerMediaLine = { available: boolean; attribution: string | null; withdrawnOn?: string } & Partial<
+  Pick<Extract<PlayerMedia, { available: true }>, "licence" | "videoSubmissionId" | "captions" | "chapters" | "transcript">
+>;
 
 export type PlayerProps = {
   userId: string;
@@ -34,7 +38,9 @@ export type PlayerProps = {
   policy: string;
   /** Submitting will be refused until her consent form is on file. */
   consentMissing: boolean;
-  initial: { answers: Answers; parts: string[]; part?: string; attempt: number; revision: number };
+  initial: { answers: Answers; parts: string[]; part?: string; video?: Record<string, number>; attempt: number; revision: number };
+  /** Over the video: who is watching and when. Without it the player says it is a preview. */
+  watermark?: string;
   notes: { block: string; id: string; body: string; revision: number }[];
   /** By media id. An id not here is treated as not available. */
   media: Record<string, PlayerMediaLine>;
@@ -117,7 +123,7 @@ export function Player(props: PlayerProps) {
     go(steps[index + 1]!);
   };
   const leave = async () => {
-    if ((await saver.flush()) || !saver.unsent().length) router.push(props.backHref);
+    if ((await saver.savePlace()) || !saver.unsent().length) router.push(props.backHref);
   };
 
   const whereIs = (block: string) => shown.find((p) => p.blocks.some((b) => b.id === block))?.part.id ?? steps[0]!;
@@ -204,7 +210,7 @@ export function Player(props: PlayerProps) {
         );
       case "reading":
         return (
-          <article key={b.id} style={FIELD}>
+          <article key={b.id} id={`wb-${b.id}`} tabIndex={-1} style={FIELD}>
             <h3 style={{ margin: 0, fontSize: 16 }}>{say(b.title)}</h3>
             {!b.sections.length || (b.mediaId && !media[b.mediaId]?.available)
               ? unavailable(b.mediaId)
@@ -221,15 +227,26 @@ export function Player(props: PlayerProps) {
             {b.mediaId && media[b.mediaId]?.attribution ? <p style={HINT}>{media[b.mediaId]!.attribution}</p> : null}
           </article>
         );
-      case "video":
-        // The player itself is WP 2.2's WorkbookVideo; until it is here, the title and why.
+      case "video": {
+        // The reading version: the one on this part if there is one, else wherever it is.
+        const readable = (x: Block) => x.type === "reading" && x.sections.length > 0 && (!x.mediaId || Boolean(media[x.mediaId]?.available));
+        const reading = current?.blocks.find(readable) ?? shownBlocks.find(readable);
         return (
-          <div key={b.id} className="card" data-video={b.mediaId} style={{ padding: 12, ...FIELD }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>{say(b.title)}</h3>
-            {media[b.mediaId]?.available ? <p style={{ margin: 0 }}>{t("videoSoon")}</p> : unavailable(b.mediaId)}
-            {media[b.mediaId]?.attribution ? <p style={HINT}>{media[b.mediaId]!.attribution}</p> : null}
-          </div>
+          <WorkbookVideo
+            key={b.id}
+            mediaId={b.mediaId}
+            title={say(b.title)}
+            media={media[b.mediaId]}
+            locale={locale}
+            reviewed={definition.reviewed}
+            unavailable={unavailable(b.mediaId)}
+            watermark={props.watermark}
+            startAt={saver.position(b.mediaId)}
+            onPosition={editAnswers ? (seconds) => saver.seen(b.mediaId, seconds) : undefined}
+            onRead={reading ? () => go(whereIs(reading.id), reading.id) : undefined}
+          />
         );
+      }
       case "cards":
         return (
           <ul key={b.id} style={{ listStyle: "none", margin: 0, padding: 0, ...FIELD }}>

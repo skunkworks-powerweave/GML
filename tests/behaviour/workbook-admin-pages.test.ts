@@ -378,15 +378,19 @@ test("a rights record is added, approved, captioned, given chapters and a transc
     assert.match(to(await act(admin(x), "captionsAction", { mediaId: record, language: "hi", vtt: "" })), /error=bad_captions/);
     assert.match(to(await act(admin(x), "captionsAction", { mediaId: record, language: "hi", vtt: "", remove: "yes" })), /notice=saved/);
 
+    // The preview plays it with its captions, and drops every address of it once it is withdrawn.
+    const activity = await x.activity("submit");
+    const version = await x.version(activity, { media: [record], definition: definition([record]) });
+    const addresses = new RegExp(`/api/media/(playlist/${video}|captions/${record})`);
+    assert.match(html(await activityPage(admin(x), activity)), addresses);
     assert.match(to(await act(admin(x), "withdrawMediaAction", { mediaId: record, reason: "" })), /error=reason_required/);
     assert.match(to(await act(admin(x), "withdrawMediaAction", { mediaId: record, reason: "Invented withdrawal reason" })), /notice=saved/);
     page = html(await mediaPage(admin(x), { id: record }));
     assert.match(text(page), /Reason: Invented withdrawal reason/);
     assert.doesNotMatch(text(page), /Approve rights|Stop using this/);
 
+    assert.doesNotMatch(html(await activityPage(admin(x), activity)), addresses);
     // A release that would newly give withdrawn media names it.
-    const activity = await x.activity("submit");
-    const version = await x.version(activity, { media: [record], definition: definition([record]) });
     const refused = to(await act(admin(x), "releaseAction", { activityId: activity, cohortId: x.cohort, versionId: version, required: "yes", donePolicy: "submit" }));
     assert.match(refused, /error=media_not_approved/);
     const sp = Object.fromEntries(new URL(refused, "http://x").searchParams);

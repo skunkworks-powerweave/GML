@@ -34,7 +34,9 @@ export async function Preview({
   const media: Record<string, PlayerMediaLine> = Object.fromEntries(
     (await mediaForPlayer(db, { version: { id: versionId, definition } })).map((m) => [
       m.id,
-      { available: m.available, attribution: m.attribution, ...(!m.available && m.withdrawnOn ? { withdrawnOn: new Date(`${m.withdrawnOn}T00:00:00+05:30`).toLocaleDateString(INTL_LOCALE[locale as Locale], { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }) } : {}) },
+      m.available
+        ? { available: true, attribution: m.attribution, licence: m.licence, videoSubmissionId: m.videoSubmissionId, captions: m.captions, chapters: m.chapters, transcript: m.transcript }
+        : { available: false, attribution: m.attribution, ...(m.withdrawnOn ? { withdrawnOn: new Date(`${m.withdrawnOn}T00:00:00+05:30`).toLocaleDateString(INTL_LOCALE[locale as Locale], { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }) } : {}) },
     ]),
   );
   // A reading whose text may no longer be shown does not go to the browser, as on the participant's page.

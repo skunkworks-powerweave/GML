@@ -9,11 +9,12 @@ import {
   observationCycles,
   sessions,
   videoSubmissions,
+  workbookReleases,
   workbookVersionMedia,
 } from "@gml/db/schema";
 import { LEGACY_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 import { lessonVideoAccess, lessonVideoRow } from "./rtt/lesson-video";
-import { modeOf, participantWork } from "./workbook/access";
+import { modeOf, participantWork, trainerWorkbookAccess } from "./workbook/access";
 import {
   activeGrant,
   cycleVisibility,
@@ -298,10 +299,14 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
       break;
   }
 
-  // Two deliberate widenings, for a `generic` video only, so neither can open any other context: one an
+  // Deliberate widenings, for a `generic` video only, so none can open any other context: one an
   // RTT lesson carries, for whoever is shown that lesson's subject (lib/rtt/lesson-video.ts), and one
-  // the ASCEND workbook shows her (below).
-  if (video.contextType === "generic" && ((await lessonVideoAccess(db, actor, video.id)) || (await workbookVideoAccess(db, actor.id, video.id)))) return video;
+  // the ASCEND workbook shows her, as a participant or as a trainer of the cohort (below).
+  if (
+    video.contextType === "generic" &&
+    ((await lessonVideoAccess(db, actor, video.id)) || (await workbookVideoAccess(db, actor.id, video.id)) || (await workbookTrainerVideoAccess(db, actor.id, video.id)))
+  )
+    return video;
 
   notFound();
 }
@@ -325,6 +330,23 @@ export async function workbookVideoAccess(db: Db, userId: string, videoSubmissio
     const mode = modeOf(w);
     return mode !== null && mode !== "own" && versions.has(w.versionId);
   });
+}
+
+/**
+ * Approval C: may `userId` play this video as a trainer? Only with the setting on, a trainer's role live today for a cohort
+ * whose release shows it (trainerWorkbookAccess), approved rights and a video fit to be material.
+ */
+export async function workbookTrainerVideoAccess(db: Db, userId: string, videoSubmissionId: string): Promise<boolean> {
+  if (process.env.WORKBOOK_TRAINER_ACCESS !== "on" || !isUuid(userId) || !isUuid(videoSubmissionId)) return false;
+  const releases = await db
+    .select({ activityId: workbookReleases.activityId, cohortId: workbookReleases.cohortId })
+    .from(learningMedia)
+    .innerJoin(workbookVersionMedia, eq(workbookVersionMedia.mediaId, learningMedia.id))
+    .innerJoin(workbookReleases, eq(workbookReleases.versionId, workbookVersionMedia.versionId))
+    .where(and(eq(learningMedia.videoSubmissionId, videoSubmissionId), eq(learningMedia.rightsStatus, "approved")));
+  if (!releases.length || !(await lessonVideoRow(db, videoSubmissionId))) return false;
+  for (const r of releases) if (await trainerWorkbookAccess(db, userId, r.activityId, r.cohortId)) return true;
+  return false;
 }
 
 /**

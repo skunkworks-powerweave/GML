@@ -39,6 +39,8 @@ export type SaverSetup = {
   answers: Answers;
   parts: string[];
   part?: string;
+  /** Where she got to in each video, in seconds, by media id. */
+  video?: Record<string, number>;
   /** The ids of the choice and longText blocks. */
   fields: string[];
   /** Every note box, with the note that is in it now (no `id` when empty). */
@@ -90,6 +92,9 @@ export class Saver {
   private savedParts: Set<string>;
   private part?: string;
   private savedPart?: string;
+  private video: Record<string, number>;
+  private savedVideo: Record<string, number>;
+  private leaving = false;
   attempt: number;
   revision: number;
   /** The other text, for each field changed in two places. */
@@ -121,6 +126,8 @@ export class Saver {
     this.parts = new Set(setup.parts);
     this.savedParts = new Set(setup.parts);
     this.part = this.savedPart = setup.part;
+    this.video = { ...setup.video };
+    this.savedVideo = { ...setup.video };
     this.attempt = setup.attempt;
     this.revision = setup.revision;
   }
@@ -180,7 +187,16 @@ export class Saver {
     return this.inflight || this.next() ? "saving" : "saved";
   }
 
+  position(mediaId: string): number | undefined {
+    return this.video[mediaId];
+  }
+
   // ── changing it ──────────────────────────────────────────────────────────
+
+  /** How far she is in a video: the furthest point. It asks for no request: it goes with the next one. */
+  seen(mediaId: string, seconds: number): void {
+    if (Math.floor(seconds) > (this.video[mediaId] ?? 0)) this.video[mediaId] = Math.floor(seconds);
+  }
 
   change(block: string, value: Answer): void {
     put(this.values, block, value);
@@ -222,7 +238,9 @@ export class Saver {
     const { activityId, enrolmentId, versionId } = this.setup;
     const fields = this.keys().filter((k) => !this.noteIds.has(k) && this.sendable(k));
     const parts = [...this.parts].filter((p) => !this.savedParts.has(p));
-    if (fields.length || parts.length || this.part !== this.savedPart) {
+    const video = Object.fromEntries(Object.entries(this.video).filter(([id, at]) => at > (this.savedVideo[id] ?? 0)));
+    const watched = Object.keys(video).length > 0;
+    if (fields.length || parts.length || this.part !== this.savedPart || (this.leaving && watched)) {
       return {
         kind: "answers",
         input: {
@@ -233,7 +251,7 @@ export class Saver {
           answers: Object.fromEntries(fields.map((k) => [k, this.values[k] ?? ""])),
           base: Object.fromEntries(fields.filter((k) => !this.blank(k, this.saved[k])).map((k) => [k, this.saved[k]!])),
           parts,
-          ...(this.part ? { resume: { part: this.part } } : {}),
+          ...(this.part || watched ? { resume: { ...(this.part ? { part: this.part } : {}), ...(watched ? { video } : {}) } } : {}),
         },
       };
     }
@@ -320,7 +338,9 @@ export class Saver {
     this.revision = r.revision!;
     this.savedParts = new Set([...r.parts!, ...(input.parts as string[])]);
     for (const p of r.parts!) this.parts.add(p);
-    this.savedPart = (input.resume as { part?: string } | undefined)?.part ?? this.savedPart;
+    const resume = input.resume as { part?: string; video?: Record<string, number> } | undefined;
+    this.savedPart = resume?.part ?? this.savedPart;
+    if (r.ok) Object.assign(this.savedVideo, resume?.video);
   }
 
   private noted(block: string, input: NoteInput, r: NoteResult) {
@@ -360,6 +380,16 @@ export class Saver {
   flush(): Promise<boolean> {
     this.clearTimer();
     return this.run(true);
+  }
+
+  /** "Save and leave": everything, and where she got to even when nothing else changed. */
+  async savePlace(): Promise<boolean> {
+    this.leaving = true;
+    try {
+      return await this.flush();
+    } finally {
+      this.leaving = false;
+    }
   }
 
   /** Read the server's current answers, without writing any. */

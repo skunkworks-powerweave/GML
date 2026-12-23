@@ -576,7 +576,6 @@ The participant pages of the interactive workbook (/programmes/learn and /progra
 | `workbook` | `client.chooseOne` | Choose one. |
 | `workbook` | `client.chooseMany` | Choose one or more. |
 | `workbook` | `client.chooseUpTo` | Choose up to {max}. |
-| `workbook` | `client.videoSoon` | The video cannot be shown on this page yet. |
 | `workbook` | `client.unavailable` | This item is no longer available. |
 | `workbook` | `client.withdrawn` | This item is no longer available (withdrawn {date}). |
 | `workbook` | `client.notAnswered` | Not answered yet |
@@ -932,3 +931,19 @@ The administrator pages of the interactive workbook (/admin/programmes/workbook)
 | `admin` | `systemSettings.notifications.kinds.workbook.hint` | Participants are told when an activity is added to a course that is running, or when it becomes required or optional |
 | `home` | `inbox.kind.workbook` | Workbook |
 | `home` | `inbox.entity.workbook_release` | Workbook |
+
+## Strings added for the ASCEND workbook video (WP 2.2, 23 December 2026)
+
+The video block of the activity player. 7 keys added to `workbook.client` in en, hi and bo; `client.videoSoon` (WP 2.1) is removed. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `client.transcript` | Transcript |
+| `workbook` | `client.readInstead` | Read instead |
+| `workbook` | `client.captions` | Captions |
+| `workbook` | `client.captionsOff` | Off |
+| `workbook` | `client.chapters` | Chapters |
+| `workbook` | `client.demoMedia` | DEMO, not approved content |
+| `workbook` | `client.previewMark` | Preview |

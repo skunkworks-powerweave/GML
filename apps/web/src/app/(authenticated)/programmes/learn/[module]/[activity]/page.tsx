@@ -13,6 +13,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
+import { auth } from "@/auth";
 import type { Text } from "@gml/shared/workbook";
 import { contentText, TAP, TYPED } from "@/components/workbook/content";
 import { STATE_TONE } from "@/components/workbook/ModuleSection";
@@ -22,6 +23,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { isUuid } from "@/lib/ids";
+import { stampIst } from "@/lib/ist";
 import { currentConsent } from "@/lib/mel/survey";
 import { myParticipant } from "@/lib/programmes/participant";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
@@ -219,9 +221,14 @@ export default async function ActivityPage({ params, searchParams }: Props) {
     const media: Record<string, PlayerMediaLine> = Object.fromEntries(
       (await mediaForPlayer(db, a)).map((m) => [
         m.id,
-        { available: m.available, attribution: m.attribution, ...(!m.available && m.withdrawnOn ? { withdrawnOn: day(m.withdrawnOn) } : {}) },
+        // A withdrawn record brings no id, caption or transcript with it.
+        m.available
+          ? { available: true, attribution: m.attribution, licence: m.licence, videoSubmissionId: m.videoSubmissionId, captions: m.captions, chapters: m.chapters, transcript: m.transcript }
+          : { available: false, attribution: m.attribution, ...(m.withdrawnOn ? { withdrawnOn: day(m.withdrawnOn) } : {}) },
       ]),
     );
+    const viewer = (await auth())?.user;
+    const watermark = `${viewer?.name ?? viewer?.email ?? (await getTranslations("video"))("detail.viewer")} · ${stampIst(new Date())}`;
     const me = editAnswers && a.release.donePolicy !== "confirm" ? await myParticipant(db, userId) : null;
     return (
       <Player
@@ -238,7 +245,8 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         editNotes={editNotes}
         policy={a.release.donePolicy}
         consentMissing={me ? !(await currentConsent(db, me.id, false)) : false}
-        initial={{ answers: a.answers, parts: a.parts, part: a.resume.part, attempt: a.attempt, revision: a.revision }}
+        initial={{ answers: a.answers, parts: a.parts, part: a.resume.part, video: a.resume.video, attempt: a.attempt, revision: a.revision }}
+        watermark={watermark}
         notes={notes.map((n) => ({ block: n.blockId, id: n.id, body: n.body, revision: n.revision }))}
         media={media}
         backHref="/programmes/learn"
