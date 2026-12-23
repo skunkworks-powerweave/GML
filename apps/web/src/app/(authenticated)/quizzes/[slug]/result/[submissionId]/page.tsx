@@ -8,16 +8,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import {
-  quizzes,
-  quizQuestions,
-  quizSubmissions,
-} from "@gml/db/schema";
+import { quizzes, quizSubmissions } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { quizGrader } from "@/lib/grading/quiz";
+import { askedQuestions, retakeState } from "@/lib/quizzes/result";
 import { quizShownTo } from "../../quiz-scope";
 
 export const dynamic = "force-dynamic";
@@ -62,29 +59,8 @@ export default async function QuizResultPage({
     redirect("/forbidden");
   }
 
-  // WHAT THE LEARNER WAS ASKED, NOT WHAT THE QUIZ SAYS NOW.
-  //
-  // This page read the live quiz_questions rows, which the editor rewrites in
-  // place by position -- so inserting, reordering or rewording a question on a
-  // live quiz re-attached every past answer to a different question and
-  // re-graded it against the current key, beside a stored score that did not
-  // move. The submission carries the questions it was graded against
-  // (migration 0030); the live rows are the fallback for a row without them.
-  const questions =
-    submission.questionSnapshot ??
-    (
-      await db
-        .select()
-        .from(quizQuestions)
-        .where(eq(quizQuestions.quizId, quiz.id))
-        .orderBy(asc(quizQuestions.sequence))
-    ).map((q) => ({
-      id: q.id,
-      prompt: q.prompt,
-      options: Array.isArray(q.options) ? q.options : [],
-      correctIndex: q.correctIndex,
-      explanation: q.explanation,
-    }));
+  // What she was asked, not what the quiz says now (lib/quizzes/result.ts).
+  const questions = await askedQuestions(db, quiz.id, submission.questionSnapshot);
 
   const answerMap = new Map(
     (submission.answers ?? []).map((a) => [a.questionId, a.selectedIndex] as const),
@@ -98,30 +74,9 @@ export default async function QuizResultPage({
   const tGrading = await getTranslations("grading");
   const band = (await quizGrader(db, quiz)).bandOf(score);
 
-  // ── THE ANSWER KEY IS SHOWN ONLY WHEN IT CAN NO LONGER BE USED ────────────
-  //
-  // This page printed "Correct: <option>" and the explanation for every
-  // question after every attempt, next to a Retake button. A learner who
-  // failed -- or submitted blanks on purpose -- read the key and retook for
-  // 100%, so the pass mark measured nothing and max_attempts (added so that
-  // resubmitting until you pass would not turn an assessment into a
-  // formality) was defeated after one try.
-  //
-  // So the key and the explanations wait until retaking cannot gain anything:
-  // the learner has passed this quiz (on any attempt), or has used every
-  // attempt a capped quiz allows. Until then they still see which of their
-  // answers were wrong. Counted the same way the runner counts: submissions.
-  const [mine] = await db
-    .select({
-      used: sql<number>`count(*)::int`,
-      everPassed: sql<boolean>`coalesce(bool_or(${quizSubmissions.passed}), false)`,
-    })
-    .from(quizSubmissions)
-    .where(and(eq(quizSubmissions.quizId, quiz.id), eq(quizSubmissions.userId, session.user.id)));
-  const attemptsLeft =
-    quiz.maxAttempts == null ? null : Math.max(0, quiz.maxAttempts - (mine?.used ?? 0));
-  const canRetake = attemptsLeft === null || attemptsLeft > 0;
-  const revealKey = Boolean(mine?.everPassed) || !canRetake;
+  // The key and the explanations wait until retaking cannot gain from them:
+  // the rule, and why, is in lib/quizzes/result.ts.
+  const { attemptsLeft, canRetake, revealKey } = await retakeState(db, quiz, session.user.id);
   // Whether the quiz can be taken now: switched off, or on an RTT subject this
   // learner is no longer shown (W3-21), the runner 404s, so no Retake is
   // offered -- and the subject's page is not there to go back to.

@@ -151,9 +151,12 @@ test("spec 146 — submitQuizAttempt accepts widened answers type and tracks ans
     /export\s+async\s+function\s+submitQuizAttempt\(\s*slug:\s*string,[\s\S]*?attemptId:\s*string,\s*answers:\s*Array<\{\s*questionId:\s*string;\s*selectedIndex:\s*number\s*\|\s*null\s*\}>/,
     "submitQuizAttempt must accept `selectedIndex: number | null` per spec 146",
   );
+  // The grading moved to the one function the website and the phone app both
+  // call, and the two assertions that pin it moved with it.
+  const grading = read("apps/web/src/lib/quizzes/submit.ts");
   // Server-side: we must guard for null AND undefined when counting.
   assert.match(
-    src,
+    grading,
     /picked\s*!==\s*undefined\s*&&\s*picked\s*!==\s*null/,
     "submitQuizAttempt must check both `!== undefined` and `!== null` before counting an answer",
   );
@@ -166,9 +169,14 @@ test("spec 146 — submitQuizAttempt accepts widened answers type and tracks ans
   );
   // The percentage rule itself is unchanged: denominator = qs.length.
   assert.match(
-    src,
+    grading,
     /correct\s*\/\s*qs\.length/,
     "submitQuizAttempt must still compute percentage against the full DB question count (skipped counts as wrong)",
+  );
+  // The page calls that function and grades nothing itself.
+  assert.ok(
+    /import\s*\{[^}]*\bsubmitAttempt\b[^}]*\}\s*from\s*"@\/lib\/quizzes\/submit"/.test(src) && /await submitAttempt\(\s*db,/.test(src) && !/correctIndex/.test(src),
+    "the quiz page must call submitAttempt from @/lib/quizzes/submit and never touch correctIndex",
   );
 });
 
