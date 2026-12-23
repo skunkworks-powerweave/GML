@@ -276,6 +276,25 @@ test("the approval screen: what is wrong first, what changed, the approver and d
   });
 });
 
+test("the approval screen says how many have the quiz open, and what an approval does to them", { skip }, async () => {
+  await withWorld(async (w) => {
+    const quiz = await w.quiz();
+    const opens = async (label: string, versionId: string | null, seconds = 0) =>
+      w.c.query("INSERT INTO quiz_attempts (quiz_id, user_id, version_id, started_at) VALUES ($1, $2, $3, now() - make_interval(secs => $4))", [quiz.id, (await w.person(label)).user, versionId, seconds]);
+    const open = async () => /data-testid="approve-open"[^>]*>([^<]*)/.exec(await PAGE("approve/", { id: quiz.id }))?.[1];
+    assert.equal(await open(), undefined, "nobody: nothing is said");
+    await opens("early", null);
+    assert.match((await open())!, /1 person has this quiz open.*start again/);
+    const v = await w.approve(quiz.id);
+    assert.equal(await open(), undefined, "not one that starts again anyway");
+    await opens("later", v, 3600);
+    await opens("now", v);
+    assert.match((await open())!, /2 people have this quiz open.*started with/);
+    await w.c.query("UPDATE quizzes SET time_limit_seconds = 600 WHERE id = $1", [quiz.id]);
+    assert.match((await open())!, /1 person has/, "not the one whose time is over");
+  });
+});
+
 test("a change of practice goes through an approval", { skip }, async () => {
   await withWorld(async (w) => {
     const quiz = await w.quiz();

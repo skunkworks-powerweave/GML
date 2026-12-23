@@ -26,6 +26,7 @@ import { PracticeRunner } from "@/components/quiz/PracticeRunner";
 import { QuizLink } from "@/components/quiz/QuizLink";
 import { quizAddress } from "@/lib/quizzes/address";
 import { startAttempt } from "@/lib/quizzes/start";
+import { quizShownTo } from "@/lib/quizzes/scope";
 import { submitAttempt } from "@/lib/quizzes/submit";
 import { placeQuiz } from "./place";
 import { checkPracticeAnswer } from "./practice-action";
@@ -78,11 +79,12 @@ export async function submitQuizAttempt(
     .where(eq(quizzes.slug, slug))
     .limit(1);
   const result = await submitAttempt(db, { id: userId, role: session.user.role }, quiz, attemptId, answers);
-  // A programme quiz's people are kept within /programmes/assessments.
-  const to = (path: string) => (quiz ? quizAddress(quiz, path) : path);
+  // Where a login is sent is told by what it may open, not by the quiz: a stranger is not to learn that it exists.
   if (!quiz || result.kind === "gone") {
-    redirect(to(`/quizzes/${slug}?error=not_found`));
+    redirect(`${session.user.role === "member" ? "/programmes/assessments" : "/quizzes"}/${slug}?error=not_found`);
   }
+  // A programme quiz's people are kept within /programmes/assessments.
+  const to = (path: string) => quizAddress(quiz, path);
   // Made into a practice quiz while she was answering: nothing is stored, and its page starts it as practice.
   if (result.kind === "practice") redirect(to(`/quizzes/${slug}`));
 
@@ -140,6 +142,38 @@ export default async function QuizRunnerPage({
     .limit(1);
 
   const actor = { id: session.user.id, role: session.user.role };
+  // submitQuizAttempt sends a learner here with ?error=not_found when the
+  // quiz was switched off (or removed), or is no longer hers, while she was
+  // answering it. This check used to run last, and lost her answers to a bare
+  // "page not found". Say what happened; serve nothing else. It is drawn the
+  // same for a quiz that was never there and for one that is not hers.
+  const lost = (await searchParams)?.error === "not_found";
+  if (lost && !(quiz?.active && (quiz.programmeId || !assessment) && (await quizShownTo(db, actor, quiz)))) {
+    return (
+      <main>
+        <p
+          role="alert"
+          data-testid="quiz-error"
+          style={{
+            margin: "12px 16px 0",
+            padding: "10px 12px",
+            border: "1px solid var(--saffron)",
+            background: "var(--saffron-soft)",
+            borderRadius: "var(--r-2, 8px)",
+            fontSize: 13,
+            lineHeight: 1.5,
+          }}
+        >
+          {t("quiz.gone")}
+        </p>
+        <div className="page-header">
+          <Link href={assessment ? "/programmes/assessments" : "/dashboard"} className="btn btn-sm" style={{ textDecoration: "none" }}>
+            {t(assessment ? "quiz.backAssessments" : "quiz.backDashboard")}
+          </Link>
+        </div>
+      </main>
+    );
+  }
   if (quiz && (quiz.programmeId || assessment)) {
     const access = await placeQuiz(actor, quiz, assessment, `/quizzes/${slug}`);
     // Completed: her results only.
@@ -149,41 +183,7 @@ export default async function QuizRunnerPage({
   // Whether there is anything to show her, the open attempt and the time left
   // on it: lib/quizzes/start.ts.
   const started = await startAttempt(db, actor, quiz);
-  if (!quiz || started.kind === "gone") {
-    // submitQuizAttempt sends a learner here with ?error=not_found when the
-    // quiz was switched off (or removed) while they were answering it. This
-    // check used to run first and 404 them, so the message written for
-    // exactly that case could never be shown: they lost their answers to a
-    // bare "page not found". Say what happened; serve nothing else.
-    const sp = searchParams ? await searchParams : {};
-    if (sp.error === "not_found") {
-      return (
-        <main>
-          <p
-            role="alert"
-            data-testid="quiz-error"
-            style={{
-              margin: "12px 16px 0",
-              padding: "10px 12px",
-              border: "1px solid var(--saffron)",
-              background: "var(--saffron-soft)",
-              borderRadius: "var(--r-2, 8px)",
-              fontSize: 13,
-              lineHeight: 1.5,
-            }}
-          >
-            {t("quiz.gone")}
-          </p>
-          <div className="page-header">
-            <Link href={assessment ? "/programmes/assessments" : "/dashboard"} className="btn btn-sm" style={{ textDecoration: "none" }}>
-              {t(assessment ? "quiz.backAssessments" : "quiz.backDashboard")}
-            </Link>
-          </div>
-        </main>
-      );
-    }
-    notFound();
-  }
+  if (!quiz || started.kind === "gone") notFound();
 
   // No tries or no time left: no runner; the history page says why.
   if (started.kind === "time_expired" && started.closedNow) auditExpired(quiz, slug);

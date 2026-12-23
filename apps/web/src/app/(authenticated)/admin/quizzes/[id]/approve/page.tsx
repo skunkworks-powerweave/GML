@@ -4,10 +4,10 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { quizVersions, quizzes, users } from "@gml/db/schema";
+import { quizAttempts, quizVersions, quizzes, users } from "@gml/db/schema";
 import { SubmitButton } from "@/components/SubmitButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionForm } from "@/app/(authenticated)/admin/grading/_ui/action-form";
@@ -17,6 +17,7 @@ import { isUuid } from "@/lib/ids";
 import { dateTimeIst } from "@/lib/ist";
 import { rightIndexes } from "@/lib/quizzes/answers";
 import { blocking, changesSince } from "@/lib/quizzes/checks";
+import { SUBMIT_GRACE_SECONDS } from "@/lib/quizzes/submit";
 import { shownAs } from "@/lib/quizzes/versions";
 import { changesText } from "../changes-text";
 import { approveQuizAction } from "./actions";
@@ -39,6 +40,17 @@ export default async function ApproveQuizPage({ params }: { params: Promise<{ id
   const wrong = blocking(problems);
   const next = (newest?.versionNo ?? 0) + 1;
   const [me] = await db.select({ name: users.name }).from(users).where(eq(users.id, session!.user!.id)).limit(1);
+  // Who has it open now, those whose time is over aside. An approval does not change what they are asked and scored by,
+  // except that an attempt begun before the first one starts again (lib/quizzes/start.ts).
+  const open = await db.$count(
+    quizAttempts,
+    and(
+      eq(quizAttempts.quizId, quiz.id),
+      isNull(quizAttempts.closedAt),
+      newest ? isNotNull(quizAttempts.versionId) : undefined,
+      quiz.timeLimitSeconds == null ? undefined : sql`now() - ${quizAttempts.startedAt} <= make_interval(secs => ${quiz.timeLimitSeconds + SUBMIT_GRACE_SECONDS})`,
+    ),
+  );
   const history = await db
     .select({ versionNo: quizVersions.versionNo, note: quizVersions.note, at: quizVersions.approvedAt, by: users.name })
     .from(quizVersions)
@@ -72,6 +84,11 @@ export default async function ApproveQuizPage({ params }: { params: Promise<{ id
           {newest ? (
             <p style={{ margin: 0 }}>
               {t("quizzes.approve.keeps", { n: newest.versionNo })} {changesText(t, newest.versionNo, changesSince(newest, quiz.passThreshold, questions))}
+            </p>
+          ) : null}
+          {open ? (
+            <p style={{ margin: 0 }} data-testid="approve-open">
+              {t(newest ? "quizzes.approve.openKeep" : "quizzes.approve.openRestart", { count: open })}
             </p>
           ) : null}
         </section>

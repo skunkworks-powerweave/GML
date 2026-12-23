@@ -552,7 +552,8 @@ test("a participant of ASCEND only takes no quiz, on either, and is not told whi
       assert.deepEqual(got.map(said), ["403 forbidden", "403 forbidden", "403 forbidden"]);
     }
     assert.deepEqual((await webRunner(me, q.slug)).went, { notFound: true });
-    assert.equal((await webSubmit(me, q.slug, randomUUID(), [])).to, `/quizzes/${q.slug}?error=not_found`);
+    // Where her login may go (/quizzes is closed to it), for a quiz that exists and for one that does not.
+    for (const s of [q.slug, "no-such"]) assert.equal((await webSubmit(me, s, randomUUID(), [])).to, `/programmes/assessments/${s}?error=not_found`);
     assert.equal((await attemptsOf(q.id, me.id)).length + (await attemptsOf(plain, me.id)).length, 0);
   } finally {
     await w.c.query("DELETE FROM quizzes WHERE subject_id = $1", [curriculum]);

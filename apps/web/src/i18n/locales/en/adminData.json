@@ -1517,6 +1517,8 @@
       "check": "Check first",
       "nothingWrong": "Nothing is wrong.",
       "keeps": "Learners keep getting version {n} until you approve a new one.",
+      "openKeep": "{count, plural, one {# person has} other {# people have}} this quiz open. They finish with the version they started with, also if a right answer in it was wrong.",
+      "openRestart": "{count, plural, one {# person has} other {# people have}} this quiz open. After this first approval they start again with the full time, and lose the answers they have not sent.",
       "unchanged": "Nothing was changed since version {n}.",
       "changed": "Changed since version {n}: {count, plural, one {question} other {questions}} {numbers}.",
       "added": "New: {count, plural, one {question} other {questions}} {numbers}.",

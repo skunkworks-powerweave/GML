@@ -289,6 +289,24 @@ test("an RTT quiz is not approved as practice, and approving an active quiz does
   });
 });
 
+test("the list of an RTT subject shows the pass mark that counts: the approved one", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { listSubjectAssessments } = await import("../../apps/web/src/lib/rtt/assessments.ts");
+    const { approveQuiz } = await lib();
+    const phase = await w.f.row("phases", { label: `M ${w.t}`.slice(0, 24), sequence: 1_500_000_000 + Math.floor(Math.random() * 400_000_000) });
+    const term = await w.f.row("terms", { phase_id: phase, name: `Term ${w.t}`, sequence: 1 });
+    const subject = await w.f.row("rtt_subjects", { term_id: term, name: `RTT mark ${w.t}` });
+    const quiz = await w.make({ approve: false, values: { programme_id: null, rtt_subject_id: subject, active: true, pass_threshold: 40 } });
+    const shown = async () => (await listSubjectAssessments(appDb(), subject, w.admin.id)).map((q) => q.passThreshold);
+    assert.deepEqual(await shown(), [40], "no version: the quiz's own");
+    await approveQuiz(appDb(), w.admin, quiz.id);
+    await w.c.query("UPDATE quizzes SET pass_threshold = 90 WHERE id = $1", [quiz.id]);
+    assert.deepEqual(await shown(), [40], "raised, and not yet approved");
+    await approveQuiz(appDb(), w.admin, quiz.id);
+    assert.deepEqual(await shown(), [90]);
+  });
+});
+
 test("an attempt keeps the version it was started on: its questions, its key and its pass mark", { skip }, async () => {
   await withWorld(async (w) => {
     const { approveQuiz } = await lib();

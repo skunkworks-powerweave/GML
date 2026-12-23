@@ -1,9 +1,12 @@
 // Checking one answer of a practice quiz (spec 174, D9): the server says at
 // once whether it is right, with the explanation, and stores nothing: no
-// attempt, no result, no audit row.
+// attempt, no result, no audit row. It only closes an attempt of hers that is
+// still open from when the quiz was marked: a key shown here could be sent
+// into that one. Until she practises, that attempt is still scored (submit.ts).
 
 import "server-only";
-import type { Quiz } from "@gml/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { quizAttempts, type Quiz } from "@gml/db/schema";
 import { isUuid } from "@/lib/ids";
 import type { Actor, Db } from "@/lib/visibility";
 import { isRight, rightIndexes } from "./answers";
@@ -28,5 +31,9 @@ export async function checkAnswer(db: Db, actor: Actor, quiz: Quiz | undefined, 
   if (!picks.every((i): i is number => Number.isInteger(i) && i >= 0 && i < q.options.length)) return null;
   const chosen = [...new Set(picks)].sort((a, b) => a - b);
   if (!q.correctIndexes && chosen.length !== 1) return null;
+  await db
+    .update(quizAttempts)
+    .set({ closedAt: sql`now()` })
+    .where(and(eq(quizAttempts.quizId, quiz.id), eq(quizAttempts.userId, actor.id), isNull(quizAttempts.closedAt)));
   return { correct: isRight(q, q.correctIndexes ? chosen : chosen[0]), rightIndexes: rightIndexes(q), explanation: q.explanation };
 }

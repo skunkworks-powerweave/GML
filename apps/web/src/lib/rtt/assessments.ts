@@ -17,7 +17,7 @@
 
 import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { quizSubmissions, quizzes, rttSubjects } from "@gml/db/schema";
+import { quizSubmissions, quizVersions, quizzes, rttSubjects } from "@gml/db/schema";
 import type { Actor } from "@/lib/visibility";
 import { rttScope } from "./scope";
 
@@ -61,7 +61,8 @@ export async function listSubjectAssessments(
       id: quizzes.id,
       slug: quizzes.slug,
       title: quizzes.title,
-      passThreshold: quizzes.passThreshold,
+      // The approved mark: an edit does not count before it is approved (lib/quizzes/versions.ts).
+      passThreshold: sql<number>`coalesce((SELECT v.pass_threshold FROM ${quizVersions} v WHERE v.quiz_id = ${quizzes.id} ORDER BY v.version_no DESC LIMIT 1), ${quizzes.passThreshold})`,
       maxAttempts: quizzes.maxAttempts,
       attempts: mine.attempts,
       bestScore: mine.bestScore,

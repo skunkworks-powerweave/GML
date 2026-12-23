@@ -302,6 +302,72 @@ test("practice on the website: the page and its check store nothing, and the che
   await off(q);
 });
 
+test("the message for a quiz that went away says no more than for one that never was", { skip }, async () => {
+  const q = await quiz();
+  const school = await quiz({ school: true });
+  const lost = (who: Who, path: string, slug: string) => page(who, path, { slug }, { error: "not_found" }).then(html);
+  const member = await participant("curious", "active", { enrol: false });
+  const strangers = [await teacher("asks"), member, await participant("left", "withdrawn")];
+  for (const who of strangers) {
+    const missing = await lost(who, `${PROGRAMME}/[slug]`, `missing-${w.t}`);
+    assert.match(missing, /no longer available/);
+    for (const slug of [q.slug, school.slug]) assert.equal(await lost(who, `${PROGRAMME}/[slug]`, slug), missing);
+    assert.equal(await lost(who, QUIZZES, q.slug), await lost(who, QUIZZES, `missing-${w.t}`));
+  }
+  // Sent by a stranger, by its name or by one that nothing has: to the same place.
+  const { submitQuizAttempt } = await import(`${QUIZZES}/page.tsx`);
+  for (const [who, base] of [[strangers[0]!, "/quizzes"], [member, "/programmes/assessments"]] as const) {
+    for (const slug of [q.slug, `missing-${w.t}`]) {
+      asWeb(who);
+      assert.equal((await went(() => submitQuizAttempt(slug, randomUUID(), []))).to, `${base}/${slug}?error=not_found`);
+    }
+  }
+  await off(q);
+});
+
+test("withdrawn or completed while she answers: she is told that nothing was recorded", { skip }, async () => {
+  const q = await quiz();
+  for (const status of ["withdrawn", "completed"]) {
+    const who = await participant(`mid-${status}`);
+    const r = await runner(who, q.slug);
+    await setStatus(who.enrolment, status);
+    asWeb(who);
+    const { to } = await went(() => r.submitAction(q.slug, r.attemptId, answersTo(q, [1, 2])));
+    assert.equal(to, `/programmes/assessments/${q.slug}?error=not_found`);
+    assert.match(await html(await page(who, `${PROGRAMME}/[slug]`, { slug: q.slug }, { error: "not_found" })), /could not be recorded/, status);
+  }
+  assert.equal((await stored(q.id)).results, 0);
+  // While she may take it, the address with the message is the quiz.
+  assert.equal((await page(await participant("still"), QUIZZES, { slug: q.slug }, { error: "not_found" })).to, `/programmes/assessments/${q.slug}`);
+  await off(q);
+});
+
+test("a marked attempt still open when the quiz becomes practice: its key, once shown, wins nothing", { skip }, async () => {
+  const q = await quiz();
+  const who = await participant("both");
+  const other = await participant("honest");
+  const r = await runner(who, q.slug);
+  const hers = await runner(other, q.slug);
+  const { approveQuiz } = await import("../../apps/web/src/lib/quizzes/versions.ts");
+  assert.equal((await approveQuiz(appDb(), { id: admin, role: "programme_admin" }, q.id, null, true)).kind, "approved");
+
+  const el = find((await page(who, `${PROGRAMME}/[slug]`, { slug: q.slug })).value, (e) => typeof e.props.checkAction === "function")!;
+  const check = el.props.checkAction as (slug: string, versionId: string | null, questionId: string, picks: number[]) => Promise<unknown>;
+  const open = async (user: string) => (await c.query("SELECT 1 FROM quiz_attempts WHERE quiz_id = $1 AND user_id = $2 AND closed_at IS NULL", [q.id, user])).rowCount;
+  asWeb(who);
+  assert.equal(await check(q.slug, el.props.versionId as string, randomUUID(), [0]), null);
+  assert.equal(await open(who.id), 1, "a check that says nothing closes nothing");
+  asWeb(who);
+  assert.ok(await check(q.slug, el.props.versionId as string, q.questionIds[0]!, [0]));
+  asWeb(who);
+  assert.equal((await went(() => r.submitAction(q.slug, r.attemptId, answersTo(q, [1, 2])))).to, `/programmes/assessments/${q.slug}/history?error=attempt_closed`);
+  assert.equal((await stored(q.id)).results, 0);
+  // Somebody who only had her marked page open is scored.
+  asWeb(other);
+  assert.match((await went(() => hers.submitAction(q.slug, hers.attemptId, answersTo(q, [1, 2])))).to!, /\/result\//);
+  await off(q);
+});
+
 // ── the phone ───────────────────────────────────────────────────────────────
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
@@ -369,6 +435,14 @@ test("on the phone an ASCEND login takes her programme quiz; anything else refus
   assert.deepEqual([code(kept), kept.body.canRetake], ["200", false]);
   await setStatus(who.enrolment, "withdrawn");
   assert.equal(code(await resultOn(who, q, id)), "403 forbidden");
+
+  // A teacher who leaves the programme may still use the app: only the quiz's own rule keeps the result from her.
+  const both = await participant("both-phone", "active", { role: "teacher" });
+  const again = await startOn(both, q);
+  const theirs = (await submitOn(both, q, again.body.attemptId as string, answersTo(q, [1, 2]))).body.submissionId as string;
+  assert.equal(code(await resultOn(both, q, theirs)), "200");
+  await setStatus(both.enrolment, "withdrawn");
+  assert.equal(code(await resultOn(both, q, theirs)), "404 not_found");
   await off(q);
 });
 
