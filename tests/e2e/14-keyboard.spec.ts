@@ -1,6 +1,7 @@
 // The pages of the workbook, the assessments and the tasks without a mouse, at 360 and 1280 pixels: one main heading,
 // the Tab key reaches every control, and whoever has the focus shows it and is not behind a fixed bar (WCAG 2.1.1,
-// 2.4.7, 2.4.11). It opens pages and writes nothing. Run it after 09, 12 and 13, which make what the pages show.
+// 2.4.7, 2.4.11). At 320 pixels, a 1280 pixel screen at 400 %, nothing scrolls sideways (1.4.10). It opens pages and
+// writes nothing. Run it after 09, 12 and 13, which make what the pages show.
 import { expect, test, type Page } from "@playwright/test";
 import { signIn, type Key } from "./support";
 import { fresh, signInAs } from "./workbook-support";
@@ -76,6 +77,13 @@ async function byKeyboard(page: Page, path: string, name: string): Promise<strin
   }
   const lost = await page.evaluate((seen) => [...document.querySelectorAll<HTMLElement>("[data-kb]")].filter((e) => !seen.includes(e.dataset.kb!)).map((e) => `${e.tagName.toLowerCase()} "${(e.innerText || e.getAttribute("name") || "").trim().slice(0, 40)}"`), [...reached]);
   if (lost.length) out.push(`${name}: Tab does not reach ${lost.slice(0, 4).join(", ")} (${lost.length} of ${wanted})`);
+  const size = page.viewportSize()!;
+  if (size.width === 360) {
+    await page.setViewportSize({ width: 320, height: size.height });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (wide > 320) out.push(`${name}: ${wide} pixels wide at 320`);
+    await page.setViewportSize(size);
+  }
   return out;
 }
 

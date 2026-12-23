@@ -144,12 +144,13 @@ other proxy in front of the server has to do the same.
 | Screen | On the phone |
 |---|---|
 | Sessions, My record | The last copy, from `GET bootstrap`; read only |
+| My notes | Her private notes as they stand on this phone, also without a network; changed in the activity |
 | Notifications | The last copy, what the website's inbox lists; marking read needs internet |
 | Consent form, baseline and endline | Online only; nothing of them is stored |
 | Reviews (reviewers), Workbook progress (administrators) | Online only; nothing is stored |
 
-A consent form already sent, names and exports of progress, and a PDF a
-reviewer has to read are on the website; the screens say so.
+A consent form already sent, and names and exports of progress, are on the
+website; the screens say so.
 
 ## Notifications
 
