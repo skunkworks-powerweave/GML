@@ -152,7 +152,7 @@ const PASSWORDS = "Some areas ask for a **section password** as well. You were g
 function quick(h) {
   const k = kit(h);
   const seen = new Set();
-  const toc = [["in", "1. Get in"], ["tour", "2. The introduction and page tours"], ["find", "3. Find your activities"], ["feedback", "4. Give feedback"], ["wrong", "5. When something goes wrong"]];
+  const toc = [["in", "1. Get in"], ["tour", "2. The introduction and page tours"], ["find", "3. Find your activities"], ["feedback", "4. Give feedback"], ["wrong", "5. When something goes wrong"], ["workbook", "6. The ASCEND workbook"]];
   return (
     k.title("Quick Start Guide", "Ten minutes to get in, look around and tell us what you think.") +
     k.note(PRACTICE) +
@@ -169,7 +169,7 @@ function quick(h) {
       ["You are", "Start here"],
       [
         ["Teacher", "**RTT Training** for lessons; **My teaching** for your classes; **My record** from Home."],
-        ["ASCEND participant", "**My programmes**: your journey, consent form, questionnaires and tasks."],
+        ["ASCEND participant", "**My programmes**: your journey, consent form, questionnaires and tasks. **My learning**: your workbook (see 6)."],
         ["Teacher also in ASCEND", "Home lists both. **More** > **My programmes** opens ASCEND."],
         ["Mentor", "**My mentees** and **Observation cycles**."],
         ["Observer", "**Observation cycles**."],
@@ -180,7 +180,28 @@ function quick(h) {
     k.h2("feedback", "4. Give feedback") +
     k.p("Press **?** > **Report a problem or give feedback**, choose what happened, add the test number if you have one, and press **Send feedback**. It takes a minute and it is how the platform gets better.") +
     k.h2("wrong", "5. When something goes wrong") +
-    trouble(k)
+    trouble(k) +
+    workbookPage(k)
+  );
+}
+
+/** One page: a participant's way through a workbook activity (spec 174). */
+function workbookPage(k) {
+  return (
+    `<div class="page">` +
+    k.h2("workbook", "6. The ASCEND workbook") +
+    k.p("For ASCEND participants. Your activities are under **My learning**, module by module.") +
+    k.ol([
+      "Press **Do this next**, or choose an activity's name.",
+      "Press **Start**. Move with **Next** and **Back**.",
+      "Your text is saved as you write. To stop, press **Save and leave**. You can come back later.",
+      "At the end, read your answers and who can read them, then press **Submit**. After that they are final. Some activities end with **Mark as done** instead.",
+    ]) +
+    k.tip("Boxes marked **Only you can see this**, and **My notes**, are yours alone. GML staff have no screen, report or download that shows them.") +
+    k.note("If it says **Not saved yet, we will try again**, keep the page open until it says **Saved**. Videos may have captions, a transcript and **Read instead**.") +
+    k.shots([["w-learning", "My learning: 1 a module, 2 your notes."]], { maxH: 62 }) +
+    k.shots([["w-activity", "An activity: 1 its name, 2 Start, or the part you are on."]], { maxH: 62 }) +
+    `</div>`
   );
 }
 

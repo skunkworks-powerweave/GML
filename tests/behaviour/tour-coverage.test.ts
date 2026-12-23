@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOURS, tourForPath } from "../../apps/web/src/lib/tour/registry";
@@ -41,6 +41,28 @@ test("every step has a target and a heading and explanation in en, hi and bo", (
       }
     }
   }
+});
+
+// A tour skips a target that is not there without a word, so a renamed handle would go unseen.
+test("every handle a workbook tour points at is on some page", () => {
+  const SRC = resolve(APP, "..", "..");
+  const source = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => readFileSync(join(SRC, f), "utf8"))
+    .join("\n");
+  const workbook = TOURS.filter((t) => /(^|\/)(learn|notes|workbook|cohort-workbook)(\/|$)/.test(t.route));
+  assert.equal(workbook.length, 9);
+  const missing = workbook.flatMap((t) =>
+    t.steps.flatMap((s) => {
+      // [data-x='y'] is data-x="y" in the page, [data-x] is data-x, #x is id="x".
+      const handles = [
+        ...[...s.target.matchAll(/\[(data-[a-z-]+)(?:='([^']*)')?\]/g)].map((m) => (m[2] === undefined ? m[1]! : `${m[1]}="${m[2]}"`)),
+        ...[...s.target.matchAll(/#([a-z-]+)/g)].map((m) => `id="${m[1]}"`),
+      ];
+      return handles.filter((h) => !source.includes(h)).map((h) => `${t.id}: ${h}`);
+    }),
+  );
+  assert.deepEqual(missing, []);
 });
 
 test("the longest fixed route wins over a variable one", () => {

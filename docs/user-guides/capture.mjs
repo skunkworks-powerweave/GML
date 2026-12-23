@@ -21,7 +21,9 @@ const env = Object.fromEntries(
 );
 const json = (p) => JSON.parse(readFileSync(p.replace(/^\/([a-z])\//i, "$1:/"), "utf8"));
 const demo = json(env.DEMO_ACCOUNTS_FILE);
-const lx = json(env.LX_ACCOUNTS_FILE);
+// The LX cast, or on the ASCEND stack its extra people: each file is there only on its own stack.
+const lx = env.LX_ACCOUNTS_FILE ? json(env.LX_ACCOUNTS_FILE) : { accounts: [] };
+if (env.ASCEND_ACCOUNTS_FILE) lx.accounts.push(...json(env.ASCEND_ACCOUNTS_FILE));
 // Opening a quiz or an activity writes a "started" record: only this throw-away account may do that.
 const PROBE = process.env.GUIDES_PROBE ?? "D:/GML/lx/uat/remote/probe-account.json";
 const account = (k) =>
@@ -59,6 +61,10 @@ export const SHOTS = [
   { name: "x-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520 },
   { name: "x-subject", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Modules (3)"), text("Your progress"), text("Including every child")], maxH: 560 },
   { name: "x-journey", who: "tashi", path: "/programmes", crop: [text("My programmes"), (p) => p.locator(main).getByText("Open", { exact: true }).nth(2)], pad: 30, maxH: 660 },
+
+  // ── The ASCEND workbook (Quick Start). Invented demo content only; opening an activity writes nothing. ──
+  { name: "w-learning", who: "stanzin2", path: "/programmes/learn", crop: [main], maxH: 620, marks: ["[data-module] h2 a", "[data-tour='learn-notes']"] },
+  { name: "w-activity", who: "stanzin2", go: firstActivity, crop: [main], maxH: 620, marks: ["h1", "[data-part], [data-tour='learn-start']"] },
 
   // ── Teacher ──
   { name: "t-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520, marks: [role("link", /^Continue/), text("What's next")] },
@@ -189,6 +195,10 @@ async function hrefOf(page, from, name) {
   const href = await link.getAttribute("href", { timeout: 10_000 });
   if (!href) throw new Error(`no link '${name}' on ${from}`);
   return href;
+}
+async function firstActivity(page) {
+  await page.goto("/programmes/learn", { waitUntil: "networkidle" });
+  await page.goto(await page.locator("[data-module] li a").first().getAttribute("href"), { waitUntil: "networkidle" });
 }
 function subject(name) {
   return async (page) => page.goto(await hrefOf(page, "/rtt", name), { waitUntil: "networkidle" });

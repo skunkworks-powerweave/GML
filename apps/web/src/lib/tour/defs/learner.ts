@@ -1104,4 +1104,157 @@ export const LEARNER_TOURS: readonly TourDef[] = [
       ),
     ],
   },
+  // ---------------- The ASCEND workbook (spec 174) ----------------
+  {
+    id: "learn",
+    route: "/programmes/learn",
+    steps: [
+      title(
+        ["My learning", "Your activities are here, module by module. You can stop an activity and come back to it."],
+        ["मेरा अधिगम", "आपकी गतिविधियाँ यहाँ मॉड्यूल के हिसाब से हैं। गतिविधि बीच में छोड़कर बाद में लौट सकते हैं।"],
+        ["ངའི་སློབ་སྦྱོང་།", "ཁྱེད་ཀྱི་བྱེད་སྒོ་རྣམས་སློབ་ཚན་རེ་རེ་ལྟར་འདིར་ཡོད། མཚམས་བཞག་ནས་རྗེས་སུ་མུ་མཐུད་ཆོག"],
+      ),
+      step(
+        "[data-module]",
+        ["Each module", "The count shows how many required activities you have done. Choose the module name to see it on its own page."],
+        ["हर मॉड्यूल", "गिनती बताती है कि आपने कितनी आवश्यक गतिविधियाँ पूरी कीं। मॉड्यूल का अलग पेज देखने के लिए उसका नाम चुनें।"],
+        ["སློབ་ཚན་རེ་རེ།", "དགོས་ངེས་ཀྱི་བྱེད་སྒོ་ག་ཚོད་ཚར་བ་གྲངས་ཀས་སྟོན། སློབ་ཚན་གྱི་མིང་མནན་ནས་དེའི་ཤོག་ངོས་ལྟ།"],
+      ),
+      step(
+        "[data-module] li",
+        ["Each activity", "You see its state, whether it is required, and any due date. Choose its name to open it."],
+        ["हर गतिविधि", "उसकी स्थिति, आवश्यक है या नहीं, और अंतिम तिथि दिखती है। खोलने के लिए नाम चुनें।"],
+        ["བྱེད་སྒོ་རེ་རེ།", "གནས་སྟངས། དགོས་ངེས་ཡིན་མིན། དུས་ཚོད་མཇུག་བཅས་མངོན། ཁ་ཕྱེ་བར་མིང་མནན།"],
+      ),
+      step(
+        "[data-tour='learn-next']",
+        ["Do this next", "This button opens the activity to do now."],
+        ["आगे यह करें", "यह बटन अभी करने वाली गतिविधि खोलता है।"],
+        ["རྗེས་མར་འདི་བྱོས།", "མཐེབ་འདིས་ད་ལྟ་བྱེད་དགོས་པའི་བྱེད་སྒོ་ཁ་ཕྱེ།"],
+      ),
+      step(
+        "[data-tour='learn-notes']",
+        ["My notes", "Your private notes and saved copies are kept here. Only you can see them."],
+        ["मेरे नोट", "आपके निजी नोट और सहेजी गई प्रतियाँ यहाँ रहती हैं। इन्हें केवल आप देख सकते हैं।"],
+        ["ངའི་ཟིན་བྲིས།", "ཁྱེད་ཀྱི་སྒེར་གྱི་ཟིན་བྲིས་དང་ཉར་བའི་ངོ་བཤུས་འདིར་ཡོད། ཁྱེད་རང་གཅིག་པུས་མཐོང་ཐུབ།"],
+      ),
+    ],
+  },
+  {
+    id: "learn-module",
+    route: "/programmes/learn/[module]",
+    steps: [
+      title(
+        ["One module", "This page shows one module and its activities."],
+        ["एक मॉड्यूल", "इस पेज पर एक मॉड्यूल और उसकी गतिविधियाँ हैं।"],
+        ["སློབ་ཚན་གཅིག", "ཤོག་ངོས་འདིར་སློབ་ཚན་གཅིག་དང་དེའི་བྱེད་སྒོ་ཡོད།"],
+      ),
+      step(
+        "[data-tour='learn-outcomes']",
+        ["Learning outcomes", "What this module sets out to help you do."],
+        ["सीखने के परिणाम", "यह मॉड्यूल आपको क्या करने में मदद करना चाहता है।"],
+        ["སློབ་སྦྱོང་གི་གྲུབ་འབྲས།", "སློབ་ཚན་འདིས་ཁྱེད་ལ་ཅི་ཞིག་བྱེད་ཐུབ་པར་རོགས་བྱེད་པ།"],
+      ),
+      step(
+        "[data-module]",
+        ["Activities", "They are grouped as before, in and after the session. Choose a name to open one."],
+        ["गतिविधियाँ", "ये सत्र से पहले, सत्र में और सत्र के बाद के समूहों में हैं। खोलने के लिए नाम चुनें।"],
+        ["བྱེད་སྒོ།", "འདུ་ཚོགས་ཀྱི་སྔོན། སྐབས། རྗེས་བཅས་སུ་དབྱེ་ཡོད། ཁ་ཕྱེ་བར་མིང་མནན།"],
+      ),
+      step(
+        "[data-tour='learn-next']",
+        ["Do this next", "This button opens the activity to do now."],
+        ["आगे यह करें", "यह बटन अभी करने वाली गतिविधि खोलता है।"],
+        ["རྗེས་མར་འདི་བྱོས།", "མཐེབ་འདིས་ད་ལྟ་བྱེད་དགོས་པའི་བྱེད་སྒོ་ཁ་ཕྱེ།"],
+      ),
+      step(
+        "[data-tour='learn-back']",
+        ["Back", "Return to all your modules."],
+        ["वापस", "अपने सभी मॉड्यूल पर लौटें।"],
+        ["ཕྱིར་ལོག", "ཁྱེད་ཀྱི་སློབ་ཚན་ཡོངས་ལ་ལོག"],
+      ),
+    ],
+  },
+  {
+    id: "learn-activity",
+    route: "/programmes/learn/[module]/[activity]",
+    steps: [
+      title(
+        ["An activity", "The label beside the title shows where you stand."],
+        ["एक गतिविधि", "शीर्षक के पास का लेबल बताता है कि आप कहाँ तक पहुँचे हैं।"],
+        ["བྱེད་སྒོ་གཅིག", "ཁ་བྱང་འགྲམ་གྱི་རྟགས་ཀྱིས་ཁྱེད་གང་དུ་སླེབས་པ་སྟོན།"],
+      ),
+      step(
+        "[data-tour='learn-start']",
+        ["Start", "Press Start when you are ready. You can stop and come back at any time."],
+        ["शुरू करें", "तैयार होने पर शुरू करें दबाएँ। आप कभी भी रुककर बाद में लौट सकते हैं।"],
+        ["མགོ་རྩོམ།", "གྲ་སྒྲིག་ཡོད་ན་མགོ་རྩོམ། མནན། ནམ་ཡང་མཚམས་བཞག་ནས་ལོག་ཆོག"],
+      ),
+      step(
+        "[data-part]",
+        ["One part at a time", "This line shows which part you are on and how many there are."],
+        ["एक बार में एक हिस्सा", "यह पंक्ति बताती है कि आप कौन-से हिस्से पर हैं और कुल कितने हैं।"],
+        ["ཐེངས་རེར་ཆ་ཤས་རེ།", "ཐིག་འདིས་ཆ་ཤས་ཨང་དུ་པར་ཡོད་པ་དང་བསྡོམས་ག་ཚོད་ཡོད་པ་སྟོན།"],
+      ),
+      step(
+        "[data-video]",
+        ["Video", "Play it when you like. Where they are provided, you can turn on captions, open the transcript or read instead."],
+        ["वीडियो", "जब चाहें चलाएँ। जहाँ उपलब्ध हों, कैप्शन चालू करें, लिखित पाठ खोलें या इसके बजाय पढ़ें।"],
+        ["བརྙན་ཕབ།", "འདོད་དུས་གཏོང་། ཡོད་སར་འོག་ཡིག་ཕྱེ། ཡིག་བྲིས་ཚིག་ཡིག་ཁ་ཕྱེ། ཡང་ན་དེའི་ཚབ་ཏུ་ཀློག"],
+      ),
+      step(
+        "[data-player] [data-private]",
+        ["Private boxes", "Only you can see what you write here. GML staff have no screen, report or download that shows it."],
+        ["निजी खाने", "यहाँ लिखा केवल आप देख सकते हैं। GML कर्मचारियों के पास इसे दिखाने वाली कोई स्क्रीन, रिपोर्ट या डाउनलोड नहीं है।"],
+        ["སྒེར་གྱི་སྒྲོམ།", "འདིར་བྲིས་པ་ཁྱེད་རང་གཅིག་པུས་མཐོང་ཐུབ། GML ལས་བྱེད་པ་ལ་འདི་སྟོན་པའི་ངོས་དང་སྙན་ཐོ་དང་ཕབ་ལེན་གང་ཡང་མེད།"],
+      ),
+      step(
+        "[data-check]",
+        ["Check and submit", "Read your answers and the lines about who can read them. After you press Submit they are final. This tour does not press it."],
+        ["जाँचें और जमा करें", "अपने उत्तर पढ़ें, और यह भी कि उन्हें कौन पढ़ सकता है। जमा करें दबाने के बाद उत्तर अंतिम हैं। यह टूर उसे नहीं दबाता।"],
+        ["ཞིབ་བཤེར་དང་ཕུལ།", "ཁྱེད་ཀྱི་ལན་དང་སུས་ཀློག་ཐུབ་པའི་ཐིག་ཀློག ཕུལ། མནན་རྗེས་ལན་བསྒྱུར་མི་ཐུབ། ཁྲིད་འདིས་དེ་མི་མནན།"],
+      ),
+      step(
+        "[data-tour='learn-nav']",
+        ["Move and leave", "Next and Back change the part. Save and leave keeps your place. The line above the buttons says whether your text is saved."],
+        ["आगे-पीछे और बाहर", "आगे और पीछे से हिस्सा बदलता है। सहेजें और बाहर जाएँ से आपकी जगह बनी रहती है। बटनों के ऊपर की पंक्ति बताती है कि आपका लिखा सहेजा गया या नहीं।"],
+        ["སྤོ་བ་དང་ཕྱིར་ཐོན།", "རྗེས་མ། དང་ཕྱིར། གྱིས་ཆ་ཤས་བརྗེ། ཉར་ཚགས་བྱས་ཏེ་ཕྱིར་ཐོན། གྱིས་ཁྱེད་ཀྱི་གནས་ཉར། མཐེབ་སྟེང་གི་ཐིག་གིས་ཡི་གེ་ཉར་ཟིན་མིན་སྟོན།"],
+      ),
+    ],
+  },
+  {
+    id: "learn-notes",
+    route: "/programmes/notes",
+    steps: [
+      title(
+        ["My notes", "Your private notes, each beside its question. Only you can see them."],
+        ["मेरे नोट", "आपके निजी नोट, हर एक अपने प्रश्न के साथ। इन्हें केवल आप देख सकते हैं।"],
+        ["ངའི་ཟིན་བྲིས།", "ཁྱེད་ཀྱི་སྒེར་གྱི་ཟིན་བྲིས་རེ་རེ་རང་གི་དྲི་བ་དང་མཉམ་དུ། ཁྱེད་རང་གཅིག་པུས་མཐོང་ཐུབ།"],
+      ),
+      step(
+        "[data-tour='notes-module']",
+        ["By module", "Notes are grouped by module, then by activity."],
+        ["मॉड्यूल के हिसाब से", "नोट पहले मॉड्यूल, फिर गतिविधि के हिसाब से रखे हैं।"],
+        ["སློབ་ཚན་ལྟར།", "ཟིན་བྲིས་རྣམས་སློབ་ཚན་དང་དེ་ནས་བྱེད་སྒོ་ལྟར་བགོས་ཡོད།"],
+      ),
+      step(
+        "[data-tour='notes-module'] textarea",
+        ["Change a note", "Type to change it. It saves as you write."],
+        ["नोट बदलें", "बदलने के लिए लिखें। लिखते-लिखते सहेजा जाता है।"],
+        ["ཟིན་བྲིས་བསྒྱུར།", "བསྒྱུར་བར་འབྲི། འབྲི་བཞིན་དུ་ཉར་འགྲོ"],
+      ),
+      step(
+        "[data-tour='notes-open']",
+        ["Open the activity", "Go back to the activity a note came from."],
+        ["गतिविधि खोलें", "उस गतिविधि पर लौटें जहाँ से नोट आया है।"],
+        ["ལས་འགུལ་ཁ་ཕྱེ།", "ཟིན་བྲིས་གང་ནས་བྱུང་བའི་བྱེད་སྒོར་ལོག"],
+      ),
+      step(
+        "[data-tour='notes-copies']",
+        ["Saved copies", "Text that did not become your answer is kept here. Delete asks you to confirm first."],
+        ["सहेजी गई प्रतियाँ", "जो लिखा आपका उत्तर नहीं बना, वह यहाँ रखा जाता है। हटाएँ दबाने पर पहले पुष्टि माँगी जाती है।"],
+        ["ཉར་བའི་ངོ་བཤུས།", "ཁྱེད་ཀྱི་ལན་དུ་མ་གྱུར་པའི་ཡི་གེ་འདིར་ཉར། སུབ། མནན་ན་སྔོན་ལ་གཏན་འཁེལ་དྲི།"],
+      ),
+    ],
+  },
 ];

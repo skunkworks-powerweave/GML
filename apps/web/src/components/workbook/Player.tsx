@@ -490,7 +490,7 @@ export function Player(props: PlayerProps) {
           {stateLine(t, saver)}
         </>
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }} data-tour="learn-nav">
         {index > 0 ? (
           <button type="button" className="btn" style={BUTTON} onClick={() => go(steps[index - 1]!)}>
             {t("back")}

@@ -947,3 +947,19 @@ The video block of the activity player. 7 keys added to `workbook.client` in en,
 | `workbook` | `client.chapters` | Chapters |
 | `workbook` | `client.demoMedia` | DEMO, not approved content |
 | `workbook` | `client.previewMark` | Preview |
+
+## Page tours for the ASCEND workbook (WP 2.5, 23 December 2026)
+
+Nine tours added in `apps/web/src/lib/tour/defs/` (not the locale files, so there are no message keys). The English is final. Every Hindi and Bhoti heading and explanation is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+| Tour id | Page | Steps |
+|---|---|---|
+| `learn` | `/programmes/learn` | 5 |
+| `learn-module` | `/programmes/learn/[module]` | 5 |
+| `learn-activity` | `/programmes/learn/[module]/[activity]` | 7 |
+| `learn-notes` | `/programmes/notes` | 5 |
+| `cohort-workbook` | `/programmes/cohort-workbook` | 4 |
+| `admin-workbook` | `/admin/programmes/workbook` | 5 |
+| `admin-workbook-activity` | `/admin/programmes/workbook/[activityId]` | 5 |
+| `admin-workbook-media` | `/admin/programmes/workbook/media` | 5 |
+| `admin-workbook-progress` | `/admin/programmes/workbook/progress` | 6 |

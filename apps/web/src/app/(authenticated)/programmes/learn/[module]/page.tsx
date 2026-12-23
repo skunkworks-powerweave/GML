@@ -32,7 +32,7 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
     <div>
       <PageHeader
         eyebrow={
-          <Link href="/programmes/learn" style={TAP}>
+          <Link href="/programmes/learn" style={TAP} data-tour="learn-back">
             {t("home.back")}
           </Link>
         }
@@ -40,7 +40,7 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {first.outcomes.length ? (
-          <section className="card" style={{ padding: 14 }}>
+          <section className="card" style={{ padding: 14 }} data-tour="learn-outcomes">
             <h2 style={{ margin: 0, fontSize: 17 }}>{t("module.outcomes")}</h2>
             <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
               {first.outcomes.map((o, i) => (

@@ -156,7 +156,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                 ))}
               </>
             ) : null}
-            <form action={withdrawMediaAction} style={{ ...ROW, borderTop: "1px solid var(--line-2)", paddingTop: 10 }}>
+            <form action={withdrawMediaAction} style={{ ...ROW, borderTop: "1px solid var(--line-2)", paddingTop: 10 }} data-tour="workbook-withdraw">
               {hidden}
               {text("reason", t("release.reason"), "", true, 240)}
               <SubmitButton className="btn" style={submit} action="workbookWithdraw">
@@ -188,7 +188,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
         {!list.length ? (
           <EmptyState icon="film" title={t("media.empty")} />
         ) : (
-          <div className="card" style={{ ...WRAP, padding: 0 }}>
+          <div className="card" style={{ ...WRAP, padding: 0 }} data-tour="workbook-media-list">
             <table className="t">
               <thead>
                 <tr>

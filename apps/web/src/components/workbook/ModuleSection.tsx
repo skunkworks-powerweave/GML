@@ -62,7 +62,7 @@ export async function ModuleSection({ module, enrolment, grouped, cohort }: Prop
                 {a.state === "exempt" && a.exemptReason ? <span>{t("activity.reason", { reason: a.exemptReason })}</span> : null}
               </div>
               {enrolment.next === a.activityId ? (
-                <Link href={href} className="btn btn-primary" style={{ minHeight: 44, justifySelf: "start" }}>
+                <Link href={href} className="btn btn-primary" style={{ minHeight: 44, justifySelf: "start" }} data-tour="learn-next">
                   {t("activity.next")}
                 </Link>
               ) : null}

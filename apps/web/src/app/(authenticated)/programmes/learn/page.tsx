@@ -29,7 +29,7 @@ export default async function LearnPage() {
         title={t("home.title")}
         subtitle={t("home.intro")}
         actions={
-          <Link href="/programmes/notes" className="btn" style={{ minHeight: 44 }}>
+          <Link href="/programmes/notes" className="btn" style={{ minHeight: 44 }} data-tour="learn-notes">
             {t("home.notes")}
           </Link>
         }

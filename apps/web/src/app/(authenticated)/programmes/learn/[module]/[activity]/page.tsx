@@ -315,7 +315,7 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         ) : null}
 
         {notStarted ? (
-          <section className="card" style={CARD}>
+          <section className="card" style={CARD} data-tour="learn-start">
             {row.activity.minutes ? <p style={{ margin: 0 }}>{t("activity.minutes", { minutes: row.activity.minutes })}</p> : null}
             <p style={{ margin: 0 }}>{t("page.startHelp")}</p>
             {openForm(t("page.start"))}

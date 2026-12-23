@@ -120,7 +120,9 @@ async function build() {
   const page = await browser.newPage({ viewport: { width: 673, height: 1000 } });
   await page.emulateMedia({ media: "print" });
   const report = [];
-  for (const g of GUIDES) {
+  // Name parts, to build some guides only: node docs/user-guides/build.mjs Quick
+  const only = process.argv.slice(2);
+  for (const g of GUIDES.filter((g) => !only.length || only.some((o) => g.file.includes(o)))) {
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(g.title)}</title><style>${faces}\n${CSS}</style></head><body>${g.render({ md, shots, esc })}</body></html>`;
     check(g.file, html, secrets);
     const src = join(HTML, g.file.replace(/\.pdf$/, ".html"));
@@ -162,12 +164,12 @@ function readSecrets() {
     if (typeof v === "string" && /pass|email|secret|code|mentorship|observation|admin/i.test(k) && v.length >= 6) out.push(v);
   };
   // Both local copies: the owner's and the stakeholders'.
-  for (const root of ["D:/GML/lx/uat", "D:/GML/lx/stake"]) {
-    for (const f of ["state/accounts.json", "state/lx-accounts.json", "remote/tester-accounts.json"]) {
+  for (const root of ["D:/GML/lx/uat", "D:/GML/lx/stake", "D:/GML/ascend/uat"]) {
+    for (const f of ["state/accounts.json", "state/lx-accounts.json", "state/ascend-accounts.json", "remote/tester-accounts.json"]) {
       if (existsSync(`${root}/${f}`)) walk(JSON.parse(readFileSync(`${root}/${f}`, "utf8")));
     }
     if (existsSync(`${root}/remote/access-codes.json`)) out.push(...Object.values(JSON.parse(readFileSync(`${root}/remote/access-codes.json`, "utf8"))));
-    if (existsSync(`${root}/state/.env`)) out.push(...[...readFileSync(`${root}/state/.env`, "utf8").matchAll(/^(?:GATE_PASSWORD_\w+|SUPABASE_SERVICE_ROLE_KEY)=['"]?(.+?)['"]?\s*$/gm)].map((m) => m[1]));
+    if (existsSync(`${root}/state/.env`)) out.push(...[...readFileSync(`${root}/state/.env`, "utf8").matchAll(/^(?:GATE_PASSWORD_\w+|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY)=['"]?(.+?)['"]?\s*$/gm)].map((m) => m[1]));
   }
   return out.filter((s) => s.length >= 8);
 }

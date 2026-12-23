@@ -1460,4 +1460,35 @@ export const STAFF_TOURS: readonly TourDef[] = [
       },
     ],
   },
+  // ---------------- The workbook as a trainer reads it (spec 174) ----------------
+  {
+    id: "cohort-workbook",
+    route: "/programmes/cohort-workbook",
+    steps: [
+      {
+        target: "h1",
+        en: ["Workbook for trainers", "Read the published activities your cohorts have been given. No participant work is shown."],
+        hi: ["प्रशिक्षकों के लिए कार्यपुस्तिका", "आपके समूहों को दी गई प्रकाशित गतिविधियाँ पढ़ें। किसी प्रतिभागी का काम नहीं दिखता।"],
+        bo: ["སྦྱོང་སྟོན་པའི་ལས་དེབ།", "ཁྱེད་ཀྱི་ཚོགས་པར་སྤྲད་པའི་འགྲེམས་སྤེལ་བྱས་པའི་བྱེད་སྒོ་ཀློག མཉམ་ཞུགས་པའི་ལས་ཀ་མི་སྟོན།"],
+      },
+      {
+        target: "[data-tour='trainer-cohort']",
+        en: ["Your cohorts", "Activities are listed under each cohort. Choose one to read it."],
+        hi: ["आपके समूह", "हर समूह के नीचे उसकी गतिविधियाँ हैं। पढ़ने के लिए एक चुनें।"],
+        bo: ["ཁྱེད་ཀྱི་ཚོགས་པ།", "ཚོགས་པ་རེའི་འོག་ཏུ་བྱེད་སྒོ་ཡོད། ཀློག་པར་གཅིག་འདེམས།"],
+      },
+      {
+        target: "[data-preview]",
+        en: ["As a participant sees it", "Move through the parts. Nothing you press here is saved."],
+        hi: ["प्रतिभागी को जैसा दिखता है", "हिस्सों में आगे-पीछे जाएँ। यहाँ दबाया हुआ कुछ भी सहेजा नहीं जाता।"],
+        bo: ["མཉམ་ཞུགས་པར་ཇི་ལྟར་མངོན་པ།", "ཆ་ཤས་བརྒྱུད་དེ་འགྲོ། འདིར་མནན་པ་གང་ཡང་མི་ཉར།"],
+      },
+      {
+        target: "[data-tour='trainer-back']",
+        en: ["Back to the list", "Return to your cohorts and their activities."],
+        hi: ["सूची पर वापस", "अपने समूहों और उनकी गतिविधियों पर लौटें।"],
+        bo: ["ཐོ་ལ་ཕྱིར་ལོག", "ཁྱེད་ཀྱི་ཚོགས་པ་དང་བྱེད་སྒོར་ལོག"],
+      },
+    ],
+  },
 ];

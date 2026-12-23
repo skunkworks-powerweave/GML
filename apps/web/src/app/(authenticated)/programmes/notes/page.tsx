@@ -77,7 +77,7 @@ export default async function NotesPage() {
           {home.enrolments.length > 1 ? <span style={{ fontSize: 12, color: "var(--ink-3)" }}> ({g.cohortLabel})</span> : null}
         </h3>
         {at && mode ? (
-          <Link href={activityHref(at.module.code, at.activity.code, g.enrolmentId)} style={TAP}>
+          <Link href={activityHref(at.module.code, at.activity.code, g.enrolmentId)} style={TAP} data-tour="notes-open">
             {t("notes.open")}
           </Link>
         ) : null}
@@ -97,7 +97,7 @@ export default async function NotesPage() {
           />
         ))}
         {g.copies.length ? (
-          <section style={{ display: "grid", gap: 10 }}>
+          <section style={{ display: "grid", gap: 10 }} data-tour="notes-copies">
             <h4 style={{ margin: 0, fontSize: 14 }}>{t("notes.savedCopies")}</h4>
             <p style={{ margin: 0, fontSize: 13, color: "var(--ink-3)" }}>{t("notes.savedCopyHelp")}</p>
             {g.copies.map((c) => (
@@ -141,7 +141,7 @@ export default async function NotesPage() {
       <div className="page-body" style={{ display: "grid", gap: 16, maxWidth: 760 }}>
         {ordered.length === 0 ? <EmptyState title={t("notes.empty")} /> : null}
         {ordered.map((s) => (
-          <section key={code(s) + (s.items[0]?.enrolmentId ?? "")} style={{ display: "grid", gap: 10 }}>
+          <section key={code(s) + (s.items[0]?.enrolmentId ?? "")} style={{ display: "grid", gap: 10 }} data-tour="notes-module">
             <h2 style={{ margin: 0, fontSize: 17 }}>{s.module ? contentText(locale, s.module.reviewed).say(s.module.title) : t("notes.other")}</h2>
             {s.items.map(item)}
           </section>

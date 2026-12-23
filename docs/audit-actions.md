@@ -541,6 +541,41 @@ The one action of its own is the revoke at `/admin/certifications/[id]/revoke` (
 | `ascend_participants.bulk_import` | An ASCEND participants CSV was imported (school, zone, district, State and login may be named, and the designation is free text; the place is filled in from the most specific one given). `entity_type` `ascend-participants` | `inserted`, `updated`, `skipped`, `updates` (field names changed per updated row, never values), `updatesTruncated` (only past 200 updates) |
 | `ascend_participants.bulk_export` | The ASCEND participants CSV was downloaded. `entity_type` `ascend-participants` | `rowCount`, `filename`, `truncated` |
 
+## workbook.* — the ASCEND workbook (spec 174)
+
+Written in the same transaction as the change (`lib/workbook/curriculum.ts`, `media.ts`, `publish.ts`,
+`release.ts`), except the export row. `user_id` is the programme admin or super admin who acted;
+`entity_id` is the row changed. No row holds a participant's answer, note, saved copy, draft or
+reviewer's words, and a participant's own starting, saving, noting and moving write none. A submission is
+`assignment.submitted`.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `workbook.module_created` | A module is added (`workbook_module`) | none |
+| `workbook.module_updated` | A module's code, wording or cycle phase changes (`workbook_module`) | none |
+| `workbook.module_corrected` | The wording of a module is corrected (`workbook_module`) | `old` (the module's previous title and outcomes: curriculum text) |
+| `workbook.modules_reordered` | Modules are put in a new order (`programme`) | `moduleIds` |
+| `workbook.module_archived` / `workbook.module_unarchived` | A module is archived or restored (`workbook_module`) | none |
+| `workbook.activity_created` | An activity is added (`workbook_activity`) | `moduleId` |
+| `workbook.activity_updated` | An activity's settings change (`workbook_activity`) | none |
+| `workbook.activities_reordered` | A module's activities are put in a new order (`workbook_module`) | `activityIds` |
+| `workbook.activity_archived` / `workbook.activity_unarchived` | An activity is archived or restored (`workbook_activity`) | none |
+| `workbook.draft_saved` | A draft version is saved (`workbook_activity_version`) | `activityId`, `versionNo` |
+| `workbook.version_published` | A draft is published (`workbook_activity_version`) | `activityId`, `versionNo`, `media` (count) |
+| `workbook.media_added` | A rights record is added (`learning_media`) | `kind`, `videoSubmissionId` or `fileId` |
+| `workbook.media_rights_approved` | Rights are approved, or an approved record is changed (`learning_media`) | `kind`, `changed` (field names only) |
+| `workbook.media_offline_changed` | Keeping it on phones is allowed or stopped (`learning_media`) | `offlineAllowed` |
+| `workbook.media_withdrawn` | Use of an item is stopped (`learning_media`); the reason stays on the record | `kind` |
+| `workbook.media_captions_changed` | Captions are saved or removed (`learning_media`) | `language`, `cues` (count) |
+| `workbook.media_chapters_changed` | Chapters are saved (`learning_media`) | `chapters` (count) |
+| `workbook.media_transcript_changed` | A transcript is saved (`learning_media`) | `language` |
+| `workbook.released` | An activity is released to a cohort (`workbook_release`) | `activityId`, `cohortId`, `versionId`, `versionNo`, `required`, `donePolicy`, `opensAt`, `dueOn`, `people` (count), `reason` (the administrator's words, for a cohort under way) |
+| `workbook.release_updated` | A release's settings change (`workbook_release`) | `activityId`, `cohortId`, `people` (count), the new value of each changed setting, `reason` (the administrator's words) |
+| `workbook.release_version_changed` | A cohort is moved to a newer version (`workbook_release`) | `activityId`, `cohortId`, `fromVersionId`, `versionId`, `versionNo`, `notStarted`, `started`, `submitted` (counts) |
+| `workbook.release_stopped` / `workbook.release_reopened` | A release is stopped or opened again (`workbook_release`) | `activityId`, `cohortId` |
+| `workbook.exempted` / `workbook.exemption_removed` | One person is exempted from one activity, or that is undone (`workbook_progress`) | `enrolmentId`, `activityId`, `releaseId`; never the reason, which stays on the row |
+| `workbook.progress_export` | The progress CSV is downloaded (`workbook_progress_export`); refused if this row cannot be written | `rows`, `filters` (the cohort, module, district and zone applied) |
+
 ## Deferred prefixes (reserved but not yet wired)
 
 These prefixes have docs / specs but no live `recordAudit` call sites

@@ -39,7 +39,7 @@ export default async function TrainerWorkbookPage({ searchParams }: Props) {
       <div>
         <PageHeader
           eyebrow={
-            <Link href={HERE} style={TAP}>
+            <Link href={HERE} style={TAP} data-tour="trainer-back">
               {t("trainer.back")}
             </Link>
           }
@@ -62,7 +62,7 @@ export default async function TrainerWorkbookPage({ searchParams }: Props) {
       <div className="page-body" style={{ display: "grid", gap: 14 }}>
         {!list.length ? <p>{t("trainer.empty")}</p> : null}
         {cohorts.map(([cohortId, label]) => (
-          <section key={cohortId} className="card" style={{ padding: 14, display: "grid", gap: 6 }}>
+          <section key={cohortId} className="card" style={{ padding: 14, display: "grid", gap: 6 }} data-tour="trainer-cohort">
             <h2 style={{ margin: 0, fontSize: 15 }}>{label}</h2>
             <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
               {list
