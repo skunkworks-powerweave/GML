@@ -1,7 +1,9 @@
 // The picture or PDF of a workbook media record, for the phone app: the website's
 // route (api/workbook/file/[mediaId]) asked with the app's token. The same rule
 // for who may (lib/workbook/files.ts), the same record of each opening, and
-// nothing may keep the answer. The phone holds a picture in memory only.
+// nothing on the way may keep the answer. The phone holds a picture in memory,
+// or asks with `?keep=1` for one whose record lets it stay on the phone: a
+// document is never given a link that works without her token.
 
 import { NextResponse } from "next/server";
 import { db } from "@gml/db";
@@ -20,7 +22,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (limited) return limited;
 
   const { id } = await params;
-  const item = await openMediaFile(db, { id: gate.session.user.id, role: gate.session.user.role }, id);
+  const keeping = new URL(request.url).searchParams.has("keep");
+  const item = await openMediaFile(db, { id: gate.session.user.id, role: gate.session.user.role }, id, { keeping });
   if (item.status !== 200) return appError(CODE[item.status]!, item.status);
   return new NextResponse(item.body, {
     status: 200,

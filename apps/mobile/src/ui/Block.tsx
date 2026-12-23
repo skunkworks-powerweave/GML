@@ -9,7 +9,9 @@ import { fieldsOf, MAX_ANSWER_CHARS, tableRows, type Activity, type Block, type 
 import { blockOfCopy, pickOf, siteOf, verdict } from "../core/blocks";
 import type { Copy, Place, Value } from "../core/store";
 import type { Open } from "../native/app";
+import { uriOf } from "../native/files";
 import { Button, Card, colors, Field, H, P, Row, Tick } from "./kit";
+import { Download } from "./parts";
 import { Video } from "./Video";
 import type { App } from "./useApp";
 
@@ -224,12 +226,18 @@ function LinkOut({ kit, block: b }: { kit: Kit; block: Of<"link"> }) {
   );
 }
 
-/** A picture, while she is connected: held in memory, never written to the phone. */
+/**
+ * A picture: from the phone when she keeps it (only one that may be kept), else
+ * while she is connected, held in memory and never written to the phone.
+ */
 function Picture({ kit, block: b }: { kit: Kit; block: Of<"image"> }) {
   const { app, open, media } = kit;
   const { t, say } = tools(kit);
   const medium = media.find((m) => m.id === b.mediaId);
-  const wanted = app.online && Boolean(medium?.available);
+  const file = open.downloads.ready(b.mediaId);
+  const kept = file && !app.lock ? uriOf(open.account.user.id, file) : null;
+  const info = open.account.store.media().find((m) => m.id === b.mediaId);
+  const wanted = !kept && app.online && Boolean(medium?.available);
   /** undefined: not here yet; null: it did not come. */
   const [uri, setUri] = useState<string | null>();
   const [ratio, setRatio] = useState(4 / 3);
@@ -249,11 +257,12 @@ function Picture({ kit, block: b }: { kit: Kit; block: Of<"image"> }) {
       </View>
     );
   }
+  const shown = kept ?? (app.online ? uri : null);
   return (
     <View style={{ gap: 8 }}>
-      {app.online && uri ? (
+      {shown ? (
         <Image
-          source={{ uri }}
+          source={{ uri: shown }}
           accessible
           accessibilityRole="image"
           accessibilityLabel={alt}
@@ -264,8 +273,9 @@ function Picture({ kit, block: b }: { kit: Kit; block: Of<"image"> }) {
       ) : (
         <P>{alt}</P>
       )}
-      {app.online && uri === null ? <P soft>{t("block.pictureFailed")}</P> : null}
-      <P soft>{t("block.online")}</P>
+      {wanted && uri === null ? <P soft>{t("block.pictureFailed")}</P> : null}
+      {kept ? null : <P soft>{t("block.online")}</P>}
+      {info?.download || file ? <Download app={app} open={open} mediaId={b.mediaId} /> : null}
       {b.caption ? <P>{say(b.caption)}</P> : null}
       {medium.attribution ? <P soft>{medium.attribution}</P> : null}
     </View>

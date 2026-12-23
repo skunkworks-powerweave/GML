@@ -71,18 +71,46 @@ export function stepOf(store: Store, p: Place, steps: readonly string[], chosen:
 
 type Module = NonNullable<Enrolment["workbook"]>["modules"][number];
 
-/** What her downloaded videos take, for each module that has one (plan F9). A video of two counts for the first. */
+/** Her modules with the media their activities name, each once, in the order she has them. A module without any is left out. */
+export function moduleMedia(store: Store): { id: string; title: Module["title"]; reviewed: Module["reviewed"]; media: string[] }[] {
+  const records = new Map(store.activities().map((a) => [`${a.enrolmentId}/${a.id}`, a]));
+  return store.enrolments().flatMap((e) =>
+    (e.workbook?.modules ?? []).flatMap((m) => {
+      const media = [...new Set(m.activities.flatMap((a) => records.get(`${e.id}/${a}`)?.version?.media ?? []))];
+      return media.length ? [{ id: `${e.id}/${m.id}`, title: m.title, reviewed: m.reviewed, media }] : [];
+    }),
+  );
+}
+
+/** What her downloads take, for each module that has one (plan F9). A file of two counts for the first. */
 export function spaceByModule(store: Store): { id: string; title: Module["title"]; reviewed: Module["reviewed"]; bytes: number }[] {
-  const activities = store.activities();
-  const modules = store.enrolments().flatMap((e) => (e.workbook?.modules ?? []).map((m) => ({ ...m, key: `${e.id}/${m.id}`, has: new Set(m.activities.map((a) => `${e.id}/${a}`)) })));
+  const modules = moduleMedia(store);
   const used = new Map<string, number>();
   for (const f of store.files()) {
     if (!f.done) continue;
-    const of = new Set(activities.filter((a) => a.version?.media.includes(f.mediaId)).map((a) => `${a.enrolmentId}/${a.id}`));
-    const unit = modules.find((m) => [...of].some((a) => m.has.has(a)));
-    if (unit) used.set(unit.key, (used.get(unit.key) ?? 0) + f.bytes);
+    const unit = modules.find((m) => m.media.includes(f.mediaId));
+    if (unit) used.set(unit.id, (used.get(unit.id) ?? 0) + f.bytes);
   }
-  return modules.flatMap((m) => (used.has(m.key) ? [{ id: m.key, title: m.title, reviewed: m.reviewed, bytes: used.get(m.key)! }] : []));
+  return modules.flatMap((m) => (used.has(m.id) ? [{ id: m.id, title: m.title, reviewed: m.reviewed, bytes: used.get(m.id)! }] : []));
+}
+
+/**
+ * How much of an activity is on the phone: nothing yet, a part, or all of it (its words and every video and picture).
+ * `has`: the file of a medium is here. A reading that may not be kept is never written down, so it is a part that is not,
+ * and so is a PDF.
+ */
+export function onPhone(store: Store, p: Place, has: (mediaId: string) => boolean): "none" | "part" | "all" {
+  const content = store.content(p);
+  if (!content) return "none";
+  const lacks = content.definition.parts
+    .flatMap((part) => part.blocks)
+    .some((b) => {
+      if (b.type !== "video" && b.type !== "image" && b.type !== "reading" && b.type !== "file") return false;
+      const medium = content.media.find((m) => m.id === b.mediaId);
+      if (!medium?.available) return false;
+      return b.type === "file" || (b.type === "reading" ? !medium.offlineAllowed : !has(medium.id));
+    });
+  return lacks ? "part" : "all";
 }
 
 /** Start: where she begins is what tells the server. */

@@ -21,3 +21,16 @@ export const downloadResponse = z
   })
   .strict();
 export type DownloadResponse = z.infer<typeof downloadResponse>;
+
+// GET /api/app/v1/media/{id}/play: a video to watch with a network, also one that
+// may not be kept. The refusals above without offline_not_allowed; 409 not_ready
+// when there is nothing to play yet.
+export const playResponse = z
+  .object({
+    /** The whole playlist, renditions included: the player asks GML nothing more, so it needs no token. */
+    url: z.string().startsWith("data:application/vnd.apple.mpegurl;base64,"),
+    /** Until then the addresses in it work. */
+    expiresAt: iso,
+  })
+  .strict();
+export type PlayResponse = z.infer<typeof playResponse>;

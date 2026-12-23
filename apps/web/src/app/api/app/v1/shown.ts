@@ -2,16 +2,18 @@
 // in lib/workbook/access.ts; here it is only gathered the way a phone keeps it.
 
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like } from "drizzle-orm";
 import { db } from "@gml/db";
 import { assignmentSubmissionFiles, cohorts, files, learningMedia, programmeEnrolments, programmes, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
 import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
 import { appError } from "@/lib/api-guards";
+import { workbookVideoAccess } from "@/lib/authz";
 import { appOfflineDays } from "@/lib/env";
 import { modeOf, myEnrolmentIds, participantWork, type Mode } from "@/lib/workbook/access";
 import { sha256 } from "@/lib/workbook/curriculum";
 import { attemptFiles, type Upload } from "@/lib/workbook/files";
 import { myNotes } from "@/lib/workbook/notes";
+import { BUCKETS } from "@/lib/video/storage";
 import { workbookHome } from "@/lib/workbook/state";
 import type { Db } from "@/lib/visibility";
 
@@ -86,6 +88,50 @@ export const offlineCopies = (tx: Db, mediaIds: string[]) =>
     .from(learningMedia)
     .innerJoin(files, and(eq(files.id, learningMedia.offlineFileId), eq(files.kind, "video_offline"), eq(files.status, "stored"), isNull(files.deletedAt)))
     .where(and(inArray(learningMedia.id, mediaIds), eq(learningMedia.rightsStatus, "approved"), eq(learningMedia.offlineAllowed, true)));
+
+/**
+ * The pictures a phone may keep of these media: the record says so, and the stored file is a picture with its size and
+ * checksum. A PDF is opened on the website only.
+ */
+export const keptPictures = (tx: Db, mediaIds: string[]) =>
+  tx
+    .select({ id: learningMedia.id, bytes: files.sizeBytes, sha256: files.checksumSha256 })
+    .from(learningMedia)
+    .innerJoin(
+      files,
+      and(
+        eq(files.id, learningMedia.fileId),
+        eq(files.status, "stored"),
+        isNull(files.deletedAt),
+        inArray(files.bucket, [BUCKETS.documents, BUCKETS.pdfs]),
+        like(files.mimeType, "image/%"),
+        isNotNull(files.sizeBytes),
+        isNotNull(files.checksumSha256),
+      ),
+    )
+    .where(and(inArray(learningMedia.id, mediaIds), eq(learningMedia.kind, "file"), eq(learningMedia.rightsStatus, "approved"), eq(learningMedia.offlineAllowed, true)));
+
+/**
+ * The video behind a media id of what she may read now, or the refusal, in the order of api-contracts/app/media.ts.
+ * `keeping`: to keep it, so what is online only is refused too.
+ */
+export async function videoOf(tx: Db, userId: string, mediaId: string, keeping: boolean): Promise<string | Response> {
+  const versions = (await shownWork(tx, userId)).filter((s) => s.mode !== "own").map((s) => s.work.versionId);
+  const [media] = versions.length
+    ? await tx
+        .select({ rights: learningMedia.rightsStatus, offlineAllowed: learningMedia.offlineAllowed, videoId: learningMedia.videoSubmissionId })
+        .from(learningMedia)
+        .innerJoin(workbookVersionMedia, eq(workbookVersionMedia.mediaId, learningMedia.id))
+        .where(and(eq(learningMedia.id, mediaId), eq(learningMedia.kind, "video"), inArray(workbookVersionMedia.versionId, versions)))
+        .limit(1)
+    : [];
+  if (!media?.videoId) return appError("not_found", 404);
+  if (media.rights !== "approved") return appError(media.rights === "withdrawn" ? "withdrawn" : "not_approved", 403);
+  if (keeping && !media.offlineAllowed) return appError("offline_not_allowed", 403);
+  // The rule that plays it on the website has the last word: a video no longer fit to be material is nobody's.
+  if (!(await workbookVideoAccess(tx, userId, media.videoId))) return appError("not_found", 404);
+  return media.videoId;
+}
 
 // ── what bootstrap and the sync both say ────────────────────────────────────
 
@@ -166,7 +212,8 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
 
   const readable = new Set(shown.filter((s) => s.mode !== "own").map((s) => s.work.versionId));
   const media = new Map([...facts].flatMap(([versionId, v]) => (readable.has(versionId) ? v.media.map((m) => [m.id, m] as const) : [])));
-  const copies = new Map((await offlineCopies(tx, [...media.keys()])).map((c) => [c.id, { bytes: c.bytes!, sha256: c.sha256! }]));
+  const ids = [...media.keys()];
+  const copies = new Map([...(await offlineCopies(tx, ids)), ...(await keptPictures(tx, ids))].map((c) => [c.id, { bytes: c.bytes!, sha256: c.sha256! }]));
 
   return {
     enrolments: enrolments.map((e) => {

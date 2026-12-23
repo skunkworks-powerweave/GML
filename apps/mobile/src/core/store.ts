@@ -467,7 +467,8 @@ export class Store {
     const version = this.versionFor(p);
     if (!version) return null;
     const { hash } = this.activity(p)!.version!;
-    const rows = this.contents().filter((r) => r.version_id === version);
+    // Only this one is read: a list of activities asks for each.
+    const rows = this.db.all<{ hash: string; json: string }>("SELECT hash, json FROM content_versions WHERE version_id = ?", version);
     const row = rows.find((r) => r.hash === hash) ?? rows[0];
     return row ? (JSON.parse(row.json) as VersionResponse) : null;
   }
@@ -514,7 +515,7 @@ export class Store {
 
   files(): MediaFile[] {
     return this.db
-      .all<{ media_id: string; bytes: number; sha256: string; done: number; paused: number; error: string | null }>("SELECT * FROM media_files ORDER BY media_id")
+      .all<{ media_id: string; bytes: number; sha256: string; done: number; paused: number; error: string | null }>("SELECT * FROM media_files ORDER BY rowid" /* the order she asked for them */)
       .map((r) => ({ mediaId: r.media_id, bytes: r.bytes, sha256: r.sha256, done: r.done === 1, paused: r.paused === 1, error: r.error }));
   }
   file = (mediaId: string) => this.files().find((f) => f.mediaId === mediaId);

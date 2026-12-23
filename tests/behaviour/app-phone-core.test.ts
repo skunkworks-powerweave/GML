@@ -14,7 +14,7 @@ import { EDIT_DELAY_MS, Runner } from "../../apps/mobile/src/core/runner.ts";
 import { contact, locked, tick, until, type Moment } from "../../apps/mobile/src/core/offline.ts";
 import { migrate, MIGRATIONS, UpgradeError } from "../../apps/mobile/src/core/sql.ts";
 import { forKeeping, MAX_CHANGES, Store } from "../../apps/mobile/src/core/store.ts";
-import { changeFirst, may, notReceived, serverUrl, spaceByModule, start, statusOf, stepOf, when } from "../../apps/mobile/src/core/words.ts";
+import { changeFirst, may, moduleMedia, notReceived, onPhone, serverUrl, spaceByModule, start, statusOf, stepOf, when } from "../../apps/mobile/src/core/words.ts";
 import { LOCALES, translator } from "../../apps/mobile/src/i18n/index.ts";
 import bo from "../../apps/mobile/src/i18n/bo.json";
 import en from "../../apps/mobile/src/i18n/en.json";
@@ -873,4 +873,292 @@ test("rights ended, online only, not ready yet, a newer file, and leaving the ac
   out = downloads({ piece: () => (out.d.stop(), null) });
   await out.d.start("m1");
   assert.equal(out.disk.size, 0, "nothing is written after she left");
+});
+
+// ── a whole module ────────────────────────────────────────────────────────
+
+type Item = { id: string; kind?: "video" | "file"; bytes: Buffer; served?: Buffer; allowed?: boolean; ready?: boolean };
+const bytesOf = (n: number, size = PIECE_BYTES + 10) => Buffer.alloc(size, n);
+const item = (id: string, n: number, over: Partial<Item> = {}): Item => ({ id, bytes: bytesOf(n), ...over });
+const picture = (id: string, n: number) => item(id, n, { kind: "file", bytes: bytesOf(n, 700) });
+
+/**
+ * Several things to keep. `at` is told each question to the network before it is answered: it may stop the app or take
+ * something away, and may answer for the network. The disk and the database outlive the app.
+ */
+function shelf(items: Item[], at: (n: number, what: string) => "cut" | "ended" | "refused" | "busy" | void = () => {}) {
+  const disk = new Map<string, Buffer>();
+  const room = { free: () => 10 * RESERVE_BYTES };
+  const files: Files = {
+    free: () => room.free(),
+    size: (name) => disk.get(name)?.length ?? 0,
+    append(name, b) {
+      disk.set(name, Buffer.concat([disk.get(name) ?? Buffer.alloc(0), b]));
+      assert.ok(room.free() >= RESERVE_BYTES, "a download never takes the room kept for her writing");
+    },
+    sha256: async (name) => sha(disk.get(name)!),
+    rename: (from, to) => void (disk.set(to, disk.get(from)!), disk.delete(from)),
+    remove: (name) => void disk.delete(name),
+  };
+  const { s } = store({
+    media: items.map((i) => ({ id: i.id, kind: i.kind ?? "video", offlineAllowed: i.allowed !== false, download: i.allowed === false || i.ready === false ? null : { bytes: i.bytes.length, sha256: sha(i.bytes) } })),
+  });
+  const asked: string[] = [];
+  let n = 0;
+  let waiting = 0;
+  let most = 0;
+  const ask = async <T>(what: string, answer: (happens: string | void) => T): Promise<T> => {
+    asked.push(what);
+    most = Math.max(most, ++waiting);
+    await new Promise((r) => setImmediate(r));
+    const happens = at(++n, what);
+    waiting--;
+    return answer(happens);
+  };
+  const of = (id: string) => items.find((i) => i.id === id)!;
+  const refusal = (happens: string | void): Reply | null =>
+    happens === "cut" ? { status: 0, body: null } : happens === "refused" ? { status: 403, body: { error: "offline_not_allowed" } } : happens === "busy" ? { status: 503, body: { error: "unavailable" } } : null;
+  const api = {
+    call: (_m: string, path: string) =>
+      ask<Reply>(path, (happens) => {
+        const i = of(path.split("/")[1]!);
+        return refusal(happens) ?? { status: 200, body: { url: `https://files.invalid/${i.id}`, expiresAt: "", bytes: i.bytes.length, sha256: sha(i.bytes) } };
+      }),
+    bytes: (path: string) =>
+      ask<Reply>(path, (happens) => {
+        const i = of(path.split("/")[1]!);
+        return refusal(happens) ?? { status: 200, body: new Uint8Array(i.served ?? i.bytes) };
+      }),
+  } as unknown as Api;
+  const fetchRange = (url: string, from: number, to: number) =>
+    ask(`${url} ${from}`, (happens) => {
+      const i = of(url.split("/").at(-1)!);
+      if (happens === "cut") throw new Error("cut");
+      return happens === "ended" ? { status: 400, bytes: new Uint8Array() } : { status: 206, bytes: (i.served ?? i.bytes).subarray(from, to + 1) };
+    });
+  const app = () => new Downloads(s, api, files, fetchRange, async () => true);
+  const ids = items.map((i) => i.id);
+  /** Each one there, byte for byte, and no half file beside it. */
+  const whole = (...which: string[]) => {
+    for (const id of which) {
+      const name = `${id}.${of(id).kind === "file" ? "img" : "mp4"}`;
+      assert.ok(disk.get(name)?.equals(of(id).bytes), `${id} is whole`);
+      assert.ok(!disk.has(`${id}.part`), `${id} has no half file`);
+    }
+  };
+  return { d: app(), again: app, s, disk, files, room, asked, ids, whole, most: () => most };
+}
+const statesOf = (d: Downloads, ids: string[]) => ids.map((id) => d.state(id).is);
+
+test("a whole module: the size of what is missing first, then one after the other; what may not be kept is neither counted nor asked for", async () => {
+  const k = shelf([item("v1", 1), item("no", 2, { allowed: false }), item("v2", 3), picture("p1", 4), item("later", 5, { ready: false })]);
+  assert.deepEqual(k.d.missing(k.ids), { ids: ["v1", "v2", "p1"], bytes: 2 * (PIECE_BYTES + 10) + 700 });
+  const run = k.d.all(k.ids);
+  assert.deepEqual(statesOf(k.d, ["v1", "v2", "p1"]), ["downloading", "queued", "queued"]);
+  assert.equal(k.d.waiting(k.ids), true);
+  k.s.putFile({ mediaId: "later", bytes: 1, sha256: "x", done: false, paused: false, error: null });
+  assert.equal(k.d.waiting(["later", "no"]), false, "what the server does not give now is not waited for");
+  k.s.dropFile("later");
+  await run;
+  assert.deepEqual(statesOf(k.d, k.ids), ["done", "none", "done", "done", "none"]);
+  k.whole("v1", "v2", "p1");
+  assert.equal(k.most(), 1);
+  assert.deepEqual(k.asked, ["media/v1/download", "https://files.invalid/v1 0", `https://files.invalid/v1 ${PIECE_BYTES}`, "media/v2/download", "https://files.invalid/v2 0", `https://files.invalid/v2 ${PIECE_BYTES}`, "media/p1/file?keep=1"], "in the order of the module");
+  assert.ok(!k.asked.some((a) => a.includes("/no") || a.includes("later")));
+  assert.deepEqual(k.d.missing(k.ids), { ids: [], bytes: 0 });
+  assert.equal(k.d.ready("p1"), "p1.img");
+  k.d.remove("p1");
+  assert.ok(!k.disk.has("p1.img"));
+});
+
+test("stop, and go on from where it was", async () => {
+  let k: ReturnType<typeof shelf>;
+  let stop = true;
+  k = shelf([item("v1", 1), item("v2", 2), item("v3", 3)], (_n, what) => {
+    if (stop && what === `https://files.invalid/v2 ${PIECE_BYTES}`) ((stop = false), k.d.halt(k.ids));
+  });
+  await k.d.all(k.ids);
+  assert.deepEqual(statesOf(k.d, k.ids), ["done", "paused", "paused"]);
+  assert.deepEqual(k.d.missing(k.ids), { ids: ["v2", "v3"], bytes: 10 + PIECE_BYTES + 10 });
+  await k.d.resume();
+  assert.deepEqual(statesOf(k.d, k.ids), ["done", "paused", "paused"], "what she stopped does not go on by itself");
+  await k.d.all(k.ids);
+  k.whole("v1", "v2", "v3");
+  assert.equal(k.asked.filter((a) => a === "https://files.invalid/v2 0").length, 1);
+});
+
+test("stopped and at once gone on, while the old answer is still on its way", async () => {
+  let k: ReturnType<typeof shelf>;
+  let gone: Promise<void> | undefined;
+  k = shelf([item("v1", 1), item("v2", 2)], (_n, what) => {
+    if (!gone && what === "https://files.invalid/v1 0") (k.d.halt(k.ids), (gone = k.d.all(k.ids)));
+  });
+  await k.d.all(k.ids);
+  await gone;
+  k.whole("v1", "v2");
+});
+
+test("the network cut at every step, and the app killed at every step: it goes on, and no file is wrong", async () => {
+  const things = () => [item("v1", 1), picture("p1", 2), item("v2", 3)];
+  const clean = shelf(things());
+  await clean.d.all(clean.ids);
+  const steps = clean.asked.length;
+  assert.equal(steps, 7);
+  for (let at = 1; at <= steps; at++) {
+    const cut = shelf(things(), (n) => (n === at ? "cut" : undefined));
+    await cut.d.all(cut.ids);
+    assert.equal(cut.ids.filter((id) => cut.d.state(id).is === "failed").length, 1, `cut at ${at}: one failed, the others went on`);
+    await cut.d.resume();
+    cut.whole("v1", "p1", "v2");
+
+    let k: ReturnType<typeof shelf>;
+    k = shelf(things(), (n) => void (n === at && k.d.stop()));
+    await k.d.all(k.ids);
+    await k.again().resume();
+    k.whole("v1", "p1", "v2");
+  }
+  // Killed between the last check and the note that it is done.
+  const k = shelf(things());
+  const rename = k.files.rename;
+  k.files.rename = (from, to) => {
+    rename(from, to);
+    k.files.rename = rename;
+    throw new Error("killed");
+  };
+  await k.d.all(k.ids);
+  await k.again().resume();
+  assert.deepEqual(statesOf(k.again(), k.ids), ["done", "done", "done"]);
+  k.whole("v1", "p1", "v2");
+});
+
+test("a wrong checksum fails that one alone; a link that has ended is asked for again", async () => {
+  const wrong = shelf([item("v1", 1), item("v2", 2, { served: bytesOf(9) }), { ...picture("p1", 3), served: bytesOf(8, 700) }, item("v3", 4)]);
+  await wrong.d.all(wrong.ids);
+  assert.deepEqual(statesOf(wrong.d, wrong.ids), ["done", "failed", "failed", "done"]);
+  assert.deepEqual([wrong.d.state("v2"), wrong.d.state("p1")], [{ is: "failed", error: "checksum" }, { is: "failed", error: "checksum" }]);
+  assert.deepEqual([...wrong.disk.keys()].sort(), ["v1.mp4", "v3.mp4"]);
+  assert.deepEqual(wrong.d.missing(wrong.ids).ids, ["v2", "p1"], "asked for again with the next go");
+
+  const ended = new Set<string>();
+  const k = shelf([item("v1", 1), item("v2", 2)], (_n, what) => (what.endsWith(` ${PIECE_BYTES}`) && !ended.has(what) ? (ended.add(what), "ended") : undefined));
+  await k.d.all(k.ids);
+  k.whole("v1", "v2");
+  assert.equal(k.asked.filter((a) => a.endsWith("/download")).length, 4);
+});
+
+test("a half file of an older version is not built upon", async () => {
+  const k = shelf([item("v1", 1)]);
+  k.s.putFile({ mediaId: "v1", bytes: PIECE_BYTES + 10, sha256: "0".repeat(64), done: false, paused: true, error: null });
+  k.disk.set("v1.part", bytesOf(9, 500));
+  assert.equal(k.d.missing(k.ids).bytes, PIECE_BYTES + 10);
+  await k.d.all(k.ids);
+  k.whole("v1");
+});
+
+test("a full disk stops the downloads, and nothing takes the room for her writing", async () => {
+  const k = shelf([item("v1", 1), item("v2", 2), item("v3", 3), picture("p1", 4)]);
+  const used = () => [...k.disk.values()].reduce((sum, b) => sum + b.length, 0);
+  let capacity = PIECE_BYTES + 10 + 750;
+  k.room.free = () => RESERVE_BYTES + capacity - used();
+  await k.d.all(["v1", "v2", "v3", "p1"]);
+  assert.deepEqual(statesOf(k.d, ["v1", "v2", "v3", "p1"]), ["done", "failed", "failed", "failed"], "the small one would fit: all the same, it stops");
+  assert.deepEqual(k.d.state("v3"), { is: "failed", error: "no_space" });
+  assert.ok(!k.asked.some((a) => a.includes("v2") || a.includes("v3") || a.includes("p1")));
+  await k.d.resume();
+  assert.equal(k.d.state("v2").is, "failed", "not tried again by itself");
+  capacity = 10 * PIECE_BYTES;
+  await k.d.all(k.ids);
+  k.whole("v1", "v2", "v3", "p1");
+
+  // It fills up while a file is half there: that piece stays, and it goes on from it.
+  const half = shelf([item("v1", 1)]);
+  let free = 10 * RESERVE_BYTES;
+  half.room.free = () => free;
+  const append = half.files.append;
+  half.files.append = (name, b) => {
+    append(name, b);
+    if (half.disk.get(name)!.length === PIECE_BYTES) free = RESERVE_BYTES;
+  };
+  await half.d.all(half.ids);
+  assert.deepEqual([half.d.state("v1"), half.disk.get("v1.part")!.length], [{ is: "failed", error: "no_space" }, PIECE_BYTES]);
+  free = 10 * RESERVE_BYTES;
+  await half.d.all(half.ids);
+  half.whole("v1");
+});
+
+test("asked twice at once, each is fetched once and one at a time", async () => {
+  const k = shelf([item("v1", 1), picture("p1", 2), item("v2", 3)]);
+  await Promise.all([k.d.all(k.ids), k.d.all(k.ids), k.d.resume(), k.d.start("v1")]);
+  k.whole("v1", "p1", "v2");
+  assert.equal(k.most(), 1);
+  assert.equal(k.asked.length, new Set(k.asked).size, "nothing asked for twice");
+});
+
+test("removed while it is fetched or while it waits; and what the server refuses goes, the rest goes on", async () => {
+  let k: ReturnType<typeof shelf>;
+  k = shelf([item("v1", 1), item("v2", 2), item("v3", 3), picture("p9", 5), item("v4", 4)], (_n, what) => {
+    if (what === "https://files.invalid/v1 0") k.d.remove("v3");
+    if (what === "https://files.invalid/v2 0") k.d.remove("v2");
+    if (what === "media/p9/file?keep=1") k.d.remove("p9");
+  });
+  await k.d.all(k.ids);
+  assert.deepEqual(statesOf(k.d, k.ids), ["done", "none", "none", "none", "done"]);
+  assert.deepEqual([...k.disk.keys()].sort(), ["v1.mp4", "v4.mp4"]);
+  assert.ok(!k.asked.some((a) => a.includes("v3")));
+
+  const left: ReturnType<typeof shelf> = shelf([picture("p1", 1)], () => void left.d.stop());
+  await left.d.all(left.ids);
+  assert.equal(left.disk.size, 0, "nothing is written after she left");
+
+  const no = shelf([item("v1", 1), picture("p1", 2), item("v2", 3)], (_n, what) => (what === "media/v1/download" || what.startsWith("media/p1/") ? "refused" : undefined));
+  await no.d.all(no.ids);
+  assert.deepEqual(statesOf(no.d, no.ids), ["none", "none", "done"]);
+  assert.deepEqual([...no.disk.keys()], ["v2.mp4"]);
+});
+
+test("a server that is busy for a moment: it goes on by itself", async () => {
+  let busy = true;
+  const k = shelf([item("v1", 1), picture("p1", 2)], () => (busy ? "busy" : undefined));
+  await k.d.all(k.ids);
+  assert.deepEqual([k.d.state("v1"), k.d.state("p1")], [{ is: "failed", error: "network" }, { is: "failed", error: "network" }]);
+  busy = false;
+  await k.d.resume();
+  k.whole("v1", "p1");
+});
+
+test("a private file comes whole, as bytes; a refusal comes as the server said it", async () => {
+  const net: Net = async (url) =>
+    url.endsWith("/ok")
+      ? { status: 200, text: async () => "", arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }
+      : { status: 404, text: async () => JSON.stringify({ error: "not_found" }) };
+  const api = new Api("http://app.test", net, { read: () => "refresh-1", keep: () => {} }, "access-1");
+  assert.deepEqual(await api.bytes("ok"), { status: 200, body: new Uint8Array([1, 2, 3]) });
+  assert.deepEqual(await api.bytes("no"), { status: 404, body: { error: "not_found" } });
+});
+
+test("how much of an activity is on the phone, and the media of each module", () => {
+  const medium = (id: string, kind: string, over: object = {}) => ({ id, kind, title: "t", attribution: null, available: true, licence: null, offlineAllowed: true, captions: null, chapters: null, transcript: null, ...over });
+  const blocks = [{ id: "v", type: "video", mediaId: "vid" }, { id: "i", type: "image", mediaId: "pic" }, reading("r", "art", "words")];
+  const activities = [activity({ version: { id: "v1", hash: "h1", media: ["vid", "pic", "art"] } })];
+  const unit = { id: "m1", code: "m1", title: { en: "Invented m1" }, reviewed: [], outcomes: [], counts: null, activities: ["a1", "gone"] };
+  const { s } = store({
+    activities,
+    enrolments: [{ id: "e1", programmeName: "Invented", cohortLabel: "A", status: "active", workbook: { current: true, next: null, added: [], modules: [unit, { ...unit, id: "m2", activities: [] }] } }] as never,
+    media: [media("vid", true), media("pic", true), media("art", true)],
+  });
+  assert.deepEqual(moduleMedia(s).map((m) => [m.title.en, m.media]), [["Invented m1", ["vid", "pic", "art"]]]);
+  const none = () => false;
+  assert.equal(onPhone(s, P, none), "none");
+  s.putContent(version({ definition: { parts: [{ id: "p", blocks }] }, media: [medium("vid", "video"), medium("pic", "file"), medium("art", "text")] }));
+  assert.equal(onPhone(s, P, none), "part");
+  assert.equal(onPhone(s, P, (id) => id === "vid"), "part");
+  assert.equal(onPhone(s, P, () => true), "all");
+
+  const online = store({ activities, media: [media("vid", true), media("art", false)] }).s;
+  online.putContent(version({ definition: { parts: [{ id: "p", blocks: [blocks[0], blocks[2]] }] }, media: [medium("vid", "video", { available: false }), medium("art", "text", { offlineAllowed: false })] }));
+  assert.equal(onPhone(online, P, () => true), "part", "a reading that may not be kept is not on the phone");
+
+  const pdf = store({ activities, media: [media("art", true)] }).s;
+  pdf.putContent(version({ definition: { parts: [{ id: "p", blocks: [{ id: "f", type: "file", mediaId: "doc" }] }] }, media: [medium("doc", "file")] }));
+  assert.equal(onPhone(pdf, P, () => true), "part", "a PDF opens on the website only");
 });

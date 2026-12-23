@@ -1,11 +1,11 @@
-// Downloads and sync: what is waiting, when GML was last heard from, and the videos.
+// Downloads and sync: what is waiting, when GML was last heard from, whole modules, and the videos.
 
 import { useState } from "react";
 import { Switch, View } from "react-native";
 import type { Text } from "@gml/shared/workbook";
-import { spaceByModule, when } from "../../core/words";
+import { moduleMedia, spaceByModule, when } from "../../core/words";
 import { Button, Card, H, P, Row, Screen } from "../../ui/kit";
-import { Banners, Download, megabytes, Unsent } from "../../ui/parts";
+import { Banners, Download, megabytes, Unsent, whyFailed } from "../../ui/parts";
 import { months, useApp } from "../../ui/useApp";
 
 export default function Downloads() {
@@ -24,6 +24,8 @@ export default function Downloads() {
   const titles = store.mediaTitles();
   const videos = store.media().filter((m) => m.kind === "video" && m.offlineAllowed);
   const used = store.files().reduce((sum, f) => sum + (f.done ? f.bytes : 0), 0);
+  const keepable = new Set(store.media().filter((m) => m.offlineAllowed && m.download).map((m) => m.id));
+  const modules = moduleMedia(store).filter((m) => m.media.some((id) => keepable.has(id)));
 
   return (
     <Screen onRefresh={() => void sync()} refreshing={busy}>
@@ -34,11 +36,36 @@ export default function Downloads() {
       <Button kind="primary" title={t(busy ? "sync.busy" : "sync.now")} disabled={busy || !app.online} onPress={() => void sync()} />
       <Unsent app={app} open={open} />
 
-      <H>{t("sync.videos")}</H>
       <Row>
         <Switch accessibilityLabel={t("sync.wifiOnly")} value={wifiOnly} onValueChange={(v) => (store.set("wifiOnly", v), void open.downloads.resume())} />
         <P>{t("sync.wifiOnly")}</P>
       </Row>
+
+      {modules.length ? <H>{t("sync.modules")}</H> : null}
+      {modules.map((m) => {
+        const title = app.say(m.title as Text, m.reviewed);
+        const { ids, bytes } = open.downloads.missing(m.media);
+        const failed = m.media.map((id) => open.downloads.state(id)).find((s) => s.is === "failed");
+        const get = t("download.module", { size: megabytes(bytes) });
+        return (
+          <Card key={m.id}>
+            <H small>{title}</H>
+            {failed?.is === "failed" ? <P bad>{t(whyFailed(failed.error))}</P> : null}
+            {open.downloads.waiting(m.media) ? (
+              <Row>
+                <P live>{t("sync.size", { size: megabytes(bytes) })}</P>
+                <Button title={t("download.stop")} label={`${t("download.stop")}: ${title}`} onPress={() => open.downloads.halt(m.media)} />
+              </Row>
+            ) : ids.length ? (
+              <Button kind="primary" title={get} label={`${get}: ${title}`} onPress={() => void open.downloads.all(m.media)} />
+            ) : (
+              <P soft>{t("download.moduleDone")}</P>
+            )}
+          </Card>
+        );
+      })}
+
+      <H>{t("sync.videos")}</H>
       {!videos.length ? <P soft>{t("sync.noVideos")}</P> : null}
       {videos.map((m) => {
         const title = titles.get(m.id);

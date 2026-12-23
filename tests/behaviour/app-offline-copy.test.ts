@@ -21,7 +21,7 @@ import { needsDatabase, connect } from "./_harness.js";
 import { definition, workbookWorld, type Person } from "./_workbook-world.js";
 import { startFakeStorage, type FakeStorage } from "./_storage.js";
 import { waitFor, withWorkerWorld } from "./_worker.js";
-import { makeOfflineCopy, queueOfflineCopies } from "../../apps/worker/src/transcode.ts";
+import { makeOfflineCopy, queueOfflineCopies, removeUnnamedCopies } from "../../apps/worker/src/transcode.ts";
 
 const tools = ["ffmpeg", "ffprobe"].every((bin) => spawnSync(bin, ["-version"]).status === 0);
 if (!tools && process.env.GML_REQUIRE_FFMPEG === "1") {
@@ -193,6 +193,8 @@ test("rights withdrawn while the copy is made: nothing is attached", { skip, tim
     assert.ok(await waitFor(async () => copies(v.id).length > 0, 90_000, 100), "it got as far as the upload");
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(settled, false, "it waits for the record, not for its own picture of it");
+    const early = await pg.query("SELECT status FROM files WHERE kind = 'video_offline' AND split_part(object_key, '/', 2) = $1", [v.id]);
+    assert.deepEqual(early.rows, [{ status: "uploading" }], "the object has its row already, so that a copy cut off here is found");
     await other.query("COMMIT");
     await run;
   } finally {
@@ -351,4 +353,180 @@ test("the picture of an activity for the phone: with her token, of her version o
   await pg.query("UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented' WHERE id = $1", [picture]);
   assert.deepEqual(await said(hers), [404, "not_found"], "withdrawn is final");
   assert.deepEqual((await opened()).rows.length, 1, "a refusal is no opening");
+});
+
+// ── to watch with a network ────────────────────────────────────────────────
+
+/** A library video as the transcoder leaves it for the website: a master playlist, two renditions and their segments. */
+async function transcoded(submission: string) {
+  const at = `hls/${submission}`;
+  const put = (name: string, body: string) => storage.put("videos-hls", `${at}/${name}`, Buffer.from(body), "application/vnd.apple.mpegurl");
+  put("master.m3u8", "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=426x240\nv0.m3u8\n\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480\nv1.m3u8\n");
+  for (const rung of ["v0", "v1"]) {
+    put(`${rung}.m3u8`, `#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\n${rung}_00000.ts\n#EXT-X-ENDLIST\n`);
+    put(`${rung}_00000.ts`, `invented ${rung}`);
+  }
+  await pg.query("UPDATE video_submissions SET hls_master_key = $2 WHERE id = $1", [submission, `${at}/master.m3u8`]);
+}
+const opened = (uri: string) => {
+  const found = /^data:application\/vnd\.apple\.mpegurl;base64,([A-Za-z0-9+/]+=*)$/.exec(uri);
+  assert.ok(found, uri.slice(0, 80));
+  return Buffer.from(found[1]!, "base64").toString("utf8");
+};
+const addresses = (playlist: string) => playlist.split("\n").filter((line) => line && !line.startsWith("#"));
+
+test("a video to watch with a network, also one that may not be kept: every playlist in one answer, nothing more asked of GML", { skip: needsDatabase() }, async () => {
+  const v = await video(null, { offline_allowed: false });
+  await transcoded(v.submission);
+  const w = await x.workbook("submit", { media: [v.id] });
+  const me = await x.person("play");
+  const elsewhere = await x.person("play-other", { cohortId: await x.newCohort("play-other") });
+  const token = (await p.signedIn(me.user)).accessToken;
+  const theirs = (await p.signedIn(elsewhere.user)).accessToken;
+
+  const answer = await phone.play(token, v.id);
+  assert.equal(answer.status, 200, answer.raw);
+  assert.equal(answer.headers.get("cache-control"), "private, no-store");
+  assert.ok(Date.parse(answer.body.expiresAt) > Date.now());
+  const master = opened(answer.body.url);
+  assert.match(master, /RESOLUTION=426x240\ndata:/);
+  const rungs = addresses(master).map(opened);
+  assert.equal(rungs.length, 2);
+  for (const [i, rung] of rungs.entries()) {
+    const [segment, ...rest] = addresses(rung);
+    assert.deepEqual(rest, []);
+    assert.match(segment!, /^http:\/\/127\.0\.0\.1:\d+\/storage\/v1\/object\/sign\/videos-hls\//, "from Storage, signed");
+    assert.equal(await (await fetch(segment!)).text(), `invented v${i}`);
+  }
+  for (const text of [master, ...rungs]) assert.ok(!text.includes("/api/") && !text.includes(token), "the player never needs her token");
+
+  const said = async (t: string | null = token, id = v.id) => {
+    const r = await phone.play(t, id);
+    return `${r.status} ${r.error}`;
+  };
+  assert.equal((await phone.download(token, v.id)).error, "offline_not_allowed", "it may be watched, not kept");
+  assert.equal(await said(theirs), "404 not_found", "another cohort");
+  assert.equal(await said(token, randomUUID()), "404 not_found");
+  assert.equal(await said(token, "not-an-id"), "404 not_found");
+  assert.equal(await said(null), "401 unauthenticated");
+
+  await pg.query("UPDATE video_submissions SET status = 'transcoding' WHERE id = $1", [v.submission]);
+  assert.equal(await said(), "409 not_ready");
+  await pg.query("UPDATE video_submissions SET status = 'ready' WHERE id = $1", [v.submission]);
+  await pg.query("UPDATE video_submissions SET hls_master_key = $2 WHERE id = $1", [v.submission, `hls/${v.submission}/gone.m3u8`]);
+  assert.equal(await said(), "409 not_ready", "no playlist in Storage");
+  await transcoded(v.submission);
+  await pg.query("UPDATE video_submissions SET source = 'whatsapp' WHERE id = $1", [v.submission]);
+  assert.equal(await said(), "404 not_found", "not a video that may be learning material");
+  await pg.query("UPDATE video_submissions SET source = 'direct' WHERE id = $1", [v.submission]);
+
+  await pg.query("UPDATE rate_limits SET count = 30 WHERE key = $1", [`app-play:${me.user}`]);
+  assert.equal(await said(), "429 rate_limited");
+  await pg.query("DELETE FROM rate_limits WHERE key = $1", [`app-play:${me.user}`]);
+
+  await pg.query("UPDATE learning_media SET rights_status = 'pending' WHERE id = $1", [v.id]);
+  assert.equal(await said(), "403 not_approved");
+  await pg.query("UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented' WHERE id = $1", [v.id]);
+  assert.equal(await said(), "403 withdrawn");
+});
+
+// ── a picture to keep ──────────────────────────────────────────────────────
+
+test("a picture that may be kept is named with its size and checksum, and handed out to keep only then", { skip: needsDatabase() }, async () => {
+  const bytes = Buffer.from("\x89PNG\r\n\x1a\n invented picture to keep", "latin1");
+  const media = async (mime: string, values: Record<string, unknown> = {}) => {
+    const key = `test/${x.t}/${randomUUID()}`;
+    storage.put("documents", key, bytes, mime);
+    const file = await x.f.row("files", { bucket: "documents", object_key: key, mime_type: mime, kind: "attachment", status: "stored", size_bytes: bytes.length, checksum_sha256: sha(bytes) });
+    return x.media({ kind: "file", file_id: file, title: `Kept ${x.t}`, ...values });
+  };
+  const picture = await media("image/png");
+  const sheet = await media("application/pdf", { offline_allowed: true });
+  const withPicture = definition();
+  withPicture.parts[0]!.blocks.push({ id: "picture", type: "image", mediaId: picture, alt: { en: "Invented picture" } } as never, { id: "sheet", type: "file", mediaId: sheet, title: { en: "Invented sheet" } } as never);
+  const activity = await x.activity("submit");
+  await x.release(activity, await x.version(activity, { definition: withPicture, media: [picture, sheet] }), "submit");
+  const her = await x.person("keeps");
+  const token = (await p.signedIn(her.user)).accessToken;
+  /** What the phone is told it may fetch of these two (the cohort has the other tests' media too). */
+  const named = async () => {
+    const all = new Map((await phone.bootstrap(token)).body.media.map((m) => [m.id, m.download]));
+    return { [picture]: all.get(picture), [sheet]: all.get(sheet) };
+  };
+  const keep = async (id: string) => {
+    const r = await phone.file(token, id, { query: "?keep=1" });
+    return r.status === 200 ? "200" : `${r.status} ${r.error}`;
+  };
+
+  assert.deepEqual(await named(), { [picture]: null, [sheet]: null }, "not to be kept unless the record says so, and never a PDF");
+  assert.equal(await keep(picture), "404 not_found");
+  assert.equal((await phone.file(token, picture)).status, 200, "to look at with a network all the same");
+
+  await pg.query("UPDATE learning_media SET offline_allowed = true, updated_at = clock_timestamp() WHERE id = $1", [picture]);
+  assert.deepEqual(await named(), { [picture]: { bytes: bytes.length, sha256: sha(bytes) }, [sheet]: null });
+  assert.equal(await keep(picture), "200");
+  assert.equal(await keep(sheet), "404 not_found", "a PDF stays on the website");
+  assert.equal((await phone.download(token, picture)).error, "not_found", "the download link is for videos");
+
+  await pg.query("UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented', offline_allowed = false, updated_at = clock_timestamp() WHERE id = $1", [picture]);
+  assert.equal((await named())[picture], null);
+  assert.equal(await keep(picture), "404 not_found");
+});
+
+// ── copies that no record names ────────────────────────────────────────────
+
+/** A stored copy as a row names it, or did: `age` days old. */
+async function stored(mediaId: string, age: number, values: Record<string, unknown> = {}, object = true) {
+  const key = `offline/${mediaId}/${randomUUID()}.mp4`;
+  if (object) storage.put("videos-original", key, Buffer.from("invented copy"), "video/mp4");
+  const id = await x.f.row("files", { bucket: "videos-original", object_key: key, mime_type: "video/mp4", kind: "video_offline", status: "stored", size_bytes: 13, checksum_sha256: sha(Buffer.from("invented copy")), ...values });
+  await pg.query("UPDATE files SET created_at = now() - make_interval(days => $2) WHERE id = $1", [id, age]);
+  return { id, key };
+}
+const left = async (f: { id: string; key: string }) => {
+  const { rows } = await pg.query<{ deleted: boolean }>("SELECT deleted_at IS NOT NULL AS deleted FROM files WHERE id = $1", [f.id]);
+  return [storage.get("videos-original", f.key) !== undefined, rows[0]!.deleted];
+};
+
+test("a copy that no record names goes after a day; a named one never does", { skip: needsDatabase() }, async () => {
+  const v = await video(null);
+  const named = await stored(v.id, 30);
+  await pg.query("UPDATE learning_media SET offline_file_id = $2 WHERE id = $1", [v.id, named.id]);
+  const old = await stored(v.id, 2);
+  const young = await stored(v.id, 0);
+  const cutOff = await stored(v.id, 2, { status: "uploading", size_bytes: null, checksum_sha256: null });
+  const neverArrived = await stored(v.id, 2, { status: "uploading", size_bytes: null, checksum_sha256: null }, false);
+  const original = await stored(v.id, 30, { kind: "video_original" });
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:1";
+  try {
+    await assert.rejects(removeUnnamedCopies());
+  } finally {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = url;
+  }
+  assert.deepEqual(await left(old), [true, false], "not marked while the object may still be there");
+
+  await removeUnnamedCopies();
+  await removeUnnamedCopies();
+  assert.deepEqual(await left(old), [false, true]);
+  assert.deepEqual(await left(cutOff), [false, true]);
+  assert.deepEqual(await left(neverArrived), [false, true]);
+  assert.deepEqual(await left(named), [true, false], "a named one stays, however old");
+  assert.deepEqual(await left(young), [true, false], "it may be on its way to its name");
+  assert.deepEqual(await left(original), [true, false], "nothing but phone copies");
+});
+
+test("a record that lets its copy go and wants one again gets a new one; the old object goes and the new one stays", { skip, timeout: 120_000 }, async () => {
+  const v = await video(clip("again.mp4"));
+  await makeOfflineCopy({ mediaId: v.id });
+  const first = await copyOf(v.id);
+  await pg.query("UPDATE learning_media SET offline_file_id = NULL, updated_at = clock_timestamp() WHERE id = $1", [v.id]);
+  await makeOfflineCopy({ mediaId: v.id });
+  const second = await copyOf(v.id);
+  assert.notEqual(second.object_key, first.object_key, "no name is used twice, so removing an old one cannot take a new one");
+  await pg.query("UPDATE files SET created_at = now() - interval '2 days' WHERE id = $1 OR id = $2", [first.offline_file_id, second.offline_file_id]);
+  await removeUnnamedCopies();
+  assert.equal(storage.get(first.bucket, first.object_key), undefined);
+  assert.ok(storage.get(second.bucket, second.object_key));
 });

@@ -22,8 +22,9 @@ Tests are in `tests/behaviour/`:
   the repository), and is skipped where there is none.
 - `app-engine.test.ts`: the app's real engine against the real routes over a bad
   network. Needs a test database. `SYNC_ROUNDS` sets how many rounds.
-- `app-offline-copy.test.ts`: the worker's MP4 and the download route. Needs a
-  test database and ffmpeg.
+- `app-offline-copy.test.ts`: the worker's MP4 and its removal of unused ones,
+  the download and play routes, and kept pictures. Needs a test database and
+  ffmpeg.
 
 ## Run it against this computer
 
@@ -38,8 +39,9 @@ only `https`.
        adb reverse tcp:3000 tcp:3000
        adb reverse tcp:54321 tcp:54321
 
-   The second line is for video downloads: the signed link points to Storage, at
-   the address the server has for it (`NEXT_PUBLIC_SUPABASE_URL`). Use its port.
+   The second line is for video downloads and for videos played from the
+   internet: the signed links point to Storage, at the address the server has for
+   it (`NEXT_PUBLIC_SUPABASE_URL`). Use its port.
 3. `EXPO_PUBLIC_API_URL` is read when the JavaScript is bundled
    (default `http://localhost:3000`).
 
@@ -72,12 +74,13 @@ with the first release and cannot be changed later.
 
 - A PDF (`file` block) opens on the website only: the app has no viewer, and a
   PDF is not handed to another app.
-- A picture is shown while connected and is never written to the phone.
+- A video that may be kept is not played from the internet: it is downloaded
+  first.
 - Photos and files of her work are added on the website.
 
 ## What the phone keeps
 
-- One database and one video folder for each account. The database is encrypted
+- One database and one folder of videos and pictures for each account. The database is encrypted
   (SQLCipher); its key is in the secure store. The app refuses to open it if
   SQLCipher is not in the build.
 - Android backups are off for the whole app. **iOS backup exclusion is not
@@ -86,21 +89,39 @@ with the first release and cannot be changed later.
   Upgrades of the database never drop or empty the tables that hold work.
 - Sign-out removes the account's data when everything has been received;
   otherwise the person chooses to keep it or delete it.
-- A video is kept only when its rights record allows it. It is checked against
-  the server's size and checksum before it counts as downloaded.
+- A video or a picture is kept only when its rights record allows it, and only
+  when the learner asks for it. It is checked against the server's size and
+  checksum before it counts as downloaded. Any other picture is shown while
+  connected and is never written to the phone.
+- A whole module can be downloaded at once. The size of what is missing is shown
+  first, the files come one after the other, and it can be stopped and gone on
+  with. A full phone stops the downloads and never takes the 500 MB kept free
+  for writing.
 
 ## Video copies
 
 The worker makes one 360p MP4 for each video that is approved and may be kept
 offline (job `offline_copy`, queue `transcode`), stores it in `videos-original`
-under `offline/<media id>/<sha256>.mp4` and names it on the media record. The
-source's metadata is not copied. A copy that fails for good is tried again when
-the media record changes.
+under `offline/<media id>/<sha256>-<random id>.mp4` and names it on the media
+record. The source's metadata is not copied. A copy that fails for good is tried
+again when the media record changes.
+
+The row in `files` is written before the upload. The worker's housekeeping
+removes a copy that no media record names and that is older than a day: the
+object goes, then the row is marked deleted.
+
+## Videos that may not be kept
+
+`GET /api/app/v1/media/{id}/play` answers with a playlist inside a `data:`
+address, so the player needs no token and no token goes to Storage. The links to
+the pieces of video are signed for a short time. Nothing is written to the
+phone.
 
 ## Not checked on a device
 
 Everything that needs one: the app starting, the Keystore, encryption on disk,
 backup exclusion, background sync, airplane mode, an interrupted or resumed
-download, low storage, video playback and captions, TalkBack and touch target
+download, low storage, video playback and captions (from a file and from the
+internet), pictures shown from a kept file, TalkBack and touch target
 sizes, cleartext HTTP to this computer, and iOS. The Android build has not
 finished yet: its Java and Kotlin parts have built, the native part has not.

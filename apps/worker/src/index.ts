@@ -57,7 +57,7 @@ import {
 } from "@gml/db/queue";
 import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneSyncMutations } from "@gml/db/scripts/retention";
 import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
-import { makeOfflineCopy, queueOfflineCopies, repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
+import { makeOfflineCopy, queueOfflineCopies, removeUnnamedCopies, repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
 import type { WhatsAppFetchPayload, WhatsAppReplyPayload } from "@gml/shared/whatsapp/fetch-job";
@@ -402,6 +402,12 @@ async function housekeeping(): Promise<void> {
       if (queued > 0) log.info("queued copies for phones", { count: queued });
     } catch (err) {
       log.error("could not queue copies for phones", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const removed = await removeUnnamedCopies();
+      if (removed > 0) log.info("removed copies that no record names", { count: removed });
+    } catch (err) {
+      log.error("could not remove old copies for phones", { err: boundedError(String(err), 500) });
     }
     const pruned = await pruneFinished(db);
     if (pruned > 0) log.info("pruned finished jobs", { count: pruned });

@@ -41,14 +41,14 @@
 //    unreachable.
 
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { db } from "@gml/db";
 import { boundedError, enqueue, PermanentJobError, type QueueTx, type ReapedJob } from "@gml/db/queue";
@@ -731,29 +731,54 @@ export async function makeOfflineCopy({ mediaId }: { mediaId: string }, opts: { 
     // videos of hours are kept offline.
     const body = await readFile(output);
     const sha256 = createHash("sha256").update(body).digest("hex");
-    // The checksum is in the name: a second run of the same job can never put other bytes under a row's checksum.
-    const key = `offline/${mediaId}/${sha256}.mp4`;
+    // A name is used once: what removes an unnamed copy can never take a newer one with it.
+    const key = `offline/${mediaId}/${sha256}-${randomUUID()}.mp4`;
+    // The row comes before the object, so that a copy cut off half way is found and removed.
+    const [file] = await db
+      .insert(files)
+      .values({ bucket: BUCKETS.videosOriginal, objectKey: key, mimeType: "video/mp4", kind: "video_offline", status: "uploading" })
+      .returning({ id: files.id });
     await putObject(sb, BUCKETS.videosOriginal, key, body, "video/mp4");
 
     await db.transaction(async (tx) => {
       // Locked: a withdrawal made meanwhile is waited for and then seen.
       const [wanted] = await tx.select({ id: learningMedia.id }).from(learningMedia).where(and(eq(learningMedia.id, mediaId), wantsOfflineCopy)).for("update");
       if (!wanted) {
-        // It stopped wanting one while this was made: what was made goes, unless a row names it (a run beside this one).
-        const [named] = await tx.select({ id: files.id }).from(files).where(and(eq(files.bucket, BUCKETS.videosOriginal), eq(files.objectKey, key)));
-        if (!named) await removeObjects(sb, BUCKETS.videosOriginal, [key]);
+        // It stopped wanting one while this was made, or a run beside this one was first: what was made goes.
+        await removeObjects(sb, BUCKETS.videosOriginal, [key]);
+        await tx.delete(files).where(eq(files.id, file!.id));
         return;
       }
-      const stored = { status: "stored" as const, sizeBytes: body.length, checksumSha256: sha256, deletedAt: null };
-      const [file] = await tx
-        .insert(files)
-        .values({ bucket: BUCKETS.videosOriginal, objectKey: key, mimeType: "video/mp4", kind: "video_offline", ...stored })
-        .onConflictDoUpdate({ target: [files.bucket, files.objectKey], set: stored })
-        .returning({ id: files.id });
+      await tx.update(files).set({ status: "stored", sizeBytes: body.length, checksumSha256: sha256 }).where(eq(files.id, file!.id));
       await tx.update(learningMedia).set({ offlineFileId: file!.id, updatedAt: sql`clock_timestamp()` }).where(eq(learningMedia.id, mediaId));
       console.log(`[transcode] offline copy of media ${mediaId}: ${Math.round(body.length / 1024)} KiB`);
     });
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/**
+ * Copies that no record names: let go by a withdrawal, or cut off while they were made. Only rows older than a day: a
+ * younger one may be on its way to its record, and an old one never gets one (a name is used once). The object goes
+ * before the row is marked, so that a removal that failed is tried again.
+ */
+export async function removeUnnamedCopies(): Promise<number> {
+  const unnamed = await db
+    .select({ id: files.id, key: files.objectKey })
+    .from(files)
+    .where(
+      and(
+        eq(files.kind, "video_offline"),
+        eq(files.bucket, BUCKETS.videosOriginal),
+        isNull(files.deletedAt),
+        sql`${files.createdAt} < now() - interval '1 day'`,
+        notExists(db.select({ id: learningMedia.id }).from(learningMedia).where(eq(learningMedia.offlineFileId, files.id))),
+      ),
+    )
+    .limit(100);
+  if (!unnamed.length) return 0;
+  await removeObjects(supabase(), BUCKETS.videosOriginal, unnamed.map((f) => f.key));
+  await db.update(files).set({ deletedAt: new Date() }).where(inArray(files.id, unnamed.map((f) => f.id)));
+  return unnamed.length;
 }

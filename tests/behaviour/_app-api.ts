@@ -22,7 +22,7 @@ import { appError } from "../../packages/shared/src/api-contracts/app/common.ts"
 import { sessionResponse, type SessionResponse } from "../../packages/shared/src/api-contracts/app/session.ts";
 import { bootstrapResponse, type BootstrapResponse } from "../../packages/shared/src/api-contracts/app/bootstrap.ts";
 import { versionResponse, type VersionResponse } from "../../packages/shared/src/api-contracts/app/versions.ts";
-import { downloadResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
+import { downloadResponse, playResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
 import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 
 export { closeAppDb, request, resetRequest, webRequire };
@@ -45,11 +45,12 @@ const ROUTES = {
   bootstrap: () => import("../../apps/web/src/app/api/app/v1/bootstrap/route.ts"),
   versions: () => import("../../apps/web/src/app/api/app/v1/versions/[id]/route.ts"),
   media: () => import("../../apps/web/src/app/api/app/v1/media/[id]/download/route.ts"),
+  play: () => import("../../apps/web/src/app/api/app/v1/media/[id]/play/route.ts"),
   file: () => import("../../apps/web/src/app/api/app/v1/media/[id]/file/route.ts"),
   sync: () => import("../../apps/web/src/app/api/app/v1/sync/route.ts"),
   devices: () => import("../../apps/web/src/app/api/app/v1/devices/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
-const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, sync: syncResponse };
+const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse };
 
 export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
 export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
@@ -70,7 +71,7 @@ async function send<T>(
 ): Promise<Answer<T>> {
   resetRequest({ "x-real-ip": o.ip ?? freshIp() });
   request.cookies = { ...o.cookies };
-  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route;
+  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route;
   const headers = new Headers(o.headers);
   if (o.token) headers.set("authorization", `Bearer ${o.token}`);
   if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
@@ -98,6 +99,7 @@ export const phone = {
   version: (token: string | null, id: string, o: Options = {}) => send<VersionResponse>("versions", "GET", { token, id, ...o }),
   download: (token: string | null, id: string, o: Options = {}) => send<{ url: string }>("media", "GET", { token, id, ...o }),
   file: (token: string | null, id: string, o: Options = {}) => send("file", "GET", { token, id, ...o }),
+  play: (token: string | null, id: string, o: Options = {}) => send<{ url: string; expiresAt: string }>("play", "GET", { token, id, ...o }),
   sync: (token: string | null, json: unknown, o: Options = {}) => send<SyncResponse>("sync", "POST", { token, json, ...o }),
   device: (token: string | null, json: unknown, o: Options = {}) => send("devices", "POST", { token, json, ...o }),
   deviceGone: (token: string | null, json: unknown, o: Options = {}) => send("devices", "DELETE", { token, json, ...o }),
@@ -109,6 +111,7 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET versions/{id}", (t, o) => phone.version(t, randomUUID(), o)],
   ["GET media/{id}/download", (t, o) => phone.download(t, randomUUID(), o)],
   ["GET media/{id}/file", (t, o) => phone.file(t, randomUUID(), o)],
+  ["GET media/{id}/play", (t, o) => phone.play(t, randomUUID(), o)],
   ["POST sync", (t, o) => phone.sync(t, { deviceId: randomUUID(), sentAt: new Date().toISOString(), cursor: null, changes: [] }, o)],
   ["POST devices", (t, o) => phone.device(t, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null }, o)],
   ["DELETE devices", (t, o) => phone.deviceGone(t, { deviceId: randomUUID() }, o)],

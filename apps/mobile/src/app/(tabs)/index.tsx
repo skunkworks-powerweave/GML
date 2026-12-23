@@ -3,7 +3,7 @@
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { Text } from "@gml/shared/workbook";
-import { statusOf, when } from "../../core/words";
+import { onPhone, statusOf, when } from "../../core/words";
 import type { Key } from "../../i18n";
 import { Card, H, P, Screen } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
@@ -40,6 +40,8 @@ export default function Learning() {
                     const a = records.get(`${e.id}/${id}`);
                     if (!a) return null;
                     const status = statusOf(store, { enrolment: e.id, activity: id }, { online, sending: engine.sending, blocked: Boolean(open.runner.blocked) });
+                    // shortcut: each redraw reads the kept content of every activity; keep the answer by version if a long list stutters.
+                    const kept = onPhone(store, { enrolment: e.id, activity: id }, (media) => open.downloads.ready(media) !== null);
                     return (
                       <Pressable
                         key={id}
@@ -49,6 +51,7 @@ export default function Learning() {
                         <Card>
                           <H small>{app.say(a.title, a.reviewed)}</H>
                           <P soft>{`${t(a.required ? "learning.required" : "learning.optional")} · ${t(`state.${a.state}` as Key)}`}</P>
+                          <P soft>{t(`kept.${kept}`)}</P>
                           {status && status !== "synced" ? <P>{t(`status.${status}`, { date: a.work?.submittedAt ? when(a.work.submittedAt, months(t)) : "" })}</P> : null}
                         </Card>
                       </Pressable>

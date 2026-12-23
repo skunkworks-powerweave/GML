@@ -1,5 +1,5 @@
 // What several screens show: the banners, what is written and not yet received,
-// and one video's download.
+// and the download of one video or picture.
 
 import { Share, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -97,6 +97,8 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
 
 export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_048_576).toFixed(1);
 
+export const whyFailed = (error: string): Key => (["no_space", "wifi", "network", "checksum", "not_ready"].includes(error) ? (`download.${error}` as Key) : "download.failed");
+
 export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId: string }) {
   const { t } = app;
   const { downloads } = open;
@@ -122,7 +124,15 @@ export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId
         {app.clock && !app.lock ? <P soft>{t("sync.until", { date: when(new Date(Date.now() + Math.max(0, app.clock.allow - app.clock.elapsed)).toISOString(), months(t)) })}</P> : null}
       </Row>
     );
-  if (!info?.offlineAllowed || !info.download) return <P soft>{t(info?.offlineAllowed ? "download.not_ready" : "video.website")}</P>;
+  if (!info?.offlineAllowed || !info.download) return info?.offlineAllowed ? <P soft>{t("download.not_ready")}</P> : null;
+  if (state.is === "queued")
+    return (
+      <Row>
+        <P>{t("download.queued")}</P>
+        <Button title={t("download.pause")} onPress={() => downloads.pause(mediaId)} />
+        {remove}
+      </Row>
+    );
   if (state.is === "none")
     return (
       <Row>
@@ -130,7 +140,7 @@ export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId
         {get("download.get")}
       </Row>
     );
-  const why = state.is === "failed" ? (["no_space", "wifi", "network", "checksum", "not_ready"].includes(state.error) ? (`download.${state.error}` as Key) : "download.failed") : null;
+  const why = state.is === "failed" ? whyFailed(state.error) : null;
   return (
     <Row>
       <P bad={state.is === "failed"}>{why ? t(why) : t("content.paused")}</P>

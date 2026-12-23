@@ -11,7 +11,7 @@
 // the same, and an opening is recorded before a byte moves.
 
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { assignmentSubmissionFiles, assignmentSubmissions, files, learningMedia, workbookReleases, workbookVersionMedia } from "@gml/db/schema";
 import type { Activity } from "@gml/shared/workbook";
 import { recordAuditTx } from "@/lib/audit";
@@ -170,8 +170,11 @@ async function shownTo(db: Db, userId: string, mediaId: string): Promise<boolean
   return false;
 }
 
-/** The picture or PDF of a media record, for someone who may see it; anything else is 404. */
-export async function openMediaFile(db: Db, actor: Actor, mediaId: string): Promise<OpenResult> {
+/**
+ * The picture or PDF of a media record, for someone who may see it; anything else is 404. `keeping`: to keep it on a
+ * phone, so only a picture whose record allows that.
+ */
+export async function openMediaFile(db: Db, actor: Actor, mediaId: string, { keeping = false } = {}): Promise<OpenResult> {
   if (!isUuid(mediaId)) return { status: 404 };
   const [item] = await db
     .select({ fileId: files.id, bucket: files.bucket, key: files.objectKey, type: files.mimeType, rights: learningMedia.rightsStatus })
@@ -184,6 +187,7 @@ export async function openMediaFile(db: Db, actor: Actor, mediaId: string): Prom
         eq(files.status, "stored"),
         isNull(files.deletedAt),
         inArray(files.bucket, [BUCKETS.documents, BUCKETS.pdfs]),
+        keeping ? and(eq(learningMedia.offlineAllowed, true), like(files.mimeType, "image/%")) : undefined,
       ),
     );
   // Withdrawn is final for everybody; one waiting for approval is for the administrators, who approve it.

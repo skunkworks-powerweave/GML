@@ -46,6 +46,8 @@ const asPicture = async (res: Answered): Promise<unknown> => {
   return `data:${res.headers?.get("content-type") ?? "image/jpeg"};base64,${btoa(chars)}`;
 };
 
+const asBytes = async (res: Answered): Promise<unknown> => (res.status === 200 ? new Uint8Array(await res.arrayBuffer!()) : asJson(res));
+
 /** One request. What arrives after the time is up is not looked at. */
 export async function send(base: string, net: Net, method: string, path: string, json: unknown, token: string | null, timeout = TIMEOUT_MS, read = asJson): Promise<Reply> {
   const abort = new AbortController();
@@ -126,6 +128,11 @@ export class Api {
       if (r.status === 401) return { ...r, auth: "signin" };
     }
     return blocked(r);
+  }
+
+  /** A private file she may keep, whole: with status 200 the body is its bytes. */
+  bytes(path: string): Promise<Reply> {
+    return this.call("GET", path, undefined, asBytes, FILE_TIMEOUT_MS);
   }
 
   /** A private picture, for the screen only: fetched with her token into memory, never to a file. null: not now. */
