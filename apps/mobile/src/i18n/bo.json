@@ -49,6 +49,8 @@
   "copy.both": "གཉིས་ཀ་ཉར།",
   "refused.already_submitted": "ཁྱེད་ཀྱིས་འདི་སྔོན་ནས་ཕུལ་ཟིན།",
   "download.remove": "འདོར།",
+  "download.reading": "ཀློག་རྒྱུ། (PDF)",
+  "download.video": "སློབ་ཚན་གྱི་བརྙན་འཕྲིན།",
 
   "block.otherSite": "དྲ་ཚིགས་གཞན་ཞིག་ཁ་ཕྱེ། {host}",
   "block.open": "{title} ཁ་ཕྱེ།",
@@ -88,6 +90,7 @@
   "rtt.markDone": "ཚར་བར་རྟགས་འགོད།",
   "rtt.markRead": "ཀློག་ཚར་བར་རྟགས་འགོད།",
   "rtt.undo": "ཕྱིར་ལྡོག",
+  "rtt.pdfFailed": "PDF འདི་ཁ་ཕྱེ་མ་ཐུབ།",
   "rtt.openScorm": "སློབ་ཚན་ཁ་ཕྱེ།",
   "rtt.scormBrowser": "སློབ་ཚན་ཁྱེད་ཀྱི་ཁ་པར་གྱི་བརྡ་འཚོལ་ཆས་ནང་ཁ་ཕྱེ་ཟིན།",
   "rtt.scormFailed": "སློབ་ཚན་ཁ་མ་ཕྱེ། ཡང་བསྐྱར་འབད་རྩོལ་བྱོས།",

@@ -18,6 +18,7 @@ export default function Layout() {
           <Stack.Screen name="subject/[subject]" options={{ title: "" }} />
           <Stack.Screen name="task/[enrolment]/[task]" options={{ title: "" }} />
           <Stack.Screen name="lesson/[subject]/[lesson]" options={{ title: "" }} />
+          <Stack.Screen name="reading/[subject]/[reading]" options={{ title: "" }} />
           <Stack.Screen name="sessions" options={{ title: t("me.sessions") }} />
           <Stack.Screen name="record" options={{ title: t("me.record") }} />
           <Stack.Screen name="notifications" options={{ title: t("me.notifications") }} />

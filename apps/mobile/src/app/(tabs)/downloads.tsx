@@ -1,7 +1,8 @@
-// Downloads and sync: what is waiting, when GML was last heard from, whole modules, and the videos.
+// Downloads and sync: what is waiting, when GML was last heard from, whole modules, the videos, and RTT by subject.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch, View } from "react-native";
+import { useRouter } from "expo-router";
 import type { Text } from "@gml/shared/workbook";
 import { moduleMedia, spaceByModule, when } from "../../core/words";
 import { Button, Card, H, P, Row, Screen } from "../../ui/kit";
@@ -12,6 +13,10 @@ export default function Downloads() {
   const app = useApp();
   const { t, open } = app;
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  useEffect(() => {
+    if (app.online) void open?.downloads.learn();
+  }, [app.online]);
   if (!open) return null;
   const { store } = open.account;
   const sync = async () => {
@@ -22,7 +27,9 @@ export default function Downloads() {
   const last = store.lastContact();
   const wifiOnly = store.setting<boolean>("wifiOnly") ?? true;
   const titles = store.mediaTitles();
-  const videos = store.media().filter((m) => m.kind === "video" && m.offlineAllowed);
+  const videos = store.media().filter((m) => m.kind === "video" && m.offlineAllowed && !m.item);
+  const rtt = store.rttMedia();
+  const subjects = [...new Map(rtt.map((m) => [m.subjectId, m.subjectName]))];
   const used = store.files().reduce((sum, f) => sum + (f.done ? f.bytes : 0), 0);
   const keepable = new Set(store.media().filter((m) => m.offlineAllowed && m.download).map((m) => m.id));
   const modules = moduleMedia(store).filter((m) => m.media.some((id) => keepable.has(id)));
@@ -65,8 +72,8 @@ export default function Downloads() {
         );
       })}
 
-      <H>{t("sync.videos")}</H>
-      {!videos.length ? <P soft>{t("sync.noVideos")}</P> : null}
+      {videos.length || !rtt.length ? <H>{t("sync.videos")}</H> : null}
+      {!videos.length && !rtt.length ? <P soft>{t("sync.noVideos")}</P> : null}
       {videos.map((m) => {
         const title = titles.get(m.id);
         return (
@@ -79,6 +86,34 @@ export default function Downloads() {
           </Card>
         );
       })}
+      {rtt.length ? <H>{t("rtt.programme")}</H> : null}
+      {subjects.map(([id, name]) => (
+        <View key={id} style={{ gap: 8 }}>
+          <H small>{name}</H>
+          {rtt
+            .filter((m) => m.subjectId === id)
+            .map((m) => {
+              // Download says the size only while there is something to start.
+              const size = m.download && !["none", "paused", "failed"].includes(open.downloads.state(m.id).is) ? t("sync.size", { size: megabytes(m.download.bytes) }) : null;
+              return (
+                <Card key={m.itemId}>
+                  <Button
+                    title={t("block.open", { title: m.title })}
+                    onPress={() =>
+                      router.push(
+                        m.item === "reading"
+                          ? { pathname: "/reading/[subject]/[reading]", params: { subject: id, reading: m.itemId } }
+                          : { pathname: "/lesson/[subject]/[lesson]", params: { subject: id, lesson: m.itemId } },
+                      )
+                    }
+                  />
+                  <P soft>{[t(m.item === "reading" ? "download.reading" : "download.video"), size].filter(Boolean).join(" · ")}</P>
+                  <Download app={app} open={open} mediaId={m.id} />
+                </Card>
+              );
+            })}
+        </View>
+      ))}
       {used ? <P soft>{t("sync.used", { size: megabytes(used) })}</P> : null}
       {spaceByModule(store).map((m) => (
         <P key={m.id} soft>

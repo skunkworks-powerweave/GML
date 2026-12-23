@@ -89,6 +89,45 @@ the offline period; a lesson is fetched again only when it changed. A subject th
 is not hers any more leaves at the next contact. Lesson text is shown as plain
 text, as on the website. The same switch as the rest: `APP_API`.
 
+A reading's PDF is read inside the app, with her name and the date over it; there
+is no share, "open in" or print. A lesson's video plays in the app, from the
+internet or from the downloaded copy, and goes on where she stopped (the furthest
+place counts, on the website too). Captions and the transcript are shown where the
+rights record has them and is approved.
+
+What of RTT may be kept is what its rights record says (`learning_media`), and
+nothing else: an administrator adds the reading's PDF or the lesson's video on
+*Admin, Programmes, ASCEND workbook, Media*, approves it and switches keeping on.
+Without a record nothing is kept. A PDF that may not be kept is in the app's cache
+only while its screen is open; the cache is emptied then and at the next start.
+Withdrawn rights stop the app from showing the item at all; the website's RTT
+pages do not read the record and go on showing it.
+
+| Route | Answer |
+|---|---|
+| `GET /api/app/v1/rtt/media` | What she may keep, of the subjects she is shown. Asked at each contact; what has left the list leaves the phone |
+| `GET /api/app/v1/rtt/readings/{id}/file` | The PDF; with `?keep=1` only where it may be kept |
+| `GET /api/app/v1/rtt/lessons/{id}/play` | A signed playlist, her place, captions |
+| `GET /api/app/v1/rtt/lessons/{id}/download` | A link to the 360p copy (an hour), its size and checksum |
+
+The PDF viewer is `react-native-pdf-renderer`: it has native code, so a build
+made before it was added has to be made again. It draws pages as pictures, which
+a screen reader cannot read.
+
+## Interactive modules (SCORM)
+
+With internet only. *Open lesson* on the subject screen asks the server for a
+ticket (`POST /api/app/v1/scorm/{id}/ticket`: it works once, for 60 seconds)
+and opens it in the browser window inside the app; a phone that has none uses
+its own browser, and the screen says so. `GET /api/scorm/open` trades the
+ticket for a cookie that opens that one module and nothing else of the website,
+for at most 4 hours and only while the phone stays signed in. The window shows
+the website's player and sends the results to the server itself; nothing of the
+module is kept on the phone. The switch is `APP_API`, as for the rest: with it
+off no ticket is given, none opens and no window is served. The ticket is in the
+address: the edge server removes it from its logs (`docker/Caddyfile`), and any
+other proxy in front of the server has to do the same.
+
 ## ASCEND screens in *Me*
 
 | Screen | On the phone |
@@ -123,12 +162,11 @@ entitlement is off in `app.json` (`enableRemoteNotifications`) until then.
 
 ## What the app does not do yet
 
-- RTT: ticks, quizzes, PDFs, videos, interactive modules, teach-backs,
-  mentorship and observation are on the website.
-- A PDF (`file` block) opens on the website only: the app has no viewer, and a
-  PDF is not handed to another app.
-- A video that may be kept is not played from the internet: it is downloaded
-  first.
+- RTT: quizzes, teach-backs, mentorship and observation are on the website.
+- A PDF of the workbook (`file` block) opens on the website only: the viewer is
+  used for RTT readings, and a PDF is not handed to another app.
+- A workbook video that may be kept is not played from the internet: it is
+  downloaded first. An RTT lesson's video plays either way.
 - It has no camera button. A photo or PDF is chosen with the phone's own file
   picker, which offers the camera only where the system does.
 - A photo is not made smaller: one over 9 MB is not taken.
@@ -156,7 +194,7 @@ it. A lost phone takes with it whatever it had not yet sent.
 
 ## What the phone keeps
 
-- One database and one folder of videos and pictures for each account. The database is encrypted
+- One database and one folder of videos, pictures and RTT PDFs for each account. The database is encrypted
   (SQLCipher); its key is in the secure store. The app refuses to open it if
   SQLCipher is not in the build.
 - Android backups are off for the whole app. **iOS backup exclusion is not
@@ -174,7 +212,7 @@ it. A lost phone takes with it whatever it had not yet sent.
   Upgrades of the database never drop or empty the tables that hold work.
 - Sign-out removes the account's data when everything has been received;
   otherwise the person chooses to keep it or delete it.
-- A video or a picture is kept only when its rights record allows it, and only
+- A video, a picture or an RTT PDF is kept only when its rights record allows it, and only
   when the learner asks for it. It is checked against the server's size and
   checksum before it counts as downloaded. Any other picture is shown while
   connected and is never written to the phone.
@@ -211,6 +249,8 @@ after the app is ended by force, and reaches the server once when the internet i
 back; every tab and the screens under *Me*; an RTT subject and lesson; Hindi,
 Bhoti and text at 200 %.
 
+*Open lesson* of an interactive module was not opened in it: see below.
+
 A virtual phone takes only the `x86_64` build, a real one the `arm64-v8a` build.
 
 ## Not checked on a real device
@@ -219,3 +259,8 @@ Everything that needs one: the Keystore of a real phone, backup exclusion,
 background sync, an interrupted or resumed download on a mobile network, low
 storage, speed on an old phone, video playback and captions, the camera and the
 file picker, TalkBack and touch target sizes, and iOS.
+
+Interactive modules were opened on no phone at all, real or virtual. Open:
+whether the window inside the app opens and a module runs in it, whether its
+results arrive when she closes the window or the app goes to the background,
+and whether iOS and Android keep the window's cookie while she is away.

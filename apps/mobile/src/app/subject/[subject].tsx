@@ -69,7 +69,7 @@ export default function SubjectScreen() {
             <Card key={r.id}>
               <P>{r.title}</P>
               <RttTick app={app} open={open} item="reading" id={r.id} title={r.title} done={r.done} can={can} />
-              {r.kind === "pdf" ? <P soft>{t("rtt.pdf")}</P> : null}
+              {r.kind === "pdf" ? <Button title={t("block.open", { title: r.title })} onPress={() => router.push({ pathname: "/reading/[subject]/[reading]", params: { subject: id, reading: r.id } })} /> : null}
               <WebLink t={t} title={r.title} url={r.url} />
             </Card>
           ))}

@@ -8,7 +8,7 @@
 
 import "server-only";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { files, LEARNING_MEDIA_KINDS, learningMedia, users, videoSubmissions } from "@gml/db/schema";
+import { files, LEARNING_MEDIA_KINDS, learningMedia, rttReadings, users, videoSubmissions } from "@gml/db/schema";
 import { BUCKETS } from "@gml/shared/storage/buckets";
 import { ADMIN_ROLES } from "@gml/shared/auth/roles";
 import { mediaIds, type Text } from "@gml/shared/workbook";
@@ -16,6 +16,7 @@ import { toIstDate } from "@/admin/dates";
 import { documentRow, objectName, sniffUpload, type DocumentRefusal } from "@/lib/documents";
 import { isUuid } from "@/lib/ids";
 import { lessonVideoRow } from "@/lib/rtt/lesson-video";
+import { isReadingFileKey } from "@/lib/rtt/reading-file";
 import { storage } from "@/lib/video/storage";
 import { isAdmin, type Actor, type Db } from "../visibility";
 import type { WorkbookAccess } from "./access";
@@ -132,6 +133,34 @@ export function addMedia(
     });
     return { mediaId: row.id };
   });
+}
+
+/**
+ * The `files` row of an RTT reading's PDF, for its rights record. The upload of a reading keeps none, and a record names
+ * its file by id, so the row is made for the stored object the first time, with its size and checksum. A replaced PDF
+ * has a new key, and so no record.
+ */
+export async function readingFile(db: Db, actor: Actor, readingId: string): Promise<AdminResult<{ fileId: string }>> {
+  if (!isAdmin(actor)) return { ok: false, error: "forbidden" };
+  const bad = { ok: false, error: "bad_source" } as const;
+  if (!isUuid(readingId)) return bad;
+  const [reading] = await db.select({ title: rttReadings.title, key: rttReadings.fileKey }).from(rttReadings).where(eq(rttReadings.id, readingId));
+  if (!reading || !isReadingFileKey(reading.key)) return bad;
+  const key = reading.key;
+  const row = () => db.select({ id: files.id }).from(files).where(and(eq(files.bucket, BUCKETS.pdfs), eq(files.objectKey, key)));
+  let [file] = await row();
+  if (!file) {
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await new Response((await storage.stream(BUCKETS.pdfs, key)).body).arrayBuffer());
+    } catch {
+      return bad;
+    }
+    // Two at the same moment make one: bucket and key are unique.
+    await db.insert(files).values({ ...documentRow(key, "application/pdf", bytes, `${reading.title}.pdf`, actor.id), bucket: BUCKETS.pdfs, kind: "pdf" }).onConflictDoNothing();
+    [file] = await row();
+  }
+  return { ok: true, fileId: file!.id };
 }
 
 /**

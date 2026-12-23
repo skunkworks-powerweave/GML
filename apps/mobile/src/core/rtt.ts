@@ -4,6 +4,7 @@
 // her writing. Only an answer of the server takes something away.
 
 import type { RttHomeResponse, RttLessonResponse, RttSubjectResponse } from "@gml/shared/api-contracts/app/rtt";
+import type { RttMedia } from "@gml/shared/api-contracts/app/rtt-media";
 import { errorOf, type Api, type Blocked } from "./api";
 import { transaction, type Sql } from "./sql";
 
@@ -34,6 +35,15 @@ export function keptTick(db: Sql, item: "lesson" | "reading", itemId: string, do
     found.done = done;
     db.run("UPDATE meta SET v = ? WHERE k = ?", JSON.stringify(subject), k);
   }
+}
+
+/** The server took her place in a lesson video: the kept list says so at once, until it is fetched again. */
+export function keptPlace(db: Sql, lessonId: string, seconds: number): void {
+  const row = db.all<{ v: string }>("SELECT v FROM meta WHERE k = ?", "rtt:media")[0];
+  if (!row) return;
+  const items = JSON.parse(row.v) as RttMedia[];
+  for (const m of items) if (m.itemId === lessonId && seconds > (m.seconds ?? 0)) m.seconds = seconds;
+  db.run("UPDATE meta SET v = ? WHERE k = ?", JSON.stringify(items), "rtt:media");
 }
 
 /**

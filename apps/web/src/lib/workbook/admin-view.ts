@@ -3,13 +3,15 @@
 // publish.ts, release.ts or media.ts. Nothing here reads anything a participant wrote.
 
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
 import {
   ASCEND_PROGRAMME_ID,
   cohorts,
   files,
   learningMedia,
   programmeStaff,
+  rttReadings,
+  rttSubjects,
   users,
   videoSubmissions,
   workbookActivities,
@@ -292,5 +294,17 @@ export async function mediaSources(db: Db) {
     )
     .orderBy(desc(files.createdAt))
     .limit(200);
-  return { videos, files: documents };
+  // An RTT reading's PDF without a record: its upload keeps no `files` row, so it is found among the readings.
+  const readings = await db
+    .select({ id: rttReadings.id, title: rttReadings.title, subject: rttSubjects.name })
+    .from(rttReadings)
+    .innerJoin(rttSubjects, eq(rttSubjects.id, rttReadings.rttSubjectId))
+    .where(
+      and(
+        isNotNull(rttReadings.fileKey),
+        notExists(db.select({ id: files.id }).from(files).innerJoin(learningMedia, eq(learningMedia.fileId, files.id)).where(and(eq(files.bucket, BUCKETS.pdfs), eq(files.objectKey, rttReadings.fileKey)))),
+      ),
+    )
+    .orderBy(asc(rttSubjects.name), asc(rttReadings.sequence));
+  return { videos, files: documents, readings: readings.map((r) => ({ id: r.id, name: `${r.subject} · ${r.title}` })) };
 }

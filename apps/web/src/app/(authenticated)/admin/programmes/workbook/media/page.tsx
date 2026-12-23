@@ -266,6 +266,15 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
             <select className="text" name="fileId" style={CONTROL}>
               <option value="">{t("media.none")}</option>
               {sources.files.map(sourceOption)}
+              {sources.readings.length ? (
+                <optgroup label={t("media.rttReadings")}>
+                  {sources.readings.map((r) => (
+                    <option key={r.id} value={`reading:${r.id}`}>
+                      {r.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
           {text("title", t("media.name"), "", true, 200)}

@@ -1,11 +1,14 @@
-// Videos and pictures kept on the phone (plan F6, F11). A video is fetched in
+// Videos, pictures and RTT's PDFs kept on the phone (plan F6, F11). A video is fetched in
 // pieces, so that stopping, going on and a new link after the old one has ended
 // are the same thing: ask for the bytes that are not there yet. A picture is
 // fetched whole with her token: a document is never given a link that works
 // without it. Nothing counts as downloaded until the checksum of the whole file
 // is the server's. Only what may be kept. What is queued goes one after the other.
+// RTT's media are asked for by their reading or lesson; its list is asked at each
+// contact (learn), and what has left it leaves the phone.
 
 import type { DownloadResponse } from "@gml/shared/api-contracts/app/media";
+import type { RttDownloadResponse, RttMediaResponse } from "@gml/shared/api-contracts/app/rtt-media";
 import { errorOf, type Api, type Reply } from "./api";
 import type { MediaFile, MediaInfo, Store } from "./store";
 
@@ -31,13 +34,21 @@ export type State =
   | { is: "failed"; error: string };
 
 const part = (id: string) => `${id}.part`;
-/** The whole file of a video and of a picture; a medium that is gone may have either. */
-const names = (id: string) => [`${id}.mp4`, `${id}.img`] as const;
+/** The whole file of a video, of a picture and of a PDF; a medium that is gone may have any. */
+const names = (id: string) => [`${id}.mp4`, `${id}.img`, `${id}.pdf`] as const;
+/** Where the server has it, and what the whole file is called. */
+const roads = (m: MediaInfo) => ({
+  link: m.item ? `rtt/lessons/${m.itemId}/download` : `media/${m.id}/download`,
+  whole: m.item ? `rtt/readings/${m.itemId}/file?keep=1` : `media/${m.id}/file?keep=1`,
+  name: `${m.id}.${m.kind === "video" ? "mp4" : m.item ? "pdf" : "img"}`,
+});
+/** Of an RTT video kept here: what is shown with it, and of which state of its record. */
+export type Words = Pick<RttDownloadResponse, "revision" | "captions" | "transcript">;
 /** Broken off by something that passes: it goes on by itself. */
 const passing = (error: string | null) => error === null || error === "wifi" || error === "network";
 
 /** The run of one download: whether it was taken away, and what to say when it does not work. */
-type Run = { row: MediaFile; gone: () => boolean; fail: (error: string) => void };
+type Run = { row: MediaFile; info: MediaInfo; gone: () => boolean; fail: (error: string) => void };
 
 export class Downloads {
   /** The run of each download that is under way; stopping or removing takes it away. */
@@ -46,6 +57,7 @@ export class Downloads {
   private working = false;
   /** What the queue has tried since it began, so that a failure is not tried again at once. */
   private tried = new Set<string>();
+  private learning: Promise<void> | null = null;
 
   constructor(
     private store: Store,
@@ -62,6 +74,42 @@ export class Downloads {
 
   private info(mediaId: string): MediaInfo | undefined {
     return this.store.media().find((m) => m.id === mediaId);
+  }
+
+  words(mediaId: string): Words | null {
+    return this.store.setting<Words | null>(`rtt:words:${mediaId}`) ?? null;
+  }
+  private keepWords(mediaId: string, d: RttDownloadResponse): void {
+    this.store.set(`rtt:words:${mediaId}`, { revision: d.revision, captions: d.captions, transcript: d.transcript } satisfies Words);
+  }
+
+  /**
+   * RTT's list of what may be kept (GET rtt/media): what is no longer in it leaves the phone at once, and captions that
+   * changed are fetched again. Only an answer of the server takes something away. Asked only for somebody with RTT.
+   */
+  learn(): Promise<void> {
+    if (this.stopped || !(this.store.setting("rtt:home") || this.store.rttMedia().length)) return Promise.resolve();
+    return (this.learning ??= this.askList()
+      .catch(() => {}) // the database closed under it, or no room: the next contact asks again
+      .finally(() => (this.learning = null)));
+  }
+
+  private async askList(): Promise<void> {
+    const r = await this.api.call("GET", "rtt/media");
+    if (this.stopped) return;
+    const items = (r.body as RttMediaResponse | null)?.items;
+    if (r.status === 200 && Array.isArray(items)) this.store.set("rtt:media", items);
+    else if (r.status === 403 && errorOf(r.body) === "forbidden") this.store.set("rtt:media", []);
+    else return;
+    this.reconcile();
+    this.changed();
+    for (const m of this.store.rttMedia()) {
+      if (m.kind !== "video" || !this.store.file(m.id)?.done || this.words(m.id)?.revision === m.revision) continue;
+      const w = await this.api.call("GET", `rtt/lessons/${m.itemId}/download`);
+      if (this.stopped) return;
+      if (w.status === 200) this.keepWords(m.id, w.body as RttDownloadResponse);
+      this.changed();
+    }
   }
 
   /** The name of the checked file, or null. An older one serves until the newer one is whole. */
@@ -127,6 +175,7 @@ export class Downloads {
     this.runs.delete(mediaId);
     for (const name of [part(mediaId), ...names(mediaId)]) this.files.remove(name);
     this.store.dropFile(mediaId);
+    if (this.words(mediaId)) this.store.set(`rtt:words:${mediaId}`, null);
     this.changed();
   }
 
@@ -137,6 +186,8 @@ export class Downloads {
 
   /** One after the other: what is queued, and what the network or a missing Wi-Fi broke off. */
   async resume(): Promise<void> {
+    // Called after each contact. Beside the queue, which the server refuses file by file in any case.
+    void this.learn();
     if (this.working) return;
     this.working = true;
     this.tried.clear();
@@ -181,6 +232,7 @@ export class Downloads {
     this.changed();
     const run: Run = {
       row,
+      info,
       /** Stopped, removed or signed out while something was awaited: touch nothing. */
       gone: () => this.stopped || this.runs.get(mediaId) !== mine,
       fail: (error) => this.store.putFile({ ...row, error }),
@@ -191,15 +243,14 @@ export class Downloads {
       if (noRoom()) return run.fail("no_space");
       if ((this.store.setting<boolean>("wifiOnly") ?? true) && !(await this.onWifi())) return run.gone() ? undefined : run.fail("wifi");
       if (run.gone()) return;
-      const video = info.kind === "video";
-      if (!(await (video ? this.inPieces(run, noRoom) : this.atOnce(run)))) return;
+      if (!(await (info.kind === "video" ? this.inPieces(run, noRoom) : this.atOnce(run)))) return;
       const sum = await this.files.sha256(part(mediaId));
       if (run.gone()) return;
       if (sum !== row.sha256) {
         this.files.remove(part(mediaId));
         return run.fail("checksum");
       }
-      this.files.rename(part(mediaId), names(mediaId)[video ? 0 : 1]);
+      this.files.rename(part(mediaId), roads(info).name);
       this.store.putFile({ ...row, done: true });
     } catch {
       if (!run.gone()) run.fail(noRoom() ? "no_space" : "network");
@@ -215,16 +266,17 @@ export class Downloads {
    */
   private refused(r: Reply, run: Run): void {
     const code = errorOf(r.body);
-    if (r.status === 404 || (r.status === 403 && (code === "withdrawn" || code === "offline_not_allowed"))) this.remove(run.row.mediaId);
+    if (r.status === 404 || (r.status === 403 && (code === "withdrawn" || code === "offline_not_allowed" || code === "not_approved"))) this.remove(run.row.mediaId);
     else run.fail(r.auth || r.status === 429 || r.status >= 500 ? "network" : (code ?? "network"));
   }
 
-  /** A picture, into the half file. False: it did not come, and why is said. */
+  /** A picture or a PDF, into the half file. False: it did not come, and why is said. */
   private async atOnce(run: Run): Promise<boolean> {
     const { mediaId, bytes } = run.row;
     if (this.files.size(part(mediaId)) === bytes) return true;
-    // shortcut: one request with a minute to answer, for pictures of a few hundred KB; in pieces when they are larger.
-    const r = await this.api.bytes(`media/${mediaId}/file?keep=1`);
+    // shortcut: one request with a minute to answer. A PDF may have 9 MB, which needs 150 kB a second; in pieces, as a
+    // video, when phones show that it often does not arrive.
+    const r = await this.api.bytes(roads(run.info).whole);
     if (run.gone()) return false;
     if (r.status !== 200) {
       this.refused(r, run);
@@ -239,10 +291,13 @@ export class Downloads {
   private async inPieces(run: Run, noRoom: () => boolean): Promise<boolean> {
     const { mediaId, bytes, sha256 } = run.row;
     const link = async (): Promise<string | null> => {
-      const r = await this.api.call("GET", `media/${mediaId}/download`);
+      const r = await this.api.call("GET", roads(run.info).link);
       if (run.gone()) return null;
       const d = r.body as DownloadResponse | null;
-      if (r.status === 200 && d?.sha256 === sha256 && typeof d.url === "string") return d.url;
+      if (r.status === 200 && d?.sha256 === sha256 && typeof d.url === "string") {
+        if (run.info.item) this.keepWords(mediaId, d as RttDownloadResponse);
+        return d.url;
+      }
       if (r.status === 200) run.fail("changed");
       else this.refused(r, run);
       return null;
@@ -276,4 +331,25 @@ export class Downloads {
     }
     return url !== null;
   }
+}
+
+/** What holds a PDF only while its screen is open: the app's cache (native/files.ts), emptied at each start too. */
+export type Cache = { write(name: string, bytes: Uint8Array): string; clear(): void };
+
+/**
+ * A reading's PDF to read now, when it is not kept: fetched whole and written to the cache only. `open`: the screen that
+ * asked is still there; an answer that comes after it has gone writes nothing. `gone`: not hers to read.
+ */
+export async function readPdf(api: Pick<Api, "bytes">, readingId: string, cache: Cache, open: () => boolean): Promise<{ uri: string } | { why: "gone" | "offline" | "later" }> {
+  const r = await api.bytes(`rtt/readings/${readingId}/file`);
+  if (!open()) return { why: "later" };
+  if (r.status === 200) {
+    try {
+      return { uri: cache.write(`${readingId}.pdf`, r.body as Uint8Array) };
+    } catch {
+      return { why: "later" };
+    }
+  }
+  if (r.status === 404 || (r.status === 403 && ["withdrawn", "forbidden"].includes(errorOf(r.body) ?? ""))) return { why: "gone" };
+  return { why: r.status === 0 ? "offline" : "later" };
 }

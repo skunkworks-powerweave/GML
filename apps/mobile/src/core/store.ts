@@ -11,16 +11,18 @@
 // takes it back herself.
 
 import type { MyTask } from "@gml/shared/api-contracts/app/bootstrap";
+import type { RttMedia } from "@gml/shared/api-contracts/app/rtt-media";
 import type { Change, SyncRequest, SyncResponse } from "@gml/shared/api-contracts/app/sync";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
 import { contact, tick, type Clock, type Moment } from "./offline";
-import { keptTick } from "./rtt";
+import { keptPlace, keptTick } from "./rtt";
 import { transaction, type Sql } from "./sql";
 
 export type ActivityRecord = SyncResponse["activities"][number];
 export type Note = SyncResponse["notes"][number];
 export type Copy = SyncResponse["copies"][number];
-export type MediaInfo = NonNullable<SyncResponse["media"]>[number];
+/** `item`: of RTT, which is fetched by its reading or lesson. */
+export type MediaInfo = NonNullable<SyncResponse["media"]>[number] & { item?: RttMedia["item"]; itemId?: string };
 export type Enrolment = NonNullable<SyncResponse["enrolments"]>[number];
 export type Value = string | string[];
 /** One of her enrolments and an activity of it. */
@@ -173,7 +175,14 @@ export class Store {
   }
   cursor = () => this.setting<string>("cursor") ?? null;
   enrolments = () => this.setting<Enrolment[]>("enrolments") ?? [];
-  media = () => this.setting<MediaInfo[]>("media") ?? [];
+  /** RTT's media she may keep, as GET rtt/media last said (core/downloads.ts asks). */
+  rttMedia = () => this.setting<RttMedia[]>("rtt:media") ?? [];
+  /** What may be kept, of the workbook and of RTT. One rights record can be material of both: the entry with a file to fetch counts. */
+  media(): MediaInfo[] {
+    const all = new Map((this.setting<MediaInfo[]>("media") ?? []).map((m) => [m.id, m]));
+    for (const m of this.rttMedia()) if (!all.get(m.id)?.download) all.set(m.id, m);
+    return [...all.values()];
+  }
   lastContact = () => this.setting<string>("serverTime") ?? null;
 
   /** The offline clock as of now, or null before the first contact. */
@@ -409,6 +418,28 @@ export class Store {
     }, null);
   }
 
+  // ── RTT: where she is in a lesson video ──────────────────────────────────
+
+  /** Kept at once and sent when there is a network. The furthest counts, as at the server. */
+  placeRtt(lessonId: string, seconds: number): void {
+    const at = Math.floor(seconds);
+    // A value the message's contract refuses would hold back everything behind it.
+    if (!(at >= 0 && at <= 86_400)) return;
+    this.act(() => {
+      const row = this.waiting().findLast((r) => r.change.kind === "rttPlace" && r.change.lessonId === lessonId) as (Queued & { change: Of<"rttPlace"> }) | undefined;
+      if (row && at <= row.change.seconds) return;
+      if (row && !row.sent) this.update(row, { ...row.change, seconds: at });
+      else this.add({ id: this.newId(), kind: "rttPlace", lessonId, seconds: at }, null, null);
+    }, undefined);
+  }
+
+  /** Where a lesson video begins: the furthest of what the server said and what is not sent yet. At its end, from the start again (the website's player). */
+  placeOf(lessonId: string, server: number | null, duration: number | null): number {
+    const queued = this.waiting().flatMap((r) => (r.change.kind === "rttPlace" && r.change.lessonId === lessonId ? [r.change.seconds] : []));
+    const at = Math.max(0, server ?? 0, ...queued);
+    return duration && at >= duration - 5 ? 0 : at;
+  }
+
   // ── RTT ticks ────────────────────────────────────────────────────────────
 
   /** A lesson or reading ticked or unticked, off the network too. `title`: what the list of unsent work calls it. */
@@ -465,6 +496,10 @@ export class Store {
       const words = { body: storable(body), linkUrl: storable(linkUrl) || null };
       // After a refusal the same words again are a new change: "keep my words".
       if (!shown.refused.length && words.body === shown.body && (words.linkUrl ?? "") === shown.linkUrl) return;
+      if (shown.choose && !chosen) {
+        const last = shown.refused.at(-1)!;
+        return void this.update(last, { ...last.change, ...words });
+      }
       this.unask(p);
       const row = this.words(this.waiting(), p).findLast((r) => r.change.kind === "task");
       if (row && !row.sent && !this.dependedOn(row.change.id)) return void this.update(row, { ...row.change, ...words });
@@ -494,12 +529,10 @@ export class Store {
       "asc:tasks",
       this.tasks().map((t) => {
         if (t.enrolmentId !== p.enrolment || t.id !== p.task || (t.latest?.attempt ?? 0) > attempt) return t;
+        // An answer that comes late does not undo what GML has said since: sent, or decided.
+        if (t.latest?.attempt === attempt && t.latest.status !== "draft") return t;
         const had: Latest = t.latest?.attempt === attempt ? t.latest : { attempt, status: "draft", feedback: null, body: null, linkUrl: null, files: [] };
         return { ...t, ...more, latest: { ...had, ...change(had) } };
-      if (shown.choose && !chosen) {
-        const last = shown.refused.at(-1)!;
-        return void this.update(last, { ...last.change, ...words });
-      }
       }),
     );
   }
@@ -529,8 +562,6 @@ export class Store {
     for (const { change: c } of this.waiting()) {
       if (!at(c, p)) continue;
       if (c.kind === "file") all.set(c.fileId, { id: c.fileId, name: c.name, type: c.type, size: c.size, pending: true });
-        // An answer that comes late does not undo what GML has said since: sent, or decided.
-        if (t.latest?.attempt === attempt && t.latest.status !== "draft") return t;
       if (c.kind === "fileRemove") all.delete(c.fileId);
     }
     return [...all.values()];
@@ -711,6 +742,7 @@ export class Store {
         if (!row) continue;
         if (result === "conflict") this.noteLost(row.change);
         if (result === "accepted" && row.change.kind === "rttTick") keptTick(this.db, row.change.item, row.change.itemId, row.change.done);
+        if (result === "accepted" && row.change.kind === "rttPlace") keptPlace(this.db, row.change.lessonId, row.change.seconds);
         if (result === "accepted" && (row.change.kind === "task" || row.change.kind === "taskSubmit")) this.taskTaken(row.change, attempt!, revision);
         if (result === "refused") this.giveUp(row, error ?? "refused");
         else this.drop(row);

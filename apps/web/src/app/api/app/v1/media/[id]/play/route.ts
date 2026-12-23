@@ -1,8 +1,6 @@
 // A video to watch with a network (plan F11), also one that may not be kept.
-// The website's signer (lib/video/storage.ts) and the access rule of the
-// download. The website's player asks for each rendition with its cookie; the
-// app's player cannot be given her token, which it would send to Storage with
-// every piece, so the answer holds every playlist itself.
+// The access rule of the download, and the answer of ../../../playlist.ts, which
+// holds every playlist itself.
 
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
@@ -10,31 +8,10 @@ import { videoSubmissions } from "@gml/db/schema";
 import type { PlayResponse } from "@gml/shared/api-contracts/app/media";
 import { apiRateLimit, appError, requireApiSession } from "@/lib/api-guards";
 import { isUuid } from "@/lib/ids";
-import { buildSignedPlaylist, hlsMasterPlaylistKey, hlsPrefix } from "@/lib/video/storage";
+import { address, whole } from "../../../playlist";
 import { answered, snapshot, videoOf } from "../../../shown";
 
 export const dynamic = "force-dynamic";
-
-/** A rendition's playlist name as the transcoder writes it (apps/worker/src/encode.ts). */
-const VARIANT_NAME = /^v\d{1,2}\.m3u8$/;
-
-const address = (playlist: string) => `data:application/vnd.apple.mpegurl;base64,${Buffer.from(playlist).toString("base64")}`;
-
-/** The playlist with each rendition written into it; null when something of it is not in Storage. */
-async function whole(id: string, key: string, seconds: number | null) {
-  const names: string[] = [];
-  const master = await buildSignedPlaylist(id, key, seconds, { variantUrl: (name) => (names.push(name), name) });
-  // A video transcoded before the renditions has one playlist and no names in it.
-  if (!master || !names.length) return master;
-  if (key !== hlsMasterPlaylistKey(id) || !names.every((name) => VARIANT_NAME.test(name))) return null;
-  const renditions = new Map<string, string>();
-  for (const name of names) {
-    const one = await buildSignedPlaylist(id, `${hlsPrefix(id)}/${name}`, seconds);
-    if (!one) return null;
-    renditions.set(name, address(one.body));
-  }
-  return { ...master, body: master.body.split("\n").map((line) => renditions.get(line.trim()) ?? line).join("\n") };
-}
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireApiSession(request);

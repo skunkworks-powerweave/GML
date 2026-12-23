@@ -10,7 +10,7 @@ import { learningMedia } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { archiveActivity, archiveModule } from "@/lib/workbook/curriculum";
-import { addMedia, approveMedia, setCaptions, setChapters, setOffline, setTranscript, withdrawMedia, type MediaLanguage } from "@/lib/workbook/media";
+import { addMedia, approveMedia, readingFile, setCaptions, setChapters, setOffline, setTranscript, withdrawMedia, type MediaLanguage } from "@/lib/workbook/media";
 import { filterQuery, progressFilter } from "@/lib/workbook/metrics";
 import { publishVersion } from "@/lib/workbook/publish";
 import { exempt, releaseActivity, removeExemption, reopenRelease, stopRelease, updateRelease, useVersion as giveVersion } from "@/lib/workbook/release";
@@ -147,6 +147,13 @@ export async function addMediaAction(fd: FormData): Promise<void> {
   const kind = text(fd, "kind");
   const there = await sameRecord(kind, fd);
   if (there) back(mediaPath(there.id), { ok: true }, "unchanged");
+  let fileId = text(fd, "fileId");
+  // An RTT reading is chosen by itself: its PDF gets its `files` row first (lib/workbook/media.ts readingFile).
+  if (kind === "file" && fileId.startsWith("reading:")) {
+    const made = await readingFile(db, actor, fileId.slice("reading:".length));
+    if (!made.ok) back(mediaPath(""), made, "saved");
+    fileId = made.fileId;
+  }
   const result = await addMedia(db, actor, {
     kind,
     title: text(fd, "title"),
@@ -154,7 +161,7 @@ export async function addMediaAction(fd: FormData): Promise<void> {
     licence: text(fd, "licence"),
     rightsNote: text(fd, "rightsNote"),
     ...(kind === "video" ? { videoSubmissionId: text(fd, "videoSubmissionId") } : {}),
-    ...(kind === "file" ? { fileId: text(fd, "fileId") } : {}),
+    ...(kind === "file" ? { fileId } : {}),
   });
   back(mediaPath(result.ok ? result.mediaId : ""), result, "saved");
 }

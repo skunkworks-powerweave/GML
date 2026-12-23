@@ -162,3 +162,8 @@ export function serverUrl(raw: string | undefined, dev: boolean): string {
   if ((dev ? /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d{1,5})?$/ : /^https:\/\/[^\s/?#@\\]+$/).test(url)) return url;
   throw new Error(dev ? "A development build talks to this computer only." : "This build has no https server address.");
 }
+
+/** What stands over every page of a PDF, as the website's viewer marks it: who reads it, and the day. */
+export function stamp(user: { name: string | null; email: string | null }, now: Date, months: readonly string[]): string {
+  return [user.name || user.email, `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`, "OBS-CONFIDENTIAL"].filter(Boolean).join(" · ");
+}

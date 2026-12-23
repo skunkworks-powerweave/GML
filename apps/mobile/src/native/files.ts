@@ -1,12 +1,38 @@
-// Downloaded videos and the photos that are still to be sent, in a folder of the
-// app's own for each person; and the system's picker for a photo or a PDF.
+// Downloaded videos and PDFs and the photos that are still to be sent, in a folder of the
+// app's own for each person; a PDF that is only read, in the app's cache; and the
+// system's picker for a photo or a PDF.
 
 import { Directory, File, Paths } from "expo-file-system";
-import type { Files } from "../core/downloads";
+import type { Cache, Files } from "../core/downloads";
 import { MAX_FILE_BYTES, type Held, type Picked } from "../core/uploads";
 
 export const mediaFolder = (userId: string) => new Directory(Paths.document, "media", userId);
 export const uriOf = (userId: string, name: string) => new File(mediaFolder(userId), name).uri;
+
+const reading = () => new Directory(Paths.cache, "reading");
+
+/** A PDF that may not be kept: here while its screen is open, and gone with it. */
+export const readCache: Cache = {
+  write(name, bytes) {
+    const folder = reading();
+    folder.create({ intermediates: true, idempotent: true });
+    const f = new File(folder, name);
+    if (f.exists) f.delete();
+    f.create();
+    f.write(bytes);
+    return f.uri;
+  },
+  clear() {
+    const folder = reading();
+    if (folder.exists) folder.delete();
+  },
+};
+// And at the next start, when the app was ended with the screen open.
+try {
+  readCache.clear();
+} catch {
+  // The system empties its cache itself; the app must start either way.
+}
 
 export function filesOf(userId: string): Files {
   const folder = mediaFolder(userId);

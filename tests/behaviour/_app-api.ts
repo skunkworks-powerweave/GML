@@ -25,6 +25,7 @@ import { versionResponse, type VersionResponse } from "../../packages/shared/src
 import { downloadResponse, playResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
 import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 import { rttHomeResponse, rttLessonResponse, rttSubjectResponse } from "../../packages/shared/src/api-contracts/app/rtt.ts";
+import { rttDownloadResponse, rttMediaResponse, rttPlayResponse, type RttDownloadResponse, type RttMediaResponse, type RttPlayResponse } from "../../packages/shared/src/api-contracts/app/rtt-media.ts";
 import { scormTicketResponse, type ScormTicketResponse } from "../../packages/shared/src/api-contracts/app/scorm.ts";
 import {
   consentResponse, consentSent, decisionResponse, notificationsMarked, notificationsResponse, progressResponse, reviewResponse, reviewsResponse, surveyResponse, surveySaved,
@@ -62,9 +63,15 @@ const ROUTES = {
   rtt: () => import("../../apps/web/src/app/api/app/v1/rtt/route.ts"),
   rttSubject: () => import("../../apps/web/src/app/api/app/v1/rtt/subjects/[id]/route.ts"),
   rttLesson: () => import("../../apps/web/src/app/api/app/v1/rtt/lessons/[id]/route.ts"),
+  rttMedia: () => import("../../apps/web/src/app/api/app/v1/rtt/media/route.ts"),
+  rttReading: () => import("../../apps/web/src/app/api/app/v1/rtt/readings/[id]/file/route.ts"),
+  rttPlay: () => import("../../apps/web/src/app/api/app/v1/rtt/lessons/[id]/play/route.ts"),
+  rttDownload: () => import("../../apps/web/src/app/api/app/v1/rtt/lessons/[id]/download/route.ts"),
   scormTicket: () => import("../../apps/web/src/app/api/app/v1/scorm/[id]/ticket/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
 const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse, rtt: rttHomeResponse, rttSubject: rttSubjectResponse, rttLesson: rttLessonResponse, scormTicket: scormTicketResponse };
+
+Object.assign(CONTRACT, { rttMedia: rttMediaResponse, rttPlay: rttPlayResponse, rttDownload: rttDownloadResponse });
 
 export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
 export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
@@ -85,7 +92,7 @@ async function send<T>(
 ): Promise<Answer<T>> {
   resetRequest({ "x-real-ip": o.ip ?? freshIp() });
   request.cookies = { ...o.cookies };
-  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route === "rttSubject" ? `rtt/subjects/${o.id}` : route === "rttLesson" ? `rtt/lessons/${o.id}` : route === "scormTicket" ? `scorm/${o.id}/ticket` : route;
+  const path = route === "rttReading" ? `rtt/readings/${o.id}/file` : route === "rttPlay" ? `rtt/lessons/${o.id}/play` : route === "rttDownload" ? `rtt/lessons/${o.id}/download` : route === "rttMedia" ? "rtt/media" : route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route === "rttSubject" ? `rtt/subjects/${o.id}` : route === "rttLesson" ? `rtt/lessons/${o.id}` : route === "scormTicket" ? `scorm/${o.id}/ticket` : route;
   const headers = new Headers(o.headers);
   if (o.token) headers.set("authorization", `Bearer ${o.token}`);
   if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
@@ -96,7 +103,7 @@ async function send<T>(
   const raw = await res.text();
   if (request.cookieWrites.length || res.headers.has("set-cookie")) throw new Error(`${method} ${path} wrote a cookie`);
   // A file is not an answer of the contract: only its refusals are.
-  if (!raw || (route === "file" && res.ok)) return { status: res.status, body: {} as T, raw, headers: res.headers };
+  if (!raw || ((route === "file" || route === "rttReading") && res.ok)) return { status: res.status, body: {} as T, raw, headers: res.headers };
   const contract = res.ok ? CONTRACT[route]! : appError;
   const parsed = contract.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error(`${method} ${path} (${res.status}) breaks its contract: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
@@ -120,6 +127,10 @@ export const phone = {
   rtt: (token: string | null, o: Options = {}) => send("rtt", "GET", { token, ...o }),
   rttSubject: (token: string | null, id: string, o: Options = {}) => send("rttSubject", "GET", { token, id, ...o }),
   rttLesson: (token: string | null, id: string, o: Options = {}) => send("rttLesson", "GET", { token, id, ...o }),
+  rttMedia: (token: string | null, o: Options = {}) => send<RttMediaResponse>("rttMedia", "GET", { token, ...o }),
+  rttReading: (token: string | null, id: string, o: Options = {}) => send("rttReading", "GET", { token, id, ...o }),
+  rttPlay: (token: string | null, id: string, o: Options = {}) => send<RttPlayResponse>("rttPlay", "GET", { token, id, ...o }),
+  rttDownload: (token: string | null, id: string, o: Options = {}) => send<RttDownloadResponse>("rttDownload", "GET", { token, id, ...o }),
   scormTicket: (token: string | null, id: string, o: Options = {}) => send<ScormTicketResponse>("scormTicket", "POST", { token, id, ...o }),
 };
 
@@ -199,6 +210,10 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET rtt/subjects/{id}", (t, o) => phone.rttSubject(t, randomUUID(), o)],
   ["POST scorm/{id}/ticket", (t, o) => phone.scormTicket(t, randomUUID(), o)],
   ["GET rtt/lessons/{id}", (t, o) => phone.rttLesson(t, randomUUID(), o)],
+  ["GET rtt/media", (t, o) => phone.rttMedia(t, o)],
+  ["GET rtt/readings/{id}/file", (t, o) => phone.rttReading(t, randomUUID(), o)],
+  ["GET rtt/lessons/{id}/play", (t, o) => phone.rttPlay(t, randomUUID(), o)],
+  ["GET rtt/lessons/{id}/download", (t, o) => phone.rttDownload(t, randomUUID(), o)],
   ...SCREEN_PATHS.map(([method, name, path]): [string, (token: string | null) => Promise<Answer<unknown>>] => [`${method} ${name}`, (token) => screen(method, path, { token, json: method === "POST" ? {} : undefined })]),
 ];
 

@@ -27,7 +27,7 @@ import { rttScope } from "./scope";
 type Db = NodePgDatabase<Record<string, unknown>>;
 
 /** What makes a video fit to be a lesson's: written once, used by the form, the page and the playlist check. */
-const eligible = and(
+export const eligible = and(
   eq(videoSubmissions.contextType, "generic"),
   ne(videoSubmissions.source, "whatsapp"),
   inArray(users.role, ["programme_admin", "super_admin"]),
