@@ -30,6 +30,8 @@ Tests are in `tests/behaviour/`:
   routes. Needs a test database.
 - `app-rtt-phone.test.ts`: what the phone keeps of RTT and when it goes. The
   last test needs a test database; the others do not.
+- `app-api-ascend.test.ts`, `app-ascend-phone.test.ts`: the ASCEND screens,
+  their routes and what the phone keeps of them. Need a test database.
 - `app-offline-copy.test.ts`: the worker's MP4 and its removal of unused ones,
   the download and play routes, and kept pictures. Needs a test database and
   ffmpeg.
@@ -86,6 +88,18 @@ and lesson that was opened, stay on the phone for reading without internet, with
 the offline period; a lesson is fetched again only when it changed. A subject that
 is not hers any more leaves at the next contact. Lesson text is shown as plain
 text, as on the website. The same switch as the rest: `APP_API`.
+
+## ASCEND screens in *Me*
+
+| Screen | On the phone |
+|---|---|
+| Sessions, My record | The last copy, from `GET bootstrap`; read only |
+| Notifications | The last copy, what the website's inbox lists; marking read needs internet |
+| Consent form, baseline and endline | Online only; nothing of them is stored |
+| Reviews (reviewers), Workbook progress (administrators) | Online only; nothing is stored |
+
+A consent form already sent, names and exports of progress, and a PDF a
+reviewer has to read are on the website; the screens say so.
 
 ## What the app does not do yet
 

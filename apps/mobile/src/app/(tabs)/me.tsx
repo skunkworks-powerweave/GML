@@ -2,12 +2,14 @@
 // is never removed without her saying so twice.
 
 import { useState } from "react";
+import { useRouter } from "expo-router";
 import { when } from "../../core/words";
 import { LOCALE_NAMES, LOCALES } from "../../i18n";
 import { setLocale, signOut } from "../../native/app";
 import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners } from "../../ui/parts";
 import { months, useApp } from "../../ui/useApp";
+import { useFetched } from "../../ui/useOnline";
 
 export default function Me() {
   const app = useApp();
@@ -15,7 +17,10 @@ export default function Me() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notSent, setNotSent] = useState(false);
+  const router = useRouter();
+  useFetched(open, app.online, (o) => o.account.ascend.refresh());
   if (!open) return null;
+  const kept = open.account.ascend.me();
   const { user, store } = open.account;
   const unsent = store.unsent();
   const end = app.clock && !app.lock ? new Date(Date.now() + Math.max(0, app.clock.allow - app.clock.elapsed)).toISOString() : null;
@@ -38,6 +43,25 @@ export default function Me() {
       <H>{user.name ?? user.email ?? ""}</H>
       {user.name && user.email ? <P soft>{user.email}</P> : null}
       {end ? <P soft>{t("me.offline", { date: when(end, months(t)) })}</P> : null}
+
+      {kept?.participant ? (
+        <>
+          <Button title={t("me.sessions")} onPress={() => router.push("/sessions")} />
+          <Button title={t("me.record")} onPress={() => router.push("/record")} />
+        </>
+      ) : null}
+      <Button title={t("me.notifications")} onPress={() => router.push("/notifications")} />
+      {kept?.participant ? (
+        <>
+          <H small>{t("me.forms")}</H>
+          <Button title={t("consent.title")} onPress={() => router.push("/consent")} />
+          {(["baseline", "endline"] as const).map((kind) => (
+            <Button key={kind} title={t(`survey.${kind}`)} onPress={() => router.push({ pathname: "/survey/[kind]", params: { kind } })} />
+          ))}
+        </>
+      ) : null}
+      {kept?.reviewer ? <Button title={t("me.reviews")} onPress={() => router.push("/reviews")} /> : null}
+      {["programme_admin", "super_admin"].includes(user.role) ? <Button title={t("me.progress")} onPress={() => router.push("/progress")} /> : null}
 
       <H small>{t("me.language")}</H>
       {LOCALES.map((l) => (

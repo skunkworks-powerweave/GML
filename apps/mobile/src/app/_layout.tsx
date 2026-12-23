@@ -10,6 +10,14 @@ export default function Layout() {
         <Stack.Screen name="activity/[enrolment]/[activity]" options={{ title: "" }} />
         <Stack.Screen name="subject/[subject]" options={{ title: "" }} />
         <Stack.Screen name="lesson/[subject]/[lesson]" options={{ title: "" }} />
+        <Stack.Screen name="sessions" options={{ title: t("me.sessions") }} />
+        <Stack.Screen name="record" options={{ title: t("me.record") }} />
+        <Stack.Screen name="notifications" options={{ title: t("me.notifications") }} />
+        <Stack.Screen name="consent" options={{ title: "" }} />
+        <Stack.Screen name="survey/[kind]" options={{ title: "" }} />
+        <Stack.Screen name="reviews" options={{ title: t("me.reviews") }} />
+        <Stack.Screen name="review/[id]" options={{ title: "" }} />
+        <Stack.Screen name="progress" options={{ title: t("me.progress") }} />
       </Stack.Protected>
       <Stack.Screen name="sign-in" options={{ title: t("signIn.title") }} />
     </Stack>

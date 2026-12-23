@@ -4,11 +4,13 @@
 // token; no id is taken from the request.
 //
 // Not here: saved copies (they come with the first sync), consent, the
-// questionnaire, and the RTT programme (Phase 7).
+// questionnaire, and RTT learning (its own routes).
 
 import { NextResponse } from "next/server";
 import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
 import { apiRateLimit, requireApiSession } from "@/lib/api-guards";
+import { decidableTypes } from "@/lib/approvals";
+import { myRecord } from "@/lib/learning/record";
 import { myTasks } from "@/lib/programmes/assignments";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
 import { answered, iso, learningOf, notesOf, offlineUntil, snapshot } from "../shown";
@@ -28,12 +30,27 @@ export async function GET(request: Request) {
       const me = await myParticipant(tx, userId);
       const { enrolments, media } = await learningOf(tx, userId);
       const own = new Set(enrolments.map((e) => e.id));
+      const rec = await myRecord(tx, { id: userId, role });
 
       return {
         serverTime: now.toISOString(),
         offlineUntil: offlineUntil(now),
         user: { id: userId, name, email, role },
         participant: me && { fullName: me.fullName, hindiName: me.hindiName },
+        record: {
+          programmes: rec.programmes.map((r) => ({
+            enrolmentId: r.enrolmentId,
+            programmeName: r.programmeName,
+            cohortLabel: r.cohortLabel,
+            status: r.status,
+            attended: r.attended,
+            held: r.sessions.held,
+            phases: r.phases.map((ph) => ({ label: ph.label, status: ph.status })),
+          })),
+          workbook: rec.workbook.map((w) => ({ title: w.title, reviewed: w.reviewed, versionNo: w.versionNo, date: w.date.toISOString() })),
+          assignments: rec.assignments.map((a) => ({ id: a.id, title: a.title, status: a.status, at: a.at.toISOString() })),
+        },
+        reviewer: (await decidableTypes(tx, { id: userId, role })).includes("assignment_submission"),
         enrolments,
         notes: await notesOf(tx, userId),
         media,

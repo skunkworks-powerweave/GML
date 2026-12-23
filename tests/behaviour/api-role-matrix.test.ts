@@ -254,6 +254,17 @@ const EXPECTED: Row[] = [
       ["rtt/route.ts", "GET", () => ({ url: "/api/app/v1/rtt" })],
       ["rtt/subjects/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/subjects/${ID}`, params: { id: ID } })],
       ["rtt/lessons/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/lessons/${ID}`, params: { id: ID } })],
+      ["notifications/route.ts", "GET", () => ({ url: "/api/app/v1/notifications" })],
+      ["notifications/read/route.ts", "POST", () => ({ url: "/api/app/v1/notifications/read", ...asJson({}) })],
+      ["survey/[kind]/route.ts", "GET", () => ({ url: "/api/app/v1/survey/baseline", params: { kind: "baseline" } })],
+      ["survey/[kind]/route.ts", "POST", () => ({ url: "/api/app/v1/survey/baseline", params: { kind: "baseline" }, ...asJson({}) })],
+      ["consent/route.ts", "GET", () => ({ url: "/api/app/v1/consent" })],
+      ["consent/route.ts", "POST", () => ({ url: "/api/app/v1/consent", ...asJson({}) })],
+      ["reviews/route.ts", "GET", () => ({ url: "/api/app/v1/reviews" })],
+      ["reviews/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/reviews/${ID}`, params: { id: ID } })],
+      ["reviews/[id]/decision/route.ts", "POST", () => ({ url: `/api/app/v1/reviews/${ID}/decision`, params: { id: ID }, ...asJson({}) })],
+      ["documents/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/documents/${ID}`, params: { id: ID } })],
+      ["progress/route.ts", "GET", () => ({ url: "/api/app/v1/progress" })],
     ] as [string, Method, () => Call][]
   ).map(([file, method, call]): Row => ({ file: `api/app/v1/${file}`, method, who: [], call, signedOut: { status: 404 }, denied: { status: 404 } })),
 

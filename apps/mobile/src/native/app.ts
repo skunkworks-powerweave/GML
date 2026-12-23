@@ -71,6 +71,8 @@ export function open(): Open | null {
     const runner = new Runner(engine, store, () => network.online, ran, () => {
       void downloads.resume();
       void account.rtt.refresh().then(emit);
+      // The last copy of sessions and record, a few times a day; the screens that show them fetch at once.
+      void account.ascend.refresh(6 * 3_600_000).then(emit);
     });
     const off = store.subscribe(() => {
       if (store.waiting().some((r) => !r.sent)) runner.edited();

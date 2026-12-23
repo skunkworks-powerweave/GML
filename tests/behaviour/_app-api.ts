@@ -25,6 +25,9 @@ import { versionResponse, type VersionResponse } from "../../packages/shared/src
 import { downloadResponse, playResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
 import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 import { rttHomeResponse, rttLessonResponse, rttSubjectResponse } from "../../packages/shared/src/api-contracts/app/rtt.ts";
+import {
+  consentResponse, consentSent, decisionResponse, notificationsMarked, notificationsResponse, progressResponse, reviewResponse, reviewsResponse, surveyResponse, surveySaved,
+} from "../../packages/shared/src/api-contracts/app/ascend.ts";
 
 export { closeAppDb, request, resetRequest, webRequire };
 
@@ -117,6 +120,60 @@ export const phone = {
   rttLesson: (token: string | null, id: string, o: Options = {}) => send("rttLesson", "GET", { token, id, ...o }),
 };
 
+// The routes of the ASCEND screens, by method and path after /api/app/v1. Documents answer with a file.
+const SCREENS: [method: "GET" | "POST", path: RegExp, params: string[], route: () => Promise<unknown>, contract: ZodTypeAny | null][] = [
+  ["GET", /^notifications$/, [], () => import("../../apps/web/src/app/api/app/v1/notifications/route.ts"), notificationsResponse],
+  ["POST", /^notifications\/read$/, [], () => import("../../apps/web/src/app/api/app/v1/notifications/read/route.ts"), notificationsMarked],
+  ["GET", /^survey\/([^/]+)$/, ["kind"], () => import("../../apps/web/src/app/api/app/v1/survey/[kind]/route.ts"), surveyResponse],
+  ["POST", /^survey\/([^/]+)$/, ["kind"], () => import("../../apps/web/src/app/api/app/v1/survey/[kind]/route.ts"), surveySaved],
+  ["GET", /^consent$/, [], () => import("../../apps/web/src/app/api/app/v1/consent/route.ts"), consentResponse],
+  ["POST", /^consent$/, [], () => import("../../apps/web/src/app/api/app/v1/consent/route.ts"), consentSent],
+  ["GET", /^reviews$/, [], () => import("../../apps/web/src/app/api/app/v1/reviews/route.ts"), reviewsResponse],
+  ["GET", /^reviews\/([^/]+)$/, ["id"], () => import("../../apps/web/src/app/api/app/v1/reviews/[id]/route.ts"), reviewResponse],
+  ["POST", /^reviews\/([^/]+)\/decision$/, ["id"], () => import("../../apps/web/src/app/api/app/v1/reviews/[id]/decision/route.ts"), decisionResponse],
+  ["GET", /^documents\/([^/]+)$/, ["id"], () => import("../../apps/web/src/app/api/app/v1/documents/[id]/route.ts"), null],
+  ["GET", /^progress$/, [], () => import("../../apps/web/src/app/api/app/v1/progress/route.ts"), progressResponse],
+];
+
+/** One request to a route of SCREENS, checked against its contract as `send` checks the others. */
+export async function screen<T = any>(method: "GET" | "POST", path: string, o: { token?: string | null; json?: unknown } = {}): Promise<Answer<T>> {
+  resetRequest({ "x-real-ip": freshIp() });
+  request.cookies = {};
+  const url = new URL(`http://app.test/api/app/v1/${path}`);
+  const at = url.pathname.slice("/api/app/v1/".length);
+  const found = SCREENS.find(([m, re]) => m === method && re.test(at));
+  if (!found) throw new Error(`no route ${method} ${at}`);
+  const [, re, names, load, contract] = found;
+  const params = Object.fromEntries(re.exec(at)!.slice(1).map((v, i) => [names[i]!, v]));
+  const headers = new Headers();
+  if (o.token) headers.set("authorization", `Bearer ${o.token}`);
+  if (o.json !== undefined) headers.set("content-type", "application/json");
+  const body = o.json === undefined ? undefined : typeof o.json === "string" ? o.json : JSON.stringify(o.json);
+  const mod = (await load()) as Record<string, (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>>;
+  const res = await mod[method]!(new Request(url, { method, headers, body }), { params: Promise.resolve(params) });
+  const raw = await res.text();
+  if (request.cookieWrites.length || res.headers.has("set-cookie")) throw new Error(`${method} ${at} wrote a cookie`);
+  if (!contract && res.ok) return { status: res.status, body: {} as T, raw, headers: res.headers };
+  const parsed = (res.ok ? contract! : appError).safeParse(JSON.parse(raw));
+  if (!parsed.success) throw new Error(`${method} ${at} (${res.status}) breaks its contract: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
+  return { status: res.status, error: res.ok ? undefined : (parsed.data as { error: string }).error, body: parsed.data as T, raw, headers: res.headers };
+}
+
+/** For the table below: the ids matter only once somebody is let in. */
+const SCREEN_PATHS: ["GET" | "POST", string, string][] = [
+  ["GET", "notifications", "notifications"],
+  ["POST", "notifications/read", "notifications/read"],
+  ["GET", "survey/{kind}", "survey/baseline"],
+  ["POST", "survey/{kind}", "survey/baseline"],
+  ["GET", "consent", "consent"],
+  ["POST", "consent", "consent"],
+  ["GET", "reviews", "reviews"],
+  ["GET", "reviews/{id}", `reviews/${randomUUID()}`],
+  ["POST", "reviews/{id}/decision", `reviews/${randomUUID()}/decision`],
+  ["GET", "documents/{id}", `documents/${randomUUID()}`],
+  ["GET", "progress", "progress"],
+];
+
 /** Every route with a token, for a table: the ids matter only once somebody is let in. */
 export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promise<Answer<unknown>>][] = [
   ["GET bootstrap", (t, o) => phone.bootstrap(t, o)],
@@ -138,6 +195,7 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET rtt", (t, o) => phone.rtt(t, o)],
   ["GET rtt/subjects/{id}", (t, o) => phone.rttSubject(t, randomUUID(), o)],
   ["GET rtt/lessons/{id}", (t, o) => phone.rttLesson(t, randomUUID(), o)],
+  ...SCREEN_PATHS.map(([method, name, path]): [string, (token: string | null) => Promise<Answer<unknown>>] => [`${method} ${name}`, (token) => screen(method, path, { token, json: method === "POST" ? {} : undefined })]),
 ];
 
 /** The provider and its database rows, with the token hook of _post/004, and the switch on. */

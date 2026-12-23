@@ -12,17 +12,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, eq, inArray } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { ASCEND_PROGRAMME_ID, programmeEnrolments } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID } from "@gml/db/schema";
 import { CONSENT_FORM_CONTENT as C } from "@gml/shared/mel/consent-form-content";
 import { CONSENT_CHROME as K } from "@gml/shared/mel/consent-form-chrome";
 import { auth } from "@/auth";
 import { ConsentRecord } from "@/components/programmes/ConsentRecord";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { readDigitalConsent } from "@/lib/mel/consent";
-import { myParticipant } from "@/lib/programmes/participant";
+import { consentPrefill, myParticipant, openEnrolment } from "@/lib/programmes/participant";
 import { consentFor } from "@/lib/programmes/progress";
 import { ConsentForm } from "./consent-form";
 
@@ -42,20 +41,7 @@ export default async function ConsentPage() {
   const t = await getTranslations("mel");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
 
-  const [consent, [open]] = await Promise.all([
-    consentFor(db, me.id, ASCEND_PROGRAMME_ID),
-    db
-      .select({ id: programmeEnrolments.id })
-      .from(programmeEnrolments)
-      .where(
-        and(
-          eq(programmeEnrolments.ascendParticipantId, me.id),
-          eq(programmeEnrolments.programmeId, ASCEND_PROGRAMME_ID),
-          inArray(programmeEnrolments.status, ["active", "paused"]),
-        ),
-      )
-      .limit(1),
-  ]);
+  const [consent, open] = await Promise.all([consentFor(db, me.id, ASCEND_PROGRAMME_ID), openEnrolment(db, me.id)]);
 
   const note = (p: { en: string; hi: string }, tone?: "bad") => (
     <p style={{ margin: 0, fontSize: 13, color: tone === "bad" ? "var(--rust)" : undefined }}>
@@ -97,14 +83,7 @@ export default async function ConsentPage() {
         ) : null}
         <ConsentForm
           signedOn={todayIst()}
-          prefill={{
-            "partA.fullName": me.fullName,
-            "partA.designation": [me.designation, me.designationDetail].filter(Boolean).join(" · "),
-            "partA.zone": me.zone ?? "",
-            "partA.institution": (me.institutionKind === "school" ? me.school : me.institutionName) ?? "",
-            "partA.mobile": me.phone ?? "",
-            "partA.email": session.user.email ?? "",
-          }}
+          prefill={consentPrefill(me, session.user.email)}
         />
       </div>
     );

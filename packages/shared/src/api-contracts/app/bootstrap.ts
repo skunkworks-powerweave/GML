@@ -100,6 +100,27 @@ export const media = z
   })
   .strict();
 
+/** The ASCEND part of My record (lib/learning/record.ts): counts and titles, never an answer. */
+export const record = z
+  .object({
+    programmes: z.array(
+      z
+        .object({
+          enrolmentId: uuid,
+          programmeName: z.string(),
+          cohortLabel: z.string(),
+          status: z.string(),
+          attended: z.number().int(),
+          held: z.number().int(),
+          phases: z.array(z.object({ label: z.string(), status: z.string() }).strict()),
+        })
+        .strict(),
+    ),
+    workbook: z.array(z.object({ title: text, reviewed, versionNo: z.number().int(), date: iso }).strict()),
+    assignments: z.array(z.object({ id: uuid, title: z.string(), status: z.string(), at: iso }).strict()),
+  })
+  .strict();
+
 export const bootstrapResponse = z
   .object({
     serverTime: iso,
@@ -107,6 +128,9 @@ export const bootstrapResponse = z
     offlineUntil: iso,
     user: z.object({ id: uuid, name: z.string().nullable(), email: z.string().nullable(), role: z.string() }).strict(),
     participant: z.object({ fullName: z.string(), hindiName: z.string().nullable() }).strict().nullable(),
+    record,
+    /** She may decide attempts at programme tasks: the phone offers her the queue. */
+    reviewer: z.boolean(),
     enrolments: z.array(enrolmentWith(activity)),
     notes: z.array(note),
     media: z.array(media),

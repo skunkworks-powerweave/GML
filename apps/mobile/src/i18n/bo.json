@@ -65,5 +65,14 @@
   "practice.noMatch": "འདི་མཐུན་མི་འདུག",
 
   "rtt.programme": "RTT — དགེ་རྒན་བསྐྱར་སྦྱོང་།",
-  "rtt.continue": "མུ་མཐུད།"
+  "rtt.continue": "མུ་མཐུད།",
+
+  "me.sessions": "ཚོགས་འདུ།",
+  "me.notifications": "བརྡ་ཐོ།",
+
+  "notices.new": "གསར་པ།",
+
+  "review.do.approved": "ཆོག་མཆན་སྤྲོད།",
+
+  "word.submitted": "ཕུལ་ཟིན།"
 }

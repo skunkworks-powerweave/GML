@@ -7,8 +7,9 @@
 //
 // Takes the database as a parameter so the behaviour suite can run it.
 
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import {
+  ASCEND_PROGRAMME_ID,
   ascendParticipants,
   cohorts,
   districts,
@@ -51,6 +52,26 @@ export async function myParticipant(db: Db, userId: string) {
     .limit(1);
   return row ?? null;
 }
+
+/** Her open (active or paused) ASCEND enrolment: without one she cannot sign the consent form. */
+export async function openEnrolment(db: Db, participantId: string) {
+  const [open] = await db
+    .select({ id: programmeEnrolments.id })
+    .from(programmeEnrolments)
+    .where(and(eq(programmeEnrolments.ascendParticipantId, participantId), eq(programmeEnrolments.programmeId, ASCEND_PROGRAMME_ID), inArray(programmeEnrolments.status, ["active", "paused"])))
+    .limit(1);
+  return open ?? null;
+}
+
+/** What her profile already fills into Part A of the consent form. */
+export const consentPrefill = (me: NonNullable<Awaited<ReturnType<typeof myParticipant>>>, email: string | null | undefined) => ({
+  "partA.fullName": me.fullName,
+  "partA.designation": [me.designation, me.designationDetail].filter(Boolean).join(" · "),
+  "partA.zone": me.zone ?? "",
+  "partA.institution": (me.institutionKind === "school" ? me.school : me.institutionName) ?? "",
+  "partA.mobile": me.phone ?? "",
+  "partA.email": email ?? "",
+});
 
 /**
  * The sessions of the cohorts she is enrolled in, each with her own mark (null
