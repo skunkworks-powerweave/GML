@@ -98,6 +98,30 @@ test("player: captions on by default with a switch, chapters as buttons that see
   m.unmount();
 });
 
+test("player: the real hls.js leaves captions of ours alone when it loads a playlist", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const had = ["self", "HTMLVideoElement", "XMLHttpRequest"].map((k) => [k, Object.getOwnPropertyDescriptor(g, k)] as const);
+  Object.assign(g, { self: g, HTMLVideoElement: class {}, XMLHttpRequest: class { open() {} send() {} abort() {} setRequestHeader() {} } });
+  try {
+    const { hlsConfig } = await hls();
+    const real = webRequire("hls.js") as { new (config: object): { trigger(event: string, data: object): void; destroy(): void }; Events: Record<string, string> };
+    const left = (ownCaptions: boolean) => {
+      const cues = [{}, {}];
+      const listens = { addEventListener: () => undefined, removeEventListener: () => undefined };
+      const track = { mode: "showing", cues, removeCue: () => void cues.pop(), ...listens };
+      const player = new real(hlsConfig(ownCaptions));
+      player.trigger(real.Events.MEDIA_ATTACHING!, { media: { textTracks: Object.assign([track], listens), ...listens } });
+      player.trigger(real.Events.MANIFEST_LOADING!, { url: "https://example.org/invented.m3u8" });
+      player.destroy();
+      return cues.length;
+    };
+    assert.equal(left(false), 0, "what the library does by itself; when this changes the option can go");
+    assert.equal(left(true), 2);
+  } finally {
+    for (const [k, was] of had) if (was) Object.defineProperty(g, k, was); else delete g[k];
+  }
+});
+
 test("player: it starts where she was, once, and says where she is at most every few seconds", async () => {
   const { HlsPlayer } = await hls();
   const said: number[] = [];

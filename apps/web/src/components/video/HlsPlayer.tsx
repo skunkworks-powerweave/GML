@@ -105,6 +105,19 @@ function hasMediaSource(): boolean {
   return Boolean(g.ManagedMediaSource || g.MediaSource || g.WebKitMediaSource);
 }
 
+/**
+ * hls.js empties every text track of the video when it loads a playlist, also tracks it did not make: captions of ours
+ * that arrived before the playlist, or were there when a link was signed again, were gone. With captions of our own the
+ * part of it that handles captions inside the stream is left out.
+ */
+export const hlsConfig = (ownCaptions: boolean) => ({
+  // Low-bandwidth-friendly defaults
+  maxBufferLength: 30,
+  backBufferLength: 30,
+  lowLatencyMode: false,
+  ...(ownCaptions ? { timelineController: undefined } : {}),
+});
+
 type HlsPlayerProps = {
   /** Pre-signed master playlist URL — /api/media/<token>. Refresh from server before expiry. */
   src: string;
@@ -173,6 +186,7 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId, captions
   const startedRef = useRef(false);
   const saidAtRef = useRef(0);
 
+  const captioned = Boolean(captions);
   function showCaption(video: HTMLVideoElement | null) {
     if (!captions) return;
     for (const track of Array.from(video?.textTracks ?? [])) track.mode = track.language === caption ? "showing" : "disabled";
@@ -252,12 +266,7 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId, captions
             withoutHlsJs(path);
             return;
           }
-          const hls = new Hls({
-            // Low-bandwidth-friendly defaults
-            maxBufferLength: 30,
-            backBufferLength: 30,
-            lowLatencyMode: false,
-          });
+          const hls = new Hls(hlsConfig(captioned));
           // The renditions this stream offers, for the quality menu.
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             setLevels(hls.levels.map((l) => ({ width: l.width, height: l.height })));
@@ -276,7 +285,7 @@ export function HlsPlayer({ src, onRefresh, watermark, poster, videoId, captions
       detach?.();
       hlsRef.current = null;
     };
-  }, [currentSrc, refreshSrc]);
+  }, [currentSrc, refreshSrc, captioned]);
 
   // Apply playbackRate every time it changes. hls.js + native HLS both
   // honour the property without re-loading the stream.
