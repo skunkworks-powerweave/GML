@@ -62,7 +62,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
   const select = (name: string, label: string, value: string | null, options: [string, string][]) => (
     <label style={FIELD}>
       {label}
-      <select className="select" name={name} defaultValue={value ?? ""} style={CONTROL}>
+      <select className="text" name={name} defaultValue={value ?? ""} style={CONTROL}>
         <option value="">{t("progress.all")}</option>
         {options.map(([id, text]) => (
           <option key={id} value={id}>
@@ -276,7 +276,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
               <input type="hidden" name="cohort" value={filter.cohortId} />
               <label style={FIELD}>
                 {t("styles.activity")}
-                <select className="select" name="styles" defaultValue={styleActivity?.activityId} style={CONTROL}>
+                <select className="text" name="styles" defaultValue={styleActivity?.activityId} style={CONTROL}>
                   {styleActivities.map((a) => (
                     <option key={a.activityId} value={a.activityId}>
                       {a.moduleCode} / {a.code} {contentText(locale, a.reviewed).plain(a.title)}

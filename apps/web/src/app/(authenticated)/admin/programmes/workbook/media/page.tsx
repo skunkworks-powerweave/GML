@@ -106,7 +106,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                   {hidden}
                   <label style={FIELD}>
                     {t("media.language")}
-                    <select className="select" name="language" style={CONTROL}>
+                    <select className="text" name="language" style={CONTROL}>
                       {LANGUAGES.map(([id, name]) => (
                         <option key={id} value={id}>
                           {name}
@@ -120,7 +120,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                   </label>
                   <label style={{ ...FIELD, flex: "1 1 220px" }}>
                     {t("media.captionsText")}
-                    <textarea className="textarea" name="vtt" rows={3} />
+                    <textarea className="text" name="vtt" rows={3} />
                   </label>
                   <label style={{ ...TAP, gap: 8, fontSize: 13 }}>
                     <input type="checkbox" name="remove" value="yes" />
@@ -134,7 +134,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                   {hidden}
                   <label style={{ ...FIELD, justifySelf: "stretch" }}>
                     {t("media.chapters")}
-                    <textarea className="textarea" name="chapters" rows={4} defaultValue={chapterLines((media.chapters ?? []) as Chapter[])} />
+                    <textarea className="text" name="chapters" rows={4} defaultValue={chapterLines((media.chapters ?? []) as Chapter[])} />
                     <span>{t("media.chaptersHelp")}</span>
                   </label>
                   <SubmitButton className="btn" style={submit}>
@@ -146,8 +146,10 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                     {hidden}
                     <input type="hidden" name="language" value={id} />
                     <label style={{ ...FIELD, justifySelf: "stretch" }}>
-                      {t("media.transcript")} (<span lang={id}>{name}</span>)
-                      <textarea className="textarea" name="text" lang={id} rows={3} defaultValue={transcript[id] ?? ""} />
+                      <span>
+                        {t("media.transcript")} (<span lang={id}>{name}</span>)
+                      </span>
+                      <textarea className="text" name="text" lang={id} rows={3} defaultValue={transcript[id] ?? ""} />
                     </label>
                     <SubmitButton className="btn btn-sm" style={submit}>
                       {t("media.saveTranscript")}
@@ -222,7 +224,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
           <h2 style={{ ...H2, flexBasis: "100%" }}>{t("media.add")}</h2>
           <label style={FIELD}>
             {t("media.kind")}
-            <select className="select" name="kind" style={CONTROL}>
+            <select className="text" name="kind" style={CONTROL}>
               {KINDS.map((k) => (
                 <option key={k} value={k}>
                   {t(KIND_LABEL[k])}
@@ -232,14 +234,14 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
           </label>
           <label style={FIELD}>
             {t("media.video")}
-            <select className="select" name="videoSubmissionId" style={CONTROL}>
+            <select className="text" name="videoSubmissionId" style={CONTROL}>
               <option value="">{t("media.none")}</option>
               {sources.videos.map(sourceOption)}
             </select>
           </label>
           <label style={FIELD}>
             {t("media.file")}
-            <select className="select" name="fileId" style={CONTROL}>
+            <select className="text" name="fileId" style={CONTROL}>
               <option value="">{t("media.none")}</option>
               {sources.files.map(sourceOption)}
             </select>

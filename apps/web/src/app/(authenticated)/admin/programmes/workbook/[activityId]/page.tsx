@@ -153,7 +153,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             {facts.underWay ? (
               <label style={FIELD}>
                 {t("release.reason")}
-                <textarea className="textarea" name="reason" required maxLength={240} rows={2} aria-describedby="release-reason-help" />
+                <textarea className="text" name="reason" required maxLength={240} rows={2} aria-describedby="release-reason-help" />
                 <span id="release-reason-help">
                   {t("release.reasonRunning")} {t("release.reasonHelp")}
                 </span>
@@ -323,13 +323,13 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
                 </form>
               </div>
               <details>
-                <summary style={{ ...TAP, cursor: "pointer" }}>{t("release.change")}</summary>
+                <summary style={{ padding: "12px 0", cursor: "pointer" }}>{t("release.change")}</summary>
                 <form action={updateReleaseAction} style={{ ...ROW, marginTop: 8 }}>
                   {hidden}
                   {releaseField}
                   <label style={FIELD}>
                     {t("release.required")}
-                    <select className="select" name="required" defaultValue={r.required ? "yes" : "no"} style={CONTROL}>
+                    <select className="text" name="required" defaultValue={r.required ? "yes" : "no"} style={CONTROL}>
                       <option value="yes">{t("release.isRequired")}</option>
                       <option value="no">{t("release.isOptional")}</option>
                     </select>
@@ -338,7 +338,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
                   {!r.opened && r.donePolicy !== "confirm" ? (
                     <label style={FIELD}>
                       {t("release.finish")}
-                      <select className="select" name="donePolicy" defaultValue={r.donePolicy} style={CONTROL}>
+                      <select className="text" name="donePolicy" defaultValue={r.donePolicy} style={CONTROL}>
                         <option value="submit">{t("release.finishSubmit")}</option>
                         <option value="approve">{t("release.finishApprove")}</option>
                       </select>
@@ -356,7 +356,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
                   </label>
                   <label style={{ ...FIELD, flex: "1 1 220px" }}>
                     {t("release.reason")}
-                    <textarea className="textarea" name="reason" maxLength={240} rows={2} />
+                    <textarea className="text" name="reason" maxLength={240} rows={2} />
                     <span>{t("release.reasonChange")}</span>
                   </label>
                   <SubmitButton className="btn btn-sm btn-primary" style={submit}>
@@ -376,7 +376,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             <input type="hidden" name="step" value="release" />
             <label style={FIELD}>
               {t("release.cohort")}
-              <select className="select" name="cohortId" required style={CONTROL}>
+              <select className="text" name="cohortId" required style={CONTROL}>
                 {openCohorts.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label}
@@ -386,7 +386,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             </label>
             <label style={FIELD}>
               {t("release.version")}
-              <select className="select" name="versionId" defaultValue={latest.id} style={CONTROL}>
+              <select className="text" name="versionId" defaultValue={latest.id} style={CONTROL}>
                 {published.map((v) => (
                   <option key={v.id} value={v.id}>
                     {t("styles.version", { n: v.versionNo })}
@@ -396,14 +396,14 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             </label>
             <label style={FIELD}>
               {t("release.required")}
-              <select className="select" name="required" defaultValue={activity.required ? "yes" : "no"} style={CONTROL}>
+              <select className="text" name="required" defaultValue={activity.required ? "yes" : "no"} style={CONTROL}>
                 <option value="yes">{t("release.isRequired")}</option>
                 <option value="no">{t("release.isOptional")}</option>
               </select>
             </label>
             <label style={FIELD}>
               {t("release.finish")}
-              <select className="select" name="donePolicy" defaultValue={policies.find((p) => p === activity.donePolicy) ?? policies[0]} style={CONTROL}>
+              <select className="text" name="donePolicy" defaultValue={policies.find((p) => p === activity.donePolicy) ?? policies[0]} style={CONTROL}>
                 {policies.map((p) => (
                   <option key={p} value={p}>
                     {t(POLICY_LABEL[p])}
