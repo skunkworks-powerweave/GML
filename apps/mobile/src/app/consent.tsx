@@ -39,20 +39,23 @@ export default function Consent() {
   const v = (name: string) => values[name] ?? "";
   const set = (name: string) => (value: string) => setTyped((was) => ({ ...was, [name]: value }));
 
-  const err = (key: string) => {
+  // The form is long: what is marked is also named beside the button, in the order it is drawn above.
+  const marked: Record<string, number[]> = {};
+  const err = (key: string, label: string, no?: number) => {
     const e = K && (K.errors as Record<string, Pair>)[errors[key] ?? ""];
+    if (e) (marked[label] ??= []).push(...(no ? [no] : []));
     return e ? <P bad>{both(e)}</P> : null;
   };
   const field = (name: string, label: Pair, extra: { keyboardType?: "numeric" | "phone-pad" | "email-address"; multiline?: boolean } = {}) => (
     <>
       <Field label={both(label)} value={v(name)} onChangeText={set(name)} autoCorrect={false} {...extra} />
-      {err(name)}
+      {err(name, both(label))}
     </>
   );
-  const agree = (name: string, errorKey: string, label: Pair) => (
+  const agree = (name: string, errorKey: string, label: Pair, heading: string, no?: number) => (
     <>
       <Tick title={both(label)} on={v(name) === "on"} onPress={() => set(name)(v(name) === "on" ? "" : "on")} />
-      {err(errorKey)}
+      {err(errorKey, heading, no)}
     </>
   );
 
@@ -115,11 +118,11 @@ export default function Consent() {
           <Bi p={C.partA.fields[6]!} />
           {field("partA.timeInCurrent.years", C.labels.years, { keyboardType: "numeric" })}
           {field("partA.timeInCurrent.months", C.labels.months, { keyboardType: "numeric" })}
-          {err("partA.timeInCurrent")}
+          {err("partA.timeInCurrent", both(C.partA.fields[6]!))}
           <Bi p={C.partA.fields[7]!} />
           <Tick one title={both(K.yes)} on={v("partA.previousTraining") === "yes"} onPress={() => set("partA.previousTraining")("yes")} />
           <Tick one title={both(K.no)} on={v("partA.previousTraining") === "no"} onPress={() => set("partA.previousTraining")("no")} />
-          {err("partA.previousTraining")}
+          {err("partA.previousTraining", both(C.partA.fields[7]!))}
           {field("partA.previousTrainingDetails", K.details, { multiline: true })}
           {field("partA.mobile", C.partA.fields[8]!, { keyboardType: "phone-pad" })}
           {field("partA.email", C.partA.fields[9]!, { keyboardType: "email-address" })}
@@ -130,23 +133,23 @@ export default function Consent() {
           {C.partB.commitments.map((c) => (
             <Card key={c.no}>
               <Bi p={{ en: `${c.no}. ${c.en}`, hi: c.hi }} />
-              {agree(`commitment.${c.no}`, `commitments.${c.no}`, C.labels.agree)}
+              {agree(`commitment.${c.no}`, `commitments.${c.no}`, C.labels.agree, both(C.partB.heading), c.no)}
             </Card>
           ))}
 
           <H small>{both(C.partC.heading)}</H>
           <Bi p={C.partC} />
-          {agree("partC", "partC", C.labels.agree)}
+          {agree("partC", "partC", C.labels.agree, both(C.partC.heading))}
 
           <H small>{both(C.partD.heading)}</H>
           <Bi p={C.partD.declaration} />
-          {agree("declaration", "declaration", C.partD.agree)}
+          {agree("declaration", "declaration", C.partD.agree, both(C.partD.heading))}
           {field("signerName", K.nameTyped)}
           <P>{`${both(K.date)}: ${body!.signedOn}`}</P>
           {field("place", K.place)}
         </>
       ) : null}
-      {problem ? <P bad live>{problem}</P> : null}
+      {problem ? <P bad live>{[problem, ...Object.entries(marked).map(([label, nos]) => (nos.length ? `${label}: ${nos.join(", ")}` : label))].join("\n")}</P> : null}
       {C && K ? <Button kind="primary" title={both(K.submit)} disabled={busy || !online} onPress={() => void submit()} /> : null}
     </Screen>
   );

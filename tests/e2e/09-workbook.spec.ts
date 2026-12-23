@@ -55,21 +55,26 @@ test("demo video: an administrator uploads it, records its rights, and adds capt
   await signIn(page, "progadmin");
   await page.goto("/uploads?context=generic");
   await page.locator('input[type="file"][accept="video/*"]').setInputFiles(resolve(dir!, "eight-styles-demo.mp4"));
-  await expect(page.getByText(/^ready$/i).first()).toBeVisible({ timeout: 840_000 });
+  // The upload's own line, not the list below it: an older video there is ready already.
+  await expect(page.locator("li").filter({ hasText: "eight-styles-demo.mp4" }).getByText(/^ready$/i)).toBeVisible({ timeout: 840_000 });
 
   await page.goto("/admin/programmes/workbook/media");
   const add = page.locator('[data-tour="workbook-add-media"]');
+  const records = page.getByRole("link", { name: "Open record: Eight leadership styles (demo)" });
+  const known = await records.evaluateAll((links) => links.map((a) => a.getAttribute("href")!));
   await add.locator('select[name="kind"]').selectOption("video");
   await add.locator('select[name="videoSubmissionId"]').selectOption({ index: 1 });
   await add.locator('input[name="title"]').fill("Eight leadership styles (demo)");
   await add.getByRole("button", { name: ADMIN.media.addButton }).click();
-  await page.getByRole("link", { name: "Open record: Eight leadership styles (demo)" }).click();
+  await expect(records).toHaveCount(known.length + 1);
+  const all = await records.evaluateAll((links) => links.map((a) => a.getAttribute("href")!));
+  await page.goto(all.find((href) => !known.includes(href))!);
   await page.locator('input[name="attribution"]').first().fill("DEMO made for testing, invented examples, computer voice");
   await page.locator('input[name="licence"]').first().fill("DEMO, not approved content");
   await page.getByRole("button", { name: ADMIN.media.approve }).click();
   await expect(page.getByText(ADMIN.done.saved, { exact: true })).toBeVisible();
 
-  await page.locator('input[name="file"]').setInputFiles(resolve(dir!, "captions.en.vtt"));
+  await page.locator('input[name="file"][accept*=".vtt"]').setInputFiles(resolve(dir!, "captions.en.vtt"));
   await page.getByRole("button", { name: ADMIN.media.saveCaptions }).click();
   await expect(page.getByText(/^English.*63/).first()).toBeVisible();
   const chapters = JSON.parse(read("chapters.json")) as { start: number; title: string }[];

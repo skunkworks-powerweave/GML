@@ -30,8 +30,8 @@ export default function Survey() {
   const form = body?.instrument as unknown as typeof QUESTIONNAIRE_CONTENT | null | undefined;
   // Sent, perhaps from the website: what the server has, not what is still picked here.
   const answers: Record<string, number> = { ...body?.answers, ...(body?.state === "submitted" ? {} : picked) };
-  const questions: { id: string }[] = form?.sections.flatMap((s): { id: string }[] => [...s.questions]) ?? [];
-  const left = questions.filter((q) => !answers[q.id]).length;
+  const questions: { id: string; number: number }[] = form?.sections.flatMap((s): { id: string; number: number }[] => [...s.questions]) ?? [];
+  const left = questions.filter((q) => !answers[q.id]);
   const post = async (action: "save" | "submit") => {
     setBusy(true);
     const r = await send<{ answered: number | null }>(open.account.api, `survey/${kind}`, "answered", { action, answers });
@@ -93,12 +93,12 @@ export default function Survey() {
       {said ? <P live>{t(said)}</P> : null}
       {body?.state === "open" ? (
         <>
-          {left ? <P soft>{t("survey.left", { count: left })}</P> : null}
+          {left.length ? <P soft>{`${t("survey.left", { count: left.length })} (${left.map((q) => q.number).join(", ")})`}</P> : null}
           <Button title={t("survey.save")} disabled={busy || !online} onPress={() => void post("save")} />
           <Button
             kind="primary"
             title={t("activity.submit")}
-            disabled={busy || !online || left > 0}
+            disabled={busy || !online || left.length > 0}
             onPress={() => confirm(t("activity.submitHelp"), t("activity.submit"), t("cancel"), () => void post("submit"))}
           />
         </>
