@@ -174,7 +174,10 @@
     "baseline": "Baseline",
     "endline": "Endline",
     "onboarding": "Onboard participants",
-    "module": "Module"
+    "module": "Module",
+    "approve": "Approve",
+    "report": "Question report",
+    "results": "Results"
   },
   "role": {
     "super_admin": "Super Admin",

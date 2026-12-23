@@ -42,14 +42,18 @@ export async function versionById(db: Reads, id: string): Promise<QuizVersion | 
 
 export type Approval =
   | { kind: "approved"; versionId: string; versionNo: number }
-  | { kind: "forbidden" | "not_found" | "no_questions" | "not_tracking" | "practice_rtt" | "practice_limited" | "bad_note" | "too_large" };
+  | { kind: "forbidden" | "not_found" | "no_questions" | "not_tracking" | "practice_rtt" | "practice_limited" | "bad_note" | "too_large" | "changed" };
+
+/** What an approver was shown, to tell whether it is still what there is. */
+export const shownAs = (passThreshold: number, questions: QuizVersionQuestion[]) => sha256({ passThreshold, questions });
 
 /**
  * Approve the questions as they are now as the next version. `practice`, when
  * given, is what the version (and from now on the quiz) is; otherwise the
- * quiz's own setting stands.
+ * quiz's own setting stands. `seen`, when given, is `shownAs` of the page the
+ * approver read: edited since, nothing is approved.
  */
-export async function approveQuiz(db: Db, actor: Actor, quizId: string, note?: string | null, practice?: boolean): Promise<Approval> {
+export async function approveQuiz(db: Db, actor: Actor, quizId: string, note?: string | null, practice?: boolean, seen?: string): Promise<Approval> {
   if (!isAdmin(actor)) return { kind: "forbidden" };
   const said = note?.trim() || null;
   if (said && (said.length > 500 || UNSTORABLE.test(said))) return { kind: "bad_note" };
@@ -69,6 +73,7 @@ export async function approveQuiz(db: Db, actor: Actor, quizId: string, note?: s
       if (asPractice && (quiz.maxAttempts != null || quiz.timeLimitSeconds != null)) return { kind: "practice_limited" };
       const questions = await rowQuestions(tx, quizId);
       if (questions.length === 0) return { kind: "no_questions" };
+      if (seen !== undefined && seen !== shownAs(quiz.passThreshold, questions)) return { kind: "changed" };
       const versionNo = ((await newestVersion(tx, quizId))?.versionNo ?? 0) + 1;
       if (asPractice !== quiz.practice) await tx.update(quizzes).set({ practice: asPractice, updatedAt: new Date() }).where(eq(quizzes.id, quizId));
       const contentSha256 = sha256(questions);

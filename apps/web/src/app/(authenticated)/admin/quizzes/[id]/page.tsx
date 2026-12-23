@@ -14,7 +14,11 @@ import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { quizzes, quizQuestions, quizSubmissions } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
+import { changesSince } from "@/lib/quizzes/checks";
+import { newestVersion, rowQuestions } from "@/lib/quizzes/versions";
 import { QuizSchemaEditor } from "./parts";
+import { QuestionForm } from "./question-form";
+import { changesText } from "./changes-text";
 import { quizGradingScale } from "./grading-scale";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +75,7 @@ export default async function AdminQuizDetailPage({ params }: Props) {
     // These three only when they say something: an old quiz exports as it did.
     ...(row.practice ? { practice: true } : {}),
     questions: qs.map((q) => ({
+      id: q.id,
       prompt: q.prompt,
       options: q.options,
       correctIndex: q.correctIndex,
@@ -80,6 +85,8 @@ export default async function AdminQuizDetailPage({ params }: Props) {
     })),
   };
   const pretty = JSON.stringify(exportShape, null, 2);
+  const questions = await rowQuestions(db, row.id);
+  const newest = await newestVersion(db, row.id);
   // Which scale grades its results (grading namespace).
   const gradingScale = await quizGradingScale(row.id, row.gradingScaleId);
 
@@ -204,7 +211,29 @@ export default async function AdminQuizDetailPage({ params }: Props) {
             {t.rich("quizzes.detail.submissions", { count: submittedCount, code })}
           </p>
         ) : null}
-        <QuizSchemaEditor quizId={row.id} initialJson={pretty} />
+        <nav aria-label={t("quizzes.detail.next")} style={{ display: "flex", flexWrap: "wrap", gap: 10 }} data-tour="quiz-next">
+          <Link href={`/admin/quizzes/${row.id}/approve`} className="btn" style={{ minHeight: 44 }}>
+            {t("quizzes.detail.approve")}
+          </Link>
+          <Link href={`/admin/quizzes/${row.id}/report`} className="btn" style={{ minHeight: 44 }}>
+            {t("quizzes.detail.report")}
+          </Link>
+          {row.programmeId ? (
+            <Link href={`/admin/quizzes/${row.id}/results`} className="btn" style={{ minHeight: 44 }}>
+              {t("quizzes.detail.results")}
+            </Link>
+          ) : null}
+        </nav>
+        {newest ? (
+          <p data-testid="quiz-version-state" style={{ margin: 0, fontSize: 13 }}>
+            {t("quizzes.approve.keeps", { n: newest.versionNo })} {changesText(t, newest.versionNo, changesSince(newest, row.passThreshold, questions))}
+          </p>
+        ) : null}
+        <QuestionForm quizId={row.id} initial={questions} />
+        <details data-tour="quiz-advanced">
+          <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center", fontSize: 13 }}>{t("quizzes.detail.advanced")}</summary>
+          <QuizSchemaEditor quizId={row.id} initialJson={pretty} />
+        </details>
         {gradingScale}
         <aside
           style={{

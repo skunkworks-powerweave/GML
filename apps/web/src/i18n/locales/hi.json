@@ -174,7 +174,10 @@
     "baseline": "आधार रेखा",
     "endline": "समापन",
     "onboarding": "प्रतिभागियों को जोड़ें",
-    "module": "मॉड्यूल"
+    "module": "मॉड्यूल",
+    "approve": "मंज़ूरी",
+    "report": "प्रश्न रिपोर्ट",
+    "results": "परिणाम"
   },
   "role": {
     "super_admin": "सुपर एडमिन",

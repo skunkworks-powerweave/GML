@@ -211,6 +211,19 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/workbook/export" }),
   },
   {
+    // The question report of a quiz version, and the named results of a programme quiz (spec 174, D9). GET only.
+    file: "api/admin/quizzes/[id]/report/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: `/api/admin/quizzes/${ID}/report/export`, params: { id: ID } }),
+  },
+  {
+    file: "api/admin/quizzes/[id]/results/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: `/api/admin/quizzes/${ID}/results/export`, params: { id: ID } }),
+  },
+  {
     // Local UAT only (404 unless UAT_FEEDBACK_DIR is set): every tester's feedback, so super admin alone.
     file: "api/admin/uat-feedback/route.ts",
     method: "GET",

@@ -500,9 +500,9 @@ export const LEARNER_TOURS: readonly TourDef[] = [
     roles: LEGACY,
     steps: [
       title(
-        ["Your quiz", "You see one question at a time. Choose one answer for each."],
-        ["आपकी क्विज़", "एक समय में एक प्रश्न दिखता है। हर प्रश्न का एक उत्तर चुनें।"],
-        ["ཁྱེད་ཀྱི་ཚོད་ལྟ།", "ཐེངས་རེར་དྲི་བ་གཅིག་མངོན། དྲི་བ་རེར་ལན་གཅིག་འདེམས།"],
+        ["Your quiz", "You see one question at a time. Choose one answer, or every right answer where it says so."],
+        ["आपकी क्विज़", "एक समय में एक प्रश्न दिखता है। एक उत्तर चुनें, या जहाँ लिखा हो वहाँ हर सही उत्तर चुनें।"],
+        ["ཁྱེད་ཀྱི་ཚོད་ལྟ།", "ཐེངས་རེར་དྲི་བ་གཅིག་མངོན། ལན་གཅིག་འདེམས། གང་དུ་བཤད་ཡོད་པར་ལན་ཡང་དག་ཚང་མ་འདེམས།"],
       ),
       step(
         "[data-testid='quiz-countdown']",
