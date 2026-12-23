@@ -27,10 +27,12 @@ assert.equal((await c.query(`SELECT count(*)::int AS n FROM workbook_activities`
 const admin = randomUUID();
 const def = JSON.stringify(definition());
 const answers = JSON.stringify(answersOf("Invented answer. ".repeat(40)));
-const fill = async (label: string, sql: string, values: unknown[] = []) => {
+/** `parts`: one statement for each, its value the last parameter. */
+const fill = async (label: string, sql: string, values: unknown[] = [], parts: unknown[][] = [[]]) => {
   const t0 = performance.now();
-  const { rowCount } = await c.query(sql, values);
-  console.log(`fill ${label}: ${rowCount} rows, ${Math.round(performance.now() - t0)} ms`);
+  let rows = 0;
+  for (const part of parts) rows += (await c.query(sql, [...values, ...part])).rowCount ?? 0;
+  console.log(`fill ${label}: ${rows} rows, ${Math.round(performance.now() - t0)} ms`);
 };
 await fill("administrator", `INSERT INTO users (id, email, name, role) VALUES ($1, 'load.admin@example.test', 'Load Admin', 'programme_admin')`, [admin]);
 await fill("people", `INSERT INTO users (id, email, name, role) SELECT gen_random_uuid(), 'load.' || n || '@example.test', 'Load Person ' || n, 'member' FROM generate_series(1, $1::int) n`, [PEOPLE]);
@@ -60,15 +62,19 @@ await fill(
   [ASCEND],
 );
 await c.query("COMMIT");
-// Ten activities begun by everybody outside cohort 1, eight of them sent.
+// Ten activities begun by everybody outside cohort 1, eight of them sent. The database takes one lock for each attempt
+// until the statement ends, so the attempts are made cohort by cohort.
+const perCohort = Array.from({ length: 49 }, (_, i) => [`LOAD${i + 2}`]);
 const others = `programme_enrolments e JOIN cohorts k ON k.id = e.cohort_id AND k.code LIKE 'LOAD%' AND k.code <> 'LOAD1' JOIN workbook_releases r ON r.cohort_id = e.cohort_id JOIN workbook_activities a ON a.id = r.activity_id`;
 await fill("progress", `INSERT INTO workbook_progress (programme_id, enrolment_id, activity_id, version_id, started_at, parts) SELECT $1, e.id, a.id, r.version_id, now(), '["start"]' FROM ${others} WHERE a.position <= 10`, [ASCEND]);
-await fill("drafts", `INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, activity_version_id, answers) SELECT r.assignment_id, $1, e.id, r.version_id, $2::jsonb FROM ${others} WHERE a.position <= 10`, [ASCEND, answers]);
+await fill("drafts", `INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, activity_version_id, answers) SELECT r.assignment_id, $1, e.id, r.version_id, $2::jsonb FROM ${others} WHERE a.position <= 10 AND k.code = $3`, [ASCEND, answers], perCohort);
 await fill(
   "submitted",
   `UPDATE assignment_submissions s SET status = 'submitted', submitted_at = now(), submitted_by_user_id = p.user_id, submit_key = gen_random_uuid()
-     FROM programme_enrolments e JOIN ascend_participants p ON p.id = e.ascend_participant_id, workbook_releases r, workbook_activities a
-    WHERE e.id = s.enrolment_id AND r.assignment_id = s.assignment_id AND a.id = r.activity_id AND a.position <= 8`,
+     FROM programme_enrolments e JOIN ascend_participants p ON p.id = e.ascend_participant_id JOIN cohorts k ON k.id = e.cohort_id, workbook_releases r, workbook_activities a
+    WHERE e.id = s.enrolment_id AND r.assignment_id = s.assignment_id AND a.id = r.activity_id AND a.position <= 8 AND k.code = $1`,
+  [],
+  perCohort,
 );
 await c.query("ANALYZE");
 

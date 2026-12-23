@@ -115,7 +115,8 @@ export async function participantWork(db: DbOrTx, userId: string, pick: { activi
     .leftJoin(workbookProgress, and(eq(workbookProgress.enrolmentId, programmeEnrolments.id), eq(workbookProgress.activityId, workbookActivities.id)))
     .where(
       and(
-        inArray(programmeEnrolments.id, myEnrolmentIds(userId)),
+        // Her enrolments first, then the joins: as IN, Postgres builds the list of every person and keeps hers.
+        sql`${programmeEnrolments.id} = ANY (ARRAY ${myEnrolmentIds(userId)})`,
         pick.activityId ? eq(workbookActivities.id, pick.activityId) : undefined,
         pick.enrolmentId ? eq(programmeEnrolments.id, pick.enrolmentId) : undefined,
       ),

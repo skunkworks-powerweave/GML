@@ -95,8 +95,10 @@ type Raw = Record<string, unknown>;
 const toDate = (v: unknown): Date | null => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(String(v)));
 
 export async function progressRows(db: Db, f: ProgressFilter, now = new Date()): Promise<ProgressRow[]> {
-  const found = (
-    await db.execute(sql`
+  const found = (await db.transaction(async (tx) => {
+    // Postgres would compile this query first: 5 of its 12 seconds with 5,000 people.
+    await tx.execute(sql`SET LOCAL jit = off`);
+    return tx.execute(sql`
       SELECT e.id AS enrolment_id, p.id AS participant_id, p.full_name AS name, c.id AS cohort_id, c.label AS cohort,
              d.name AS district, z.name AS zone, e.status AS enrolment_status,
              m.id AS module_id, m.code AS module_code, m.content AS module_content, a.id AS activity_id, a.code AS activity_code,
@@ -125,8 +127,8 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
        WHERE ${who(f)} AND e.status <> 'withdrawn'
          ${f.moduleId ? sql`AND m.id = ${f.moduleId}` : sql``}
          AND (e.status IN ('active', 'paused') OR e.ended_on IS NULL OR (r.opens_at AT TIME ZONE 'Asia/Kolkata')::date <= e.ended_on)
-       ORDER BY c.label, p.full_name, e.id, m.position, m.code, r.position, a.code`)
-  ).rows as Raw[];
+       ORDER BY c.label, p.full_name, e.id, m.position, m.code, r.position, a.code`);
+  })).rows as Raw[];
   const definitions = await definitionsOf(db, found.map((r) => r.version_id as string), { skipUnreadable: true });
   const today = toIstDate(now);
   return found.flatMap((r): ProgressRow[] => {
