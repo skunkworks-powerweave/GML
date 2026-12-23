@@ -122,6 +122,13 @@ pages do not read the record and go on showing it.
 | `GET /api/app/v1/rtt/lessons/{id}/play` | A signed playlist, her place, captions |
 | `GET /api/app/v1/rtt/lessons/{id}/download` | A link to the 360p copy (an hour), its size and checksum |
 
+GML records each opening that the server answers, and the download of a copy.
+Opening a copy that is already on the phone is not recorded.
+
+On Android the viewer draws pictures of the pages. On iOS, read in its source
+only, it is Apple's PDF view, where text can be selected, copied and shared.
+Settle that before the first iPhone build.
+
 The PDF viewer is `react-native-pdf-renderer`: it has native code, so a build
 made before it was added has to be made again. It draws pages as pictures, which
 a screen reader cannot read.

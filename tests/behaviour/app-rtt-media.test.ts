@@ -18,6 +18,7 @@ import { join, resolve } from "node:path";
 import { Accounts } from "../../apps/mobile/src/core/account.ts";
 import type { Net } from "../../apps/mobile/src/core/api.ts";
 import { Downloads, PIECE_BYTES, readPdf, RESERVE_BYTES, type Files } from "../../apps/mobile/src/core/downloads.ts";
+import { fromHere } from "../../apps/mobile/src/core/store.ts";
 import { stamp } from "../../apps/mobile/src/core/words.ts";
 import type { RttDownloadResponse, RttMedia, RttMediaResponse, RttPlayResponse } from "../../packages/shared/src/api-contracts/app/rtt-media.ts";
 
@@ -705,6 +706,9 @@ test("the phone: its list is asked at each contact of somebody with RTT, and of 
   assert.equal(h.store.media().find((m) => m.id === k.ids.reading)!.item, "reading");
   h.store.set("media", [{ ...own, download: { bytes: 1, sha256: "a".repeat(64) } }]);
   assert.equal(h.store.media().find((m) => m.id === k.ids.reading)!.item, undefined);
+  // The workbook's list already says no: RTT's older one does not bring it back.
+  h.store.set("media", [{ ...own, offlineAllowed: false }]);
+  assert.equal(h.store.media().find((m) => m.id === k.ids.reading)!.offlineAllowed, false);
 });
 
 test("the phone's screens: who and when over a PDF; no share, no other app, no print; the cache emptied at the start; locked when the period is over", () => {
@@ -713,10 +717,19 @@ test("the phone's screens: who and when over a PDF; no share, no other app, no p
   const read = (f: string) => readFileSync(join(resolve(__dirname, "../../apps/mobile/src"), f), "utf8");
   const reading = read("ui/Pdf.tsx");
   assert.match(reading, /PdfRendererView/);
-  assert.match(reading, /stamp\(/);
+  assert.match(reading, /const mark = stamp\(/);
+  assert.match(reading, /<Text [^>]*style=\{own\.mark\}>\s*\{mark\}\s*<\/Text>/, "and it is drawn");
   assert.match(reading, /app\.lock/);
   assert.match(reading, /readCache\.clear\(\)/, "gone when the screen closes");
   assert.doesNotMatch(reading, /Linking|openURL|Sharing|shareAsync|Share\.|expo-print|printAsync|WebView/);
   assert.match(read("native/files.ts"), /^try \{\r?\n\s*readCache\.clear\(\);/m, "and at the next start");
   assert.match(read("app/lesson/[subject]/[lesson].tsx"), /app\.lock/);
+  // On a shared phone: what the person before had open is not under the screens of the next.
+  assert.match(read("app/_layout.tsx"), /was\.current !== user[^}]*router\.dismissAll\(\)/);
+});
+
+test("a video that was watched to its end begins again", () => {
+  assert.deepEqual([fromHere(0, 66), fromHere(60, 66), fromHere(61, 66), fromHere(66, 66), fromHere(61, null)], [0, 60, 0, 0, 61]);
+  const player = readFileSync(join(resolve(__dirname, "../../apps/mobile/src"), "ui/Video.tsx"), "utf8");
+  assert.match(player, /"playToEnd", \(\) => onSeen\(Math\.floor\(player\.duration\)\)/, "its end is a place, whatever the quarter minute");
 });

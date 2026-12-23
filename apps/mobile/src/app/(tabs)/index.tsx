@@ -28,7 +28,8 @@ export default function Learning() {
   useFetched(open, online, (o) => o.account.ascend.refresh(60_000));
   if (!open) return null;
   const { store, engine } = open.account;
-  if (!store.setting("intro") && !app.lock) return <Intro app={app} open={open} />;
+  // Not in front of work that has not arrived. A full phone cannot remember that she has left it.
+  if (!store.setting("intro") && !app.lock && !store.full && !store.unsent()) return <Intro app={app} open={open} />;
   const refresh = () => {
     void open.runner.now();
     void open.account.ascend.refresh().then(emit);

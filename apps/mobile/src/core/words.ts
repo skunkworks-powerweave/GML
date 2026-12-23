@@ -124,9 +124,8 @@ export function spaceByModule(store: Store): { id: string; title: Module["title"
 }
 
 /**
- * How much of an activity is on the phone: nothing yet, a part, or all of it (its words and every video and picture).
- * `has`: the file of a medium is here. A reading that may not be kept is never written down, so it is a part that is not,
- * and so is a PDF.
+ * How much of an activity is on the phone: nothing yet, a part, or all of it (its words and every video, picture and PDF).
+ * `has`: the file of a medium is here. A reading that may not be kept is never written down, so it is a part that is not.
  */
 export function onPhone(store: Store, p: Place, has: (mediaId: string) => boolean): "none" | "part" | "all" {
   const content = store.content(p);
@@ -137,7 +136,7 @@ export function onPhone(store: Store, p: Place, has: (mediaId: string) => boolea
       if (b.type !== "video" && b.type !== "image" && b.type !== "reading" && b.type !== "file") return false;
       const medium = content.media.find((m) => m.id === b.mediaId);
       if (!medium?.available) return false;
-      return b.type === "file" || (b.type === "reading" ? !medium.offlineAllowed : !has(medium.id));
+      return b.type === "reading" ? !medium.offlineAllowed : !has(medium.id);
     });
   return lacks ? "part" : "all";
 }

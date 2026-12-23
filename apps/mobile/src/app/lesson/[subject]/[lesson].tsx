@@ -3,50 +3,21 @@
 // Its video plays here: from the downloaded file, else from the internet.
 
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
-import { useEventListener } from "expo";
+import { View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useVideoPlayer, VideoView, type VideoSource } from "expo-video";
+import type { VideoSource } from "expo-video";
 import type { RttPlayResponse } from "@gml/shared/api-contracts/app/rtt-media";
 import { errorOf } from "../../../core/api";
 import type { Open } from "../../../native/app";
 import { uriOf } from "../../../native/files";
-import { Button, H, P, Row, s, Screen } from "../../../ui/kit";
+import { Button, H, P, Row, Screen } from "../../../ui/kit";
 import { Banners, Download } from "../../../ui/parts";
 import { RttTick } from "../../../ui/RttTick";
 import { useApp, type App } from "../../../ui/useApp";
 import { missing, useOpened } from "../../../ui/useOpened";
+import { Player } from "../../../ui/Video";
 
 const pick = <T,>(by: Partial<Record<"en" | "hi" | "bo", T>> | null | undefined, lang: "en" | "hi" | "bo") => by?.[lang] ?? by?.en;
-
-// shortcut: the player of ui/Video.tsx again, which plays a block of the workbook and keeps its place its own way; make
-// them one when that file is next changed.
-function Player({ source, cues, startAt, onSeen, onFail }: { source: VideoSource; cues?: { start: number; end: number; text: string }[]; startAt: number; onSeen: (seconds: number) => void; onFail: () => void }) {
-  const [at, setAt] = useState(startAt);
-  const player = useVideoPlayer(source, (p) => {
-    p.timeUpdateEventInterval = 0.5;
-    p.currentTime = startAt;
-    // From the internet: she has just pressed play.
-    if (typeof source !== "string") p.play();
-  });
-  useEventListener(player, "timeUpdate", ({ currentTime }) => {
-    setAt(currentTime);
-    // Her place, kept every quarter of a minute.
-    if (Math.floor(currentTime / 15) !== Math.floor(at / 15)) onSeen(Math.floor(currentTime));
-  });
-  useEventListener(player, "statusChange", ({ status }) => status === "error" && onFail());
-  const cue = cues?.find((c) => at >= c.start && at < c.end);
-  return (
-    <View style={{ gap: 8 }}>
-      <VideoView player={player} nativeControls contentFit="contain" style={{ width: "100%", aspectRatio: 16 / 9 }} />
-      {cue ? (
-        <Text accessibilityLiveRegion="none" style={s.p}>
-          {cue.text}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
 
 function LessonVideo({ app, open, lessonId, title }: { app: App; open: Open; lessonId: string; title: string }) {
   const { t } = app;

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { StatusBar } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useTouched } from "../native/notify";
@@ -7,6 +8,16 @@ export default function Layout() {
   const { t, open } = useApp();
   const router = useRouter();
   useTouched((to) => open && router.push(to));
+  // Somebody else signed in over the screens of who was here: those go, with all that was open or typed in them.
+  const user = open?.account.user.id;
+  const was = useRef(user);
+  useEffect(() => {
+    if (user && was.current && was.current !== user) {
+      if (router.canDismiss()) router.dismissAll();
+      router.replace("/");
+    }
+    was.current = user;
+  }, [user]);
   return (
     <>
       {/* The app is light only: without this the phone draws its clock white on white. */}

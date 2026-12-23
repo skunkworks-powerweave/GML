@@ -10,7 +10,7 @@ import { readPdf } from "../core/downloads";
 import { stamp } from "../core/words";
 import type { Open } from "../native/app";
 import { readCache, uriOf } from "../native/files";
-import { colors, H, P, s } from "./kit";
+import { Button, colors, H, P, s } from "./kit";
 import { Banners, Download } from "./parts";
 import { months, type App } from "./useApp";
 
@@ -19,6 +19,7 @@ export function Pdf({ app, open, path, kept, title }: { app: App; open: Open; pa
   const { t, online } = app;
   const [read, setRead] = useState<Awaited<ReturnType<typeof readPdf>> | null>(null);
   const [broken, setBroken] = useState(false);
+  const [tries, setTries] = useState(0);
   const file = kept ? open.downloads.ready(kept) : null;
   const cached = read && "uri" in read ? read.uri : null;
   const ask = !app.lock && !file && !cached && online;
@@ -32,7 +33,7 @@ export function Pdf({ app, open, path, kept, title }: { app: App; open: Open; pa
     return () => {
       current = false;
     };
-  }, [path, ask]);
+  }, [path, ask, tries]);
   // Gone when the screen closes.
   useEffect(() => () => readCache.clear(), []);
 
@@ -58,6 +59,7 @@ export function Pdf({ app, open, path, kept, title }: { app: App; open: Open; pa
         <Banners app={app} />
         {title && !app.lock ? <H small>{title}</H> : null}
         {why ? <P live>{t(why)}</P> : null}
+        {why === "error.unavailable" ? <Button title={t("practice.again")} onPress={() => setTries(tries + 1)} /> : null}
         {kept && !app.lock ? <Download app={app} open={open} mediaId={kept} /> : null}
       </ScrollView>
       {source && !broken ? (

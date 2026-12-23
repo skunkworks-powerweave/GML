@@ -6,6 +6,7 @@ import { useState } from "react";
 import { emit, type Open } from "../native/app";
 import type { Key } from "../i18n";
 import { Button, H, P, Row, Screen } from "./kit";
+import { Banners } from "./parts";
 import type { App } from "./useApp";
 
 const PAGES = [1, 2, 3, 4];
@@ -17,6 +18,7 @@ export function Intro({ app, open }: { app: App; open: Open }) {
   const done = () => (open.account.store.set("intro", true), emit());
   return (
     <Screen>
+      <Banners app={app} />
       <P soft live>{t("activity.partOf", { current: at + 1, total: PAGES.length })}</P>
       <H>{t(`intro.${PAGES[at]}.title` as Key)}</H>
       <P>{t(`intro.${PAGES[at]}.body` as Key)}</P>

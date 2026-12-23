@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import type { Key } from "../i18n";
 import { accounts, emit, server, signIn } from "../native/app";
 import { Button, confirm, Field, P, Screen } from "../ui/kit";
@@ -10,6 +10,7 @@ const ERRORS = ["invalid_credentials", "inactive", "email_not_confirmed", "rate_
 export default function SignIn() {
   const { t, open } = useApp();
   const router = useRouter();
+  const navigation = useNavigation();
   const [email, setEmail] = useState(open?.account.user.email ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,8 @@ export default function SignIn() {
       const r = await signIn(email, password);
       if (r.ok) {
         setPassword("");
-        router.replace("/");
+        // Not when another person's start has already closed this screen (app/_layout.tsx): she may be reading by now.
+        if (navigation.isFocused()) router.replace("/");
       } else setFailed(r);
     } catch {
       setFailed({ error: "storage" });

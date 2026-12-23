@@ -72,6 +72,8 @@ export type TaskShown = {
   /** It was changed elsewhere and she has not yet said which words stand: nothing is sent before that. */
   choose: boolean;
 };
+/** Where a video begins: where she was, and after its end from the start again (the website's player does the same). */
+export const fromHere = (at: number, duration: number | null) => (duration && at >= duration - 5 ? 0 : at);
 export type NoteShown = { id: string; body: string; revision: number; last?: Queued };
 
 export const MAX_CHANGES = 50;
@@ -184,10 +186,13 @@ export class Store {
   enrolments = () => this.setting<Enrolment[]>("enrolments") ?? [];
   /** RTT's media she may keep, as GET rtt/media last said (core/downloads.ts asks). */
   rttMedia = () => this.setting<RttMedia[]>("rtt:media") ?? [];
-  /** What may be kept, of the workbook and of RTT. One rights record can be material of both: the entry with a file to fetch counts. */
+  /** What may be kept, of the workbook and of RTT. One rights record can be material of both: a no counts, then the entry with a file to fetch. */
   media(): MediaInfo[] {
     const all = new Map((this.setting<MediaInfo[]>("media") ?? []).map((m) => [m.id, m]));
-    for (const m of this.rttMedia()) if (!all.get(m.id)?.download) all.set(m.id, m);
+    for (const m of this.rttMedia()) {
+      const own = all.get(m.id);
+      if (!own || (own.offlineAllowed && !own.download)) all.set(m.id, m);
+    }
     return [...all.values()];
   }
   lastContact = () => this.setting<string>("serverTime") ?? null;
@@ -311,10 +316,11 @@ export class Store {
     const all = this.screen(p);
     return Object.hasOwn(all, question) ? all[question] : undefined;
   }
-  shownNote(p: Place, blockId: string): NoteShown | null {
-    const held = this.notes().find((n) => n.enrolmentId === p.enrolment && n.activityId === p.activity && n.blockId === blockId);
+  /** `notes`, `waiting`: read before, by who asks for many. */
+  shownNote(p: Place, blockId: string, notes = this.notes(), waiting = this.waiting()): NoteShown | null {
+    const held = notes.find((n) => n.enrolmentId === p.enrolment && n.activityId === p.activity && n.blockId === blockId);
     let now: NoteShown | null = held ? { id: held.id, body: held.body, revision: held.revision } : null;
-    for (const row of this.waiting()) {
+    for (const row of waiting) {
       const c = row.change;
       if (c.kind === "note" && at(c, p) && c.blockId === blockId) now = { id: c.noteId, body: c.body, revision: c.base, last: row };
       if (c.kind === "noteDelete" && now?.id === c.noteId) now = null;
@@ -461,11 +467,10 @@ export class Store {
     }, undefined);
   }
 
-  /** Where a lesson video begins: the furthest of what the server said and what is not sent yet. At its end, from the start again (the website's player). */
+  /** Where a lesson video begins: the furthest of what the server said and what is not sent yet. */
   placeOf(lessonId: string, server: number | null, duration: number | null): number {
     const queued = this.waiting().flatMap((r) => (r.change.kind === "rttPlace" && r.change.lessonId === lessonId ? [r.change.seconds] : []));
-    const at = Math.max(0, server ?? 0, ...queued);
-    return duration && at >= duration - 5 ? 0 : at;
+    return fromHere(Math.max(0, server ?? 0, ...queued), duration);
   }
 
   // ── RTT ticks ────────────────────────────────────────────────────────────

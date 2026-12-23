@@ -72,7 +72,8 @@ export function open(): Open | null {
     const { store, api, engine, user } = account;
     const downloads = new Downloads(store, api, filesOf(user.id), fetchRange, onWifi, emit);
     const notify = new Notify(store, api, noticesOf((key) => translator(locale())(key)));
-    const ran = () => (downloads.reconcile(), void notify.plan(), emit()); // also when a photo could not go: what the messages brought is there
+    // Also when a photo could not go: what the messages brought is there, and what was taken away leaves.
+    const ran = () => (downloads.reconcile(), void downloads.learn(), void notify.plan(), emit());
     const runner = new Runner(engine, store, () => network.online, ran, () => {
       void downloads.resume();
       void account.rtt.refresh().then(emit);
@@ -137,7 +138,8 @@ const inBackground = (on: boolean) =>
 export async function signIn(email: string, password: string) {
   const r = await accounts.signIn(email, password);
   if (r.ok) {
-    await leave(); // whoever was here before
+    emit(); // the screens of whoever was here go now, not after the first sync
+    await leave();
     await open()?.runner.now();
     inBackground(true);
   }

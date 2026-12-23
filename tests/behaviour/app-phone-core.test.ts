@@ -1243,5 +1243,5 @@ test("how much of an activity is on the phone, and the media of each module", ()
 
   const pdf = store({ activities, media: [media("art", true)] }).s;
   pdf.putContent(version({ definition: { parts: [{ id: "p", blocks: [{ id: "f", type: "file", mediaId: "doc" }] }] }, media: [medium("doc", "file")] }));
-  assert.equal(onPhone(pdf, P, () => true), "part", "a PDF opens on the website only");
+  assert.deepEqual([onPhone(pdf, P, () => true), onPhone(pdf, P, none)], ["all", "part"], "a PDF counts like a video");
 });

@@ -9,7 +9,7 @@ import { useVideoPlayer, VideoView, type VideoSource } from "expo-video";
 import type { PlayResponse } from "@gml/shared/api-contracts/app/media";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
 import type { Block, Text as Words } from "@gml/shared/workbook";
-import type { Place } from "../core/store";
+import { fromHere, type Place } from "../core/store";
 import type { Open } from "../native/app";
 import { uriOf } from "../native/files";
 import { Button, H, P, s } from "./kit";
@@ -20,7 +20,8 @@ type Medium = VersionResponse["media"][number];
 type Shown = Extract<Medium, { available: true }>;
 const pick = <T,>(by: Partial<Record<"en" | "hi" | "bo", T>> | null, lang: "en" | "hi" | "bo") => by?.[lang] ?? by?.en;
 
-function Player({ source, cues, startAt, onSeen, onFail }: { source: VideoSource; cues?: { start: number; end: number; text: string }[]; startAt: number; onSeen: (seconds: number) => void; onFail: () => void }) {
+/** The player of a workbook's video and of an RTT lesson's. */
+export function Player({ source, cues, startAt, onSeen, onFail }: { source: VideoSource; cues?: { start: number; end: number; text: string }[]; startAt: number; onSeen: (seconds: number) => void; onFail: () => void }) {
   const [at, setAt] = useState(startAt);
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.5;
@@ -33,6 +34,10 @@ function Player({ source, cues, startAt, onSeen, onFail }: { source: VideoSource
     // Her place, kept every quarter of a minute.
     if (Math.floor(currentTime / 15) !== Math.floor(at / 15)) onSeen(Math.floor(currentTime));
   });
+  useEventListener(player, "sourceLoad", ({ duration }) => {
+    if (fromHere(startAt, duration) !== startAt) player.currentTime = 0;
+  });
+  useEventListener(player, "playToEnd", () => onSeen(Math.floor(player.duration)));
   useEventListener(player, "statusChange", ({ status }) => status === "error" && onFail());
   const cue = cues?.find((c) => at >= c.start && at < c.end);
   return (
