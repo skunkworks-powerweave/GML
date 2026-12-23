@@ -166,8 +166,8 @@ test("participant: tables, words and a diagram by keyboard, handed in and read b
   await page.context().close();
 
   await signIn(admin, "progadmin");
-  await admin.goto("/admin/programmes/submissions");
-  await admin.locator("a[href*='/admin/programmes/submissions/']").first().click();
+  await admin.goto("/admin/programmes/workbook/progress");
+  await admin.locator("[data-people]").getByRole("row").filter({ hasText: person(WHO).name }).filter({ hasText: TABLES.code }).getByRole("link", { name: ADMIN.progress.view, exact: true }).click();
   const answers = admin.locator("[data-answers]");
   await expect(answers).toContainText("invented late feel");
   await expect(answers).not.toContainText("invented felt"); // her private note
