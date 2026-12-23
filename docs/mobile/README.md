@@ -28,6 +28,8 @@ Tests are in `tests/behaviour/`:
   (300 by default).
 - `app-conflicts.test.ts`: the conflict cases, two phones against the real
   routes. Needs a test database.
+- `app-rtt-phone.test.ts`: what the phone keeps of RTT and when it goes. The
+  last test needs a test database; the others do not.
 - `app-offline-copy.test.ts`: the worker's MP4 and its removal of unused ones,
   the download and play routes, and kept pictures. Needs a test database and
   ffmpeg.
@@ -76,8 +78,19 @@ Then, from the copy (elsewhere: from the repository):
 `app.json` (`org.example.gmllearning`) is a placeholder: the real one is chosen
 with the first release and cannot be changed later.
 
+## RTT
+
+A person in ASCEND and RTT chooses the programme at the top of *My learning*.
+Subjects, modules, lessons and readings are read only. The list, and each subject
+and lesson that was opened, stay on the phone for reading without internet, within
+the offline period; a lesson is fetched again only when it changed. A subject that
+is not hers any more leaves at the next contact. Lesson text is shown as plain
+text, as on the website. The same switch as the rest: `APP_API`.
+
 ## What the app does not do yet
 
+- RTT: ticks, quizzes, PDFs, videos, interactive modules, teach-backs,
+  mentorship and observation are on the website.
 - A PDF (`file` block) opens on the website only: the app has no viewer, and a
   PDF is not handed to another app.
 - A video that may be kept is not played from the internet: it is downloaded

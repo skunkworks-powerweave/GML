@@ -8,6 +8,8 @@ export default function Layout() {
       <Stack.Protected guard={Boolean(open)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="activity/[enrolment]/[activity]" options={{ title: "" }} />
+        <Stack.Screen name="subject/[subject]" options={{ title: "" }} />
+        <Stack.Screen name="lesson/[subject]/[lesson]" options={{ title: "" }} />
       </Stack.Protected>
       <Stack.Screen name="sign-in" options={{ title: t("signIn.title") }} />
     </Stack>

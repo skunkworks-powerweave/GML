@@ -1,29 +1,47 @@
-// My learning: her programmes, modules and activities, current ones first.
+// My learning: her programmes, modules and activities, current ones first. A
+// person in RTT too chooses which programme is shown (F16 R1).
 
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { Text } from "@gml/shared/workbook";
+import { programmeShown, type Programme } from "../../core/rtt";
 import { onPhone, statusOf, when } from "../../core/words";
 import type { Key } from "../../i18n";
-import { Card, H, P, Screen } from "../../ui/kit";
+import { emit } from "../../native/app";
+import { Card, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
+import { RttHome } from "../../ui/RttHome";
+import { useOpened } from "../../ui/useOpened";
 import { months, useApp } from "../../ui/useApp";
 
 export default function Learning() {
   const app = useApp();
   const router = useRouter();
   const { t, open, online } = app;
+  // The RTT list also when a sync run could not finish: a subject that is no longer hers leaves (F14 row 11).
+  useOpened(open, online, "rtt", (rtt) => rtt.refresh());
   if (!open) return null;
   const { store, engine } = open.account;
   const refresh = () => void open.runner.now();
   const records = new Map(store.activities().map((a) => [`${a.enrolmentId}/${a.id}`, a]));
   const enrolments = [...store.enrolments()].sort((a, b) => Number(b.workbook?.current ?? false) - Number(a.workbook?.current ?? false));
 
+  const { programme, both } = programmeShown(enrolments, open.account.rtt.home(), store.setting<Programme>("programme"));
+  const choose = (to: Programme) => (store.set("programme", to), emit());
+
   return (
     <Screen onRefresh={refresh} refreshing={engine.sending}>
       <Banners app={app} />
+      {!app.lock && both ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel={t("programme.switch")} style={{ gap: 8 }}>
+          <Tick one title={enrolments.find((e) => e.workbook)!.programmeName} on={programme === "ascend"} onPress={() => choose("ascend")} />
+          <Tick one title={t("rtt.programme")} on={programme === "rtt"} onPress={() => choose("rtt")} />
+        </View>
+      ) : null}
       {app.lock ? (
         <Unsent app={app} open={open} />
+      ) : programme === "rtt" ? (
+        <RttHome app={app} open={open} />
       ) : !records.size ? (
         <P>{t(store.lastContact() ? "learning.empty" : "learning.first")}</P>
       ) : (

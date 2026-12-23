@@ -7,6 +7,7 @@ import type { SessionResponse } from "@gml/shared/api-contracts/app/session";
 import { Api, errorOf, signIn, type Net } from "./api";
 import { Engine } from "./engine";
 import type { Moment } from "./offline";
+import { Rtt } from "./rtt";
 import { migrate, type Sql } from "./sql";
 import { Store } from "./store";
 import type { Held } from "./uploads";
@@ -20,7 +21,7 @@ export type Local = {
   newKey(): string;
 };
 export type User = SessionResponse["user"];
-export type Account = { user: User; store: Store; api: Api; engine: Engine; /** Her files that are still to be sent. */ held: Held | null; close(): void; /** Run when she leaves this phone. */ onClose(stop: () => void): void };
+export type Account = { user: User; store: Store; rtt: Rtt; api: Api; engine: Engine; /** Her files that are still to be sent. */ held: Held | null; close(): void; /** Run when she leaves this phone. */ onClose(stop: () => void): void };
 export type Deps = { base: string; net: Net; secrets: Secrets; local: Local; moment: () => Moment; newId: () => string; changed?: () => void; held?: (userId: string) => Held };
 
 export type SignInResult = { ok: true } | { ok: false; error: string; retryAfterMs?: number; userId?: string };
@@ -56,17 +57,20 @@ export class Accounts {
     const api = new Api(base, net, tokens, access);
     const held = this.deps.held?.(user.id) ?? null;
     const engine = new Engine(store, api, moment, changed, held);
+    const rtt = new Rtt(db, api);
     const stops: (() => void)[] = [];
     this.opened = {
       user,
       store,
       api,
       engine,
+      rtt,
       held,
       onClose: (stop) => void stops.push(stop),
       close: () => {
         left = true;
         engine.stop();
+        rtt.stop();
         stops.forEach((stop) => stop());
         db.close();
       },

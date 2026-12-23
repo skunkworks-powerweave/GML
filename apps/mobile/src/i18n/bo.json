@@ -62,5 +62,8 @@
   "practice.check": "ཞིབ་བཤེར།",
   "practice.again": "ཡང་བསྐྱར་འབད།",
   "practice.matches": "འདི་མཐུན་འདུག",
-  "practice.noMatch": "འདི་མཐུན་མི་འདུག"
+  "practice.noMatch": "འདི་མཐུན་མི་འདུག",
+
+  "rtt.programme": "RTT — དགེ་རྒན་བསྐྱར་སྦྱོང་།",
+  "rtt.continue": "མུ་མཐུད།"
 }

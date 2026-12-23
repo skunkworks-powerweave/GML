@@ -40,7 +40,14 @@ export default function ActivityScreen() {
 
   if (!open || !store) return null;
   const title = record ? app.say(record.title) : "";
-  const header = <Stack.Screen options={{ title }} />;
+  // Which programme this is stays in sight, for a person who is in two (F14 row 8).
+  const programme = store.enrolments().find((e) => e.id === place.enrolment)?.programmeName;
+  const header = (
+    <>
+      <Stack.Screen options={{ title }} />
+      {programme ? <P soft>{programme}</P> : null}
+    </>
+  );
   if (app.lock || !record || !record.version) {
     return (
       <Screen>

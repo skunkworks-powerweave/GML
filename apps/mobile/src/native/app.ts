@@ -70,6 +70,7 @@ export function open(): Open | null {
     const runner = new Runner(engine, store, () => network.online, emit, () => {
       downloads.reconcile();
       void downloads.resume();
+      void account.rtt.refresh().then(emit);
     });
     const off = store.subscribe(() => {
       if (store.waiting().some((r) => !r.sent)) runner.edited();
