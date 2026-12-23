@@ -65,7 +65,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
           <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)", lineHeight: 1.5 }}>{t("scale.bandsHelp")}</p>
           {problems ? (
             problems.gaps.length || problems.overlaps.length ? (
-              <div role="note" data-testid="saved-problems" style={{ fontSize: 13, color: "var(--saffron)", display: "grid", gap: 4 }}>
+              <div role="note" data-testid="saved-problems" style={{ fontSize: 13, color: "var(--amber-text)", display: "grid", gap: 4 }}>
                 {problems.gaps.length ? <span>{t("scale.gaps", { list: formatRanges(problems.gaps) })}</span> : null}
                 {problems.overlaps.length ? <span>{t("scale.overlaps", { list: formatRanges(problems.overlaps) })}</span> : null}
               </div>
@@ -73,7 +73,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
               <p style={{ margin: 0, fontSize: 13, color: "var(--lichen)" }}>{t("scale.complete")}</p>
             )
           ) : (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--saffron)" }}>{t("scale.noBands")}</p>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--amber-text)" }}>{t("scale.noBands")}</p>
           )}
           <BandsEditor
             scaleId={scale.id}

@@ -64,7 +64,7 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
           <h2 id="criteria-heading" style={{ fontSize: 16 }}>{t("rubric.criteriaHeading")}</h2>
           <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)", lineHeight: 1.5 }}>{t("rubric.criteriaHelp")}</p>
           {rubric.scoredCycles > 0 ? (
-            <p style={{ margin: 0, fontSize: 12, color: "var(--saffron)" }}>{t("rubric.scoredNote", { count: rubric.scoredCycles })}</p>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--amber-text)" }}>{t("rubric.scoredNote", { count: rubric.scoredCycles })}</p>
           ) : null}
           <CriteriaEditor
             rubricId={rubric.id}

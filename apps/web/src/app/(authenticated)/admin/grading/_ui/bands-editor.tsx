@@ -139,7 +139,7 @@ export function BandsEditor({
 
       {problems ? (
         problems.gaps.length || problems.overlaps.length ? (
-          <div role="note" data-testid="bands-problems" style={{ fontSize: 12, color: "var(--saffron)", display: "grid", gap: 4 }}>
+          <div role="note" data-testid="bands-problems" style={{ fontSize: 12, color: "var(--amber-text)", display: "grid", gap: 4 }}>
             {problems.gaps.length ? <span>{t("gaps", { list: formatRanges(problems.gaps) })}</span> : null}
             {problems.overlaps.length ? <span>{t("overlaps", { list: formatRanges(problems.overlaps) })}</span> : null}
           </div>
