@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { tourForPath } from "../../apps/web/src/lib/tour/registry";
 import { expectNoHorizontalOverflow, outcomeOf, pressAndConfirm, signIn, signInWith } from "./support";
 
 type Text = { en: string };
@@ -67,6 +68,28 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
   throw new Error("the control cannot be reached with the Tab key");
 }
 
+// The automated WCAG 2.2 AA rules of axe-core, as in 08-learning.spec.ts, on the content of the page.
+const AXE = resolve(__dirname, "../../node_modules/.pnpm/axe-core@4.11.4/node_modules/axe-core/axe.min.js");
+async function axe(page: Page): Promise<string[]> {
+  await page.addScriptTag({ path: AXE });
+  return page.evaluate(async () => {
+    const root = document.querySelector("#main-content") ?? document.body;
+    // @ts-expect-error axe is injected above
+    const r = await window.axe.run(root, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
+    return r.violations.map((v: any) => `${v.id}: ${v.nodes.map((n: any) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
+  });
+}
+
+/** What is wrong with a page at this width: accessibility rules, a page wider than the screen, words without a text. */
+async function faults(page: Page, name: string): Promise<string[]> {
+  const out = (await axe(page)).map((f) => `${name}: ${f}`);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (wide > 1) out.push(`${name}: ${wide} pixels wider than the screen`);
+  const raw = /\b(?:workbook|workbookAdmin)\.[a-zA-Z.]+/.exec(await page.locator("#main-content").innerText());
+  if (raw) out.push(`${name}: no text for ${raw[0]}`);
+  return out;
+}
+
 test.describe.configure({ mode: "serial" });
 
 // Runs before the activity is loaded: the loader needs the media record's id (written to E2E_MEDIA_ID). Needs the worker.
@@ -117,6 +140,7 @@ test("administrator: previews at phone width, publishes, and releases to two coh
   await page.getByRole("link", { name: ADMIN.activity.phone }).click();
   await expect(page.locator("[data-player]").first()).toBeVisible();
   await shot(page, "admin-preview-phone");
+  await expect(page.locator("[data-tour='workbook-publish']")).toBeVisible();
   await pressAndConfirm(page.getByRole("button", { name: ADMIN.activity.publish, exact: true }));
   await expect(page.getByText(ADMIN.done.published, { exact: true })).toBeVisible();
 
@@ -362,6 +386,78 @@ test("refusals: other programmes, withdrawn, deactivated, signed out, and the tr
   await off.goto(url);
   await expect(off).toHaveURL(/\/login/);
   await off.context().close();
+});
+
+test("every workbook page: accessibility rules, width, texts and tour targets, in three languages", async ({ browser }) => {
+  test.setTimeout(900_000);
+  const found: string[] = [];
+  const missing = new Map<string, Set<string>>();
+  const check = async (page: Page, name: string) => {
+    found.push(...(await faults(page, name)));
+    const tour = tourForPath(new URL(page.url()).pathname);
+    if (!tour) found.push(`${name}: no tour`);
+    for (const step of tour?.steps ?? []) {
+      const seen = await page.locator(step.target).first().isVisible();
+      const gone = missing.get(`${tour!.id} ${step.target}`) ?? new Set();
+      gone.add(seen ? "seen" : name);
+      missing.set(`${tour!.id} ${step.target}`, gone);
+    }
+  };
+  const look = async (page: Page, path: string, name: string) => {
+    await page.goto(path);
+    await page.locator("h1").first().waitFor();
+    await check(page, name);
+  };
+
+  for (const width of [360, 1280]) {
+    const page = await fresh(browser, { width, height: 800 });
+    await signIn(page, "padma"); // has not begun
+    const begin = new URL(await activityPath(page)).pathname;
+    for (const path of [begin, begin.split("/").slice(0, -1).join("/"), "/programmes/learn"]) await look(page, path, `${path.split("/").length} not begun ${width}`);
+    await page.goto(begin);
+    const start = page.getByRole("button", { name: EN.page.start, exact: true });
+    if (await start.count()) await start.click();
+    await expect(partLine(page)).toBeVisible();
+    for (let i = 0; i < parts.length; i++) {
+      await goToPart(page, i);
+      await check(page, `part ${i + 1} ${width}`);
+    }
+    await page.context().close();
+
+    const two = await fresh(browser, { width, height: 800 });
+    await signInAs(two, "paused"); // has a kept copy
+    await look(two, "/programmes/notes", `kept copies ${width}`);
+    await two.context().close();
+
+    const done = await fresh(browser, { width, height: 800 });
+    await signInAs(done, "stanzin2");
+    const own = new URL(await activityPath(done)).pathname;
+    const admin = await fresh(browser, { width, height: 800 });
+    await signIn(admin, "progadmin");
+    await admin.goto("/admin/programmes/workbook");
+    const edit = await admin.locator("a[href^='/admin/programmes/workbook/']").filter({ hasText: file.definition.title.en }).first().getAttribute("href");
+    const media = process.env.E2E_VIDEO_DIR ? `?id=${readFileSync(process.env.E2E_MEDIA_ID!, "utf8").trim()}` : "";
+    for (const lang of ["en", "hi", "bo"]) {
+      for (const [p, paths] of [
+        [done, ["/programmes/learn", own.split("/").slice(0, -1).join("/"), own, "/programmes/notes"]],
+        [admin, ["/admin/programmes/workbook", edit!, `/admin/programmes/workbook/media${media}`, "/admin/programmes/workbook/progress"]],
+      ] as const) {
+        expect((await p.request.put("/api/user-prefs", { data: { uiLanguage: lang } })).status()).toBe(200);
+        for (const path of paths) {
+          await look(p, path, `${path.replace(/[0-9a-f-]{36}/g, "id")} ${lang} ${width}`);
+          await expect(p.locator(`[lang="${lang}"]`).first()).toBeAttached();
+          if (width === 360 || lang === "en") await shot(p, `page-${path.split("?")[0]!.split("/").slice(-2).join("-").replace(/[0-9a-f-]{36}/g, "id")}-${lang}-${width}`);
+        }
+        await p.request.put("/api/user-prefs", { data: { uiLanguage: "en" } });
+      }
+    }
+    await done.context().close();
+    await admin.context().close();
+  }
+  // A step may point at something only some states have; one that is never there is a mistake.
+  missing.delete("admin-workbook-activity [data-tour='workbook-publish']"); // only on a draft: seen in the first journey
+  for (const [target, where] of missing) if (!where.has("seen")) found.push(`tour step never found: ${target}`);
+  expect(found).toEqual([]);
 });
 
 test("video: withdrawn rights hide it at once, in the page and by its address", async ({ page, browser }) => {
