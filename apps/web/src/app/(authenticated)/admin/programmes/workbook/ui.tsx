@@ -1,11 +1,13 @@
 // What the workbook's administration pages share: the style values, the message after an action, and the gate's
 // searchParams helper.
 
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { learningMedia } from "@gml/db/schema";
 import { inArray } from "drizzle-orm";
 import { db } from "@gml/db";
 import { isUuid } from "@/lib/ids";
+import type { AdminResult } from "@/lib/workbook/curriculum";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 export const one = (sp: SearchParams, k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
@@ -17,6 +19,19 @@ export const FIELD = { display: "grid", gap: 3, fontSize: 12, color: "var(--ink-
 export const CONTROL = { minHeight: 44, maxWidth: "100%" } as const;
 export const ROW = { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" } as const;
 export const WRAP = { overflowX: "auto" } as const;
+
+/** Back to `path`, which may carry its own query, saying what happened. */
+export function back(path: string, result: AdminResult<object>, notice: string, hash = ""): never {
+  const url = new URL(path, "http://x");
+  if (result.ok) url.searchParams.set("notice", "changed" in result && result.changed === false ? "unchanged" : notice);
+  else {
+    url.searchParams.set("error", result.error);
+    if (result.mediaIds?.length) url.searchParams.set("media", result.mediaIds.join(","));
+    // Which of several activities was refused.
+    if (result.activityId) url.searchParams.set("at", result.activityId);
+  }
+  redirect(`${url.pathname}${url.search}${hash}`);
+}
 
 const NOTICES = ["saved", "unchanged", "published", "released", "updated", "stopped", "reopened", "moved", "exempted", "unexempted", "archived", "restored"];
 const ERRORS = [
@@ -52,6 +67,7 @@ const ERRORS = [
   "bad_captions",
   "bad_times",
   "html",
+  "reviewer_required",
 ];
 
 /** What the last action said. Only a known code is shown; media are named from their records, never from the address. */

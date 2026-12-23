@@ -172,7 +172,8 @@
     "survey": "Questionnaire",
     "baseline": "Baseline",
     "endline": "Endline",
-    "onboarding": "Onboard participants"
+    "onboarding": "Onboard participants",
+    "module": "Module"
   },
   "role": {
     "super_admin": "Super Admin",
@@ -559,6 +560,16 @@
       "title": "Send your answers?",
       "body": "Your answers are marked and this counts as one try. You cannot change them afterwards.",
       "ok": "Send answers"
+    },
+    "workbookLeave": {
+      "title": "Leave with unsaved text?",
+      "body": "Your last changes are not saved yet.",
+      "ok": "Leave"
+    },
+    "workbookRevert": {
+      "title": "Go back to the published question?",
+      "body": "What you changed in this item is lost.",
+      "ok": "Go back"
     }
   }
 }

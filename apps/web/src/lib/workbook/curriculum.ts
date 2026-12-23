@@ -13,6 +13,8 @@ import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
 import { z } from "zod";
 import {
   ASCEND_PROGRAMME_ID,
+  auditLog,
+  users,
   WORKBOOK_DONE_POLICIES,
   WORKBOOK_SESSION_PHASES,
   workbookActivities,
@@ -20,7 +22,7 @@ import {
   workbookModules,
   workbookReleases,
 } from "@gml/db/schema";
-import { canonicalJson, type Problem } from "@gml/shared/workbook";
+import { canonicalJson, ID_PATTERN, parseActivity, type Problem } from "@gml/shared/workbook";
 import { recordAuditTx } from "@/lib/audit";
 import { isUuid } from "@/lib/ids";
 import { isAdmin, type Actor, type Db } from "../visibility";
@@ -58,7 +60,8 @@ export type AdminError =
   | "already_recorded"
   | "bad_captions"
   | "bad_times"
-  | "html";
+  | "html"
+  | "reviewer_required";
 
 export type AdminRefused = { ok: false; error: AdminError; activityId?: string; mediaId?: string; mediaIds?: string[]; problems?: Problem[] };
 export type AdminResult<T> = ({ ok: true } & T) | AdminRefused;
@@ -268,24 +271,45 @@ export const sessionPhaseOf = (v: unknown, more: More = {}) =>
 const requiredOf = (v: unknown) => (typeof v === "boolean" ? v : refuse("invalid"));
 const minutesOf = (v: unknown) => (v === null ? null : Number.isInteger(v) && (v as number) > 0 && (v as number) <= 32767 ? (v as number) : refuse("invalid"));
 
-export function createActivity(db: Db, actor: Actor, input: { moduleId: string; code: string } & ActivityDefaults) {
+/** The activity row, its audit row and, with `definition`, its first draft: all or nothing. */
+async function newActivity(tx: Tx, actor: Actor, moduleId: string, input: { code: string } & ActivityDefaults, definition?: unknown) {
+  const parent = await lockModule(tx, moduleId, "share");
+  if (parent.archivedAt) refuse("archived");
+  const values = {
+    code: codeOf(input.code),
+    donePolicy: policyOf(input.donePolicy),
+    required: input.required === undefined ? true : requiredOf(input.required),
+    sessionPhase: input.sessionPhase === undefined ? null : sessionPhaseOf(input.sessionPhase),
+    minutes: input.minutes === undefined ? null : minutesOf(input.minutes),
+  };
+  const draft = definition === undefined ? undefined : editable(definition);
+  const [{ last }] = (await tx.select({ last: max(workbookActivities.position) }).from(workbookActivities).where(eq(workbookActivities.moduleId, parent.id))) as [{ last: number | null }];
+  const [row] = await tx
+    .insert(workbookActivities)
+    .values({ programmeId: parent.programmeId, moduleId: parent.id, position: (last ?? 0) + 1, ...values })
+    .returning({ id: workbookActivities.id });
+  await audit(tx, actor, "activity_created", "workbook_activity", row!.id, { moduleId: parent.id });
+  if (draft) {
+    const [v] = await tx.insert(workbookActivityVersions).values({ activityId: row!.id, versionNo: 1, definition: draft }).returning({ id: workbookActivityVersions.id });
+    await audit(tx, actor, "draft_saved", "workbook_activity_version", v!.id, { activityId: row!.id, versionNo: 1 });
+  }
+  return { activityId: row!.id };
+}
+
+export function createActivity(db: Db, actor: Actor, input: { moduleId: string; code: string; definition?: unknown } & ActivityDefaults) {
+  return asAdmin(db, actor, (tx) => newActivity(tx, actor, input.moduleId, input, input.definition));
+}
+
+/** A new activity in the same module with the newest wording and the same ids: its questions are its own, being another activity's. */
+export function duplicateActivity(db: Db, actor: Actor, input: { activityId: string; code: string }) {
   return asAdmin(db, actor, async (tx) => {
-    const parent = await lockModule(tx, input.moduleId, "share");
-    if (parent.archivedAt) refuse("archived");
-    const values = {
-      code: codeOf(input.code),
-      donePolicy: policyOf(input.donePolicy),
-      required: input.required === undefined ? true : requiredOf(input.required),
-      sessionPhase: input.sessionPhase === undefined ? null : sessionPhaseOf(input.sessionPhase),
-      minutes: input.minutes === undefined ? null : minutesOf(input.minutes),
-    };
-    const [{ last }] = (await tx.select({ last: max(workbookActivities.position) }).from(workbookActivities).where(eq(workbookActivities.moduleId, parent.id))) as [{ last: number | null }];
-    const [row] = await tx
-      .insert(workbookActivities)
-      .values({ programmeId: parent.programmeId, moduleId: parent.id, position: (last ?? 0) + 1, ...values })
-      .returning({ id: workbookActivities.id });
-    await audit(tx, actor, "activity_created", "workbook_activity", row!.id, { moduleId: parent.id });
-    return { activityId: row!.id };
+    ids(input.activityId);
+    const [found] = await tx.select({ moduleId: workbookActivities.moduleId }).from(workbookActivities).where(eq(workbookActivities.id, input.activityId));
+    // The module first, as everywhere here: the other way round, this and `orderActivities` can wait for each other.
+    await lockModule(tx, found?.moduleId ?? refuse("not_found"), "share");
+    const source = await lockActivity(tx, input.activityId, "share");
+    const [newest] = await newestVersion(tx, source.id);
+    return newActivity(tx, actor, source.moduleId, { ...source, code: input.code }, newest?.definition);
   });
 }
 
@@ -375,27 +399,108 @@ function storableObject(value: unknown): Record<string, unknown> {
   return JSON.parse(json) as Record<string, unknown>;
 }
 
+/** What a draft may never be, finished or not: something the editor could not open again, or one id for two things. */
+const FAULTS = ["unknown_key", "unknown_type", "bad_schema", "wrong_type", "bad_id", "duplicate_id"];
+
+/** An id used twice where one is needed: among the parts and blocks, or inside one list. The parser looks only at a finished one. */
+function repeatsAnId(definition: Record<string, unknown>): boolean {
+  const all = new Set<unknown>();
+  const list = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[];
+  for (const p of list(definition.parts)) {
+    for (const x of [p, ...list(p?.blocks)]) {
+      if (all.has(x?.id)) return true;
+      all.add(x?.id);
+    }
+  }
+  const inside = (v: unknown): boolean => {
+    if (Array.isArray(v)) {
+      const ids = v.flatMap((x) => (x && typeof x === "object" && typeof x.id === "string" && ID_PATTERN.test(x.id) ? [x.id] : []));
+      return new Set(ids).size < ids.length || v.some(inside);
+    }
+    return Boolean(v) && typeof v === "object" && Object.values(v as object).some(inside);
+  };
+  return inside(definition);
+}
+
+/** `value` as a draft that may be stored: the shared parser finds no fault beyond what is not written yet. */
+function editable(value: unknown): Record<string, unknown> {
+  const definition = storableObject(value);
+  const parsed = parseActivity(definition);
+  // A web address that is half typed reads as the wrong form; publishing still asks for a whole one.
+  const faults = parsed.ok ? [] : parsed.problems.filter((p) => FAULTS.includes(p.code) && !(p.code === "wrong_type" && p.where.endsWith(".url")));
+  if (faults.length || repeatsAnId(definition)) refuse("invalid", { problems: faults });
+  return definition;
+}
+
+/** Can the editor open what is stored? */
+export function canEdit(definition: unknown): boolean {
+  try {
+    editable(definition);
+    return true;
+  } catch (err) {
+    if (err instanceof Refusal) return false;
+    throw err;
+  }
+}
+
+const marked = (definition: unknown): unknown[] => {
+  const reviewed = (definition as { reviewed?: unknown } | undefined)?.reviewed;
+  return Array.isArray(reviewed) ? reviewed : [];
+};
+
+/** Who saved a version last. A new person always gets a new audit row, so the newest names them. */
+async function lastSaved(tx: Tx, versionId: string) {
+  const [last] = await tx
+    .select({ userId: auditLog.userId, name: users.name, at: auditLog.createdAt })
+    .from(auditLog)
+    .leftJoin(users, eq(users.id, auditLog.userId))
+    .where(and(eq(auditLog.entityType, "workbook_activity_version"), eq(auditLog.entityId, versionId), eq(auditLog.action, "workbook.draft_saved")))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(1);
+  return last;
+}
+
 /**
  * The one draft of an activity, which need not be complete yet. `base` is the
  * `hash` the editor was given (null when there was no version), so two
  * administrators do not overwrite each other. Saving what is there already
- * changes nothing, so a repeated request is harmless.
+ * changes nothing, so a repeated request is harmless. A language newly listed
+ * as `reviewed` needs the reviewer's name in `reviewers`; it goes to the audit log.
  */
-export function saveDraft(db: Db, actor: Actor, input: { activityId: string; definition: unknown; base: string | null }) {
+export function saveDraft(db: Db, actor: Actor, input: { activityId: string; definition: unknown; base: string | null; reviewers?: Partial<Record<"hi" | "bo", string>> }) {
   return asAdmin(db, actor, async (tx) => {
-    const definition = storableObject(input.definition);
+    const definition = editable(input.definition);
     const activity = await lockContent(tx, input.activityId);
     const [newest] = await newestVersion(tx, activity.id);
     const hash = sha256(definition);
     const had = newest ? sha256(newest.definition) : null;
     if (newest && had === hash) return { versionId: newest.id, versionNo: newest.versionNo, hash, changed: false };
     if ((input.base ?? null) !== had) refuse("conflict");
+    const reviews = marked(definition)
+      .filter((language) => !marked(newest?.definition).includes(language))
+      .map((language) => ({ language, reviewer: line(input.reviewers?.[language as "hi" | "bo"], 120) ?? refuse("reviewer_required") }));
     const draft = newest && !newest.publishedAt ? newest : null;
     const versionNo = draft?.versionNo ?? (newest?.versionNo ?? 0) + 1;
     const [row] = draft
       ? await tx.update(workbookActivityVersions).set({ definition, updatedAt: new Date() }).where(eq(workbookActivityVersions.id, draft.id)).returning({ id: workbookActivityVersions.id })
       : await tx.insert(workbookActivityVersions).values({ activityId: activity.id, versionNo, definition }).returning({ id: workbookActivityVersions.id });
-    await audit(tx, actor, "draft_saved", "workbook_activity_version", row!.id, { activityId: activity.id, versionNo });
+    // The editor saves every few seconds and the audit log is never emptied: one row for an hour of one person's work.
+    const last = await lastSaved(tx, row!.id);
+    if (last?.userId !== actor.id || Date.now() - last.at.getTime() >= 3_600_000) {
+      await audit(tx, actor, "draft_saved", "workbook_activity_version", row!.id, { activityId: activity.id, versionNo });
+    }
+    for (const review of reviews) await audit(tx, actor, "translation_reviewed", "workbook_activity_version", row!.id, { activityId: activity.id, versionNo, ...review });
     return { versionId: row!.id, versionNo, hash, changed: true };
+  });
+}
+
+/** The newest version with who saved it last and when: what the editor shows when somebody else changed it. */
+export function editorDraft(db: Db, actor: Actor, input: { activityId: string }) {
+  return asAdmin(db, actor, async (tx) => {
+    ids(input.activityId);
+    const [v] = await newestVersion(tx, input.activityId);
+    if (!v) refuse("not_found");
+    const last = await lastSaved(tx, v.id);
+    return { definition: v.definition as unknown, hash: sha256(v.definition), by: last?.name ?? null, at: v.updatedAt };
   });
 }

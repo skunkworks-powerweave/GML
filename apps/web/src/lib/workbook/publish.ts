@@ -7,25 +7,12 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { files, learningMedia, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
-import { mediaIds, parseActivity, publishProblems, type Activity, type Block, type Problem } from "@gml/shared/workbook";
+import { mediaIds, parseActivity, publishProblems, type Activity, type Problem } from "@gml/shared/workbook";
 import type { Actor, Db } from "../visibility";
 import { definitionsOf } from "./access";
 import { asAdmin, audit, line, lockActivity, lockContent, newestVersion, refuse, sha256 } from "./curriculum";
 import type { Tx } from "./draft";
-
-/** What an id stands for. Answers, ticks and notes are stored under ids, so one may not come to mean another thing. */
-const KEEPS = ["longText", "shortText", "note", "acknowledge", "practice", "upload"];
-const meaning = (b: Block) => {
-  if (b.type === "choice") return `choice ${b.options.map((o) => o.id).sort().join(" ")}`;
-  // A table's cells are stored by row and column: numbered rows are not named ones.
-  if (b.type === "rows") return b.rows ? "rows" : "slots";
-  return KEEPS.includes(b.type) ? b.type : "content";
-};
-const meanings = (a: Activity) =>
-  a.parts.flatMap((p, i) => [
-    { id: p.id, is: "part", where: `parts.${i}.id` },
-    ...p.blocks.map((b, j) => ({ id: b.id, is: meaning(b), where: `parts.${i}.blocks.${j}.id` })),
-  ]);
+import { meanings } from "./meaning";
 
 /** A question keeps its id only with the same type and the same options; the editor gives anything else a new one (plan E4). */
 function changedMeaning(draft: Activity, published: Activity[]): Problem[] {

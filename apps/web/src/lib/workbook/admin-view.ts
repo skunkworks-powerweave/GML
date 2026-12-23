@@ -20,11 +20,12 @@ import {
 } from "@gml/db/schema";
 import { ADMIN_ROLES } from "@gml/shared/auth/roles";
 import { BUCKETS } from "@gml/shared/storage/buckets";
-import { parseActivity, type Activity, type Text } from "@gml/shared/workbook";
+import { fieldsOf, parseActivity, type Activity, type Text } from "@gml/shared/workbook";
 import { isUuid } from "@/lib/ids";
 import type { Db } from "../visibility";
 import { definitionsOf, trainerWorkbookAccess } from "./access";
-import { sha256, type ModuleContent } from "./curriculum";
+import { released, sha256, type ModuleContent } from "./curriculum";
+import { meaning } from "./meaning";
 import { peopleOf, underWay } from "./release";
 
 const byCohort = [asc(cohorts.label), asc(cohorts.id)];
@@ -74,7 +75,7 @@ export async function workbookTree(db: Db) {
           archived: Boolean(a.archivedAt),
           draftNo: newest && !newest.publishedAt ? newest.versionNo : null,
           publishedNo: mine.findLast((v) => v.publishedAt)?.versionNo ?? null,
-          releases: releases.filter((r) => r.release.activityId === a.id).map((r) => ({ cohort: r.cohort, versionNo: r.versionNo, stopped: Boolean(r.release.stoppedAt) })),
+          releases: releases.filter((r) => r.release.activityId === a.id).map((r) => ({ cohortId: r.release.cohortId, cohort: r.cohort, versionNo: r.versionNo, stopped: Boolean(r.release.stoppedAt) })),
         };
       }),
   }));
@@ -162,6 +163,66 @@ export async function trainerActivities(db: Db, userId: string) {
     if (access) mine.push({ cohortId: r.release.cohortId, cohort: r.cohort, activityId: access.activity.id, code: access.activity.code, versionId: access.version.id, definition: access.version.definition });
   }
   return mine;
+}
+
+// ── the editor ──────────────────────────────────────────────────────────────
+
+/** Every block that was ever published, by id: what it has meant, and how it was last worded (`newestFirst`). */
+export function publishedBlocks(newestFirst: (Activity | null)[]) {
+  const out: Record<string, { meanings: string[]; block: Activity["parts"][number]["blocks"][number] }> = {};
+  for (const block of newestFirst.flatMap((a) => a?.parts.flatMap((p) => p.blocks) ?? [])) {
+    // Own properties only: an id may be a word like "constructor".
+    const known = Object.hasOwn(out, block.id) ? out[block.id]! : (out[block.id] = { meanings: [], block });
+    const is = meaning(block);
+    if (!known.meanings.includes(is)) known.meanings.push(is);
+  }
+  return out;
+}
+
+/** What the editor's media picker chooses from. */
+export const mediaChoices = (db: Db) =>
+  db
+    .select({ id: learningMedia.id, kind: learningMedia.kind, title: learningMedia.title, rights: learningMedia.rightsStatus, mimeType: files.mimeType })
+    .from(learningMedia)
+    .leftJoin(files, eq(files.id, learningMedia.fileId))
+    .orderBy(asc(learningMedia.title), asc(learningMedia.id));
+
+/** One module with its activities: what its page edits and what of it can be released together. */
+export async function moduleView(db: Db, moduleId: string) {
+  if (!isUuid(moduleId)) return null;
+  const [row] = await db
+    .select()
+    .from(workbookModules)
+    .where(and(eq(workbookModules.id, moduleId), eq(workbookModules.programmeId, ASCEND_PROGRAMME_ID)));
+  if (!row) return null;
+  const tree = (await workbookTree(db)).find((m) => m.id === row.id)!;
+  const defaults = await db.select().from(workbookActivities).where(eq(workbookActivities.moduleId, row.id));
+  const published = await db
+    .select({ id: workbookActivityVersions.id, activityId: workbookActivityVersions.activityId, versionNo: workbookActivityVersions.versionNo })
+    .from(workbookActivityVersions)
+    .where(and(inArray(workbookActivityVersions.activityId, defaults.map((a) => a.id)), isNotNull(workbookActivityVersions.publishedAt)))
+    .orderBy(desc(workbookActivityVersions.versionNo));
+  const latest = defaults.map((a) => published.find((v) => v.activityId === a.id)).filter((v) => v !== undefined);
+  const definitions = await definitionsOf(db, latest.map((v) => v.id), { skipUnreadable: true });
+  return {
+    id: row.id,
+    code: row.code,
+    content: row.content as ModuleContent,
+    archived: Boolean(row.archivedAt),
+    released: await released(db, { moduleId: row.id }),
+    activities: tree.activities.map((a) => {
+      const mine = defaults.find((x) => x.id === a.id)!;
+      const version = latest.find((v) => v.activityId === a.id);
+      const definition = version ? definitions.get(version.id) : undefined;
+      return {
+        ...a,
+        required: mine.required,
+        donePolicy: mine.donePolicy,
+        /** The newest published version and whether it has answers to hand in; null when it cannot be released. */
+        latest: definition ? { versionId: version!.id, versionNo: version!.versionNo, asks: fieldsOf(definition).length > 0 } : null,
+      };
+    }),
+  };
 }
 
 // ── wording ─────────────────────────────────────────────────────────────────

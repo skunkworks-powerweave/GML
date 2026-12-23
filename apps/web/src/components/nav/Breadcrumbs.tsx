@@ -124,6 +124,7 @@ const CRUMB_KEY: Record<string, string> = {
   workbook: "workbook",
   media: "media",
   "cohort-workbook": "cohortWorkbook",
+  module: "module",
   learn: "learn",
   notes: "notes",
   observe: "observe",
@@ -213,6 +214,7 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/workbook",
   "/admin/programmes/workbook/[activityId]",
   "/admin/programmes/workbook/media",
+  "/admin/programmes/workbook/module/[moduleId]",
   "/admin/programmes/workbook/progress",
   // An ASCEND participant's own progress and profile (spec 172, AS-08).
   "/programmes",

@@ -561,7 +561,8 @@ reviewer's words, and a participant's own starting, saving, noting and moving wr
 | `workbook.activity_updated` | An activity's settings change (`workbook_activity`) | none |
 | `workbook.activities_reordered` | A module's activities are put in a new order (`workbook_module`) | `activityIds` |
 | `workbook.activity_archived` / `workbook.activity_unarchived` | An activity is archived or restored (`workbook_activity`) | none |
-| `workbook.draft_saved` | A draft version is saved (`workbook_activity_version`) | `activityId`, `versionNo` |
+| `workbook.draft_saved` | A draft version is saved (`workbook_activity_version`); one row for up to an hour of one person's saves | `activityId`, `versionNo` |
+| `workbook.translation_reviewed` | A translation of a draft is marked as checked, with the reviewer's name (`workbook_activity_version`) | `activityId`, `versionNo`, `language`, `reviewer` (the name typed) |
 | `workbook.version_published` | A draft is published (`workbook_activity_version`) | `activityId`, `versionNo`, `media` (count) |
 | `workbook.media_added` | A rights record is added (`learning_media`) | `kind`, `videoSubmissionId` or `fileId`; for a picture or PDF uploaded on the media screen also `type` and `bytes` |
 | `workbook.media_rights_approved` | Rights are approved, or an approved record is changed (`learning_media`) | `kind`, `changed` (field names only) |

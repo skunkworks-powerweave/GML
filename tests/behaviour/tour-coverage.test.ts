@@ -51,7 +51,7 @@ test("every handle a workbook tour points at is on some page", () => {
     .map((f) => readFileSync(join(SRC, f), "utf8"))
     .join("\n");
   const workbook = TOURS.filter((t) => /(^|\/)(learn|notes|workbook|cohort-workbook)(\/|$)/.test(t.route));
-  assert.equal(workbook.length, 9);
+  assert.equal(workbook.length, 10);
   const missing = workbook.flatMap((t) =>
     t.steps.flatMap((s) => {
       // [data-x='y'] is data-x="y" in the page, [data-x] is data-x, #x is id="x".

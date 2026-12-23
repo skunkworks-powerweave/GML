@@ -1,6 +1,6 @@
-// /admin/programmes/workbook/[activityId] -- one activity: its draft with what stops it being published, the
-// preview a participant would see, its releases to cohorts and its versions (spec 174; plan E4, D8). Programme
-// admins and super admins only.
+// /admin/programmes/workbook/[activityId] -- one activity: the editor of its draft with what stops it being published,
+// the preview a participant would see, its releases to cohorts and its versions (spec 174; plan E4, D8, WP 4.3).
+// Programme admins and super admins only.
 //
 // A release and "use version n" are two steps: a GET form leads to a screen that says whom it reaches, and only
 // its post changes anything. The reason is typed there, so it is never in an address.
@@ -10,20 +10,24 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { isQuestion } from "@gml/shared/workbook";
+import { isQuestion, type Text } from "@gml/shared/workbook";
 import { toIstDateTime } from "@/admin/dates";
 import { contentText, TAP, TYPED } from "@/components/workbook/content";
+import { Editor } from "@/components/workbook/editor/Editor";
+import { placeInWords, placeOfProblem, previewable, PROBLEMS, releaseProblems, TEMPLATES, type Json } from "@/components/workbook/editor/model";
 import { SubmitButton } from "@/components/SubmitButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
-import { activityView, cohortFactsFor, compareWording } from "@/lib/workbook/admin-view";
+import { activityView, cohortFactsFor, compareWording, mediaChoices, publishedBlocks } from "@/lib/workbook/admin-view";
+import { canEdit, sha256 } from "@/lib/workbook/curriculum";
 import { draftProblems } from "@/lib/workbook/publish";
 // Not a React hook, whatever its name says.
 import { useVersion as giveVersion } from "@/lib/workbook/release";
-import { archiveActivityAction, publishAction, releaseAction, reopenAction, stopAction, updateReleaseAction, useVersionAction } from "../actions";
+import { archiveActivityAction, releaseAction, reopenAction, stopAction, updateReleaseAction, useVersionAction } from "../actions";
+import { startDraftAction } from "../editor-actions";
 import { Preview } from "../Preview";
 import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
 
@@ -34,29 +38,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const BASE = "/admin/programmes/workbook";
-/** Codes of the parser and of publishing that have their own words; any other is "a problem here". */
-const PROBLEMS = [
-  "bad_id",
-  "empty",
-  "unknown_key",
-  "unknown_type",
-  "bad_schema",
-  "wrong_type",
-  "missing",
-  "too_many",
-  "duplicate_id",
-  "bad_show_if",
-  "bad_max",
-  "out_of_range",
-  "missing_en",
-  "empty_choice",
-  "media_absent",
-  "media_not_approved",
-  "media_wrong_kind",
-  "changed_question",
-  "rows_or_slots",
-  "bad_option",
-];
 /** What the screen before a release carries from the form into its post. */
 const CARRIED = ["versionId", "cohortId", "required", "donePolicy", "opensAt", "dueOn"] as const;
 const POLICY_LABEL = { confirm: "release.finishConfirm", submit: "release.finishSubmit", approve: "release.finishApprove" } as const;
@@ -79,8 +60,10 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
   const { activity, newest, published, releases, openCohorts } = view;
   const latest = published[0];
   const archived = Boolean(activity.archivedAt) || view.module.archived;
-  const shown = newest?.parsed ?? null;
-  const title = shown ? contentText(locale, shown.reviewed).say(shown.title) : activity.code;
+  // What can be shown of it now: a draft need not be finished.
+  const shown = newest ? previewable(newest.definition) : null;
+  const heading = newest?.definition as { title?: Text; reviewed?: ("hi" | "bo")[] } | undefined;
+  const title = heading?.title?.en?.trim() ? contentText(locale, heading.reviewed).say(heading.title) : activity.code;
   const href = `${BASE}/${activity.id}`;
   const asks = Boolean(latest?.parsed?.parts.some((p) => p.blocks.some(isQuestion)));
   const policies = asks ? (["submit", "approve"] as const) : (["confirm"] as const);
@@ -215,80 +198,99 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
   }
 
   const draft = newest && !newest.publishedAt ? newest : null;
-  const problems = draft ? await draftProblems(db, actor, { activityId: activity.id }) : null;
-  const atWhere = (where: string) => {
-    const [, part, block] = /^parts\.(\d+)(?:\.blocks\.(\d+))?/.exec(where) ?? [];
-    return block !== undefined ? t("activity.atBlock", { part: Number(part) + 1, block: Number(block) + 1 }) : part !== undefined ? t("activity.atPart", { part: Number(part) + 1 }) : where;
-  };
+  const found = draft ? await draftProblems(db, actor, { activityId: activity.id }) : null;
+  const problems = found?.ok ? found.problems : [];
+  const editing = !archived && newest && canEdit(newest.definition);
   const phone = one(sp, "width") === "phone";
 
   const all = [...(draft ? [draft] : []), ...published];
   const compared = all.find((v) => String(v.versionNo) === one(sp, "compare"));
-  const before = compared ? published.find((v) => v.versionNo < compared.versionNo) : undefined;
+  const before = compared ? (all.find((v) => String(v.versionNo) === one(sp, "with") && v !== compared) ?? published.find((v) => v.versionNo < compared.versionNo)) : undefined;
   const changes = compared && before ? compareWording(before.definition, compared.definition) : null;
+  const tc = (key: string, values?: Record<string, string | number>) => t(`client.${key}`, values);
+
+  const preview = (
+    <section className="card" style={CARD} data-tour="workbook-preview">
+      <h2 style={H2}>{t("activity.preview")}</h2>
+      <p style={NOTE}>{t("activity.previewHelp")}</p>
+      {newest && !newest.parsed && shown ? <p style={NOTE}>{t("activity.previewUnfinished")}</p> : null}
+      <div style={ROW}>
+        <Link href={href} className={`btn btn-sm${phone ? "" : " btn-primary"}`} style={submit} aria-current={phone ? undefined : "true"}>
+          {t("activity.desktop")}
+        </Link>
+        <Link href={`${href}?width=phone`} className={`btn btn-sm${phone ? " btn-primary" : ""}`} style={submit} aria-current={phone ? "true" : undefined}>
+          {t("activity.phone")}
+        </Link>
+      </div>
+      {shown && newest ? (
+        <Preview key={sha256(newest.definition)} definition={shown} activityId={activity.id} versionId={newest.id} policy={activity.donePolicy} locale={locale} backHref={BASE} phone={phone} />
+      ) : (
+        <p style={{ margin: 0 }}>{t("activity.noPreview")}</p>
+      )}
+    </section>
+  );
+  // Where the editor is not shown, what stops publishing still is.
+  const stopping = draft ? [...problems, ...releaseProblems(draft.definition)] : [];
 
   return page(
     <>
       {activity.minutes ? <p style={NOTE}>{t("activity.minutesNow", { minutes: activity.minutes })}</p> : null}
 
-      {draft ? (
-        <section className="card card-hi" style={CARD} data-tour="workbook-publish">
-          <h2 style={H2}>{t("activity.draft", { n: draft.versionNo })}</h2>
-          {problems?.ok && problems.problems.length ? (
-            <>
-              <h3 className="label" style={{ margin: 0 }}>
-                {t("activity.problems")}
-              </h3>
-              <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc", overflowWrap: "anywhere" }} data-problems={problems.problems.length}>
-                {problems.problems.map((p, i) => (
-                  <li key={`${p.where}:${i}`}>
-                    {atWhere(p.where)}: {t(`problem.${PROBLEMS.includes(p.code) ? p.code : "other"}`)}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p style={{ margin: 0 }}>{t("activity.noProblems")}</p>
-          )}
-          {published.length ? (
-            <Link href={`${href}?compare=${draft.versionNo}#history`} style={TAP}>
-              {t("activity.compare")}
-            </Link>
+      {editing ? (
+        <Editor
+          key={activity.id}
+          activityId={activity.id}
+          definition={newest.definition as Json}
+          hash={sha256(newest.definition)}
+          problems={problems}
+          problemWords={Object.fromEntries([...PROBLEMS, "other"].map((code) => [code, t(`problem.${code}`)]))}
+          published={publishedBlocks(published.map((v) => v.parsed))}
+          media={await mediaChoices(db)}
+          draftNo={draft?.versionNo ?? null}
+          compareHref={draft && published.length ? `${href}?compare=${draft.versionNo}#history` : null}
+        >
+          {preview}
+        </Editor>
+      ) : (
+        <>
+          {!archived && !newest ? (
+            <section className="card card-hi" style={CARD}>
+              <h2 style={H2}>{t("start.title")}</h2>
+              {TEMPLATES.map((start) => (
+                <form key={start} action={startDraftAction} style={{ display: "grid", gap: 4, justifyItems: "start" }}>
+                  {hidden}
+                  <input type="hidden" name="start" value={start} />
+                  <SubmitButton className="btn btn-primary" style={submit}>
+                    {t(`start.${start}`)}
+                  </SubmitButton>
+                  <p style={NOTE}>{t(`start.${start}Help`)}</p>
+                </form>
+              ))}
+            </section>
           ) : null}
-          {!archived && view.seen && problems?.ok && !problems.problems.length ? (
-            <form action={publishAction} style={{ display: "grid", gap: 8, justifyItems: "start" }}>
-              {hidden}
-              <input type="hidden" name="seen" value={view.seen} />
-              <label style={{ ...FIELD, justifySelf: "stretch" }}>
-                {t("activity.publishNote")}
-                <input className="text" name="note" maxLength={500} style={CONTROL} />
-              </label>
-              <p style={NOTE}>{t("activity.publishHelp")}</p>
-              <SubmitButton className="btn btn-primary" style={submit} action="workbookPublish">
-                {t("activity.publish")}
-              </SubmitButton>
-            </form>
+          {draft ? (
+            <section className="card card-hi" style={CARD}>
+              <h2 style={H2}>{t("activity.draft", { n: draft.versionNo })}</h2>
+              <p style={NOTE}>{t(archived ? "activity.restoreToEdit" : "activity.cannotEdit")}</p>
+              {stopping.length ? (
+                <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc", overflowWrap: "anywhere" }} data-problems={stopping.length}>
+                  {stopping.map((p, i) => {
+                    const at = placeOfProblem(draft.definition, p.where);
+                    const where =
+                      at.block !== null ? tc("atBlock", { part: at.part! + 1, block: at.block + 1 }) : at.part !== null ? tc("partNumber", { number: at.part + 1 }) : tc("atActivity");
+                    return (
+                      <li key={`${p.where}:${p.code}:${i}`}>
+                        {where}: {t(`problem.${PROBLEMS.includes(p.code) ? p.code : "other"}`)}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </section>
           ) : null}
-        </section>
-      ) : null}
-
-      <section className="card" style={CARD} data-tour="workbook-preview">
-        <h2 style={H2}>{t("activity.preview")}</h2>
-        <p style={NOTE}>{t("activity.previewHelp")}</p>
-        <div style={ROW}>
-          <Link href={href} className={`btn btn-sm${phone ? "" : " btn-primary"}`} style={submit} aria-current={phone ? undefined : "true"}>
-            {t("activity.desktop")}
-          </Link>
-          <Link href={`${href}?width=phone`} className={`btn btn-sm${phone ? " btn-primary" : ""}`} style={submit} aria-current={phone ? "true" : undefined}>
-            {t("activity.phone")}
-          </Link>
-        </div>
-        {shown && newest ? (
-          <Preview definition={shown} activityId={activity.id} versionId={newest.id} policy={activity.donePolicy} locale={locale} backHref={BASE} phone={phone} />
-        ) : (
-          <p style={{ margin: 0 }}>{t("activity.noPreview")}</p>
-        )}
-      </section>
+          {preview}
+        </>
+      )}
 
       <section className="card" style={CARD} id="releases" data-tour="workbook-releases">
         <h2 style={H2}>{t("release.heading")}</h2>
@@ -433,6 +435,25 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
       <section className="card" style={CARD} id="history">
         <h2 style={H2}>{t("activity.history")}</h2>
         {!published.length ? <p style={NOTE}>{t("activity.noHistory")}</p> : null}
+        {all.length > 1 ? (
+          <form method="get" action={`${href}#history`} style={ROW}>
+            {(["with", "compare"] as const).map((name, i) => (
+              <label key={name} style={FIELD}>
+                {t(i ? "activity.after" : "activity.before")}
+                <select className="text" name={name} style={CONTROL} defaultValue={String(all[i ? 0 : 1]!.versionNo)}>
+                  {all.map((v) => (
+                    <option key={v.id} value={v.versionNo}>
+                      {v.publishedAt ? t("styles.version", { n: v.versionNo }) : t("activity.draft", { n: v.versionNo })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button type="submit" className="btn btn-sm" style={submit}>
+              {t("activity.compareTwo")}
+            </button>
+          </form>
+        ) : null}
         <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
           {published.map((v, i) => (
             <li key={v.id} style={{ overflowWrap: "anywhere" }}>
@@ -465,7 +486,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
                     {changes.map((c) => (
                       <tr key={c.where}>
                         <th scope="row" style={{ fontWeight: 400 }}>
-                          {c.where}
+                          {placeInWords([compared!.definition, before!.definition], c.where, tc)}
                         </th>
                         <td style={TYPED}>{c.before}</td>
                         <td style={TYPED}>{c.after}</td>

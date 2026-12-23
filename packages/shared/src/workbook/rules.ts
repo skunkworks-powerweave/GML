@@ -253,8 +253,8 @@ export function mergeParts(a: readonly string[], b: readonly string[], activity?
 /** `mimeType` is the stored file's, for media of kind `file`. */
 export type MediaFacts = { rights: string; kind: string; mimeType?: string | null };
 
-/** What each block that names media needs it to be. */
-const MEDIA: Partial<Record<Block["type"], { kind: string; mimeType?: RegExp }>> = {
+/** What each block that names media needs it to be: publishing checks it and the editor offers by it. */
+export const MEDIA: Partial<Record<Block["type"], { kind: string; mimeType?: RegExp }>> = {
   video: { kind: "video" },
   reading: { kind: "text" },
   image: { kind: "file", mimeType: /^image\/(jpeg|png)$/ }, // what the document store takes (lib/documents.ts)

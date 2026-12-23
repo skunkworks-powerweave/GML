@@ -4,16 +4,18 @@
 // ?error= on the page. The role is checked here and again inside every lib/workbook function, which also checks
 // each id. Where to go back to is built here from ids, never from a posted address.
 
-import { redirect } from "next/navigation";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "@gml/db";
+import { learningMedia } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
-import { archiveActivity, archiveModule, type AdminResult } from "@/lib/workbook/curriculum";
+import { archiveActivity, archiveModule } from "@/lib/workbook/curriculum";
 import { addMedia, approveMedia, setCaptions, setChapters, setOffline, setTranscript, withdrawMedia, type MediaLanguage } from "@/lib/workbook/media";
 import { filterQuery, progressFilter } from "@/lib/workbook/metrics";
 import { publishVersion } from "@/lib/workbook/publish";
 import { exempt, releaseActivity, removeExemption, reopenRelease, stopRelease, updateRelease, useVersion as giveVersion } from "@/lib/workbook/release";
 import { parseChapters } from "./chapters";
+import { back } from "./ui";
 
 const BASE = "/admin/programmes/workbook";
 
@@ -23,17 +25,6 @@ const flag = (v: string) => (v === "yes" ? true : v === "no" ? false : (v as unk
 async function admin() {
   const session = await requireRole(["programme_admin", "super_admin"]);
   return { id: session.user.id, role: session.user.role };
-}
-
-/** Back to `path`, which may carry its own query, saying what happened. */
-function back(path: string, result: AdminResult<object>, notice: string, hash = ""): never {
-  const url = new URL(path, "http://x");
-  if (result.ok) url.searchParams.set("notice", "changed" in result && result.changed === false ? "unchanged" : notice);
-  else {
-    url.searchParams.set("error", result.error);
-    if (result.mediaIds?.length) url.searchParams.set("media", result.mediaIds.join(","));
-  }
-  redirect(`${url.pathname}${url.search}${hash}`);
 }
 
 const activityPath = (fd: FormData) => {
@@ -126,9 +117,36 @@ export async function removeExemptionAction(fd: FormData): Promise<void> {
 const mediaPath = (id: string) => (isUuid(id) ? `${BASE}/media?id=${id}` : `${BASE}/media`);
 const language = (fd: FormData) => text(fd, "language") as MediaLanguage;
 
+/**
+ * A text or a link has nothing but these words, so the same words again are the same record, sent twice.
+ * shortcut: two requests at the very same moment still make two; the button is off while one is being sent.
+ */
+async function sameRecord(kind: string, fd: FormData) {
+  if (kind !== "text" && kind !== "link") return undefined;
+  const same = (column: typeof learningMedia.attribution | typeof learningMedia.licence | typeof learningMedia.rightsNote, k: string) =>
+    text(fd, k).trim() ? eq(column, text(fd, k).trim()) : isNull(column);
+  const [found] = await db
+    .select({ id: learningMedia.id })
+    .from(learningMedia)
+    .where(
+      and(
+        eq(learningMedia.kind, kind),
+        eq(learningMedia.title, text(fd, "title").trim()),
+        same(learningMedia.attribution, "attribution"),
+        same(learningMedia.licence, "licence"),
+        same(learningMedia.rightsNote, "rightsNote"),
+        ne(learningMedia.rightsStatus, "withdrawn"),
+      ),
+    )
+    .limit(1);
+  return found;
+}
+
 export async function addMediaAction(fd: FormData): Promise<void> {
   const actor = await admin();
   const kind = text(fd, "kind");
+  const there = await sameRecord(kind, fd);
+  if (there) back(mediaPath(there.id), { ok: true }, "unchanged");
   const result = await addMedia(db, actor, {
     kind,
     title: text(fd, "title"),
