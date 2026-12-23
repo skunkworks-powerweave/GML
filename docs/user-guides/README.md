@@ -1,6 +1,6 @@
 # User guides (PDF)
 
-Nine PDFs for testers and stakeholders, built from `content/` and from screenshots of a running
+Thirteen PDFs for testers and stakeholders, built from `content/` and from screenshots of a running
 test site. The app offers them under **Help > Download my user guide**
 (names: `apps/web/src/lib/uat/guides.ts`).
 
@@ -27,15 +27,15 @@ The Help panel lists a guide only once its PDF exists, so on a first run capture
 
 `capture.mjs` takes name prefixes to retake a few shots, for example `capture.mjs t- a-403`.
 
-## Quick Start with the ASCEND workbook page
+## Quick Start and the ASCEND workbook guides
 
-The workbook page needs the local `gml-ascend` stack (app on port 3222) with a demo activity released
+The workbook page of the Quick Start and the three workbook guides (`content/workbook.mjs`) need the local `gml-ascend` stack (app on port 3222) with a demo activity released
 to cohort 0.2. From the repository root:
 
 ```bash
 export GUIDES_BASE_URL=http://localhost:3222 GUIDES_STATE=D:/GML/ascend/uat/state GUIDES_OUT=D:/GML/ascend/uat/state/user-guides
 bash D:/GML/.tmp/lead-scripts/heavy.sh node docs/user-guides/capture.mjs q-login q-welcome q-help w-
-bash D:/GML/.tmp/lead-scripts/heavy.sh node docs/user-guides/build.mjs Quick
+bash D:/GML/.tmp/lead-scripts/heavy.sh node docs/user-guides/build.mjs Quick Workbook
 ```
 
 ## Rules

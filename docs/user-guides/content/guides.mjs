@@ -1,5 +1,6 @@
-// The ten PDFs. Each is a title page, a contents list and sections built from tests.mjs.
+// The thirteen PDFs. Each is a title page, a contents list and sections built from tests.mjs.
 import { SECTIONS, TESTS, WHO, EXTRAS } from "./tests.mjs";
+import { WORKBOOK_GUIDES } from "./workbook.mjs";
 
 const byId = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 const ids = (...list) => list.map((i) => byId[i]);
@@ -435,4 +436,5 @@ export const GUIDES = [
   { file: "GML_Guide_Observer.pdf", title: "GML Guide for Observers", render: observer },
   { file: "GML_Guide_Programme_Admin.pdf", title: "GML Guide for Programme Administrators", render: admin },
   { file: "GML_Guide_Super_Admin.pdf", title: "GML Guide for the Super Administrator", render: superAdmin },
+  ...WORKBOOK_GUIDES.map((g) => ({ ...g, render: (h) => g.render(kit(h)) })),
 ];

@@ -62,9 +62,14 @@ export const SHOTS = [
   { name: "x-subject", who: "tsering", go: subject("Effective Classroom Management"), crop: [text("Modules (3)"), text("Your progress"), text("Including every child")], maxH: 560 },
   { name: "x-journey", who: "tashi", path: "/programmes", crop: [text("My programmes"), (p) => p.locator(main).getByText("Open", { exact: true }).nth(2)], pad: 30, maxH: 660 },
 
-  // ── The ASCEND workbook (Quick Start). Invented demo content only; opening an activity writes nothing. ──
+  // ── The ASCEND workbook (Quick Start and the three workbook guides). Invented demo content only; opening an activity writes nothing. ──
   { name: "w-learning", who: "stanzin2", path: "/programmes/learn", crop: [main], maxH: 620, marks: ["[data-module] h2 a", "[data-tour='learn-notes']"] },
   { name: "w-activity", who: "stanzin2", go: firstActivity, crop: [main], maxH: 620, marks: ["h1", "[data-part], [data-tour='learn-start']"] },
+  { name: "w-notes", who: "stanzin2", path: "/programmes/notes", crop: [main], maxH: 520 },
+  { name: "w-a-release", who: "progadmin", go: workbookActivity, crop: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()], pad: 60, maxH: 620, marks: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()] },
+  { name: "w-a-progress", who: "progadmin", go: workbookProgress, crop: [main], maxH: 620, marks: ["select[name='cohort']", `${main} table th`] },
+  { name: "w-e-editor", who: "progadmin", go: workbookActivity, crop: [tour("workbook-editor")], maxH: 900, marks: [`${tour("workbook-editor")} input[type="checkbox"]`, `${tour("workbook-editor")} select`] },
+  { name: "w-e-publish", who: "progadmin", go: workbookActivity, crop: [tour("workbook-publish")], maxH: 620, marks: [`${tour("workbook-publish")} h2`] },
 
   // ── Teacher ──
   { name: "t-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520, marks: [role("link", /^Continue/), text("What's next")] },
@@ -199,6 +204,20 @@ async function hrefOf(page, from, name) {
 async function firstActivity(page) {
   await page.goto("/programmes/learn", { waitUntil: "networkidle" });
   await page.goto(await page.locator("[data-module] li a").first().getAttribute("href"), { waitUntil: "networkidle" });
+}
+/** The first activity a cohort already has: its page shows the editor, the versions and the releases. */
+async function workbookActivity(page) {
+  await page.goto("/admin/programmes/workbook", { waitUntil: "networkidle" });
+  const row = page.locator("[data-tour='workbook-module'] li").filter({ hasText: /: version \d/ }).first();
+  await page.goto(await row.locator("a").first().getAttribute("href"), { waitUntil: "networkidle" });
+}
+/** The figures of the first cohort that has any: the filter only reads. */
+async function workbookProgress(page) {
+  await page.goto("/admin/programmes/workbook/progress", { waitUntil: "networkidle" });
+  for (const id of await page.locator("select[name='cohort'] option").evaluateAll((all) => all.map((o) => o.value).filter(Boolean))) {
+    await page.goto(`/admin/programmes/workbook/progress?cohort=${id}`, { waitUntil: "networkidle" });
+    if (await page.locator(`${main} table`).count()) return;
+  }
 }
 function subject(name) {
   return async (page) => page.goto(await hrefOf(page, "/rtt", name), { waitUntil: "networkidle" });

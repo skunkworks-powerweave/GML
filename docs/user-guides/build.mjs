@@ -1,4 +1,4 @@
-// Builds the ten PDFs from content/*.mjs and the screenshots.
+// Builds the thirteen PDFs from content/*.mjs and the screenshots.
 // Run: node docs/user-guides/build.mjs  (see README.md)
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
