@@ -282,7 +282,7 @@ test("a message that takes long is answered in time, and the rest waits for the 
   const slow = f.type(at(me, w), "why", "Slow");
   f.type(at(me, w), "pick", ["yes"]);
   f.type(at(me, w2), "why", "Later");
-  await slowly([slow.id], 5.1, async () => assert.deepEqual(results(await f.sync()), ["accepted", "wait", "wait"]));
+  await slowly([slow.id], 5.1, async () => assert.deepEqual(results(await f.sync()), ["accepted", "wait not_tried", "wait not_tried"]));
   assert.deepEqual(results(await f.sync()), ["accepted", "accepted"]);
 });
 

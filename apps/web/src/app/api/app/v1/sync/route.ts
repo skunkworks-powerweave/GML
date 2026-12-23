@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     // One after the other: a change may rest on the one before it.
     for (const c of changes) {
       const late = results.length > 0 && performance.now() > until;
-      results.push(late ? { id: c.id, result: "wait" } : await applyChange(db as Db, { id: userId, role }, c, { deviceId, stale: !cursor }));
+      results.push(late ? { id: c.id, result: "wait", error: "not_tried" } : await applyChange(db as Db, { id: userId, role }, c, { deviceId, stale: !cursor }));
     }
     const body: SyncResponse = { ...(await snapshot((tx) => newsFor(tx, userId, cursor))), results };
     return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });

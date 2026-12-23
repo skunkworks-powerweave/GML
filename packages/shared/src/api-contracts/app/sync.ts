@@ -7,7 +7,8 @@
 //     change; trying again after `conflict` or `refused` is a new change with a new id. So a change that has been in a
 //     message is never edited or joined with a newer one, also when no answer came. An id that comes again with
 //     something else is refused with `id_used`; only `dependsOn` may be left out the second time.
-//   - After five seconds the server begins no further change and answers `wait` for the rest: send those at once.
+//   - After five seconds the server begins no further change and answers `wait` with `not_tried` for the rest: send
+//     those at once. A `wait` without it was tried, and may stay like that: it must not hold up the others.
 //   - A message has at most 50 changes and 1 MB. Too large is a 413 with `too_large`: send fewer changes at a time.
 //   - When a change is refused, a submission or a `copyResolve` that depends on it is dropped: her words are not in her
 //     work, and the saved copy may be all there is of them. Any other that depends on it loses its `dependsOn`.
@@ -95,7 +96,7 @@ const result = z
   .object({
     id: uuid,
     result: z.enum(["accepted", "conflict", "refused", "wait"]),
-    /** With conflict and refused: `depends_failed`, `too_old` or a code of the workbook (lib/workbook/errors.ts). */
+    /** With wait: `not_tried` or nothing. With conflict and refused: `depends_failed`, `too_old` or a code of the workbook (lib/workbook/errors.ts). */
     error: z.string().regex(/^[a-z_]+$/).optional(),
     /** The activity, note or copy. A note can have another id than was sent: hers from another phone, with the same text. */
     recordId: uuid.optional(),
