@@ -61,6 +61,12 @@ export function notReceived(store: Store, of: Place | null, all: boolean): Queue
   return [...store.kept(), ...(all ? store.waiting() : [])].filter((r) => (!of || isOf(r, of)) && r.change.kind !== "resume" && r.change.kind !== "copyResolve" && !isMarker(r.change));
 }
 
+/** A refused submission whose answers all stand in the boxes of its own screen still: that screen does not repeat them. */
+export function stillThere(store: Store, p: Place, { change }: Queued): boolean {
+  const now = store.screen(p);
+  return change.kind === "submit" && Object.entries(change.answers as Record<string, Value>).every(([question, v]) => sameValue(now[question], v));
+}
+
 /**
  * A saved copy beside what stands in her answer or note now (plan F8 case 5). `mine`: the copy is what this phone
  * wrote, so "the one from this phone" is the copy; else it is what stands there.

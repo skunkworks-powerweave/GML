@@ -37,7 +37,7 @@ export default function Downloads() {
   return (
     <Screen onRefresh={() => void sync()} refreshing={busy}>
       <Banners app={app} />
-      <P>{t(app.online ? "sync.online" : "sync.offline")}</P>
+      {app.online ? <P>{t("sync.online")}</P> : null}
       <P soft>{last ? t("sync.last", { date: when(last, months(t)) }) : t("sync.never")}</P>
       <P>{t("sync.count", { count: store.unsent() })}</P>
       <Button kind="primary" title={t(busy ? "sync.busy" : "sync.now")} disabled={busy || !app.online} onPress={() => void sync()} />

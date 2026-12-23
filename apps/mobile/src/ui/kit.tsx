@@ -1,22 +1,36 @@
 // The few pieces every screen is made of. Targets are at least 48 high; nothing
 // is said by colour alone.
 
-import type { ReactNode } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Alert, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 
 export const colors = { ink: "#1b1f24", soft: "#44505c", line: "#8a94a0", card: "#f3f5f7", accent: "#0a4f96", onAccent: "#ffffff", warnInk: "#6b3a00", warn: "#fff1d6", bad: "#8f1515" };
 
 export function Screen({ children, onRefresh, refreshing = false }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+  // Android draws the keyboard over the app and makes nothing smaller. With this room below, the box she types in
+  // scrolls into sight by itself. An iPhone does it with automaticallyAdjustKeyboardInsets.
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const up = Keyboard.addListener("keyboardDidShow", (e) => frame.current?.measureInWindow((_x, y, _w, height) => setRoom(Math.max(0, y + height - e.endCoordinates.screenY))));
+    const down = Keyboard.addListener("keyboardDidHide", () => setRoom(0));
+    return () => {
+      up.remove();
+      down.remove();
+    };
+  }, []);
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={s.content}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-    >
-      {children}
-    </ScrollView>
+    <View ref={frame} collapsable={false} style={[s.screen, { paddingBottom: room }]}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+      >
+        {children}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -72,13 +86,23 @@ export function Tick({ title, on, onPress, disabled, one }: { title: string; on:
 }
 
 /** `spoken`: what a screen reader calls it, where the label alone does not say which one it is. */
-export const Field = ({ label, hint, spoken, ...input }: TextInputProps & { label: string; hint?: string; spoken?: string }) => (
-  <View style={s.field}>
-    <Text style={s.label}>{label}</Text>
-    {hint ? <Text style={[s.p, s.soft]}>{hint}</Text> : null}
-    <TextInput {...input} accessibilityLabel={spoken ?? label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
-  </View>
-);
+export function Field(props: TextInputProps & { label: string; hint?: string; spoken?: string }) {
+  const { label, hint, spoken, value, onChangeText, ...input } = props;
+  // The screen is drawn again a moment after a letter is kept. In that moment `value` is still the old one, and the box
+  // would be set back to it: letters typed just then were lost. New props mean the screen has been drawn: `value` counts.
+  const [typed, setTyped] = useState<{ text: string; props: object } | null>(null);
+  const change = (text: string) => {
+    setTyped({ text, props });
+    onChangeText?.(text);
+  };
+  return (
+    <View style={s.field}>
+      <Text style={s.label}>{label}</Text>
+      {hint ? <Text style={[s.p, s.soft]}>{hint}</Text> : null}
+      <TextInput {...input} value={typed?.props === props ? typed.text : value} onChangeText={change} accessibilityLabel={spoken ?? label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
+    </View>
+  );
+}
 
 export const confirm = (message: string, yes: string, cancel: string, onYes: () => void) =>
   Alert.alert("", message, [

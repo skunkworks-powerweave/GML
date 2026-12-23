@@ -15,7 +15,7 @@ import { contact, locked, tick, until, type Moment } from "../../apps/mobile/src
 import { migrate, MIGRATIONS, UpgradeError } from "../../apps/mobile/src/core/sql.ts";
 import { forKeeping, MAX_CHANGES, Store } from "../../apps/mobile/src/core/store.ts";
 import { myNotes } from "../../apps/mobile/src/core/notes.ts";
-import { changeFirst, may, moduleMedia, notReceived, onPhone, serverUrl, spaceByModule, start, statusOf, stepOf, when } from "../../apps/mobile/src/core/words.ts";
+import { changeFirst, may, moduleMedia, notReceived, onPhone, serverUrl, spaceByModule, start, statusOf, stepOf, stillThere, when } from "../../apps/mobile/src/core/words.ts";
 import { SESSION_TYPES } from "../../packages/db/src/schema/rtt.ts";
 import { LOCALES, translator } from "../../apps/mobile/src/i18n/index.ts";
 import bo from "../../apps/mobile/src/i18n/bo.json";
@@ -567,6 +567,20 @@ test("where the activity cannot be shown, what she wrote there and GML has not r
   assert.deepEqual(kinds(notReceived(s, P, false)), [["answers", "closed"]], "on the activity's own screen the rest is in its fields");
   assert.deepEqual(kinds(notReceived(s, P, true)), [["answers", "closed"], ["answers", null], ["note", null]]);
   assert.equal(notReceived(s, null, true).length, 4);
+});
+
+test("a refused submission is not repeated above the boxes that still hold the same answers", () => {
+  const { s } = store({ activities: [activity({ state: "ready", work: work({ answers: { why: "mine", pick: ["a", "b"] } }) })] });
+  s.submit(P, { why: "mine", pick: ["b", "a"] });
+  s.take(answered({ results: results(s, "refused", "consent") }), AT);
+  const row = () => notReceived(s, P, false).find((r) => r.change.kind === "submit")!;
+  assert.equal(stillThere(s, P, row()), true);
+  s.type(P, "why", "better");
+  assert.equal(stillThere(s, P, row()), false, "what she had submitted is now nowhere else on the screen");
+  s.type(P, "why", "mine");
+  s.note(P, "n", "refused note");
+  s.take(answered({ results: results(s, "refused", "closed") }), AT);
+  assert.equal(stillThere(s, P, notReceived(s, P, false).find((r) => r.change.kind === "note")!), false);
 });
 
 test("My notes: each note once, as it stands with what is still on its way, also of an activity that is not on the phone", () => {

@@ -458,7 +458,7 @@
   "record.learning": "सीखना",
   "record.noSubjects": "अभी कोई RTT विषय नहीं।",
   "record.lessonsSummary": "आपने {total} में से {done} पाठ पूरे चिह्नित किए।",
-  "record.modules": "पूरे किए गए SCORM {done} / {total}",
+  "record.modules": "इंटरैक्टिव मॉड्यूल पूरे: {total} में से {done}",
   "record.quizzes": "आपकी दी हुई क्विज़",
   "record.assessments": "ASCEND आकलन",
   "record.tries": "प्रयास: {count}, आख़िरी {date}",

@@ -469,7 +469,7 @@
   "record.learning": "Learning",
   "record.noSubjects": "No RTT subjects yet.",
   "record.lessonsSummary": "{done} of {total} lessons marked done by you.",
-  "record.modules": "SCORM completed {done} of {total}",
+  "record.modules": "Interactive modules completed: {done} of {total}",
   "record.quizzes": "Quizzes you have taken",
   "record.assessments": "ASCEND assessments",
   "record.tries": "Attempts: {count}, latest {date}",

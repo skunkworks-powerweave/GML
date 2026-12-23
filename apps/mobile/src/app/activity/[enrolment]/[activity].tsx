@@ -112,6 +112,8 @@ export default function ActivityScreen() {
     const options = fields.get(key)?.options;
     return v.map((id) => options?.find((o) => o.id === id)).map((o, i) => (o ? say(o.label) : v[i])).join(", ");
   };
+  /** Where a question is asked. */
+  const partOf = (key: string) => shown.find((p) => p.blocks.some((b) => b.id === (fields.get(key)?.block ?? key)))?.part.id ?? steps[0]!;
   const refused = store.kept().some((r) => isOf(r, place));
   /** Her files, also those still on their way: what the check page lists is what is submitted. */
   const files = store.attached(place);
@@ -134,6 +136,7 @@ export default function ActivityScreen() {
   };
 
   const status = statusOf(store, place, { online, sending: open.account.engine.sending, blocked: Boolean(open.runner.blocked) });
+  const statusText = status ? t(`status.${status}`, { date: work?.submittedAt ? when(work.submittedAt, months(t)) : "" }) : "";
   const onCheck = answering && last;
   const loose = copies.filter((c) => !blocks.some((b) => b.id === blockOfCopy(c, definition)));
   const problem = (p: AnswerProblem) => {
@@ -152,7 +155,7 @@ export default function ActivityScreen() {
       <P soft>{t(`state.${record.state}`)}</P>
       {record.state === "exempt" && record.exemptReason ? <P soft>{t("activity.reason", { reason: record.exemptReason })}</P> : null}
       {record.state === "rejected" ? <P>{t("activity.rejected")}</P> : null}
-      {status ? <P live>{t(`status.${status}`, { date: work?.submittedAt ? when(work.submittedAt, months(t)) : "" })}</P> : null}
+      {statusText ? <P live={!onCheck || !queued}>{statusText}</P> : null}
       {record.mode === "own" ? <P soft>{t("activity.own")}</P> : record.mode === "read" ? <P soft>{t("activity.closed")}</P> : null}
       {queued === "sent" ? <P soft>{t("activity.sent")}</P> : queued === "queued" ? <P soft>{t("activity.queued")}</P> : null}
       {work?.feedback ? (
@@ -228,7 +231,7 @@ export default function ActivityScreen() {
                 <Banner>
                   <H small>{t("activity.problems")}</H>
                   {problems.map((p, i) => (
-                    <P key={i}>{problem(p)}</P>
+                    <Button key={i} title={problem(p)} onPress={() => go(partOf(p.block))} />
                   ))}
                 </Banner>
               ) : null}
@@ -236,6 +239,8 @@ export default function ActivityScreen() {
               {refused ? <P bad>{t("activity.refusedFirst")}</P> : null}
               {unchanged ? <P>{t("activity.changeFirst")}</P> : null}
               <Button kind="primary" title={t("activity.submit")} disabled={queued !== null || unchanged} onPress={submit} />
+              {/* The top of the page says it too, out of her sight when she has just pressed the button. */}
+              {queued && statusText ? <P live>{statusText}</P> : null}
             </View>
           ) : null}
           {editing && record.donePolicy === "confirm" && last ? (

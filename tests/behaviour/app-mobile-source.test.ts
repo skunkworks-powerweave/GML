@@ -65,6 +65,11 @@ test("the background task is there before any screen: Android wakes a closed app
   assert.deepEqual(rest, ["expo-router/entry"]);
 });
 
+test("every text box is the shared one: a plain one is set back to the old words between a letter and the next drawing, and letters are lost", () => {
+  assert.deepEqual(code.filter((f) => /<TextInput\b/.test(read(f))).map(name), ["apps/mobile/src/ui/kit.tsx"]);
+  assert.equal([...read(join(APP, "src/ui/kit.tsx")).matchAll(/<TextInput\b[^\n]*/g)].map((m) => m[0]).filter((line) => !line.includes("value={typed?.props === props ? typed.text : value}")).length, 0);
+});
+
 test("no key and no address of a real server", () => {
   for (const f of files.filter((f) => /\.(tsx?|jsx?|cjs|mjs|json)$/.test(f))) {
     const source = read(f);

@@ -5,7 +5,7 @@ import { Share, View } from "react-native";
 import { useRouter } from "expo-router";
 import { fieldsOf, labelText } from "@gml/shared/workbook";
 import type { Place, Queued, Value } from "../core/store";
-import { notReceived, when } from "../core/words";
+import { notReceived, stillThere, when } from "../core/words";
 import type { Key } from "../i18n";
 import { discardChange, type Open } from "../native/app";
 import { Banner, Button, Card, confirm, H, P, Row } from "./kit";
@@ -107,16 +107,16 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
         </Card>
       ))}
       {rows.map((row) => {
-        const text = textOf(app, open, row);
+        const text = of && !all && stillThere(store, of, row) ? "" : textOf(app, open, row);
         const kind = KIND[row.change.kind];
         const file = row.change.kind === "file" || row.change.kind === "fileRemove";
         return (
           <Card key={row.seq}>
             {row.title ? <P soft>{app.say(row.title)}</P> : null}
             {kind ? <P soft>{t(kind)}</P> : null}
+            {row.refused ? <P bad>{refusedText(t, row.refused)}</P> : null}
             {text ? <P>{text}</P> : null}
             {row.change.kind === "rttTick" ? <P>{t(row.change.done ? "rtt.done" : "rtt.notDone")}</P> : null}
-            {row.refused ? <P bad>{refusedText(t, row.refused)}</P> : null}
             <Row>
               {text && !file ? <Button title={t("share")} onPress={() => void Share.share({ message: text })} /> : null}
               {row.refused ? (
