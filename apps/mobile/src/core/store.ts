@@ -454,8 +454,11 @@ export class Store {
     return { task, body: own ? own.body : (server?.body ?? ""), linkUrl: (own ? own.linkUrl : server?.linkUrl) ?? "", files: this.attached(p), sending, editable, refused, choose };
   }
 
-  /** Her text and link as they stand now: kept at once, sent when it can be. */
-  taskDraft(p: TaskSpot, body: string, linkUrl: string): void {
+  /**
+   * Her text and link as they stand now: kept at once, sent when it can be. While GML holds another version she has yet
+   * to choose, typing only changes her kept words; `chosen`: she says that these go over the other ones.
+   */
+  taskDraft(p: TaskSpot, body: string, linkUrl: string, chosen = false): void {
     this.act(() => {
       const shown = this.taskShown(p);
       if (!shown?.editable) return;
@@ -478,7 +481,7 @@ export class Store {
       for (const r of this.words(this.kept(), p)) if (r.change.kind === "taskSubmit") this.drop(r);
       const before = this.words(this.waiting(), p).findLast((r) => r.change.kind === "task");
       this.add(
-        { id: this.newId(), kind: "taskSubmit", enrolmentId: p.enrolment, assignmentId: p.task, body: shown.body, linkUrl: shown.linkUrl || null, files: shown.files.map((f) => f.id), dependsOn: before?.change.id },
+        { id: this.newId(), kind: "taskSubmit", enrolmentId: p.enrolment, assignmentId: p.task, body: shown.body, linkUrl: shown.linkUrl || null, files: shown.files.map((f) => f.id), ...(before ? { dependsOn: before.change.id } : { seen: shown.task.seen }) },
         null,
         { en: shown.task.title },
       );
@@ -493,6 +496,10 @@ export class Store {
         if (t.enrolmentId !== p.enrolment || t.id !== p.task || (t.latest?.attempt ?? 0) > attempt) return t;
         const had: Latest = t.latest?.attempt === attempt ? t.latest : { attempt, status: "draft", feedback: null, body: null, linkUrl: null, files: [] };
         return { ...t, ...more, latest: { ...had, ...change(had) } };
+      if (shown.choose && !chosen) {
+        const last = shown.refused.at(-1)!;
+        return void this.update(last, { ...last.change, ...words });
+      }
       }),
     );
   }
@@ -522,6 +529,8 @@ export class Store {
     for (const { change: c } of this.waiting()) {
       if (!at(c, p)) continue;
       if (c.kind === "file") all.set(c.fileId, { id: c.fileId, name: c.name, type: c.type, size: c.size, pending: true });
+        // An answer that comes late does not undo what GML has said since: sent, or decided.
+        if (t.latest?.attempt === attempt && t.latest.status !== "draft") return t;
       if (c.kind === "fileRemove") all.delete(c.fileId);
     }
     return [...all.values()];

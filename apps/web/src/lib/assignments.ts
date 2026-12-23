@@ -48,6 +48,7 @@ export async function ownAttempt(db: Db, userId: string, submissionId: string) {
     .select({
       id: assignmentSubmissions.id,
       assignmentId: assignmentSubmissions.assignmentId,
+      attempt: assignmentSubmissions.attempt,
       status: assignmentSubmissions.status,
       // Set only inside the transaction that sends workbook work, and kept once sent (_post/030).
       keyed: sql<boolean>`${assignmentSubmissions.submitKey} IS NOT NULL`,
@@ -118,27 +119,29 @@ export function cleanLink(raw: string | null | undefined): string | null | "inva
 const tidy = (body: string | null | undefined) => (body ?? "").replace(/\r\n?/g, "\n").trim() || null;
 
 /**
- * What she had in front of her, in short: 31 bits of a digest of the text and link of a draft, `linkUrl` as it is
- * kept (sync_mutations.revision is an integer).
+ * What she had in front of her, in short: 31 bits of a digest of a draft's attempt, text and link, `linkUrl` as it is
+ * kept (sync_mutations.revision is an integer). With no draft open: the attempt she would start next, and no text.
+ * So words written before an attempt was sent back never go into the next one unseen.
  */
-export const draftMark = (body: string | null | undefined, linkUrl: string | null | undefined): number =>
-  createHash("sha256").update(JSON.stringify([tidy(body), linkUrl || null])).digest().readUInt32BE(0) >>> 1;
+export const draftMark = (attempt: number, body: string | null | undefined, linkUrl: string | null | undefined): number =>
+  createHash("sha256").update(JSON.stringify([attempt, tidy(body), linkUrl || null])).digest().readUInt32BE(0) >>> 1;
 
-/** What the person had in front of her when she pressed Send. */
-export type Shown = { body: string | null; linkUrl: string | null; files: readonly string[] };
+/** What the person had in front of her when she pressed Send. `seen`: its `draftMark`, where nothing of hers was saved just before. */
+export type Shown = { body: string | null; linkUrl: string | null; files: readonly string[]; seen?: number };
 
 const draftRow = (tx: Db, submissionId: string) =>
   tx
-    .select({ body: assignmentSubmissions.body, linkUrl: assignmentSubmissions.linkUrl })
+    .select({ attempt: assignmentSubmissions.attempt, body: assignmentSubmissions.body, linkUrl: assignmentSubmissions.linkUrl })
     .from(assignmentSubmissions)
     .where(and(eq(assignmentSubmissions.id, submissionId), eq(assignmentSubmissions.status, "draft")))
     // A file added or removed waits for this row too (_post/021).
     .for("update");
 
-/** Locks her draft until the transaction ends and says whether it is what she was shown. The caller knows it is hers. */
-export async function asShown(tx: Db, submissionId: string, shown: Shown): Promise<boolean> {
+/** Locks her draft until the transaction ends and says whether it is what she was shown; null when it is no draft any more. The caller knows it is hers. */
+export async function asShown(tx: Db, submissionId: string, shown: Shown): Promise<boolean | null> {
   const [row] = await draftRow(tx, submissionId);
-  if (!row) return false;
+  if (!row) return null;
+  if (shown.seen !== undefined && draftMark(row.attempt, row.body, row.linkUrl) !== shown.seen) return false;
   const held = await tx
     .select({ id: files.id })
     .from(assignmentSubmissionFiles)
@@ -166,7 +169,7 @@ export async function saveDraft(db: Db, actor: Actor, submissionId: string, inpu
     const [row] = await draftRow(tx as unknown as Db, submissionId);
     if (!row) return { ok: false as const, error: "not_draft" as const };
     const same = tidy(row.body) === body && row.linkUrl === link;
-    if (input.seen !== undefined && !same && draftMark(row.body, row.linkUrl) !== input.seen) {
+    if (input.seen !== undefined && !same && draftMark(row.attempt, row.body, row.linkUrl) !== input.seen) {
       return { ok: false as const, error: "changed_elsewhere" as const, stored: row };
     }
     await tx.update(assignmentSubmissions).set({ body, linkUrl: link, updatedAt: new Date() }).where(eq(assignmentSubmissions.id, submissionId));

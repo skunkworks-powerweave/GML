@@ -60,8 +60,8 @@ test("another device wrote: hers is kept in the answer, nothing is written; then
     const { draftMark } = await import("../../apps/web/src/lib/assignments.ts");
     const post = (state: object, body: string, intent = "save", files: string[] = []) => keepAttemptAction(files, state, form({ submissionId: her.id, intent, body, linkUrl: "" }));
 
-    const first = await post({ seen: draftMark(null, null) }, "First words");
-    assert.deepEqual([first.saved, first.seen, (await stored(her)).body], [true, draftMark("First words", null), "First words"]);
+    const first = await post({ seen: draftMark(1, null, null) }, "First words");
+    assert.deepEqual([first.saved, first.seen, (await stored(her)).body], [true, draftMark(1, "First words", null), "First words"]);
 
     await her.q("UPDATE assignment_submissions SET body = 'Words of the other device' WHERE id = $1", [her.id]);
     const clash = await post(first, "Mine, typed here");
@@ -87,6 +87,9 @@ test("another device wrote: hers is kept in the answer, nothing is written; then
     const sent = await outcome(() => post(unseen, "Mine, typed here", "submit", [file!.id as string]));
     assert.equal((sent as { location: string }).location, `/programmes/assignments/${her.id}?sent=1`);
     assert.equal((await stored(her)).status, "submitted");
+    // Sent from her phone while this page was open: what she typed here stays in the boxes.
+    const late = await post(kept, "Typed after it was sent");
+    assert.deepEqual([late.error, late.mine.body, (await stored(her)).body], ["not_draft", "Typed after it was sent", "Mine, typed here"]);
     await her.q("DELETE FROM assignment_submission_files WHERE file_id = $1", [file!.id]).catch(() => {});
     await her.q("SET session_replication_role = replica");
     await her.q("DELETE FROM assignment_submission_files WHERE file_id = $1", [file!.id]);

@@ -47,8 +47,9 @@ export async function ordinaryTasks(db: Db, userId: string, mine: EnrolmentTasks
       dueOn: t.dueOn,
       requiresReview: t.requiresReview,
       canStart: t.canStart,
-      open: task.active && (t.status === "active" || t.status === "paused"),
-      seen: draftMark(draft?.body, draft?.linkUrl),
+      // A draft she has open is hers to finish after the task was switched off, as on the website.
+      open: (task.active || draft !== null) && (t.status === "active" || t.status === "paused"),
+      seen: draftMark(draft?.attempt ?? (a?.attempt ?? 0) + 1, draft?.body, draft?.linkUrl),
       feedback: all.findLast((x) => x.feedback)?.feedback ?? null,
       latest: a
         ? { attempt: a.attempt, status: a.status, feedback: a.feedback, body: a.body, linkUrl: a.linkUrl, files: held.filter((f) => f.submissionId === a.id).map(({ submissionId: _, ...f }) => f) }

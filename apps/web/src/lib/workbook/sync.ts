@@ -211,9 +211,11 @@ async function ordinaryTask(tx: Db, actor: Actor, c: Extract<Change, { assignmen
     const r = await saveDraft(tx, actor, found.submissionId, { body: c.body, linkUrl: c.linkUrl, seen: before ? before.revision! : c.seen });
     if (!r.ok) return no(r.error);
     const [now] = await tx.select({ body: assignmentSubmissions.body, linkUrl: assignmentSubmissions.linkUrl }).from(assignmentSubmissions).where(eq(assignmentSubmissions.id, found.submissionId));
-    return { result: "accepted", attempt: found.attempt, revision: draftMark(now!.body, now!.linkUrl) };
+    return { result: "accepted", attempt: found.attempt, revision: draftMark(found.attempt, now!.body, now!.linkUrl) };
   }
-  const r = await submitAttempt(tx, actor, found.submissionId, { body: c.body, linkUrl: c.linkUrl, files: c.files });
+  const seen = before ? before.revision! : c.seen;
+  if (seen === undefined) return no("invalid_answers");
+  const r = await submitAttempt(tx, actor, found.submissionId, { body: c.body, linkUrl: c.linkUrl, files: c.files, seen });
   if (r.ok) return { result: "accepted", attempt: found.attempt };
   // The queue says only that it does not take it.
   if (r.error === "not_allowed") return no(c.body.trim() || c.linkUrl || c.files.length ? "not_open" : "empty");

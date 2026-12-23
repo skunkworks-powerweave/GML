@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { connect, needsDatabase } from "./_harness.js";
 import { rttWorld, type RttUser, type RttWorld } from "./_rtt-world.js";
+import { answersOf, workbookWorld } from "./_workbook-world.js";
 import { startFakeStorage, type FakeStorage } from "./_storage.js";
 import { DRAFT_MAX } from "../../packages/shared/src/api-contracts/app/sync.ts";
 
@@ -202,17 +203,92 @@ test("sent once, with exactly the words she saw", { skip }, async () => {
   const empty = (await f.taskOf(id)).seen;
   assert.deepEqual(await said(f.send(sendIt(her, id, ""))), ["refused empty"]);
   assert.deepEqual(await attempts(her, id), [], "nothing is started by what is refused");
-  await f.send(save(her, id, "The words", empty, { linkUrl: "https://example.org" }));
+  const seen = (await f.send(save(her, id, "The words", empty, { linkUrl: "https://example.org" })))[0]!.mark!;
 
-  assert.deepEqual(await said(f.send(sendIt(her, id, "Other words", { linkUrl: "https://example.org" }))), ["refused changed_elsewhere"]);
-  assert.deepEqual(await said(f.send(sendIt(her, id, "The words"))), ["refused changed_elsewhere"], "without the link she saw");
-  const go = sendIt(her, id, "The words", { linkUrl: "https://example.org" });
+  assert.deepEqual(await said(f.send(sendIt(her, id, "Other words", { linkUrl: "https://example.org", seen }))), ["refused changed_elsewhere"]);
+  assert.deepEqual(await said(f.send(sendIt(her, id, "The words", { seen }))), ["refused changed_elsewhere"], "without the link she saw");
+  assert.deepEqual(await said(f.send(sendIt(her, id, "The words", { linkUrl: "https://example.org" }))), ["refused invalid_answers"], "not saying what she saw");
+  const go = sendIt(her, id, "The words", { linkUrl: "https://example.org", seen });
   assert.deepEqual(await said(f.send(go)), ["accepted"]);
   assert.deepEqual(await said(f.send(go)), ["accepted"]);
   assert.deepEqual(await attempts(her, id), [{ attempt: 1, status: "submitted", body: "The words", link: "https://example.org/" }]);
   assert.equal((await one("SELECT count(*)::int AS n FROM audit_log WHERE action = 'assignment.submitted' AND user_id = $1", [her.id])).n, 1);
   assert.deepEqual(await said(f.send(save(her, id, "After", empty))), ["refused already_submitted"]);
   assert.deepEqual(await said(f.send(sendIt(her, id, "The words", { linkUrl: "https://example.org" }))), ["refused already_submitted"]);
+});
+
+/** A reviewer asks for changes to what was sent for `id`. */
+async function sendBack(id: string) {
+  const admin = { ...(await one("INSERT INTO users (id, email, name, role) VALUES (gen_random_uuid(), $1, 'Invented decider', 'programme_admin') RETURNING id", [`decider-${randomUUID()}@example.test`])), role: "programme_admin" } as { id: string; role: string };
+  made.deciders.push(admin.id);
+  const asked = await one("SELECT a.id FROM approvals a JOIN assignment_submissions s ON s.id = a.item_id WHERE s.assignment_id = $1 AND a.status = 'pending'", [id]);
+  const c = await connect();
+  try {
+    const { decideApproval } = await import("../../apps/web/src/lib/approvals/index.ts");
+    assert.equal((await decideApproval(drizzle(c) as never, { approvalId: asked.id, decision: "changes_requested", comment: "Add a date", actor: admin })).ok, true);
+  } finally {
+    await c.end();
+  }
+}
+
+test("words written before the work was sent back never go into the next attempt unseen", { skip }, async () => {
+  const her = await teacher("Unseen");
+  const id = await task(her, true);
+  const [old, web] = [await onPhone(her), await onPhone(her)];
+  const empty = (await old.taskOf(id)).seen;
+  // Another device writes, sends, and is told to change it.
+  const start = save(her, id, "Same words", empty);
+  const typed = (await web.send(start, sendIt(her, id, "Same words", { dependsOn: start.id })))[0]!.mark!;
+  await sendBack(id);
+  // This phone still thinks nothing was ever written, or that the first attempt is open.
+  const mine = save(her, id, "Written long ago", empty);
+  assert.deepEqual(await said(old.send(mine, sendIt(her, id, "Written long ago", { dependsOn: mine.id }))), ["refused changed_elsewhere", "refused depends_failed"]);
+  assert.deepEqual((await attempts(her, id)).map((a) => a.attempt), [1], "and no second attempt was begun");
+  await web.send(save(her, id, "Same words", (await web.taskOf(id)).seen));
+  assert.deepEqual(await said(old.send(sendIt(her, id, "Same words", { seen: typed }))), ["refused changed_elsewhere"], "the very words, but of the attempt before");
+  assert.deepEqual((await attempts(her, id)).map((a) => a.status), ["changes_requested", "draft"]);
+  assert.deepEqual(await said(old.send(sendIt(her, id, "Same words", { seen: (await old.taskOf(id)).seen }))), ["accepted"]);
+});
+
+test("reviewed work, too, is sent only as she saw it", { skip }, async () => {
+  const her = await teacher("As seen");
+  const id = await task(her, true);
+  const f = await onPhone(her);
+  const seen = (await f.send(save(her, id, "What she saw", (await f.taskOf(id)).seen)))[0]!.mark!;
+  assert.deepEqual(await said(f.send(sendIt(her, id, "Something else", { seen }))), ["refused changed_elsewhere"]);
+  assert.deepEqual(await attempts(her, id), [{ attempt: 1, status: "draft", body: "What she saw", link: null }]);
+  assert.equal((await w.c.query("SELECT 1 FROM approvals a JOIN assignment_submissions s ON s.id = a.item_id WHERE s.assignment_id = $1", [id])).rowCount, 0);
+});
+
+test("a workbook activity's task takes no words, sending or file by this road", { skip }, async () => {
+  const x = await workbookWorld(w.c, "tasksync");
+  try {
+    const book = await x.workbook("submit");
+    const who = await x.person("book");
+    await x.start(who, book);
+    await x.draft(who, book, answersOf("Invented"));
+    const her: Her = { id: who.user, teacherId: "", enrolment: who.enrolment, programme: ASCEND, cohort: x.cohort };
+    const f = await onPhone(her);
+    assert.deepEqual(await f.tasks(), []);
+    assert.deepEqual(await said(f.send(save(her, book.assignment!, "x", 0), sendIt(her, book.assignment!, "x", { seen: 0 }))), ["refused not_found", "refused not_found"]);
+    assert.equal(await upload(f.token, { id: randomUUID(), enrolmentId: her.enrolment, assignmentId: book.assignment! }, pdf("x")), "404 not_found");
+    assert.deepEqual((await attempts(her, book.assignment!)).map((a) => [a.status, a.body]), [["draft", null]]);
+  } finally {
+    await x.finish();
+  }
+});
+
+test("a task switched off: her open draft can still be finished, nothing new begins", { skip }, async () => {
+  const [her, late] = [await teacher("Off"), await teacher("Too late")];
+  const id = await task(her);
+  const f = await onPhone(her);
+  await f.send(save(her, id, "Begun", (await f.taskOf(id)).seen));
+  await w.c.query("UPDATE assignments SET active = false WHERE id = $1", [id]);
+  const now = await f.taskOf(id);
+  assert.deepEqual([now.open, now.canStart], [true, false]);
+  assert.deepEqual(await said(f.send(save(her, id, "Finished", now.seen))), ["accepted"]);
+  const g = await onPhone(late);
+  assert.deepEqual(await said(g.send(save({ ...late, programme: her.programme }, id, "New", now.seen))), ["refused not_open"]);
 });
 
 test("reviewed work: one request however often it is sent; sent back, the next attempt is written from the phone", { skip }, async () => {
@@ -226,15 +302,7 @@ test("reviewed work: one request however often it is sent; sent back, the next a
   const asked = await w.c.query("SELECT a.id FROM approvals a JOIN assignment_submissions s ON s.id = a.item_id WHERE s.assignment_id = $1", [id]);
   assert.equal(asked.rowCount, 1);
 
-  const admin = { ...(await one("INSERT INTO users (id, email, name, role) VALUES (gen_random_uuid(), $1, 'Invented decider', 'programme_admin') RETURNING id", [`decider-${randomUUID()}@example.test`])), role: "programme_admin" } as { id: string; role: string };
-  made.deciders.push(admin.id);
-  const c = await connect();
-  try {
-    const { decideApproval } = await import("../../apps/web/src/lib/approvals/index.ts");
-    assert.deepEqual((await decideApproval(drizzle(c) as never, { approvalId: asked.rows[0].id, decision: "changes_requested", comment: "Add a date", actor: admin })).ok, true);
-  } finally {
-    await c.end();
-  }
+  await sendBack(id);
   const back = await f.taskOf(id);
   assert.deepEqual([back.latest!.status, back.latest!.feedback, back.canStart, back.feedback], ["changes_requested", "Add a date", true, "Add a date"]);
   assert.deepEqual(await said(f.send(save(her, id, "For review, dated", back.seen))), ["accepted"]);
@@ -305,6 +373,24 @@ async function unfile(token: string, fileId: string, where: Record<string, strin
   return res.status;
 }
 
+test("a file that arrives while the website sends the work waits, and is then refused as too late", { skip }, async () => {
+  const her = await teacher("Race file");
+  const id = await task(her);
+  const f = await onPhone(her);
+  await f.send(save(her, id, "Words", (await f.taskOf(id)).seen));
+  const site = await connect();
+  try {
+    await site.query("BEGIN");
+    await site.query("UPDATE assignment_submissions SET status = 'submitted', submitted_at = now() WHERE assignment_id = $1", [id]);
+    const sending = upload(f.token, { id: randomUUID(), enrolmentId: her.enrolment, assignmentId: id }, pdf("late"));
+    await delay(700);
+    await site.query("COMMIT");
+    assert.equal(await sending, "409 already_submitted");
+  } finally {
+    await site.end();
+  }
+});
+
 test("files under the phone's id: stored once, named in what is sent, removed only from her draft", { skip }, async () => {
   const [her, other] = [await teacher("Files"), await teacher("Nosy")];
   const id = await task(her);
@@ -323,11 +409,11 @@ test("files under the phone's id: stored once, named in what is sent, removed on
   assert.deepEqual((await f.taskOf(id)).latest!.files.map((x) => x.id), [a, b]);
 
   const seen = (await f.taskOf(id)).seen;
-  await f.send(save(her, id, "With files", seen));
-  assert.deepEqual(await said(f.send(sendIt(her, id, "With files", { files: [a] }))), ["refused changed_elsewhere"]);
+  const typed = (await f.send(save(her, id, "With files", seen)))[0]!.mark;
+  assert.deepEqual(await said(f.send(sendIt(her, id, "With files", { files: [a], seen: typed }))), ["refused changed_elsewhere"]);
   assert.equal(await unfile(f.token, b, where), 200);
   assert.equal(await unfile(f.token, b, where), 200, "a repeat");
-  assert.deepEqual(await said(f.send(sendIt(her, id, "With files", { files: [a] }))), ["accepted"]);
+  assert.deepEqual(await said(f.send(sendIt(her, id, "With files", { files: [a], seen: typed }))), ["accepted"]);
   assert.equal(await unfile(f.token, a, where), 409);
   assert.equal(await upload(f.token, { id: randomUUID(), ...where }, pdf("late")), "409 already_submitted");
   assert.equal(await upload(f.token, { id: a, ...where }, pdf("a")), `200 ${a} 1`, "a repeat of what was taken");
@@ -347,7 +433,7 @@ test("the website: saved only over what the page showed; without that it saves a
     const started = await lib.startAttempt(one_, actor, id);
     assert.equal(started.ok, true);
     const sub = (started as { submissionId: string }).submissionId;
-    const empty = lib.draftMark(null, null);
+    const empty = lib.draftMark(1, null, null);
     // Two tabs at once, both having seen the empty draft: one is written, the other is told what is there.
     const both = await Promise.all([lib.saveDraft(one_, actor, sub, { body: "Tab one", linkUrl: "", seen: empty }), lib.saveDraft(two, actor, sub, { body: "Tab two", linkUrl: "", seen: empty })]);
     assert.deepEqual(both.map((r) => (r.ok ? "ok" : r.error)).sort(), ["changed_elsewhere", "ok"]);

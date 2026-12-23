@@ -99,13 +99,13 @@ export async function keepAttemptAction(files: string[], prev: DraftState, formD
   const linkUrl = badLink ? attempt.linkUrl : mine.linkUrl;
   const saved = await saveDraft(db, actor, id, { body: mine.body, linkUrl, seen });
   if (!saved.ok) {
-    if (saved.error === "changed_elsewhere") return { seen: draftMark(saved.stored.body, saved.stored.linkUrl), mine, other: saved.stored };
-    if (saved.error === "too_long") return { seen, mine, error: "too_long" };
-    redirect(`${page}?error=${saved.error}`);
+    if (saved.error === "changed_elsewhere") return { seen: draftMark(attempt.attempt, saved.stored.body, saved.stored.linkUrl), mine, other: saved.stored };
+    // Also when her phone has sent it meanwhile: what she typed here stays in the boxes.
+    return { seen, mine, error: saved.error };
   }
   revalidatePath(page);
   const link = cleanLink(linkUrl) as string | null;
-  const kept = { seen: draftMark(mine.body, link), mine };
+  const kept = { seen: draftMark(attempt.attempt, mine.body, link), mine };
   if (badLink) return { ...kept, error: "invalid_link" };
   if (intent === "save") return { ...kept, saved: true };
 
@@ -113,7 +113,7 @@ export async function keepAttemptAction(files: string[], prev: DraftState, formD
   if (!sent.ok) {
     if (sent.error !== "changed_elsewhere") return { ...kept, error: sent.error };
     const now = (await ownAttempt(db, actor.id, id))!;
-    return { seen: draftMark(now.body, now.linkUrl), mine, other: { body: now.body, linkUrl: now.linkUrl } };
+    return { seen: draftMark(now.attempt, now.body, now.linkUrl), mine, other: { body: now.body, linkUrl: now.linkUrl } };
   }
   revalidatePath(LIST);
   redirect(`${page}?sent=1`);

@@ -137,7 +137,7 @@ export default async function AttemptPage({ params, searchParams }: Props) {
             </section>
             <DraftForm
               id={id}
-              seen={draftMark(a.body, a.linkUrl)}
+              seen={draftMark(a.attempt, a.body, a.linkUrl)}
               body={a.body ?? ""}
               linkUrl={a.linkUrl ?? ""}
               files={a.evidence.map((e) => e.id)}

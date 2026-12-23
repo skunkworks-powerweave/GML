@@ -15,7 +15,8 @@ export function submitAttempt(db: Db, actor: Actor, submissionId: string, shown?
     const attempt = await ownAttempt(tx, actor.id, submissionId);
     if (!attempt) return { ok: false as const, error: "not_found" as const };
     if (attempt.status !== "draft") return { ok: false as const, error: "not_draft" as const };
-    if (shown && !(await asShown(tx, submissionId, shown))) return { ok: false as const, error: "changed_elsewhere" as const };
+    const same = shown ? await asShown(tx, submissionId, shown) : true;
+    if (!same) return { ok: false as const, error: same === null ? ("not_draft" as const) : ("changed_elsewhere" as const) };
     if (!attempt.requiresReview) return submitWithoutReview(tx, actor, submissionId);
     const sent = await submitForApproval(tx, { itemType: "assignment_submission", itemId: submissionId, actor });
     // The notices swallow their errors; a query that failed there would have undone everything without a word.

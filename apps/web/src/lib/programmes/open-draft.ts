@@ -12,7 +12,7 @@ export type OpenDraft =
   | { ok: true; submissionId: string; attempt: number }
   | { ok: false; error: "not_found" | "enrolment_closed" | "not_open" | "already_submitted" | "no_draft" };
 
-/** `start` false: only a draft that is there. */
+/** `start` false: only a draft that is there. It stays locked until the transaction ends, so the website cannot send it meanwhile. */
 export async function openDraft(tx: Db, actor: Actor, enrolmentId: string, assignmentId: string, start: boolean): Promise<OpenDraft> {
   const no = (error: Extract<OpenDraft, { ok: false }>["error"]) => ({ ok: false as const, error });
   // Hers, and a task of that programme.
@@ -32,6 +32,7 @@ export async function openDraft(tx: Db, actor: Actor, enrolmentId: string, assig
       .where(and(eq(assignmentSubmissions.enrolmentId, enrolmentId), eq(assignmentSubmissions.assignmentId, assignmentId)))
       .orderBy(desc(assignmentSubmissions.attempt))
       .limit(1)
+      .for("update")
       .then((rows) => rows[0]);
   let last = await latest();
   if (!last || last.status === "changes_requested") {

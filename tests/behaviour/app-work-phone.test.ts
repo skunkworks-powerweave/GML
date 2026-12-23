@@ -65,18 +65,24 @@ after(async () => {
   await closeAppDb();
 });
 
-/** One phone of the test's, and its network: `offline` sends nothing, `lose` does the work and drops the answer. */
+/** One phone of the test's, and its network: `offline` sends nothing, `lose` does the work and drops the answer, `during` runs while an answer is on its way. */
 function handset() {
   const device = fakePhone();
-  const line = { offline: false, lose: false, asked: [] as string[], hold: null as Promise<void> | null };
+  const line = { offline: false, lose: false, asked: [] as string[], hold: null as Promise<void> | null, during: null as ((path: string) => Promise<void>) | null };
   let user = "";
   const files = new Map<string, Uint8Array>();
-  const held: Held = {
-    write: (name, bytes) => void files.set(name, bytes),
-    read: async (name) => files.get(name) ?? Promise.reject(new Error("no such file")),
-    remove: (name) => void files.delete(name),
-    names: () => [...files.keys()],
-  };
+  /** A folder for each person, as in src/native/files.ts. */
+  const held = (of: string): Held => ({
+    write: (name, bytes) => void files.set(`${of}/${name}`, bytes),
+    read: async (name) => {
+      const bytes = files.get(`${of}/${name}`);
+      if (!bytes) throw new Error("no such file");
+      await line.during?.("read");
+      return bytes;
+    },
+    remove: (name) => void files.delete(`${of}/${name}`),
+    names: () => [...files.keys()].flatMap((n) => (n.startsWith(`${of}/`) ? [n.slice(of.length + 1)] : [])),
+  });
   const net: Net = async (url, init) => {
     if (line.offline) throw new Error("no network");
     const path = new URL(url).pathname.replace("/api/app/v1/", "");
@@ -119,9 +125,10 @@ function handset() {
     if (line.lose) throw new Error("the answer was lost");
     // The answer is made, and reaches the phone only later.
     if (path === "bootstrap" && line.hold) await line.hold;
+    await line.during?.(path);
     return { status: r.status, text: async () => r.raw };
   };
-  const accounts = new Accounts({ base: "http://app.test", net, secrets: device.store, local: device.local, moment: clockNow, newId: randomUUID, held: () => held });
+  const accounts = new Accounts({ base: "http://app.test", net, secrets: device.store, local: device.local, moment: clockNow, newId: randomUUID, held });
   const signIn = async (userId: string) => {
     user = userId;
     const login = await p.account(userId);
@@ -250,12 +257,11 @@ test("Continue is the server's, unless she has ticked that lesson since", () => 
 // ── ordinary tasks ──────────────────────────────────────────────────────────
 
 /** A teacher with one RTT task, and her phone with its list of tasks. */
-async function withTask(label: string) {
+async function withTask(label: string, h = handset()) {
   const t = await w.addTeacher(label);
   const e = (await w.c.query("SELECT programme_id, cohort_id, id FROM programme_enrolments WHERE teacher_id = $1", [t.teacherId])).rows[0];
   const id = (await w.c.query("INSERT INTO assignments (programme_id, cohort_id, title, kind, requires_review) VALUES ($1, $2, 'Invented task', 'reflection', false) RETURNING id", [e.programme_id, e.cohort_id])).rows[0].id as string;
   tasks.push(id);
-  const h = handset();
   const me = await h.signIn(t.user.id);
   assert.equal(await me.ascend.refresh(), "done");
   const spot = { enrolment: e.id as string, task: id };
@@ -307,13 +313,51 @@ test("another device wrote the same task: her text is kept, both are shown, and 
   assert.equal(me.store.waiting().length, 0);
 
   // "Keep my words": the very text, on top of what she has now seen.
-  me.store.taskDraft(spot, clash.body, clash.linkUrl);
+  me.store.taskDraft(spot, clash.body, clash.linkUrl, true);
   assert.equal(me.store.waiting().length, 1);
   assert.equal(me.store.taskShown(spot)!.choose, false);
   me.store.taskDraft(spot, "Typed on the website, and mine", "");
   assert.equal(await me.engine.sync(), "done");
   assert.equal((await onServer())[0]!.body, "Typed on the website, and mine");
   assert.deepEqual([me.store.unsent(), me.store.taskShown(spot)!.refused.length], [0, 0]);
+});
+
+test("she goes on typing while GML refuses: the other version stays until she chooses, and her words are kept", { skip }, async () => {
+  const { me, spot, onServer } = await withTask("Typing");
+  me.store.taskDraft(spot, "Base", "");
+  await me.engine.sync();
+  await w.c.query("UPDATE assignment_submissions SET body = 'Typed on the website' WHERE assignment_id = $1", [spot.task]);
+  me.store.taskDraft(spot, "Base a", "");
+  await me.engine.sync();
+  assert.equal(await me.ascend.refresh(), "done");
+  me.store.taskDraft(spot, "Base ab", "");
+  me.store.taskDraft(spot, "Base ab", "https://example.org/a");
+  assert.equal(me.store.waiting().length, 0, "nothing goes before she has chosen");
+  await me.engine.sync();
+  assert.equal((await onServer())[0]!.body, "Typed on the website");
+  const clash = me.store.taskShown(spot)!;
+  assert.deepEqual([clash.body, clash.linkUrl, clash.choose, clash.task.latest!.body], ["Base ab", "https://example.org/a", true, "Typed on the website"]);
+  // "Use that version": it is what GML has, and nothing of hers is waiting any more.
+  me.store.taskDraft(spot, "Typed on the website", "", true);
+  assert.equal(await me.engine.sync(), "done");
+  assert.deepEqual([(await onServer())[0]!.body, me.store.unsent(), me.store.taskShown(spot)!.choose], ["Typed on the website", 0, false]);
+});
+
+test("an answer that comes late does not undo what GML has decided since", { skip }, async () => {
+  const { h, me, spot } = await withTask("Late answer");
+  me.store.taskDraft(spot, "Sent", "");
+  await me.engine.sync();
+  me.store.taskSend(spot);
+  h.line.lose = true;
+  await me.engine.sync();
+  h.line.lose = false;
+  await w.c.query("SET session_replication_role = replica");
+  await w.c.query("UPDATE assignment_submissions SET status = 'changes_requested', feedback = 'Add a date', decided_at = now() WHERE assignment_id = $1", [spot.task]);
+  await w.c.query("SET session_replication_role = origin");
+  assert.equal(await me.ascend.refresh(), "done");
+  assert.equal(await me.engine.sync(), "done");
+  const now = me.store.taskShown(spot)!;
+  assert.deepEqual([now.task.latest!.status, now.task.canStart, now.editable, now.body], ["changes_requested", true, true, ""]);
 });
 
 test("a photo added without a network goes before the sending, which lists it", { skip }, async () => {
@@ -347,4 +391,60 @@ test("a list asked for before a change was taken, answered after it, does not pu
   me.store.taskDraft(spot, "Newest", "");
   assert.equal(await me.engine.sync(), "done");
   assert.equal(me.store.taskShown(spot)!.refused.length, 0);
+});
+
+// ── two people, one phone ───────────────────────────────────────────────────
+
+const SEED = Number(process.env.SEED ?? 20261223);
+const ROUNDS = Number(process.env.ROUNDS ?? 40);
+test(`two people share a phone and change over while an answer is on its way, ${ROUNDS} times (seed ${SEED}): each one's work arrives once, and none of it with the other`, { skip, timeout: 600_000 }, async () => {
+  let state = SEED;
+  const upTo = (n: number) => ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) >>> 8) % n;
+  const s = await content();
+  const h = handset();
+  const people = [];
+  for (const label of ["Asha", "Bina"]) people.push({ ...(await withTask(label, h)), label, said: "", ticked: false, files: [] as string[] });
+  const cut = new Set<string>();
+  for (let n = 0; n < ROUNDS; n++) {
+    const [now, next] = [people[n % 2]!, people[(n + 1) % 2]!];
+    const { store, held, engine, ascend } = h.accounts.current()?.user.id === now.user.id ? h.accounts.current()! : await h.signIn(now.user.id);
+    assert.equal(await ascend.refresh(), "done"); // signed out with nothing unsent, she starts with an empty phone
+    h.line.offline = true; // all of it is waiting when the exchange begins
+    store.taskDraft(now.spot, (now.said = `${now.label} ${n}`), "");
+    if (upTo(2)) store.tickRtt("lesson", s.a, (now.ticked = !now.ticked), "Invented a");
+    if (upTo(3) === 0 && now.files.length < 8) {
+      const added = attach(store, held!, randomUUID, now.spot, { name: `${now.label}.pdf`, bytes: Buffer.from(`%PDF-1.4\n${now.label} ${n}\n%%EOF\n`, "latin1") });
+      assert.deepEqual(added.ok || added, true);
+      now.files.push(added.fileId);
+    }
+    h.line.offline = false;
+    let left = upTo(3);
+    let gone = false;
+    h.line.during = async (path) => {
+      if (left-- > 0) return;
+      h.line.during = null;
+      gone = true;
+      cut.add(path);
+      if (upTo(4) === 0) await h.accounts.signOut(false);
+      await h.signIn(next.user.id);
+    };
+    const out = await engine.sync();
+    h.line.during = null;
+    assert.equal(out, gone ? "later" : "done");
+  }
+  assert.deepEqual([...cut].sort(), ["files", "read", "sync"], "left at every kind of moment");
+  for (const [i, me] of people.entries()) {
+    const { store, engine, ascend } = await h.signIn(me.user.id);
+    assert.equal(await ascend.refresh(), "done");
+    assert.deepEqual([store.unsent(), store.kept().length], [0, 0], me.label);
+    store.taskSend(me.spot);
+    assert.equal(await engine.sync(), "done");
+    assert.deepEqual(await me.onServer(), [{ status: "submitted", body: me.said, link: null }]);
+    const files = await w.c.query("SELECT f.id, f.owner_user_id AS owner FROM assignment_submission_files x JOIN assignment_submissions a ON a.id = x.submission_id JOIN files f ON f.id = x.file_id WHERE a.assignment_id = $1", [me.spot.task]);
+    assert.deepEqual(files.rows.map((f) => f.id).sort(), [...me.files].sort());
+    assert.deepEqual([...new Set(files.rows.map((f) => f.owner))], me.files.length ? [me.user.id] : []);
+    assert.deepEqual(await onServer(me.user.id), me.ticked ? [s.a] : []);
+    assert.equal(store.taskShown(people[1 - i]!.spot), null, "the other one's task is not on her side of the phone");
+  }
+  assert.equal(h.files.size, 0);
 });

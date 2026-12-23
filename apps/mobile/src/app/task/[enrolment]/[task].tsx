@@ -86,8 +86,8 @@ export default function TaskScreen() {
               {other?.linkUrl ? <P>{other.linkUrl}</P> : null}
               {editable ? (
                 <>
-                  <Button title={t("tasks.keepMine")} onPress={() => store.taskDraft(spot, body, linkUrl)} />
-                  <Button title={t("tasks.useOther")} onPress={() => confirm(t("tasks.useOtherAsk"), t("tasks.useOther"), t("cancel"), () => store.taskDraft(spot, other?.body ?? "", other?.linkUrl ?? ""))} />
+                  <Button title={t("tasks.keepMine")} onPress={() => store.taskDraft(spot, body, linkUrl, true)} />
+                  <Button title={t("tasks.useOther")} onPress={() => confirm(t("tasks.useOtherAsk"), t("tasks.useOther"), t("cancel"), () => store.taskDraft(spot, other?.body ?? "", other?.linkUrl ?? "", true))} />
                 </>
               ) : null}
             </>

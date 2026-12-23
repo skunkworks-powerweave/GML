@@ -130,7 +130,7 @@ test(`${ROUNDS} rounds (seed ${SEED}): ticks, place, task and sending are decide
       if (i < 9) {
         f.text.set(assignmentId, `words ${++n}`);
         f.outbox.push({ ...common, kind: "task", body: f.text.get(assignmentId)!, seen: f.seen.get(assignmentId) ?? 0 });
-      } else if (f.text.get(assignmentId)) f.outbox.push({ ...common, kind: "taskSubmit", body: f.text.get(assignmentId)!, files: [] });
+      } else if (f.text.get(assignmentId)) f.outbox.push({ ...common, kind: "taskSubmit", body: f.text.get(assignmentId)!, files: [], ...(before ? {} : { seen: f.seen.get(assignmentId) ?? 0 }) });
     }
   };
 

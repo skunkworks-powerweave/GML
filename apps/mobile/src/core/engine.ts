@@ -97,7 +97,7 @@ export class Engine {
     const files = await this.sendFiles();
     // What waited for the files.
     if (files.moved) out = await this.messages(held);
-    if (out === "done") out = await this.fetchContent();
+    if (out === "done" && !this.stopped) out = await this.fetchContent();
     return this.end(files.out === "done" ? out : files.out);
   }
 
@@ -181,10 +181,9 @@ export class Engine {
       const where = c.assignmentId !== undefined ? `assignmentId=${c.assignmentId}` : `activityId=${c.activityId}`;
       return this.api.call("DELETE", `files/${c.fileId}?enrolmentId=${c.enrolmentId}&${where}`);
     }
-    let bytes: Uint8Array;
-    try {
-      bytes = await this.files!.read(heldName(c.fileId));
-    } catch {
+    const bytes = await this.files!.read(heldName(c.fileId)).catch(() => null);
+    if (this.stopped) return null;
+    if (!bytes) {
       this.store.fileRefused(c.id, "no_file");
       return null;
     }

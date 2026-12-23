@@ -52,7 +52,7 @@ const every = { ...own, enrolmentId: id };
 const onActivity = { ...every, activityId: id, versionId: id };
 /** An ordinary task of the programme of one of her enrolments, RTT or ASCEND; never a workbook task. */
 const onTask = { ...every, assignmentId: id, body: words, linkUrl: words.nullable() };
-/** A short digest of a task's text and link. The phone never makes one: it sends back what the server gave. */
+/** A short digest of a task's attempt, text and link. The phone never makes one: it sends back what the server gave. */
 const mark = z.number().int().min(0).max(2_147_483_647);
 
 export const change = z.discriminatedUnion("kind", [
@@ -91,11 +91,11 @@ export const change = z.discriminatedUnion("kind", [
    */
   z.object({ ...onTask, kind: z.literal("task"), seen: mark }).strict(),
   /**
-   * Send it. `body`, `linkUrl` and `files` as she saw them on pressing Send: anything else on the server is
-   * `changed_elsewhere`. With `dependsOn` the `task` change before it must have been accepted. Also: empty, not_found,
-   * not_open, already_submitted, depends_failed.
+   * Send it. `body`, `linkUrl` and `files` as she saw them on pressing Send, `seen` as for `task`: anything else on the
+   * server is `changed_elsewhere`. With `dependsOn` the `task` change before it must have been accepted, and `seen` is
+   * left out. Also: empty, not_found, not_open, already_submitted, depends_failed.
    */
-  z.object({ ...onTask, kind: z.literal("taskSubmit"), files: z.array(id).max(10) }).strict(),
+  z.object({ ...onTask, kind: z.literal("taskSubmit"), files: z.array(id).max(10), seen: mark.optional() }).strict(),
   // RTT hangs on no enrolment: the server shows her the subject, or the change is `not_found`.
   /** A lesson or reading ticked, or unticked. The last one the server accepts is what stays. */
   z.object({ ...own, kind: z.literal("rttTick"), item: z.enum(["lesson", "reading"]), itemId: id, done: z.boolean() }).strict(),
