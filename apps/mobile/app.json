@@ -6,9 +6,15 @@
     "scheme": "gml-learning",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "android": {
       "package": "org.example.gmllearning",
-      "allowBackup": false
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-front.png",
+        "monochromeImage": "./assets/icon-front.png",
+        "backgroundColor": "#0a4f96"
+      }
     },
     "ios": {
       "bundleIdentifier": "org.example.gmllearning"
@@ -19,8 +25,8 @@
       "expo-secure-store",
       "expo-video",
       "expo-background-task",
-      "expo-splash-screen",
-      ["expo-notifications", { "enableRemoteNotifications": false }]
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#ffffff" }],
+      ["expo-notifications", { "icon": "./assets/notification.png", "color": "#0a4f96", "enableRemoteNotifications": false }]
     ]
   }
 }
