@@ -195,7 +195,7 @@ function workbookPage(k) {
       "Press **Do this next**, or choose an activity's name.",
       "Press **Start**. Move with **Next** and **Back**.",
       "Your text is saved as you write. To stop, press **Save and leave**. You can come back later.",
-      "At the end, read your answers and who can read them, then press **Submit**. After that they are final. Some activities end with **Mark as done** instead.",
+      "At the end, read your answers and who can read them, then press **Submit**. After that you can change them only if a reviewer asks for changes. Some activities end with **Mark as done** instead.",
     ]) +
     k.tip("Boxes marked **Only you can see this**, and **My notes**, are yours alone. GML staff have no screen, report or download that shows them.") +
     k.note("If it says **Not saved yet, we will try again**, keep the page open until it says **Saved**. Videos may have captions, a transcript and **Read instead**.") +

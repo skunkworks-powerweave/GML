@@ -324,7 +324,7 @@ export async function styleSummary(db: Db, input: { cohortId: string; activityId
       SELECT e.status, e.ended_on::text AS ended_on, coalesce(e.status_changed_at >= ${end}, false) AS changed_late, s.answers, s.activity_version_id AS version_id,
              EXISTS (SELECT 1 FROM consent_documents c WHERE ${consent("c")} AND c.status IN ('received', 'verified') AND ${notWithdrawnSince("c")}) AS live,
              ${withdrawnSince(sql`${end}::timestamptz`)} AS consent_ended_late, ${withdrawnSince(sql`'-infinity'::timestamptz`)} AS consent_ended,
-             EXISTS (SELECT 1 FROM consent_documents n WHERE ${consent("n")} AND n.created_at >= ${end}) AS newer,
+             EXISTS (SELECT 1 FROM consent_documents n WHERE ${consent("n")} AND (n.created_at >= ${end} OR n.reviewed_at >= ${end})) AS newer,
              EXISTS (SELECT 1 FROM audit_log a
                       WHERE a.created_at >= ${end}
                         AND ((a.entity_type = 'programme-enrolments' AND a.entity_id = e.id::text AND a.metadata->'changes'->'status'->>'from' = 'withdrawn')
@@ -339,7 +339,7 @@ export async function styleSummary(db: Db, input: { cohortId: string; activityId
 
   // A withdrawal by the due date leaves the person out, and nothing was shown before it. A later one hides the whole
   // summary: an updated figure would tell what that person had said. So does a departure recorded only after the date,
-  // whatever day it names, and a return after it.
+  // whatever day it names, a return after it, and a decision after it on the form given since the withdrawal.
   const counted: { versionId: string; answers: Answers }[] = [];
   for (const r of group) {
     const left = r.status === "withdrawn";

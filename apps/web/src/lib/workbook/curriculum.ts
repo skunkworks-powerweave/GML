@@ -165,7 +165,7 @@ export async function lockContent(tx: Tx, activityId: string, strength: "share" 
 }
 
 /** Is any activity of these released to a cohort, open or not? */
-async function released(tx: Tx, where: { activityId: string } | { moduleId: string }): Promise<boolean> {
+export async function released(tx: Tx | Db, where: { activityId: string } | { moduleId: string }): Promise<boolean> {
   const [row] = await tx
     .select({ id: workbookReleases.id })
     .from(workbookReleases)

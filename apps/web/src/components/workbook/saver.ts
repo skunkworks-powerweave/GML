@@ -102,7 +102,7 @@ export class Saver {
   /** The fields the server would not take, by name. */
   problems: string[] = [];
   /** Why the last save did not land. */
-  trouble: WorkbookError | "signed_out" | "retry" | null = null;
+  trouble: WorkbookError | "signed_out" | "signed_out_elsewhere" | "retry" | null = null;
   /** Device text for locked fields. */
   left: { block: string; value: Answer }[] = [];
   private inflight: Request | null = null;
@@ -304,8 +304,9 @@ export class Saver {
     try {
       result = request.kind === "answers" ? await this.send.answers(request.input) : await this.send.note(request.input);
     } catch {
-      return this.later("retry");
+      return this.over ? false : this.later("retry");
     }
+    if (this.over) return false;
     if (!result.ok && result.error === "signed_out") return this.later("signed_out");
     // Another request wrote the same row first and nothing was said about ours: send it again.
     if (!result.ok && result.error === "revision_conflict" && request.kind === "answers" && !("conflicts" in result && result.conflicts)) return this.later("retry");
@@ -411,7 +412,7 @@ export class Saver {
   }
 
   private keep(block: string) {
-    if (this.wiped || this.setup.locked?.includes(block)) return;
+    if (this.wiped || this.over || this.setup.locked?.includes(block)) return;
     try {
       if (!this.dirty(block) && !this.conflicts.has(block)) device()?.removeItem(this.key(block));
       else {
@@ -465,15 +466,24 @@ export class Saver {
     const win = typeof window === "undefined" ? null : window;
     const wipe = () => {
       this.wiped = true;
+      // shortcut: a page still open after this was not signed out (the request failed); a sign-out that says so would need no time.
+      setTimeout(() => (this.wiped = false), 30_000);
     };
     const elsewhere = (e: StorageEvent) => {
       if (e.key !== COPIES_CLEARED || !e.newValue) return;
-      this.wiped = this.over = true;
+      this.over = true;
       this.clearTimer();
-      this.trouble = "signed_out";
+      this.trouble = "signed_out_elsewhere";
       this.changed();
       // Whoever comes back to this tab sees what their own sign-in shows, not her text.
-      win!.addEventListener("focus", () => win!.location.reload(), { once: true });
+      const back = () => {
+        if (win!.document.hidden) return;
+        win!.removeEventListener("focus", back);
+        win!.document.removeEventListener("visibilitychange", back);
+        win!.location.reload();
+      };
+      win!.addEventListener("focus", back);
+      win!.document.addEventListener("visibilitychange", back);
     };
     win?.addEventListener("online", now);
     win?.addEventListener("pagehide", now);

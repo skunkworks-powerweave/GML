@@ -76,12 +76,12 @@ const load = async (x: World, dir: string, opts: { only?: string[]; media?: Reco
 /** The activities of this folder's module as stored, in their order, with every version of each. */
 async function stored(c: Client, code: string) {
   const { rows } = await c.query(
-    `SELECT a.id, a.code, a.position, a.done_policy, a.required, a.session_phase, a.minutes, v.version_no, v.definition, v.published_at
+    `SELECT a.id, a.code, a.position, a.done_policy, a.required, a.session_phase, a.minutes, v.id AS version_id, v.version_no, v.definition, v.published_at
        FROM workbook_modules m JOIN workbook_activities a ON a.module_id = m.id LEFT JOIN workbook_activity_versions v ON v.activity_id = a.id
       WHERE m.code = $1 AND m.programme_id = $2 ORDER BY a.position, v.version_no`,
     [code, ASCEND],
   );
-  return rows as { id: string; code: string; position: number; done_policy: string; required: boolean; session_phase: string | null; minutes: number | null; version_no: number; definition: ReturnType<typeof definition>; published_at: Date | null }[];
+  return rows as { id: string; code: string; position: number; done_policy: string; required: boolean; session_phase: string | null; minutes: number | null; version_id: string; version_no: number; definition: ReturnType<typeof definition>; published_at: Date | null }[];
 }
 const blocks = (d: ReturnType<typeof definition>) => d.parts.flatMap((p) => p.blocks.map((b) => b.id));
 const codes = (r: { problems: { file: string; code: string }[] }) => r.problems.map((p) => `${p.file} ${p.code}`);
@@ -186,6 +186,15 @@ test("a published version is never changed: changed text becomes a draft of vers
     assert.deepEqual(after.map((r) => [r.version_no, r.published_at === null]), [[1, false], [2, true]]);
     assert.deepEqual([after[0]!.definition, after[0]!.published_at], [published.definition, published.published_at]);
     assert.equal(after[1]!.definition.title.en, `Invented, reworded (${LABEL})`);
+
+    // Minutes have no version: once released, people would see them change.
+    k.file("A1", 1, { minutes: 20 });
+    assert.deepEqual((await load(x, k.dir)).problems, []);
+    await x.release(a!.id, a!.version_id, "submit");
+    k.file("A1", 1, { minutes: 45 });
+    const refused = await load(x, k.dir);
+    assert.deepEqual([codes(refused), refused.problems[0]!.where], [["A1.json released"], "minutes"]);
+    assert.equal((await stored(c, k.code))[0]!.minutes, 20);
   });
 });
 
@@ -263,7 +272,7 @@ test("the command refuses a remote database and a folder inside the repository, 
       for (const args of [[k.dir, "--as", email], [k.dir, "--as", email, "--allow-host", "other.example.invalid"]]) {
         const r = run(args, url);
         assert.equal(r.status, 2, r.stdout + r.stderr);
-        assert.match(r.stderr, /db\.example\.invalid/);
+        assert.match(r.stderr, /^refused: .*db\.example\.invalid/m);
         assert.ok(!(r.stdout + r.stderr).includes("secret-word"), "no password in the output");
       }
     }
@@ -272,10 +281,16 @@ test("the command refuses a remote database and a folder inside the repository, 
     assert.match(inside.stderr, /inside the repository/);
     const nobody = run([k.dir, "--as", "nobody@example.invalid"]);
     assert.equal(nobody.status, 2, nobody.stdout + nobody.stderr);
+    const off = await x.f.user("programme_admin", "off");
+    await c.query(`UPDATE users SET active = false WHERE id = $1`, [off]);
+    const switchedOff = run([k.dir, "--as", (await c.query(`SELECT email FROM users WHERE id = $1`, [off])).rows[0].email as string]);
+    assert.equal(switchedOff.status, 2, switchedOff.stdout + switchedOff.stderr);
+    assert.match(switchedOff.stderr, /^refused: --as names no active/m);
     assert.equal((await stored(c, k.code)).length, 0, "nothing written by any refusal");
 
     const ok = run([k.dir, "--as", email]);
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, new RegExp(`^database: ${new URL(process.env.DATABASE_URL!).pathname.slice(1)} on `, "m"));
     assert.match(ok.stdout, /activities: 1 created, 0 updated, 0 unchanged/);
 
     k.file("A2", 2, { definition: definition(["@invented-film"]) });

@@ -368,7 +368,10 @@ test("a withdrawal before the due date leaves that person out; one after it, or 
     const log = (type: string, id: string, action: string, metadata: unknown) => c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [action, type, id, x.admin, JSON.stringify(metadata)]);
     await x.setStatus(s.people[0]!, "active");
     assert.equal(counts(await summaryOf(db, s)).alpha, 7, "nothing on record says that she had left");
-    await log("programme-enrolments", gone, "admin.row.update", { op: "update", changes: { status: { from: "withdrawn", to: "active" } } });
+    const returned = { op: "update", changes: { status: { from: "withdrawn", to: "active" } } };
+    await c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata, created_at) VALUES ('admin.row.update', 'programme-enrolments', $1, $2, $3, $4)`, [gone, x.admin, JSON.stringify(returned), daysFromNow(-3)]);
+    assert.equal(counts(await summaryOf(db, s)).alpha, 7, "back before the date: counted from the first summary on");
+    await log("programme-enrolments", gone, "admin.row.update", returned);
     assert.equal((await summaryOf(db, s)).status, "withdrawal");
     const u = await summaryWorld(x, c, mixed(6));
     const back = { userId: u.people[0]!.user, profile: "existing", enrolment: "reopened" };
@@ -399,6 +402,34 @@ test("consent: withdrawn by the due date leaves her out, given anew after it hid
     assert.equal((await summaryOf(db, t)).status, "withdrawal", "no record of why it was erased: read as a withdrawal");
     await c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata) VALUES ('consent.erased', 'consent_document', $1, $2, '{"from":"rejected"}')`, [old, x.admin]);
     assert.equal(counts(await summaryOf(db, t)).alpha, 7);
+  }));
+
+test("consent decided or withdrawn on the approvals page after the due date hides the summary, whatever forms came before it", { skip }, () =>
+  inWorld("wbm-late", async (x, db, c) => {
+    const { changeConsent } = await import("../../apps/web/src/lib/documents.ts");
+    const admin = { id: x.admin, role: "programme_admin" } as Parameters<typeof changeConsent>[0];
+    const s = await summaryWorld(x, c, mixed(6));
+    // Forms were handed in before the date, as in life; the world's own are from today.
+    await c.query(`UPDATE consent_documents SET created_at = $2 WHERE participant_id = ANY($1)`, [s.people.map((p) => p.participant), daysFromNow(-10)]);
+    const formOf = async (i: number) => (await c.query(`SELECT id FROM consent_documents WHERE participant_id = $1 AND status = 'received'`, [s.people[i]!.participant])).rows[0].id as string;
+    const decided = async (id: string, change: "withdrawn" | "rejected" | "verified") => {
+      assert.deepEqual(await changeConsent(admin, id, change, "invented reason"), { ok: true });
+      const { status } = await summaryOf(db, s);
+      await c.query(`UPDATE consent_documents SET status = 'received', withdrawn_at = NULL, reviewed_at = NULL, reviewed_by_user_id = NULL WHERE id = $1`, [id]);
+      return status;
+    };
+    const plain = await formOf(1);
+    assert.equal(await decided(plain, "verified"), "ok", "the same person, the same answer");
+    assert.equal(await decided(plain, "withdrawn"), "withdrawal");
+    assert.equal(await decided(plain, "rejected"), "withdrawal");
+
+    // Withdrawn and given anew, both before the date: counted. Then the new form is decided on.
+    await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = $2 WHERE id = $1`, [await formOf(0), daysFromNow(-6)]);
+    const anew = await x.consent(s.people[0]!, "received");
+    await c.query(`UPDATE consent_documents SET created_at = $2 WHERE id = $1`, [anew, daysFromNow(-5)]);
+    assert.deepEqual(counts(await summaryOf(db, s)), { alpha: 6, beta: 5, gamma: 0, delta: 0 });
+    assert.equal(await decided(anew, "rejected"), "withdrawal", "5 where 6 had been shown would tell her answer");
+    assert.equal(counts(await summaryOf(db, s)).alpha, 6);
   }));
 
 test("subtraction: a due date changed after it passed hides the summary for good, and it takes no other filter", { skip }, () =>

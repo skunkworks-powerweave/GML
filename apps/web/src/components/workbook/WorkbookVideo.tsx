@@ -92,7 +92,7 @@ export function WorkbookVideo({
           </div>
         </details>
       ) : null}
-      {onPosition ? <p style={{ margin: 0, fontSize: 13, color: "var(--ink-3)" }}>{t("videoRecorded")}</p> : null}
+      {video && watermark ? <p style={{ margin: 0, fontSize: 13, color: "var(--ink-3)" }}>{t("videoRecorded")}</p> : null}
       {media?.attribution ? <p style={{ margin: 0, fontSize: 13, color: "var(--ink-3)" }}>{media.attribution}</p> : null}
     </section>
   );

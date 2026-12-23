@@ -1210,9 +1210,9 @@ export const LEARNER_TOURS: readonly TourDef[] = [
       ),
       step(
         "[data-check]",
-        ["Check and submit", "Read your answers and the lines about who can read them. After you press Submit they are final. This tour does not press it."],
-        ["जाँचें और जमा करें", "अपने उत्तर पढ़ें, और यह भी कि उन्हें कौन पढ़ सकता है। जमा करें दबाने के बाद उत्तर अंतिम हैं। यह टूर उसे नहीं दबाता।"],
-        ["ཞིབ་བཤེར་དང་ཕུལ།", "ཁྱེད་ཀྱི་ལན་དང་སུས་ཀློག་ཐུབ་པའི་ཐིག་ཀློག ཕུལ། མནན་རྗེས་ལན་བསྒྱུར་མི་ཐུབ། ཁྲིད་འདིས་དེ་མི་མནན།"],
+        ["Check and submit", "Read your answers and the lines about who can read them. After you press Submit you can change them only if a reviewer asks for changes. This tour does not press it."],
+        ["जाँचें और जमा करें", "अपने उत्तर पढ़ें, और यह भी कि उन्हें कौन पढ़ सकता है। जमा करें दबाने के बाद उत्तर तभी बदल सकते हैं जब समीक्षक बदलाव माँगे। यह टूर उसे नहीं दबाता।"],
+        ["ཞིབ་བཤེར་དང་ཕུལ།", "ཁྱེད་ཀྱི་ལན་དང་སུས་ཀློག་ཐུབ་པའི་ཐིག་ཀློག ཕུལ། མནན་རྗེས་བསྐྱར་ཞིབ་པས་བཟོ་བཅོས་དགོས་ཞེས་བཤད་ན་མ་གཏོགས་ལན་བསྒྱུར་མི་ཐུབ། ཁྲིད་འདིས་དེ་མི་མནན།"],
       ),
       step(
         "[data-tour='learn-nav']",

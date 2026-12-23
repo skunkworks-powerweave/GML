@@ -11,7 +11,7 @@ import { ASCEND_PROGRAMME_ID, learningMedia, workbookActivities, workbookModules
 import { parseActivity, type Activity } from "@gml/shared/workbook";
 import { isUuid } from "@/lib/ids";
 import type { Actor, Db } from "../visibility";
-import { createActivity, createModule, orderActivities, readDraft, saveDraft, updateActivity, updateModule } from "./curriculum";
+import { createActivity, createModule, orderActivities, readDraft, released, saveDraft, updateActivity, updateModule } from "./curriculum";
 import { addMedia } from "./media";
 
 const SOURCES = ["demo", "gml-approved"];
@@ -203,10 +203,15 @@ export async function loadWorkbook(db: Db, actor: Actor, dir: string, opts: Load
       sessionPhase: (a.value.phase ?? null) as string | null,
       minutes: (a.value.minutes ?? null) as number | null,
     };
-    const [was] = await db.select({ id: workbookActivities.id }).from(workbookActivities).where(and(eq(workbookActivities.moduleId, moduleId), eq(workbookActivities.code, a.code)));
+    const [was] = await db.select({ id: workbookActivities.id, minutes: workbookActivities.minutes }).from(workbookActivities).where(and(eq(workbookActivities.moduleId, moduleId), eq(workbookActivities.code, a.code)));
     let activityId = was?.id;
     let changed = false;
     if (activityId) {
+      // The one default that is not pinned by a release: people in the activity would see it change at once.
+      if (defaults.minutes !== was!.minutes && (await released(db, { activityId }))) {
+        problem(a.file, "released", "minutes");
+        continue;
+      }
       const set = await updateActivity(db, actor, { activityId, ...defaults });
       if (!set.ok) {
         problem(a.file, refusal(set.error));

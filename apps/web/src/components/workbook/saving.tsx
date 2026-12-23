@@ -58,6 +58,13 @@ export function troubleBox(t: T, saver: Saver, labelOf: (block: string) => strin
       </div>
     );
   }
+  if (saver.trouble === "signed_out_elsewhere") {
+    return (
+      <p role="alert" className="card card-hi" style={{ ...NOTICE, margin: 0 }}>
+        {t("signedOutElsewhere")}
+      </p>
+    );
+  }
   if (!saver.stopped) return null;
   const copy = saver
     .unsent()

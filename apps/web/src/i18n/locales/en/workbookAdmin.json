@@ -241,7 +241,7 @@
     "removeExempt": "Remove exemption",
     "export": "Download CSV",
     "exportNote": "The file has names. Each download is recorded.",
-    "noConsent": "Consent withdrawn"
+    "noConsent": "No valid consent"
   },
   "state": {
     "exempt": "Exempt",

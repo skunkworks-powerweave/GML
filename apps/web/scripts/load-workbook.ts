@@ -41,7 +41,7 @@ async function main(): Promise<number> {
   if (!process.env.DATABASE_URL) refuse("DATABASE_URL is not set");
   // The host pg will really dial (a ?host= parameter and PGHOST count), not the one the address seems to name.
   const { poolConfig } = await import("@gml/db/client");
-  const { host } = new pg.Client(poolConfig());
+  const { host, port, database } = new pg.Client(poolConfig());
   if (!LOCAL.includes(host) && values["allow-host"] !== host) refuse(`the database is on ${host}, not this machine; to load into it, add --allow-host ${host}`);
 
   const media = Object.fromEntries(
@@ -51,6 +51,7 @@ async function main(): Promise<number> {
     }),
   );
 
+  console.log(`database: ${database} on ${host}:${port}`);
   const { db, getPool } = await import("@gml/db");
   try {
     const { sql } = await import("drizzle-orm");

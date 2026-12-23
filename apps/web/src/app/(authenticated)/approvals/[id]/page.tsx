@@ -146,6 +146,10 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
             <p role="note" data-testid="own-request" style={{ fontSize: 13, color: "var(--rust)" }}>
               {t("actions.own_request")}
             </p>
+          ) : approval.status === "pending" && attempt?.withheld ? (
+            <p role="note" style={{ fontSize: 13 }}>
+              {t("detail.withheld")}
+            </p>
           ) : approval.status === "pending" ? (
             <DecisionForm key={approval.id} approvalId={approval.id} decisions={decisionsFor(approval.itemType, grant)} />
           ) : (

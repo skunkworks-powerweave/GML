@@ -222,9 +222,9 @@ test("after a refresh the device copy comes back, and a change made elsewhere is
   }));
 
 /** A window that hears events, as far as the saver uses one. */
-async function withWindow(body: (w: EventTarget & { reloaded: number }) => Promise<void>) {
+async function withWindow(body: (w: EventTarget & { reloaded: number; document: EventTarget & { hidden: boolean } }) => Promise<void>) {
   const g = globalThis as Record<string, unknown>;
-  const w = Object.assign(new EventTarget(), { reloaded: 0, localStorage: g.localStorage, location: { reload: () => void w.reloaded++ } });
+  const w = Object.assign(new EventTarget(), { reloaded: 0, localStorage: g.localStorage, location: { reload: () => void w.reloaded++ }, document: Object.assign(new EventTarget(), { hidden: false }) });
   g.window = w;
   try {
     await body(w);
@@ -237,7 +237,7 @@ test("signing out while a save is on its way: its answer puts nothing back on th
   withTimers(() =>
     withWindow(async () => {
       const { Saver } = await saverModule();
-      const { clearAllLocalCopies } = await import("../../apps/web/src/components/forms/draft-resilience.ts");
+      const { clearAllLocalCopies, COPIES_CLEARED } = await import("../../apps/web/src/components/forms/draft-resilience.ts");
       let arrive = () => {};
       const slow = fake(() => new Promise((done) => (arrive = () => done(undefined))));
       const saver = new Saver(setup(), slow.send, () => undefined);
@@ -246,13 +246,22 @@ test("signing out while a save is on its way: its answer puts nothing back on th
       await tick(2000);
       saver.change("why", "sent and typed on");
       assert.equal(kept.size, 1);
+      const { setItem } = localStorage;
+      const written: string[] = [];
+      localStorage.setItem = (k) => void written.push(k);
       clearAllLocalCopies();
+      localStorage.setItem = setItem;
+      assert.deepEqual(written, [COPIES_CLEARED], "the other tabs are told");
       assert.equal(kept.size, 0);
       arrive();
       await tick(1);
       saver.change("why", "typed after signing out");
       assert.equal(slow.sent.length, 1);
       assert.deepEqual([...kept.keys()], []);
+      // The sign-out never got through and the page is still hers: the safety copy works again.
+      await tick(30_000);
+      saver.change("why", "typed on without a network");
+      assert.equal(kept.size, 1);
       stop();
     }),
   ));
@@ -262,9 +271,12 @@ test("signed out in another tab: this one keeps and sends nothing more, and load
     withWindow(async (w) => {
       const { Saver } = await saverModule();
       const { COPIES_CLEARED } = await import("../../apps/web/src/components/forms/draft-resilience.ts");
-      const s = fake();
+      let arrive = () => {};
+      const s = fake(() => new Promise((done) => (arrive = () => done(undefined))));
       const saver = new Saver(setup(), s.send, () => undefined);
       const stop = saver.start();
+      saver.change("why", "on its way");
+      await tick(2000);
       saver.change("why", "not sent yet");
       const stored = (key: string, newValue: string | null) => w.dispatchEvent(Object.assign(new Event("storage"), { key, newValue }));
       // Another tab saved the same field: ordinary work goes on.
@@ -275,12 +287,17 @@ test("signed out in another tab: this one keeps and sends nothing more, and load
       stored(COPIES_CLEARED, "1");
       stored(COPIES_CLEARED, null);
       saver.change("why", "typed later");
+      arrive();
       await tick(60_000);
       await saver.flush();
-      assert.equal(s.sent.length, 0);
+      assert.equal(s.sent.length, 1);
       assert.equal(kept.size, 0);
-      assert.equal(saver.trouble, "signed_out");
-      w.dispatchEvent(new Event("focus"));
+      assert.equal(saver.trouble, "signed_out_elsewhere", "also after the answer that was on its way");
+      w.document.hidden = true;
+      w.document.dispatchEvent(new Event("visibilitychange"));
+      assert.equal(w.reloaded, 0, "going away is not coming back");
+      w.document.hidden = false;
+      w.document.dispatchEvent(new Event("visibilitychange"));
       w.dispatchEvent(new Event("focus"));
       assert.equal(w.reloaded, 1);
       stop();
