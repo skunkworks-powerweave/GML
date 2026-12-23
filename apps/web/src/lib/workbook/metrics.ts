@@ -104,13 +104,16 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
              v.version_no, g.started_at, g.done_at, g.exempt_at, g.exempt_reason,
              s.id AS sent_id, s.status AS sent_status, s.submitted_at, s.decided_at,
              EXISTS (SELECT 1 FROM assignment_submissions x WHERE x.assignment_id = r.assignment_id AND x.enrolment_id = e.id) AS has_attempt,
-             EXISTS (SELECT 1 FROM consent_documents k WHERE k.participant_id = p.id AND (k.programme_id = e.programme_id OR k.programme_id IS NULL)
-                        AND k.status IN ('received', 'verified') AND ${notWithdrawnSince("k")}) AS consents
+             ok.participant_id IS NOT NULL AS consents
         FROM programme_enrolments e
         JOIN ascend_participants p ON p.id = e.ascend_participant_id
         JOIN cohorts c ON c.id = e.cohort_id
         LEFT JOIN districts d ON d.id = p.district_id
         LEFT JOIN zones z ON z.id = p.zone_id
+        -- Once for all: asked for every row, it reads the table of consents again for each activity of each person.
+        LEFT JOIN (SELECT DISTINCT k.participant_id FROM consent_documents k
+                    WHERE (k.programme_id = ${ASCEND_PROGRAMME_ID} OR k.programme_id IS NULL)
+                      AND k.status IN ('received', 'verified') AND ${notWithdrawnSince("k")}) ok ON ok.participant_id = p.id
         JOIN workbook_releases r ON r.cohort_id = e.cohort_id
         JOIN workbook_activities a ON a.id = r.activity_id
         JOIN workbook_modules m ON m.id = a.module_id
