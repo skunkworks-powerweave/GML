@@ -194,6 +194,9 @@
     "rowUnreadMarkRead": "{subject} (अपठित, पढ़ा हुआ चिह्नित करें)",
     "entity": {
       "workbook_release": "कार्यपुस्तिका",
+      "workbook_open": "कार्यपुस्तिका",
+      "workbook_due": "कार्यपुस्तिका",
+      "rtt_session": "सत्र",
       "cycle": "अवलोकन चक्र",
       "observation_cycle": "अवलोकन चक्र",
       "video": "वीडियो",

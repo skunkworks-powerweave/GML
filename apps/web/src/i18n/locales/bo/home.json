@@ -194,6 +194,9 @@
     "rowUnreadMarkRead": "{subject} (མ་ཀློག་པ། ཀློག་ཟིན་པར་རྟགས་རྒྱག)",
     "entity": {
       "workbook_release": "ལས་དེབ།",
+      "workbook_open": "ལས་དེབ།",
+      "workbook_due": "ལས་དེབ།",
+      "rtt_session": "དུས་ཚོད།",
       "cycle": "བལྟ་ཞིབ་སྐོར།",
       "observation_cycle": "བལྟ་ཞིབ་སྐོར།",
       "video": "བརྙན་ཕབ།",

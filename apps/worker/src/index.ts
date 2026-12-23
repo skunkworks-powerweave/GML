@@ -62,6 +62,8 @@ import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
 import type { WhatsAppFetchPayload, WhatsAppReplyPayload } from "@gml/shared/whatsapp/fetch-job";
 import { log } from "./log.js";
+import { writeReminders } from "./reminders.js";
+import { queuePushes, sendPush, type PushJob } from "./push.js";
 
 export type TranscodeJobInput = {
   videoSubmissionId: string;
@@ -122,8 +124,8 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-/** Dispatch a claimed job to its handler. Throws whatever the handler throws. */
-async function handle(job: ClaimedJob): Promise<void> {
+/** Dispatch a claimed job to its handler. Throws whatever the handler throws. A Date: run it again then. */
+async function handle(job: ClaimedJob, now: Date): Promise<Date | void> {
   switch (job.name) {
     case "transcode":
       // The same test fail() uses to decide between a retry and the DLQ.
@@ -183,6 +185,9 @@ async function handle(job: ClaimedJob): Promise<void> {
       }
       break;
     }
+    // One inbox row to one phone; see push.ts. Put off while it is night in India.
+    case "push":
+      return sendPush(job.payload as unknown as PushJob, now);
     default:
       throw new Error(`unknown job name: ${job.name}`);
   }
@@ -214,9 +219,10 @@ const OUTCOME_WRITE_ATTEMPTS = 3;
  * recorded as a failure.
  *
  * Exported so tests/behaviour can run real claimed jobs through the dispatch.
- * `lockedBy` is the claim's locked_by, which release() matches on.
+ * `lockedBy` is the claim's locked_by, which release() matches on. `now` is
+ * what the quiet hours of a push are judged by.
  */
-export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
+export async function runJob(job: ClaimedJob, lockedBy: string, now: Date = new Date()): Promise<void> {
   const hb = setInterval(() => {
     void heartbeat(db, job.id, LEASE_SECONDS).catch((err) =>
       log.warn("heartbeat failed", { job: job.id, err: String(err) }),
@@ -226,8 +232,9 @@ export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
   hb.unref?.();
 
   let failure: { err: unknown } | null = null;
+  let later: Date | void = undefined;
   try {
-    await handle(job);
+    later = await handle(job, now);
   } catch (err) {
     failure = { err };
   } finally {
@@ -240,6 +247,9 @@ export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
       if (interrupted) {
         const released = await release(db, job.id, lockedBy);
         log.warn("job interrupted by shutdown; handed back to the queue", { id: job.id, name: job.name, released });
+      } else if (failure === null && later) {
+        await release(db, job.id, lockedBy, later);
+        log.info("job put off", { id: job.id, name: job.name, until: later.toISOString() });
       } else if (failure === null) {
         await succeed(db, job.id);
         log.info("job succeeded", { id: job.id, name: job.name, attempt: job.attempts });
@@ -395,6 +405,20 @@ async function housekeeping(): Promise<void> {
       }
     } catch (err) {
       log.error("stranded transcode repair failed", { err: String(err) });
+    }
+    // Reminders that only time brings, then the pushes that follow from the
+    // inbox. Each its own try, for the same reason.
+    try {
+      const written = await writeReminders();
+      if (written > 0) log.info("wrote reminders", { count: written });
+    } catch (err) {
+      log.error("could not write reminders", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const queued = await queuePushes();
+      if (queued > 0) log.info("queued pushes", { count: queued });
+    } catch (err) {
+      log.error("could not queue pushes", { err: boundedError(String(err), 500) });
     }
     // Videos that may now be kept on a phone. Its own try, for the same reason.
     try {

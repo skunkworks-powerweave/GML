@@ -33,9 +33,14 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 // Its own queue, so a fetch is not stuck behind a 40-minute ffmpeg run on the
 // single transcode slot while the teacher waits to hear the video arrived.
 //
+//
+// "push" carries the phone notifications (apps/worker/src/push.ts). Its own
+// queue, so hundreds of them at 07:00 do not hold up the nightly sweep on
+// "retention", nor wait behind it.
+//
 // A value as well as a type, so the worker can start a consumer for every
 // member (apps/worker/src/index.ts, consumerSlots) and a test can check it.
-export const QUEUE_NAMES = ["transcode", "retention", "whatsapp"] as const;
+export const QUEUE_NAMES = ["transcode", "retention", "whatsapp", "push"] as const;
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
 export type ClaimedJob = {
@@ -257,15 +262,18 @@ export async function fail(
  * minutes and the next worker was charged one of its three attempts for an
  * operator's restart. Fenced on `locked_by`, so it can never touch a job that
  * has since been reaped and claimed by someone else. True when released.
+ *
+ * With `runAt` the job is put off instead (a push held over the quiet hours).
  */
 export async function release(
   db: NodePgDatabase<Record<string, unknown>>,
   jobId: string,
   workerId: string,
+  runAt?: Date,
 ): Promise<boolean> {
   const res = await db.execute(sql`
     UPDATE jobs
-       SET status = 'queued', attempts = GREATEST(attempts - 1, 0), run_at = now(),
+       SET status = 'queued', attempts = GREATEST(attempts - 1, 0), run_at = ${runAt ? runAt.toISOString() : sql`now()`},
            lease_expires_at = NULL, locked_by = NULL, updated_at = now()
      WHERE id = ${jobId}::uuid AND status = 'running' AND locked_by = ${workerId}
      RETURNING id

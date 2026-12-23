@@ -27,6 +27,10 @@ const ENTITY_HREF: Record<string, (id: string) => string> = {
   assignment_submission: (id) => `/programmes/assignments/${id}`,
   // A change to her ASCEND workbook: the list says which activity and when it opens.
   workbook_release: () => "/programmes/learn",
+  // The worker's reminders (apps/worker/src/reminders.ts).
+  workbook_open: () => "/programmes/learn",
+  workbook_due: () => "/programmes/learn",
+  rtt_session: () => "/programmes",
 };
 
 export function hrefForEntity(entityType: string | null, entityId: string | null): string | null {

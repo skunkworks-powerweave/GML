@@ -83,6 +83,9 @@ const ENTITY_TYPES = new Set([
   "quiz",
   "session",
   "workbook_release",
+  "workbook_open",
+  "workbook_due",
+  "rtt_session",
 ]);
 
 // Short relative timestamp ("now", "5m", "2h", "Yesterday", "Mon 14 Apr"), in

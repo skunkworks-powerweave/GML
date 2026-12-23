@@ -3,8 +3,8 @@
 Expo SDK 58, Android first. The app talks only to `/api/app/v1`; it holds no
 server key and no address of a real server.
 
-**Nothing here has been run on a phone or an emulator yet.** What has and has not
-been checked is at the end.
+**It has run in a virtual Android phone, never on a real one.** What has and has
+not been checked is at the end.
 
 ## Layout
 
@@ -101,6 +101,17 @@ text, as on the website. The same switch as the rest: `APP_API`.
 A consent form already sent, names and exports of progress, and a PDF a
 reviewer has to read are on the website; the screens say so.
 
+## Notifications
+
+The worker writes the reminders into `notifications` (session tomorrow, activity
+opened, work due in two days) and queues one job on the `push` queue for each
+unread row and signed-in phone, never between 21:00 and 07:00 Indian time. The
+phone is given a general sentence and the row's id only. **No real sender
+exists:** `logOnly` in `apps/worker/src/push.ts` writes "would send" to the log
+and makes no network call. A real one (Expo's push service in front of Google
+and Apple) needs GML's approval and a Firebase project, and the build needs an
+Expo project id so that the app can ask for a token.
+
 ## What the app does not do yet
 
 - RTT: ticks, quizzes, PDFs, videos, interactive modules, teach-backs,
@@ -182,12 +193,20 @@ address, so the player needs no token and no token goes to Storage. The links to
 the pieces of video are signed for a short time. Nothing is written to the
 phone.
 
-## Not checked on a device
+## Checked in a virtual phone
 
-Everything that needs one: the app starting, the Keystore, encryption on disk,
-backup exclusion, background sync, airplane mode, an interrupted or resumed
-download, low storage, video playback and captions (from a file and from the
-internet), pictures shown from a kept file, the file picker and reading what it
-returns, TalkBack and touch target
-sizes, cleartext HTTP to this computer, and iOS. The Android build has not
-finished yet: its Java and Kotlin parts have built, the native part has not.
+Android 13 on this computer, development build of `02a3ea52`, invented people, 23
+December 2026: the app builds, installs and starts; sign-in; the database file
+cannot be read without its key; an answer written in airplane mode is still there
+after the app is ended by force, and reaches the server once when the internet is
+back; every tab and the screens under *Me*; an RTT subject and lesson; Hindi,
+Bhoti and text at 200 %.
+
+A virtual phone takes only the `x86_64` build, a real one the `arm64-v8a` build.
+
+## Not checked on a real device
+
+Everything that needs one: the Keystore of a real phone, backup exclusion,
+background sync, an interrupted or resumed download on a mobile network, low
+storage, speed on an old phone, video playback and captions, the camera and the
+file picker, TalkBack and touch target sizes, and iOS.

@@ -194,6 +194,9 @@
     "rowUnreadMarkRead": "{subject} (unread, mark read)",
     "entity": {
       "workbook_release": "Workbook",
+      "workbook_open": "Workbook",
+      "workbook_due": "Workbook",
+      "rtt_session": "Session",
       "cycle": "Observation cycle",
       "observation_cycle": "Observation cycle",
       "video": "Video",
