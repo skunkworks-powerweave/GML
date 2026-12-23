@@ -528,7 +528,7 @@ test("a sent attempt shows each answer beside its question on both detail pages;
     }
     const after = await list();
     assert.ok(!after.includes(attempt), "the list says why instead of linking to it");
-    assert.match(text(after), /Pending review.*Consent withdrawn/);
+    assert.match(text(after), /Pending review.*No valid consent/);
   }));
 
 // ── the trainer's page ──────────────────────────────────────────────────────
