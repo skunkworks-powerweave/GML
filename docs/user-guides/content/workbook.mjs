@@ -57,6 +57,26 @@ const PARTICIPANT = [
     see: ["Your notes, activity by activity. Nothing is thrown away without asking you."],
     shots: [["w-notes", "My notes: only you can see this page."]],
   },
+  {
+    title: "Take an assessment",
+    reach: "**My programmes** > **Open assessments**. The card is there only when your programme has a quiz.",
+    do: ["Press **Take the quiz**. Choose an answer. Where it says **Choose every right answer**, choose all of them.", "Press **Next**, and on the last question **Submit answers**.", "A quiz marked **Practice** has the button **Practise**: press **Check answer** after each question."],
+    see: ["Your result, and later **Results** beside the quiz. Assessments do not count towards anything.", "After a practice quiz: how many you answered correctly. Nothing of it is saved."],
+    warn: "Some quizzes have a time limit or a fixed number of attempts. The list says so above the button. The time starts when you open the quiz.",
+    shots: [["w-assessments", "Assessments: 1 a quiz, 2 take it."]],
+  },
+  {
+    title: "Learn on your phone without internet",
+    reach: "The GML app, if your programme team has given it to you. Sign in with the email and password of the website.",
+    do: [
+      "While you have internet, open **Downloads and sync** and press **Download module**.",
+      "Then read, watch and write anywhere. Each answer says **Saved on this device**.",
+      "Press **Submit** also without internet. It says **Ready to send. GML has not received it yet**.",
+      "When you have internet again, open the app, or press **Sync now**.",
+    ],
+    see: ["**Submission received**, with the date. Only then GML has your work.", "If you changed one answer on the phone and on the website, both texts are kept and you choose.", "Your private notes are together under **Me** > **My notes**."],
+    warn: "Work that was not sent is lost if the phone is lost or the app is removed. Sync before you give the phone away, and use a screen lock. Without internet you can read for 14 days; what you wrote stays after that. Quizzes, the consent form and the questionnaires always need internet.",
+  },
 ];
 
 const ADMIN = [
@@ -105,6 +125,26 @@ const ADMIN = [
     reach: "**Progress**, after you chose a cohort.",
     do: ["Choose the activity and read the figures for the whole cohort."],
     see: ["Figures appear only after the due date, and never for fewer than 5 people. They are what people said about themselves, not a test result."],
+  },
+  {
+    title: "Make an assessment for a programme",
+    reach: "**Management** > **Quizzes** > **New quiz**.",
+    do: [
+      "Give it a title and a **Pass mark (%)**. Under **Programme** choose the programme. Press **Create quiz**.",
+      "Write each question and its options. Tick the right answer. If you tick more than one, all of them must be picked.",
+      "Set the **Marks** and, if you like, an **Explanation**. Press **Save questions**.",
+      "Press **Approve**, read the list of changes and the right answers, then press **Approve as version 1**.",
+      "Switch it on: open **Advanced: settings and JSON**, or **Active** in the quizzes data table.",
+    ],
+    see: ["Participants find it under **My programmes** > **Open assessments**.", "If you change a question later, people keep getting the approved version until you approve the next one."],
+    warn: "Tick **Practice quiz** when you approve if it is only for learning. Nothing is saved then, so there is no result to look at.",
+    shots: [["w-a-quiz", "The questions of a quiz: 1 a question, 2 the tick for a right answer."]],
+  },
+  {
+    title: "Read the results of an assessment",
+    reach: "The quiz: **Question report** or **Results by person**.",
+    do: ["In the **Question report** choose the version and press **Show**.", "Look for questions that few people answered right, and at the **Most chosen wrong option**.", "**Results by person** names each participant with the best score."],
+    see: ["The report has no names and shows nothing about fewer than 5 people.", "Both have **Download CSV**. Each download is recorded."],
   },
 ];
 

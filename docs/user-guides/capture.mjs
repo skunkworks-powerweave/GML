@@ -66,6 +66,8 @@ export const SHOTS = [
   { name: "w-learning", who: "stanzin2", path: "/programmes/learn", crop: [main], maxH: 620, marks: ["[data-module] h2 a", "[data-tour='learn-notes']"] },
   { name: "w-activity", who: "stanzin2", go: firstActivity, crop: [main], maxH: 620, marks: ["h1", "[data-part], [data-tour='learn-start']"] },
   { name: "w-notes", who: "stanzin2", path: "/programmes/notes", crop: [main], maxH: 520 },
+  { name: "w-assessments", who: "stanzin2", path: "/programmes/assessments", crop: [main], maxH: 400, marks: ["[data-assessment] h2", "[data-assessment] a.btn"] },
+  { name: "w-a-quiz", who: "progadmin", go: programmeQuiz, crop: [main], maxH: 620, marks: ["fieldset[data-q] textarea", "fieldset[data-q] input[type='checkbox']"] },
   { name: "w-a-release", who: "progadmin", go: workbookActivity, crop: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()], pad: 60, maxH: 620, marks: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()] },
   { name: "w-a-progress", who: "progadmin", go: workbookProgress, crop: [main], maxH: 620, marks: ["select[name='cohort']", `${main} table th`] },
   { name: "w-e-editor", who: "progadmin", go: workbookActivity, crop: [tour("workbook-editor")], maxH: 900, marks: [`${tour("workbook-editor")} input[type="checkbox"]`, `${tour("workbook-editor")} select`] },
@@ -209,6 +211,12 @@ async function firstActivity(page) {
 async function workbookActivity(page) {
   await page.goto("/admin/programmes/workbook", { waitUntil: "networkidle" });
   const row = page.locator("[data-tour='workbook-module'] li").filter({ hasText: /: version \d/ }).first();
+  await page.goto(await row.locator("a").first().getAttribute("href"), { waitUntil: "networkidle" });
+}
+/** The last invented quiz of the browser journey: the form with its questions. */
+async function programmeQuiz(page) {
+  await page.goto("/admin/quizzes", { waitUntil: "networkidle" });
+  const row = page.locator("tbody tr").filter({ hasText: /invented check/i }).last();
   await page.goto(await row.locator("a").first().getAttribute("href"), { waitUntil: "networkidle" });
 }
 /** The figures of the first cohort that has any: the filter only reads. */
