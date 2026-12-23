@@ -182,14 +182,16 @@ type Pick = { activityId?: string; enrolmentId?: string };
 const validPick = (userId: string, pick: Pick) =>
   isUuid(userId) && [pick.activityId, pick.enrolmentId].every((v) => v === undefined || isUuid(v));
 
-/** The label of a question or note box, and the title of its activity, as the version it was written on had them. */
+/** The labels of a question or note box and of its options, and the title of its activity, as the version it was written on had them. */
 async function wording(db: DbOrTx, versionIds: string[]) {
   const definitions = await definitionsOf(db, versionIds, { skipUnreadable: true });
   return (versionId: string) => {
     // Her words are listed even when their version cannot be read; only the wording is missing then.
     const d = definitions.get(versionId);
-    const labels = new Map((d?.parts ?? []).flatMap((p) => p.blocks).flatMap((b): [string, Text][] => ("label" in b ? [[b.id, b.label]] : [])));
-    return { activityTitle: d?.title, reviewed: d?.reviewed, labels };
+    const blocks = (d?.parts ?? []).flatMap((p) => p.blocks);
+    const labels = new Map(blocks.flatMap((b): [string, Text][] => ("label" in b ? [[b.id, b.label]] : [])));
+    const options = new Map(blocks.flatMap((b): [string, Record<string, Text>][] => (b.type === "choice" ? [[b.id, Object.fromEntries(b.options.map((o) => [o.id, o.label]))]] : [])));
+    return { activityTitle: d?.title, reviewed: d?.reviewed, labels, options };
   };
 }
 
@@ -251,7 +253,7 @@ export async function mySavedCopies(db: Db, userId: string, pick: Pick = {}) {
     .orderBy(desc(workbookSavedCopies.createdAt));
   const of = await wording(db, rows.map((r) => r.copy.versionId));
   return rows.map(({ copy, cohortLabel }) => {
-    const { activityTitle, reviewed, labels } = of(copy.versionId);
+    const { activityTitle, reviewed, labels, options } = of(copy.versionId);
     return {
       id: copy.id,
       activityId: copy.activityId,
@@ -265,6 +267,7 @@ export async function mySavedCopies(db: Db, userId: string, pick: Pick = {}) {
       activityTitle,
       reviewed,
       labels: Object.fromEntries(labels),
+      options: Object.fromEntries(options),
     };
   });
 }

@@ -79,6 +79,10 @@ function standing(r: WorkRow, def: Activity) {
 
 export type HomeActivity = {
   activityId: string;
+  /** For its address, under its module's code. */
+  code: string;
+  /** Where her cohort's release puts it: before, in or after the session, or nowhere. */
+  sessionPhase: string | null;
   /** What a write from a page showing this has to name. */
   versionId: string;
   title: Text;
@@ -98,7 +102,7 @@ export type HomeActivity = {
   progress: { finished: number; total: number } | null;
 };
 export type Counts = { done: number; required: number; exempt: number };
-export type HomeModule = { moduleId: string; code: string; title: Text; activities: HomeActivity[]; counts: Counts | null };
+export type HomeModule = { moduleId: string; code: string; title: Text; reviewed?: string[]; outcomes: Text[]; activities: HomeActivity[]; counts: Counts | null };
 export type HomeEnrolment = {
   enrolmentId: string;
   cohortId: string;
@@ -161,6 +165,8 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
       const progress = r.progress?.startedAt ? partsProgress(def, answers, parts) : null;
       const activity: HomeActivity = {
         activityId: r.activity.id,
+        code: r.activity.code,
+        sessionPhase: r.release.sessionPhase,
         versionId: r.versionId,
         title: def.title,
         reviewed: def.reviewed,
@@ -182,12 +188,15 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
     for (const moduleId of new Set(mine.map((r) => r.module.id))) {
       const inModule = entries.filter((e) => e.r.module.id === moduleId);
       const { code, content } = inModule[0]!.r.module;
+      const { title, reviewed, outcomes = [] } = content as { title: Text; reviewed?: string[]; outcomes?: Text[] };
       // A stopped activity she never finished can no longer be asked of her, unless her work still waits for a decision.
       const asked = inModule.filter((e) => e.activity.required && e.activity.state !== "exempt" && (!e.r.release.stoppedAt || e.activity.done || e.activity.state === "waiting"));
       modules.push({
         moduleId,
         code,
-        title: (content as { title: Text }).title,
+        title,
+        reviewed,
+        outcomes,
         activities: inModule.map((e) => e.activity),
         counts: current
           ? {

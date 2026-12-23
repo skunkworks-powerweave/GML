@@ -79,6 +79,8 @@
     "myTeaching": "My teaching"
   },
   "crumb": {
+    "learn": "My learning",
+    "notes": "My notes",
     "dashboard": "Dashboard",
     "menu": "Menu",
     "observation": "Classroom Observation",
@@ -342,6 +344,11 @@
     "tooLong": "The password is too long: at most {max} characters (fewer in Hindi or Tibetan script)."
   },
   "confirm": {
+    "workbookDelete": {
+      "title": "Delete this text?",
+      "body": "You cannot get it back.",
+      "ok": "Delete"
+    },
     "cancel": "Cancel",
     "consentVerify": {
       "title": "Accept this consent form?",

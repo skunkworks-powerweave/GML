@@ -455,3 +455,161 @@ The Hindi and Bhoti values were drafted again with the English. They are draft-u
 | `mentorship` | `list.meetings` | {count, plural, one {# meeting} other {# meetings}} |
 | `repo` | `teacher.meetings` | {count, plural, one {# meeting} other {# meetings}} |
 | `repo` | `mentor.meetings` | {count, plural, one {# meeting} other {# meetings}} |
+
+## Strings added for the ASCEND workbook participant pages (WP 2.1, 23 December 2026)
+
+The participant pages of the interactive workbook (/programmes/learn and /programmes/notes) add the new namespace `workbook` and 5 keys in the chrome files, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `meta.home` | My learning |
+| `workbook` | `meta.notes` | My notes |
+| `workbook` | `home.title` | My learning |
+| `workbook` | `home.intro` | Your activities, module by module. |
+| `workbook` | `home.notes` | My notes |
+| `workbook` | `home.back` | Back to My learning |
+| `workbook` | `home.empty` | No activities yet |
+| `workbook` | `home.emptyBody` | Activities appear here when your cohort is given them. |
+| `workbook` | `home.count` | {done} of {required} required done |
+| `workbook` | `home.exemptCount` | {count} exempt |
+| `workbook` | `home.earlier` | Earlier programme: {cohort} |
+| `workbook` | `home.added` | {count, plural, one {# activity was added on {date}} other {# activities were added on {date}}} |
+| `workbook` | `activity.required` | Required |
+| `workbook` | `activity.optional` | Optional |
+| `workbook` | `activity.minutes` | About {minutes} minutes |
+| `workbook` | `activity.due` | Due {date} |
+| `workbook` | `activity.opens` | Opens {date} |
+| `workbook` | `activity.parts` | {finished} of {total} parts done |
+| `workbook` | `activity.reason` | Reason: {reason} |
+| `workbook` | `activity.next` | Do this next |
+| `workbook` | `state.not_open` | Not open yet |
+| `workbook` | `state.not_started` | Not started |
+| `workbook` | `state.in_progress` | In progress |
+| `workbook` | `state.ready` | Ready to submit |
+| `workbook` | `state.submitted` | Submitted |
+| `workbook` | `state.waiting` | Waiting for review |
+| `workbook` | `state.changes_requested` | Changes requested |
+| `workbook` | `state.done` | Done |
+| `workbook` | `state.exempt` | Exempt |
+| `workbook` | `state.rejected` | Not accepted |
+| `workbook` | `state.closed` | Closed |
+| `workbook` | `page.notOpen` | This activity opens on {date}. |
+| `workbook` | `page.startHelp` | You can stop and come back at any time. |
+| `workbook` | `page.start` | Start |
+| `workbook` | `page.revise` | Revise |
+| `workbook` | `page.stopped` | This activity was stopped. You can read it, but you cannot change your answers. |
+| `workbook` | `page.completed` | Your programme is complete. You can read this, but you cannot change it. |
+| `workbook` | `page.own` | You are no longer in this programme. You can read what you wrote here. The rest of the activity is closed. |
+| `workbook` | `page.ownEmpty` | You did not write anything here. |
+| `workbook` | `page.submitted` | Submission received, {date}. Your answers are final. |
+| `workbook` | `page.waiting` | Submission received, {date}. It is waiting for review. |
+| `workbook` | `page.rejected` | Your work was not accepted. You cannot send it again. |
+| `workbook` | `page.changes` | Your reviewer asks for changes. Press Revise to change your answers and submit them again. |
+| `workbook` | `page.exempt` | You are not required to do this activity. |
+| `workbook` | `page.feedback` | Words from your reviewer |
+| `workbook` | `page.english` | This activity is shown in English. |
+| `workbook` | `move.offer` | A newer version of this activity is available. You can stay on yours, or move your answers to it. |
+| `workbook` | `move.preview` | See what would move |
+| `workbook` | `move.fits` | These answers move to the new version |
+| `workbook` | `move.left` | These do not fit. They are kept under My notes. |
+| `workbook` | `move.earlier` | An earlier question |
+| `workbook` | `move.none` | Nothing |
+| `workbook` | `move.apply` | Move my answers |
+| `workbook` | `move.keep` | Keep my version |
+| `workbook` | `errors.not_found` | This activity can no longer be opened. |
+| `workbook` | `errors.not_open` | This activity is not open yet. |
+| `workbook` | `errors.closed` | This activity is closed to changes. |
+| `workbook` | `errors.enrolment_closed` | Your place in this programme has ended. |
+| `workbook` | `errors.already_submitted` | You have already submitted this. |
+| `workbook` | `errors.version_unknown` | The activity was changed. Look again and try once more. |
+| `workbook` | `errors.revision_conflict` | Something changed in another place. Look again and try once more. |
+| `workbook` | `errors.failed` | That did not work. Please try again. |
+| `workbook` | `notes.title` | My notes |
+| `workbook` | `notes.empty` | You have not written any notes yet |
+| `workbook` | `notes.other` | Other activities |
+| `workbook` | `notes.savedCopies` | Saved copies |
+| `workbook` | `notes.savedCopyHelp` | Text that did not become your answer is kept here. |
+| `workbook` | `notes.open` | Open the activity |
+| `workbook` | `notes.reason.draft_conflict` | Changed in two places |
+| `workbook` | `notes.reason.note_conflict` | Changed in two places |
+| `workbook` | `notes.reason.second_submission` | Typed after you had submitted |
+| `workbook` | `notes.reason.hidden_answer` | Answer to a question that was hidden |
+| `workbook` | `notes.reason.version_move` | From another version of the activity |
+| `workbook` | `client.partOf` | Part {current} of {total} |
+| `workbook` | `client.back` | Back |
+| `workbook` | `client.next` | Next |
+| `workbook` | `client.leave` | Save and leave |
+| `workbook` | `client.backLink` | Back to My learning |
+| `workbook` | `client.checkTitle` | Check and submit |
+| `workbook` | `client.saved` | Saved |
+| `workbook` | `client.saving` | Saving |
+| `workbook` | `client.waiting` | Not saved yet, we will try again |
+| `workbook` | `client.conflict` | You changed this in two places |
+| `workbook` | `client.fix` | Not saved: please correct the text marked below |
+| `workbook` | `client.stopped` | Not saved |
+| `workbook` | `client.signedOut` | Your sign-in ended. Your text is kept on this device. |
+| `workbook` | `client.ifSignedOut` | Your text is kept on this device. If you were signed out: |
+| `workbook` | `client.signIn` | Sign in again (opens a new tab) |
+| `workbook` | `client.closed` | This activity is closed to changes. What is on this screen may not be saved. Copy it to keep it. |
+| `workbook` | `client.alreadySubmitted` | You have already submitted this. Your newer text is kept under My notes. |
+| `workbook` | `client.versionChanged` | The activity was changed. Your text stays on this screen. |
+| `workbook` | `client.reload` | Load the activity again |
+| `workbook` | `client.gone` | This activity can no longer be opened. Copy your text to keep it. |
+| `workbook` | `client.failed` | This could not be saved. Copy your text to keep it. |
+| `workbook` | `client.unsent` | Text that is not saved |
+| `workbook` | `client.copy` | Copy |
+| `workbook` | `client.deviceTitle` | Typed on this device and not saved |
+| `workbook` | `client.deviceRemove` | Remove from this device |
+| `workbook` | `client.here` | Written here |
+| `workbook` | `client.there` | Saved elsewhere |
+| `workbook` | `client.keepHere` | Keep this one |
+| `workbook` | `client.keepThere` | Keep the other |
+| `workbook` | `client.keepBoth` | Keep both |
+| `workbook` | `client.empty` | (empty) |
+| `workbook` | `client.private` | Only you can see this. GML staff have no screen, report or download that shows it. |
+| `workbook` | `client.shared` | GML can read this after you submit. Until then, no GML screen, report or download shows it. |
+| `workbook` | `client.required` | Required |
+| `workbook` | `client.counter` | {count} of {max} characters |
+| `workbook` | `client.tooLong` | This is too long. Shorten it so that it can be saved. |
+| `workbook` | `client.chooseOne` | Choose one. |
+| `workbook` | `client.chooseMany` | Choose one or more. |
+| `workbook` | `client.chooseUpTo` | Choose up to {max}. |
+| `workbook` | `client.videoSoon` | The video cannot be shown on this page yet. |
+| `workbook` | `client.unavailable` | This item is no longer available. |
+| `workbook` | `client.withdrawn` | This item is no longer available (withdrawn {date}). |
+| `workbook` | `client.notAnswered` | Not answered yet |
+| `workbook` | `client.answerIt` | Answer: {question} |
+| `workbook` | `client.hidden` | These answers will not be sent, because their question is now hidden. They are kept under My notes. |
+| `workbook` | `client.readers` | These people can read your submitted answers: GML programme administrators and GML super administrators. |
+| `workbook` | `client.readersReview` | These people can read your submitted answers: GML programme administrators and GML super administrators, and the trainers who review for your cohort. |
+| `workbook` | `client.readersShare` | The consent form you signed says GML may also share your work with the Department of School Education and the DIETs. Your private notes and unfinished answers are not included. |
+| `workbook` | `client.consent` | Your consent form is needed before you can submit. Your answers are saved. |
+| `workbook` | `client.consentLink` | Go to the consent form |
+| `workbook` | `client.submit` | Submit |
+| `workbook` | `client.submitting` | Submitting |
+| `workbook` | `client.submitHelp` | After you submit, your answers are final. |
+| `workbook` | `client.problems` | Please check these first |
+| `workbook` | `client.problemRequired` | {question}: not answered |
+| `workbook` | `client.problemOther` | {question}: please check this answer |
+| `workbook` | `client.problemEmpty` | Write or choose at least one answer. |
+| `workbook` | `client.notSent` | Not sent. Please try again. |
+| `workbook` | `client.changedElsewhere` | Your answers changed in another place. Check them and submit again. |
+| `workbook` | `client.markDone` | Mark as done |
+| `workbook` | `client.unfinished` | Finish these parts first |
+| `workbook` | `client.delete` | Delete |
+| `workbook` | `client.deleteFailed` | Not deleted. Check your connection and read the text again, then try once more. |
+| (chrome) | `crumb.learn` | My learning |
+| (chrome) | `crumb.notes` | My notes |
+| (chrome) | `confirm.workbookDelete.title` | Delete this text? |
+| (chrome) | `confirm.workbookDelete.body` | You cannot get it back. |
+| (chrome) | `confirm.workbookDelete.ok` | Delete |
+| `workbook` | `module.outcomes` | Learning outcomes |
+| `workbook` | `module.activities` | Activities |
+| `workbook` | `module.before` | Before the session |
+| `workbook` | `module.in` | In the session |
+| `workbook` | `module.after` | After the session |
+| `workbook` | `page.doneOn` | You marked this as done on {date}. |
+| `workbook` | `page.nextActivity` | Next activity |
+| `workbook` | `notes.goneChoice` | a choice that no longer exists |

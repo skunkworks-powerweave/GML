@@ -1,0 +1,504 @@
+"use client";
+
+// The activity player (spec 174, WP 2.1; plan D5, G1): one part at a time, Back
+// and Next, "Save and leave", and on the last step the check view with Submit,
+// or "Mark as done". Saving is saver.ts. With both `editAnswers` and
+// `editNotes` off it is the same activity, read only, and writes nothing (the
+// administrator's preview too). Nothing here scores or compares anyone, and
+// content is only ever text.
+//
+// The server decides everything again on every write: this only offers what it
+// will accept and shows its answer.
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { checkAnswers, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block, type Question } from "@gml/shared/workbook";
+import { finishAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
+import { contentText, TYPED } from "./content";
+import { newId } from "./saver";
+import { conflictBox, leftBox, stateLine, troubleBox, useSaver } from "./saving";
+
+export type PlayerMediaLine = { available: boolean; attribution: string | null; withdrawnOn?: string };
+
+export type PlayerProps = {
+  userId: string;
+  activityId: string;
+  enrolmentId: string;
+  versionId: string;
+  definition: Activity;
+  locale: string;
+  editAnswers: boolean;
+  editNotes: boolean;
+  policy: string;
+  /** Submitting will be refused until her consent form is on file. */
+  consentMissing: boolean;
+  initial: { answers: Answers; parts: string[]; part?: string; attempt: number; revision: number };
+  notes: { block: string; id: string; body: string; revision: number }[];
+  /** By media id. An id not here is treated as not available. */
+  media: Record<string, PlayerMediaLine>;
+  backHref: string;
+};
+
+const CHECK = "check";
+const isQuestion = (b: Block): b is Question => b.type === "choice" || b.type === "longText";
+const BUTTON = { minHeight: 44 } as const;
+const HINT = { margin: 0, fontSize: 13, color: "var(--ink-3)" } as const;
+const TICK = { display: "flex", gap: 10, alignItems: "center", minHeight: 44, padding: "6px 10px", border: "1px solid var(--line-2)", borderRadius: 6 } as const;
+const FIELD = { display: "grid", gap: 8 } as const;
+
+export function Player(props: PlayerProps) {
+  const { userId, activityId, enrolmentId, versionId, definition, locale, editAnswers, editNotes, policy, initial, media } = props;
+  const t = useTranslations("workbook.client");
+  const router = useRouter();
+  const { plain, say } = contentText(locale, definition.reviewed);
+  const blocks = definition.parts.flatMap((p) => p.blocks);
+  /** Answers can be typed: a confirm activity has nowhere to put one. */
+  const answering = editAnswers && policy !== "confirm";
+
+  const saver = useSaver(() => {
+    const fields = blocks.filter(isQuestion);
+    const boxes = blocks.filter((b) => b.type === "note").map((b) => b.id);
+    return {
+      userId,
+      activityId,
+      enrolmentId,
+      versionId,
+      ...initial,
+      fields: fields.map((b) => b.id),
+      notes: boxes.map((block) => ({ block, body: "", revision: 0, ...props.notes.find((n) => n.block === block) })),
+      max: Object.fromEntries(fields.flatMap((b) => (b.type === "longText" && b.max ? [[b.id, b.max]] : []))),
+      locked: [...(answering ? [] : fields.map((b) => b.id)), ...(editNotes ? [] : boxes)],
+    };
+  });
+
+  const shown = visibleParts(definition, saver.values);
+  const shownBlocks = shown.flatMap((p) => p.blocks);
+  const lastAsks = shown.at(-1)?.blocks.some(isQuestion);
+  // The check view is on the last part when that part asks nothing, else a step after it.
+  const steps = [...shown.map((p) => p.part.id), ...(answering && lastAsks ? [CHECK] : [])];
+  const [at, setAt] = useState(() => (initial.part && steps.includes(initial.part) ? initial.part : steps[0]));
+  const index = Math.max(0, steps.indexOf(at!));
+  const current = shown[index];
+  const last = index === steps.length - 1;
+  const onCheck = answering && last;
+
+  /** What to focus once the next screen is drawn: "title", "errors" or a question. */
+  const [want, setWant] = useState<{ target: string } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const errors = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!want) return;
+    if (want.target === "title") heading.current?.focus();
+    else if (want.target === "errors") errors.current?.focus();
+    else globalThis.document?.getElementById(`wb-${want.target}`)?.focus();
+  }, [want]);
+  const focusOn = (target: string) => setWant({ target });
+
+  const [open, setOpen] = useState<string[]>([]);
+  const [problems, setProblems] = useState<AnswerProblem[]>([]);
+  const [unfinished, setUnfinished] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  /** One key for one attempt: kept while the request is repeated without an answer, never carried to a new attempt. */
+  const submitKey = useRef<{ key: string; attempt: number } | null>(null);
+
+  const go = (step: string, target = "title") => {
+    setAt(step);
+    setNotice(null);
+    if (editAnswers && step !== CHECK) saver.at(step);
+    if (editAnswers || editNotes) void saver.flush();
+    focusOn(target);
+  };
+  const next = () => {
+    if (editAnswers && current) saver.pass(current.part.id);
+    go(steps[index + 1]!);
+  };
+  const leave = async () => {
+    if ((await saver.flush()) || !saver.unsent().length) router.push(props.backHref);
+  };
+
+  const whereIs = (block: string) => shown.find((p) => p.blocks.some((b) => b.id === block))?.part.id ?? steps[0]!;
+  const labelOf = (block: string) => {
+    const b = blocks.find((x) => x.id === block);
+    return b && "label" in b ? plain(b.label) : "";
+  };
+  const words = (block: string, v: string | string[] | undefined) => {
+    const b = blocks.find((x) => x.id === block);
+    if (!Array.isArray(v)) return v ?? "";
+    return v.map((id) => (b?.type === "choice" ? b.options.find((o) => o.id === id) : undefined)).map((o, i) => (o ? plain(o.label) : v[i])).join(", ");
+  };
+
+  /** One request at a time: a second press does nothing. */
+  const send = async (work: () => Promise<boolean>) => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setNotice(null);
+    let gone = false;
+    try {
+      gone = await work();
+    } catch {
+      setNotice("notSent");
+    }
+    if (gone) return router.refresh(); // the buttons stay off until the new page is there
+    sending.current = false;
+    setBusy(false);
+  };
+  const refusal = (error: string) =>
+    setNotice(({ signed_out: "signedOut", closed: "closed", enrolment_closed: "closed", no_consent: "consent", already_submitted: "alreadySubmitted", version_unknown: "versionChanged", not_found: "gone" } as Record<string, string>)[error] ?? "notSent");
+
+  const submit = () => {
+    if (sending.current) return;
+    const check = checkAnswers(definition, saver.answers(), "submit");
+    setProblems(check.ok ? [] : check.problems);
+    if (!check.ok) return focusOn("errors");
+    void send(async () => {
+      if (!(await saver.flush())) {
+        setNotice(saver.conflicts.size ? "conflict" : "notSent");
+        return false;
+      }
+      if (submitKey.current?.attempt !== saver.attempt) submitKey.current = { key: newId(), attempt: saver.attempt };
+      const r = await submitAction({ activityId, enrolmentId, submitKey: submitKey.current.key, versionId, attempt: saver.attempt, baseRevision: saver.revision });
+      submitKey.current = null;
+      if (r.ok) return true;
+      if (r.error === "revision_conflict" || r.error === "not_a_draft") {
+        // Changed or moved on elsewhere: load it again, and she presses Submit again.
+        await saver.sync();
+        setNotice("changedElsewhere");
+        router.refresh();
+      } else if ("problems" in r && r.problems) {
+        setProblems(r.problems);
+        focusOn("errors");
+      } else refusal(r.error);
+      return false;
+    });
+  };
+
+  const finish = () => {
+    const passed = [...saver.passed, shown.at(-1)!.part.id];
+    const left = partsProgress(definition, {}, passed).parts.filter((p) => !p.finished);
+    setUnfinished(left.map((p) => p.id));
+    if (left.length) return focusOn("errors");
+    void send(async () => {
+      await saver.flush();
+      const r = await finishAction({ activityId, versionId, enrolmentId });
+      if (!r.ok) refusal(r.error);
+      return r.ok;
+    });
+  };
+
+  const unavailable = (id = "") => (
+    <p style={{ margin: 0 }}>{media[id]?.withdrawnOn ? t("withdrawn", { date: media[id].withdrawnOn }) : t("unavailable")}</p>
+  );
+
+  const block = (b: Block) => {
+    switch (b.type) {
+      case "text":
+        return (
+          <p key={b.id} style={TYPED}>
+            {say(b.body)}
+          </p>
+        );
+      case "reading":
+        return (
+          <article key={b.id} style={FIELD}>
+            <h3 style={{ margin: 0, fontSize: 16 }}>{say(b.title)}</h3>
+            {!b.sections.length || (b.mediaId && !media[b.mediaId]?.available)
+              ? unavailable(b.mediaId)
+              : b.sections.map((s, i) => (
+                  <div key={i} style={FIELD}>
+                    {s.heading ? <h4 style={{ margin: 0, fontSize: 14 }}>{say(s.heading)}</h4> : null}
+                    {s.paragraphs.map((p, j) => (
+                      <p key={j} style={TYPED}>
+                        {say(p)}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+            {b.mediaId && media[b.mediaId]?.attribution ? <p style={HINT}>{media[b.mediaId]!.attribution}</p> : null}
+          </article>
+        );
+      case "video":
+        // The player itself is WP 2.2's WorkbookVideo; until it is here, the title and why.
+        return (
+          <div key={b.id} className="card" data-video={b.mediaId} style={{ padding: 12, ...FIELD }}>
+            <h3 style={{ margin: 0, fontSize: 16 }}>{say(b.title)}</h3>
+            {media[b.mediaId]?.available ? <p style={{ margin: 0 }}>{t("videoSoon")}</p> : unavailable(b.mediaId)}
+            {media[b.mediaId]?.attribution ? <p style={HINT}>{media[b.mediaId]!.attribution}</p> : null}
+          </div>
+        );
+      case "cards":
+        return (
+          <ul key={b.id} style={{ listStyle: "none", margin: 0, padding: 0, ...FIELD }}>
+            {b.cards.map((c) => {
+              const id = `wb-${b.id}-${c.id}`;
+              const shows = open.includes(id);
+              return (
+                <li key={c.id} className="card" style={{ padding: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    aria-expanded={shows}
+                    aria-controls={id}
+                    style={{ ...BUTTON, width: "100%", justifyContent: "space-between", textAlign: "start" }}
+                    onClick={() => setOpen((o) => (shows ? o.filter((x) => x !== id) : [...o, id]))}
+                  >
+                    <span>{say(c.title)}</span>
+                    <span aria-hidden="true">{shows ? "−" : "+"}</span>
+                  </button>
+                  <div id={id} hidden={!shows}>
+                    {shows ? (
+                      <dl style={{ margin: 0, padding: "4px 12px 10px", ...FIELD }}>
+                        {c.body.map((row, i) => (
+                          <div key={i}>
+                            <dt style={{ fontWeight: 600, fontSize: 13 }}>{say(row.label)}</dt>
+                            <dd style={{ ...TYPED, fontSize: 14 }}>{say(row.text)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        );
+      case "acknowledge":
+        return (
+          <label key={b.id} style={TICK}>
+            <input
+              id={`wb-${b.id}`}
+              type="checkbox"
+              checked={saver.has(b.id)}
+              disabled={!editAnswers || saver.has(b.id)}
+              onChange={() => saver.pass(b.id)}
+              style={{ width: 20, height: 20, flex: "none" }}
+            />
+            <span>{say(b.label)}</span>
+          </label>
+        );
+      case "choice": {
+        const chosen = (saver.values[b.id] ?? []) as string[];
+        const full = b.multiple && b.max !== undefined && chosen.length >= b.max;
+        return (
+          <fieldset key={b.id} id={`wb-${b.id}`} tabIndex={-1} style={{ border: 0, padding: 0, margin: 0, ...FIELD }}>
+            <legend style={{ padding: 0, fontWeight: 600 }}>
+              {say(b.label)}
+              {b.required ? <span style={HINT}> ({t("required")})</span> : null}
+            </legend>
+            {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
+            {answering ? (
+              <>
+                <p style={HINT}>{!b.multiple ? t("chooseOne") : b.max ? t("chooseUpTo", { max: b.max }) : t("chooseMany")}</p>
+                <p style={HINT}>{t("shared")}</p>
+                {b.options.map((o) => {
+                  const on = chosen.includes(o.id);
+                  return (
+                    <label key={o.id} style={{ ...TICK, background: on ? "var(--card-hi)" : undefined }}>
+                      <input
+                        type={b.multiple ? "checkbox" : "radio"}
+                        name={`wb-${b.id}`}
+                        value={o.id}
+                        checked={on}
+                        disabled={full && !on}
+                        onChange={() => saver.change(b.id, !b.multiple ? [o.id] : on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])}
+                        style={{ width: 20, height: 20, flex: "none" }}
+                      />
+                      <span>{say(o.label)}</span>
+                    </label>
+                  );
+                })}
+              </>
+            ) : (
+              <p style={TYPED}>{words(b.id, chosen) || t("notAnswered")}</p>
+            )}
+            {conflictBox(t, saver, b.id, (v) => words(b.id, v))}
+          </fieldset>
+        );
+      }
+      case "longText":
+      case "note": {
+        const value = (saver.values[b.id] ?? "") as string;
+        const mine = b.type === "note";
+        const editable = mine ? editNotes : answering;
+        const max = (b.type === "longText" && b.max) || MAX_ANSWER_CHARS;
+        const long = saver.tooLong(b.id);
+        return (
+          <div key={b.id} style={FIELD} data-private={mine || undefined}>
+            <label htmlFor={`wb-${b.id}`} style={{ fontWeight: 600 }}>
+              {say(b.label)}
+              {b.type === "longText" && b.required ? <span style={HINT}> ({t("required")})</span> : null}
+            </label>
+            {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
+            <p id={`wb-${b.id}-who`} style={HINT}>
+              {mine ? t("private") : editable ? t("shared") : null}
+            </p>
+            {editable ? (
+              <textarea
+                id={`wb-${b.id}`}
+                className="text"
+                rows={mine ? 4 : 6}
+                value={value}
+                onChange={(e) => saver.change(b.id, e.target.value)}
+                aria-describedby={`wb-${b.id}-who`}
+                aria-invalid={long || saver.problems.includes(b.id) || undefined}
+                style={{ width: "100%" }}
+              />
+            ) : (
+              <p id={`wb-${b.id}`} style={TYPED}>
+                {value || t("notAnswered")}
+              </p>
+            )}
+            {editable && !mine ? <p style={HINT}>{t("counter", { count: Array.from(value).length, max })}</p> : null}
+            {long ? (
+              <p role="alert" style={{ margin: 0, color: "var(--rust)" }}>
+                {t("tooLong")}
+              </p>
+            ) : null}
+            {conflictBox(t, saver, b.id, (v) => words(b.id, v))}
+          </div>
+        );
+      }
+    }
+  };
+
+  const errorBox = (title: string, rows: { key: string; text: string; step: string; target?: string }[]) => (
+    <div ref={errors} role="alert" tabIndex={-1} className="card card-hi" style={{ padding: 12, ...FIELD, justifyItems: "start" }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>{title}</p>
+      {rows.map((r) => (
+        <button key={r.key} type="button" className="btn" style={{ ...BUTTON, textAlign: "start" }} onClick={() => go(r.step, r.target)}>
+          {r.text}
+        </button>
+      ))}
+    </div>
+  );
+
+  const problemBox = (list: { block: string; code?: string }[]) =>
+    errorBox(
+      t("problems"),
+      list.map((p) =>
+        p.block
+          ? { key: p.block, text: t(p.code === "required" ? "problemRequired" : "problemOther", { question: labelOf(p.block) }), step: whereIs(p.block), target: p.block }
+          : { key: "empty", text: t("problemEmpty"), step: steps[0]! },
+      ),
+    );
+
+  const checkView = () => {
+    const questions = shownBlocks.filter(isQuestion);
+    const hidden = blocks.filter(isQuestion).filter((q) => !shownBlocks.includes(q) && (saver.values[q.id]?.length ?? 0) > 0);
+    return (
+      <section data-check className="card" style={{ padding: 14, ...FIELD }}>
+        {current ? <h3 style={{ margin: 0, fontSize: 16 }}>{t("checkTitle")}</h3> : null}
+        <dl style={{ margin: 0, ...FIELD }}>
+          {questions.map((q) => {
+            const answer = words(q.id, saver.values[q.id]);
+            return (
+              <div key={q.id}>
+                <dt style={{ fontWeight: 600 }}>{say(q.label)}</dt>
+                <dd style={{ ...TYPED, margin: 0 }}>
+                  {answer.trim() ? (
+                    answer
+                  ) : (
+                    <>
+                      {t("notAnswered")}{" "}
+                      <button type="button" className="btn" style={BUTTON} onClick={() => go(whereIs(q.id), q.id)}>
+                        {t("answerIt", { question: plain(q.label) })}
+                      </button>
+                    </>
+                  )}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+        {hidden.length ? (
+          <div style={FIELD}>
+            <p style={{ margin: 0 }}>{t("hidden")}</p>
+            {hidden.map((q) => (
+              <p key={q.id} style={TYPED}>
+                <strong>{plain(q.label)}: </strong>
+                {words(q.id, saver.values[q.id])}
+              </p>
+            ))}
+          </div>
+        ) : null}
+        <p style={{ margin: 0 }}>{t(policy === "approve" ? "readersReview" : "readers")}</p>
+        <p style={{ margin: 0 }}>{t("readersShare")}</p>
+        {props.consentMissing ? (
+          <div style={{ ...FIELD, justifyItems: "start" }}>
+            <p style={{ margin: 0 }}>{t("consent")}</p>
+            <a href="/programmes/consent" className="btn" style={BUTTON}>
+              {t("consentLink")}
+            </a>
+          </div>
+        ) : null}
+        <p style={HINT}>{t("submitHelp")}</p>
+        {problems.length ? problemBox(problems) : null}
+        <button type="button" className="btn btn-primary" style={{ ...BUTTON, justifySelf: "start" }} disabled={busy} onClick={submit}>
+          {busy ? t("submitting") : t("submit")}
+        </button>
+      </section>
+    );
+  };
+
+  return (
+    <div data-player style={{ display: "grid", gap: 14, minWidth: 0 }}>
+      <p data-part style={HINT}>
+        {t("partOf", { current: index + 1, total: steps.length })}
+      </p>
+      <h2 ref={heading} tabIndex={-1} style={{ margin: 0, fontFamily: "var(--serif)", fontSize: 22 }}>
+        {current ? say(current.part.title) : t("checkTitle")}
+      </h2>
+      {saver.problems.length ? problemBox(saver.problems.map((block) => ({ block }))) : null}
+      {leftBox(t, saver, labelOf, words)}
+      {current?.blocks.map(block)}
+      {onCheck ? checkView() : null}
+      {unfinished.length
+        ? errorBox(
+            t("unfinished"),
+            unfinished.map((id) => ({ key: id, text: plain(shown.find((p) => p.part.id === id)!.part.title), step: id })),
+          )
+        : null}
+      {notice ? (
+        <p role="alert" style={{ margin: 0, color: "var(--rust)" }}>
+          {t(notice)}
+        </p>
+      ) : null}
+      {editAnswers || editNotes ? (
+        <>
+          {troubleBox(t, saver, labelOf, words)}
+          {stateLine(t, saver)}
+        </>
+      ) : null}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {index > 0 ? (
+          <button type="button" className="btn" style={BUTTON} onClick={() => go(steps[index - 1]!)}>
+            {t("back")}
+          </button>
+        ) : null}
+        {!last ? (
+          <button type="button" className="btn btn-primary" style={BUTTON} onClick={next}>
+            {t("next")}
+          </button>
+        ) : null}
+        {last && editAnswers && policy === "confirm" ? (
+          <button type="button" className="btn btn-primary" style={BUTTON} disabled={busy} onClick={finish}>
+            {t("markDone")}
+          </button>
+        ) : null}
+        {editAnswers || editNotes ? (
+          <button type="button" className="btn btn-ghost" style={BUTTON} onClick={() => void leave()}>
+            {t("leave")}
+          </button>
+        ) : (
+          <Link href={props.backHref} className="btn btn-ghost" style={BUTTON}>
+            {t("backLink")}
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -120,6 +120,9 @@ const CRUMB_KEY: Record<string, string> = {
   profile: "profile",
   // a participant's own tasks and attempts (spec 172, AS-11)
   assignments: "assignments",
+  // her ASCEND workbook (spec 174)
+  learn: "learn",
+  notes: "notes",
   observe: "observe",
   teaching: "teaching",
   classes: "classes",
@@ -212,6 +215,11 @@ export const ROUTABLE: readonly string[] = [
   // Her tasks and one attempt at a task (spec 172, AS-11).
   "/programmes/assignments",
   "/programmes/assignments/[submissionId]",
+  // Her workbook activities and private notes (spec 174).
+  "/programmes/learn",
+  "/programmes/learn/[module]",
+  "/programmes/learn/[module]/[activity]",
+  "/programmes/notes",
   "/dashboard",
   "/forms",
   "/forms/[slug]",

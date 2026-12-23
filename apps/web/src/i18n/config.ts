@@ -42,6 +42,7 @@ import enApprovals from "./locales/en/approvals.json";
 import enTraining from "./locales/en/training.json";
 import enProgrammes from "./locales/en/programmes.json";
 import enMel from "./locales/en/mel.json";
+import enWorkbook from "./locales/en/workbook.json";
 import hiHome from "./locales/hi/home.json";
 import hiObservation from "./locales/hi/observation.json";
 import hiMentorship from "./locales/hi/mentorship.json";
@@ -57,6 +58,7 @@ import hiApprovals from "./locales/hi/approvals.json";
 import hiTraining from "./locales/hi/training.json";
 import hiProgrammes from "./locales/hi/programmes.json";
 import hiMel from "./locales/hi/mel.json";
+import hiWorkbook from "./locales/hi/workbook.json";
 import boHome from "./locales/bo/home.json";
 import boObservation from "./locales/bo/observation.json";
 import boMentorship from "./locales/bo/mentorship.json";
@@ -72,6 +74,7 @@ import boApprovals from "./locales/bo/approvals.json";
 import boTraining from "./locales/bo/training.json";
 import boProgrammes from "./locales/bo/programmes.json";
 import boMel from "./locales/bo/mel.json";
+import boWorkbook from "./locales/bo/workbook.json";
 
 export const SUPPORTED_LOCALES = ["en", "hi", "bo"] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -113,12 +116,12 @@ type MessageNamespace = Record<string, MessageValue>;
 type MessageBundle = Record<string, MessageNamespace>;
 
 /** The page namespaces, per locale; see the imports above. */
-export const PAGE_NAMESPACES = ["home","observation","mentorship","rtt","repo","admin","adminData","video","help","teaching","grading","approvals","training","programmes","mel"] as const;
+export const PAGE_NAMESPACES = ["home","observation","mentorship","rtt","repo","admin","adminData","video","help","teaching","grading","approvals","training","programmes","mel","workbook"] as const;
 
 const PAGE_MESSAGES: Record<Locale, MessageBundle> = {
-  en: { home: enHome, observation: enObservation, mentorship: enMentorship, rtt: enRtt, repo: enRepo, admin: enAdmin, adminData: enAdminData, video: enVideo, help: enHelp, teaching: enTeaching, grading: enGrading, approvals: enApprovals, training: enTraining, programmes: enProgrammes, mel: enMel } as MessageBundle,
-  hi: { home: hiHome, observation: hiObservation, mentorship: hiMentorship, rtt: hiRtt, repo: hiRepo, admin: hiAdmin, adminData: hiAdminData, video: hiVideo, help: hiHelp, teaching: hiTeaching, grading: hiGrading, approvals: hiApprovals, training: hiTraining, programmes: hiProgrammes, mel: hiMel } as MessageBundle,
-  bo: { home: boHome, observation: boObservation, mentorship: boMentorship, rtt: boRtt, repo: boRepo, admin: boAdmin, adminData: boAdminData, video: boVideo, help: boHelp, teaching: boTeaching, grading: boGrading, approvals: boApprovals, training: boTraining, programmes: boProgrammes, mel: boMel } as MessageBundle,
+  en: { home: enHome, observation: enObservation, mentorship: enMentorship, rtt: enRtt, repo: enRepo, admin: enAdmin, adminData: enAdminData, video: enVideo, help: enHelp, teaching: enTeaching, grading: enGrading, approvals: enApprovals, training: enTraining, programmes: enProgrammes, mel: enMel, workbook: enWorkbook } as MessageBundle,
+  hi: { home: hiHome, observation: hiObservation, mentorship: hiMentorship, rtt: hiRtt, repo: hiRepo, admin: hiAdmin, adminData: hiAdminData, video: hiVideo, help: hiHelp, teaching: hiTeaching, grading: hiGrading, approvals: hiApprovals, training: hiTraining, programmes: hiProgrammes, mel: hiMel, workbook: hiWorkbook } as MessageBundle,
+  bo: { home: boHome, observation: boObservation, mentorship: boMentorship, rtt: boRtt, repo: boRepo, admin: boAdmin, adminData: boAdminData, video: boVideo, help: boHelp, teaching: boTeaching, grading: boGrading, approvals: boApprovals, training: boTraining, programmes: boProgrammes, mel: boMel, workbook: boWorkbook } as MessageBundle,
 };
 
 const MESSAGES: Record<Locale, MessageBundle> = {
