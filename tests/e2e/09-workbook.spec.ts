@@ -442,13 +442,14 @@ test("every workbook page: accessibility rules, width, texts and tour targets, i
         [done, ["/programmes/learn", own.split("/").slice(0, -1).join("/"), own, "/programmes/notes"]],
         [admin, ["/admin/programmes/workbook", edit!, `/admin/programmes/workbook/media${media}`, "/admin/programmes/workbook/progress"]],
       ] as const) {
-        expect((await p.request.put("/api/user-prefs", { data: { uiLanguage: lang } })).status()).toBe(200);
+        // The other page was busy for longer than the server keeps an idle connection: only a reset is tried again.
+        expect((await p.request.put("/api/user-prefs", { data: { uiLanguage: lang }, maxRetries: 2 })).status()).toBe(200);
         for (const path of paths) {
           await look(p, path, `${path.replace(/[0-9a-f-]{36}/g, "id")} ${lang} ${width}`);
           await expect(p.locator(`[lang="${lang}"]`).first()).toBeAttached();
           if (width === 360 || lang === "en") await shot(p, `page-${path.split("?")[0]!.split("/").slice(-2).join("-").replace(/[0-9a-f-]{36}/g, "id")}-${lang}-${width}`);
         }
-        await p.request.put("/api/user-prefs", { data: { uiLanguage: "en" } });
+        await p.request.put("/api/user-prefs", { data: { uiLanguage: "en" }, maxRetries: 2 });
       }
     }
     await done.context().close();
