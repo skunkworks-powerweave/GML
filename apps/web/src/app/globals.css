@@ -137,6 +137,9 @@
 
 * { box-sizing: border-box; }
 html, body, #__next { height: 100%; }
+/* What takes the focus, or is jumped to, stops clear of the sticky header and of the phone's tab bar and help button
+   (WCAG 2.4.11). */
+html { scroll-padding: 72px 0 136px; }
 body {
   margin: 0;
   font-family: var(--sans);
