@@ -57,7 +57,7 @@ import {
 } from "@gml/db/queue";
 import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneSyncMutations } from "@gml/db/scripts/retention";
 import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
-import { repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
+import { makeOfflineCopy, queueOfflineCopies, repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
 import type { WhatsAppFetchPayload, WhatsAppReplyPayload } from "@gml/shared/whatsapp/fetch-job";
@@ -131,6 +131,10 @@ async function handle(job: ClaimedJob): Promise<void> {
         finalAttempt: job.attempts >= job.maxAttempts,
         signal: stopping.signal,
       });
+      break;
+    // The one MP4 a phone keeps, on the transcode queue: one ffmpeg at a time.
+    case "offline_copy":
+      await makeOfflineCopy(job.payload as { mediaId: string }, { signal: stopping.signal });
       break;
     // A WhatsApp video the webhook accepted and recorded; see
     // whatsapp-fetch.ts. It throws on failure so runJob() records it for a
@@ -391,6 +395,13 @@ async function housekeeping(): Promise<void> {
       }
     } catch (err) {
       log.error("stranded transcode repair failed", { err: String(err) });
+    }
+    // Videos that may now be kept on a phone. Its own try, for the same reason.
+    try {
+      const queued = await queueOfflineCopies();
+      if (queued > 0) log.info("queued copies for phones", { count: queued });
+    } catch (err) {
+      log.error("could not queue copies for phones", { err: boundedError(String(err), 500) });
     }
     const pruned = await pruneFinished(db);
     if (pruned > 0) log.info("pruned finished jobs", { count: pruned });

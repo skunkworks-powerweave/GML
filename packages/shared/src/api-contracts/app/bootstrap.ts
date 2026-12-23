@@ -24,6 +24,11 @@ const work = z
     resume: z.object({ part: z.string().optional(), video: z.record(z.number()).optional(), practice: z.record(z.record(z.string())).optional() }).strict(),
     startedAt: iso.nullable(),
     doneAt: iso.nullable(),
+    /**
+     * Her files on that attempt, added on the website: names for the check page, ids for `submit`. None for work sent
+     * back: the next attempt starts without them.
+     */
+    files: z.array(z.object({ id: uuid, name: z.string().nullable(), type: z.string(), size: z.number().int().nullable() }).strict()),
   })
   .strict();
 

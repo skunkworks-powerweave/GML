@@ -2,14 +2,15 @@
 // in lib/workbook/access.ts; here it is only gathered the way a phone keeps it.
 
 import "server-only";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@gml/db";
-import { cohorts, learningMedia, programmeEnrolments, programmes, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
+import { assignmentSubmissionFiles, cohorts, files, learningMedia, programmeEnrolments, programmes, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
 import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
 import { appError } from "@/lib/api-guards";
 import { appOfflineDays } from "@/lib/env";
 import { modeOf, myEnrolmentIds, participantWork, type Mode } from "@/lib/workbook/access";
 import { sha256 } from "@/lib/workbook/curriculum";
+import { attemptFiles, type Upload } from "@/lib/workbook/files";
 import { myNotes } from "@/lib/workbook/notes";
 import { workbookHome } from "@/lib/workbook/state";
 import type { Db } from "@/lib/visibility";
@@ -74,6 +75,18 @@ export async function versionFacts(tx: Db, versionIds: string[]) {
   );
 }
 
+/**
+ * The files a phone may fetch of these videos (made by the worker, plan F11):
+ * the record still says it may be kept, and the file's own row still says it is
+ * there. Both are looked at every time.
+ */
+export const offlineCopies = (tx: Db, mediaIds: string[]) =>
+  tx
+    .select({ id: learningMedia.id, key: files.objectKey, bytes: files.sizeBytes, sha256: files.checksumSha256 })
+    .from(learningMedia)
+    .innerJoin(files, and(eq(files.id, learningMedia.offlineFileId), eq(files.kind, "video_offline"), eq(files.status, "stored"), isNull(files.deletedAt)))
+    .where(and(inArray(learningMedia.id, mediaIds), eq(learningMedia.rightsStatus, "approved"), eq(learningMedia.offlineAllowed, true)));
+
 // ── what bootstrap and the sync both say ────────────────────────────────────
 
 const DAY_MS = 86_400_000;
@@ -85,7 +98,22 @@ type Module = NonNullable<BootstrapResponse["enrolments"][number]["workbook"]>["
 type Activity = Module["activities"][number];
 type Shown = Awaited<ReturnType<typeof shownWork>>[number];
 
-function workOf({ work: { attempts, progress } }: Shown): Activity["work"] {
+/** The files of her latest attempts, by attempt. Work sent back keeps its own; the next attempt starts without. */
+async function uploadsOf(tx: Db, shown: Shown[]) {
+  const latest = shown.flatMap(({ work }) => {
+    const last = work.attempts.at(-1);
+    return last && last.status !== "changes_requested" ? [last.id] : [];
+  });
+  // Most attempts have none: one question says which have.
+  const some = latest.length
+    ? await tx.selectDistinct({ id: assignmentSubmissionFiles.submissionId }).from(assignmentSubmissionFiles).where(inArray(assignmentSubmissionFiles.submissionId, latest))
+    : [];
+  const uploads = new Map<string, Upload[]>();
+  for (const { id } of some) uploads.set(id, await attemptFiles(tx, id));
+  return uploads;
+}
+
+function workOf({ work: { attempts, progress } }: Shown, uploads: Map<string, Upload[]>): Activity["work"] {
   const latest = attempts.at(-1);
   return {
     attempt: latest?.attempt ?? 0,
@@ -99,6 +127,7 @@ function workOf({ work: { attempts, progress } }: Shown): Activity["work"] {
     resume: (progress?.resume ?? {}) as NonNullable<Activity["work"]>["resume"],
     startedAt: iso(progress?.startedAt),
     doneAt: iso(progress?.doneAt),
+    files: (latest && uploads.get(latest.id)) ?? [],
   };
 }
 
@@ -114,6 +143,7 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
   const home = await workbookHome(tx, userId);
   const shown = await shownWork(tx, userId);
   const facts = await versionFacts(tx, shown.map((s) => s.work.versionId));
+  const uploads = await uploadsOf(tx, shown);
 
   const activityOf = (enrolmentId: string, a: (typeof home)["enrolments"][number]["modules"][number]["activities"][number]): Activity => {
     const { activityId, versionId, title, reviewed, ...rest } = a;
@@ -130,12 +160,13 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
       mode: mine?.mode ?? null,
       // Not open yet: its title and its day only, as on the website.
       version: mine && version ? { id: versionId, hash: version.hash(mine.mode), media: version.media.map((m) => m.id) } : null,
-      work: mine ? workOf(mine) : null,
+      work: mine ? workOf(mine, uploads) : null,
     };
   };
 
   const readable = new Set(shown.filter((s) => s.mode !== "own").map((s) => s.work.versionId));
   const media = new Map([...facts].flatMap(([versionId, v]) => (readable.has(versionId) ? v.media.map((m) => [m.id, m] as const) : [])));
+  const copies = new Map((await offlineCopies(tx, [...media.keys()])).map((c) => [c.id, { bytes: c.bytes!, sha256: c.sha256! }]));
 
   return {
     enrolments: enrolments.map((e) => {
@@ -152,8 +183,7 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
           : null,
       };
     }),
-    // `download` is filled by WP 3.4, which makes the file.
-    media: [...media.values()].map((m) => ({ id: m.id, kind: m.kind, offlineAllowed: m.offlineAllowed, download: null })),
+    media: [...media.values()].map((m) => ({ id: m.id, kind: m.kind, offlineAllowed: m.offlineAllowed, download: copies.get(m.id) ?? null })),
   };
 }
 

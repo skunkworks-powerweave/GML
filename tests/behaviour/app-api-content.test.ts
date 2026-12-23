@@ -5,6 +5,7 @@
 import { appProvider, closeAppDb, consoleOf, phone, webRequire, type AppProvider } from "./_app-api.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { needsDatabase } from "./_harness.js";
 import { answersOf, ASCEND, daysFromNow, definition, workbookWorld, type Person } from "./_workbook-world.js";
@@ -69,7 +70,7 @@ test("bootstrap: who she is, her work with its revisions, her notes, sessions an
   assert.deepEqual([a.mode, a.state, a.required, a.donePolicy, a.dueOn, a.version?.id, a.version?.media], ["work", "ready", true, "submit", "2030-01-31", w.version, [clip.id]]);
   assert.deepEqual({ ...a.work, startedAt: null }, {
     attempt: 1, status: "draft", revision: 3, answers: answersOf("My answer"), submittedAt: null, feedback: null,
-    progressRevision: 2, parts: ["start"], resume: { part: "think", video: { [clip.id]: 12.5 } }, startedAt: null, doneAt: null,
+    progressRevision: 2, parts: ["start"], resume: { part: "think", video: { [clip.id]: 12.5 } }, startedAt: null, doneAt: null, files: [],
   });
   const waiting = activityOf(b, approve.activity)!;
   assert.deepEqual([waiting.state, waiting.work!.status, waiting.work!.revision, waiting.work!.answers.why], ["waiting", "submitted", 0, "Sent answer"]);
@@ -326,4 +327,38 @@ test("an activity that cannot be read is a 503, bootstrap leaves it out, and the
   assert.equal(status, 503);
   assert.match(said, /\[app-api\] versions/);
   assert.ok(!said.includes("PRIVATE"));
+});
+
+test("the files on her draft come with the activity: hers, not a removed one, none once sent back", { skip }, async () => {
+  const activity = await x.activity("approve");
+  const withUpload = definition();
+  withUpload.parts[1]!.blocks.push({ id: "photo", type: "upload", label: { en: "Invented photo" } } as never);
+  const version = await x.version(activity, { definition: withUpload });
+  const w = { activity, version, cohort: x.cohort, policy: "approve" as const, ...(await x.release(activity, version, "approve")) };
+  const [me, she] = [await x.person("filer"), await x.person("filer-next")];
+  const attach = async (submission: string, name: string, more: Record<string, unknown> = {}) => {
+    const id = await x.f.row("files", { bucket: "documents", object_key: `test/${x.t}/${++n}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored", original_filename: name, size_bytes: 12, ...more });
+    await pg.query("INSERT INTO assignment_submission_files (submission_id, file_id) VALUES ($1, $2)", [submission, id]);
+    return { id, name, type: "application/pdf", size: 12 };
+  };
+  await x.start(me, w);
+  await x.start(she, w);
+  const mine = await x.draft(me, w);
+  const first = await attach(mine, "invented first.pdf");
+  await attach(mine, "invented removed.pdf", { deleted_at: daysFromNow(0) });
+  const second = await attach(mine, "invented second.pdf");
+  await attach(await x.draft(she, w), "NEIGHBOUR.pdf");
+
+  const token = await tokenOf(me);
+  const files = async () => activityOf(await boot(token), activity)!.work!.files;
+  const read = await phone.bootstrap(token);
+  assert.deepEqual(activityOf(read.body, activity)!.work!.files, [first, second]);
+  assert.ok(!read.raw.includes("NEIGHBOUR"));
+  const synced = await phone.sync(token, { deviceId: randomUUID(), sentAt: new Date().toISOString(), cursor: null, changes: [] });
+  assert.deepEqual(synced.body.activities.find((a) => a.id === activity)!.work!.files, [first, second], "the sync says the same");
+
+  await x.submit(me, mine);
+  assert.deepEqual(await files(), [first, second], "sent: still hers to see");
+  await pg.query("UPDATE assignment_submissions SET status = 'changes_requested', decided_at = now() WHERE id = $1", [mine]);
+  assert.deepEqual(await files(), [], "the next attempt starts without them");
 });

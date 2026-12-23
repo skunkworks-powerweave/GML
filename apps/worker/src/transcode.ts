@@ -41,19 +41,20 @@
 //    unreachable.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { db } from "@gml/db";
-import { boundedError, PermanentJobError, type QueueTx, type ReapedJob } from "@gml/db/queue";
-import { files, transcodeJobs, videoSubmissions } from "@gml/db/schema";
+import { boundedError, enqueue, PermanentJobError, type QueueTx, type ReapedJob } from "@gml/db/queue";
+import { files, learningMedia, transcodeJobs, videoSubmissions } from "@gml/db/schema";
 import { BUCKETS, hlsPrefix, hlsMasterPlaylistKey, posterKey } from "@gml/shared/storage/buckets";
-import { putObject, getObjectStream } from "@gml/shared/storage/client";
+import { putObject, getObjectStream, removeObjects } from "@gml/shared/storage/client";
 import {
   commandFailure,
   commandTimedOut,
@@ -61,6 +62,7 @@ import {
   hlsEncodeArgs,
   ladderFor,
   missingAudioMap,
+  offlineEncodeArgs,
   parseProbe,
   posterArgs,
   probeArgs,
@@ -661,4 +663,97 @@ export async function removeDerivedOutput(videoSubmissionId: string): Promise<vo
   await db
     .delete(files)
     .where(sql`${files.bucket} = ${BUCKETS.videosHls} AND ${files.objectKey} LIKE ${prefix + "/%"}`);
+}
+
+// ── the copy a phone keeps (spec 174, plan F11) ─────────────────────────────
+
+/** A rights record that may be kept on a phone and has no file for it yet. */
+const wantsOfflineCopy = and(
+  eq(learningMedia.kind, "video"),
+  eq(learningMedia.rightsStatus, "approved"),
+  eq(learningMedia.offlineAllowed, true),
+  isNull(learningMedia.offlineFileId),
+);
+
+/** Those records, with the original each one is made from. */
+const offlineSources = () =>
+  db
+    .select({ id: learningMedia.id, updatedAt: learningMedia.updatedAt, bucket: files.bucket, key: files.objectKey })
+    .from(learningMedia)
+    .innerJoin(videoSubmissions, eq(videoSubmissions.id, learningMedia.videoSubmissionId))
+    .innerJoin(files, and(eq(files.id, videoSubmissions.fileId), eq(files.status, "stored"), isNull(files.deletedAt)));
+
+/**
+ * One job for each state of a record that wants a copy. A video that cannot be
+ * copied ends in the dead jobs and is not tried every minute: the record's
+ * updated_at is in the key, so a change of the record asks again (and so does
+ * the pruning of dead jobs, a month later).
+ */
+export async function queueOfflineCopies(): Promise<number> {
+  let queued = 0;
+  for (const m of await offlineSources().where(wantsOfflineCopy)) {
+    const { deduped } = await enqueue(db, {
+      queue: "transcode",
+      name: "offline_copy",
+      payload: { mediaId: m.id },
+      dedupeKey: `offline:${m.id}:${m.updatedAt.toISOString()}`,
+      once: true,
+    });
+    if (!deduped) queued += 1;
+  }
+  return queued;
+}
+
+/**
+ * Make the 360p MP4 of one video, store it with its size and checksum and name
+ * it on the rights record. A record that no longer wants one is left alone,
+ * also when it stopped wanting it while the copy was being made.
+ */
+export async function makeOfflineCopy({ mediaId }: { mediaId: string }, opts: { signal?: AbortSignal } = {}): Promise<void> {
+  const { signal } = opts;
+  const [source] = await offlineSources().where(and(eq(learningMedia.id, mediaId), wantsOfflineCopy));
+  if (!source) return;
+  const sb = supabase(signal);
+  const workDir = await mkdtemp(join(tmpdir(), SCRATCH_PREFIX));
+  try {
+    const input = join(workDir, "input");
+    const output = join(workDir, "offline.mp4");
+    const original = await getObjectStream(sb, BUCKETS.videosOriginal, source.key, { signal });
+    await pipeline(Readable.fromWeb(original.body as never), createWriteStream(input), { signal });
+    const probe = await ffprobe(input, signal);
+    if (probe.unreadable) throw new PermanentJobError(`This file could not be read as a video (${probe.unreadable}).`);
+    if (probe.hasVideo === false) throw new PermanentJobError("This file has no picture, so it is not a video.");
+    await runFfmpeg(offlineEncodeArgs(input, output, probe), signal, deadline(encodeDeadlineMs(probe.durationSec)));
+    const problem = renditionProblem(await run("ffprobe", renditionProbeArgs(output), signal, deadline(PROBE_DEADLINE_MS)));
+    if (problem) throw new Error(`offline copy: ${problem}`);
+
+    // shortcut: the whole MP4 is in memory for the upload (about 100 MB for half an hour); upload it in pieces when
+    // videos of hours are kept offline.
+    const body = await readFile(output);
+    const sha256 = createHash("sha256").update(body).digest("hex");
+    // The checksum is in the name: a second run of the same job can never put other bytes under a row's checksum.
+    const key = `offline/${mediaId}/${sha256}.mp4`;
+    await putObject(sb, BUCKETS.videosOriginal, key, body, "video/mp4");
+
+    await db.transaction(async (tx) => {
+      // Locked: a withdrawal made meanwhile is waited for and then seen.
+      const [wanted] = await tx.select({ id: learningMedia.id }).from(learningMedia).where(and(eq(learningMedia.id, mediaId), wantsOfflineCopy)).for("update");
+      if (!wanted) {
+        // It stopped wanting one while this was made: what was made goes, unless a row names it (a run beside this one).
+        const [named] = await tx.select({ id: files.id }).from(files).where(and(eq(files.bucket, BUCKETS.videosOriginal), eq(files.objectKey, key)));
+        if (!named) await removeObjects(sb, BUCKETS.videosOriginal, [key]);
+        return;
+      }
+      const stored = { status: "stored" as const, sizeBytes: body.length, checksumSha256: sha256, deletedAt: null };
+      const [file] = await tx
+        .insert(files)
+        .values({ bucket: BUCKETS.videosOriginal, objectKey: key, mimeType: "video/mp4", kind: "video_offline", ...stored })
+        .onConflictDoUpdate({ target: [files.bucket, files.objectKey], set: stored })
+        .returning({ id: files.id });
+      await tx.update(learningMedia).set({ offlineFileId: file!.id, updatedAt: sql`clock_timestamp()` }).where(eq(learningMedia.id, mediaId));
+      console.log(`[transcode] offline copy of media ${mediaId}: ${Math.round(body.length / 1024)} KiB`);
+    });
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
