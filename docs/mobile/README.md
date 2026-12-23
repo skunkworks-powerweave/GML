@@ -11,6 +11,7 @@ not been checked is at the end.
 | Folder | What | Runs in Node tests |
 |---|---|---|
 | `src/core` | database, offline period, sync engine, downloads, accounts, what each block shows | yes |
+| `index.js` | The start: the background task first, then the router, which loads our files only for a screen | no |
 | `src/native` | SQLite, secure store, files, network, background task | no |
 | `src/ui`, `src/app` | screens | no |
 

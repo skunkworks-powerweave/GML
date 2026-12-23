@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "The GML phone app (Expo). Screens in src/app; everything that has rules is plain TypeScript in src/core and is tested in Node.",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",

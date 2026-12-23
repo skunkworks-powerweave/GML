@@ -57,6 +57,14 @@ test("the app imports nothing of the server; from the shared package only the ac
   }
 });
 
+test("the background task is there before any screen: Android wakes a closed app without drawing one", () => {
+  const entry = join(APP, JSON.parse(read(join(APP, "package.json"))).main);
+  assert.ok(existsSync(entry), "the app starts with a file of its own, not with the router");
+  const [first, ...rest] = imports(read(entry));
+  assert.match(read(file(resolve(APP, first!))!), /^TaskManager\.defineTask\(/m, "a task defined while a file loads");
+  assert.deepEqual(rest, ["expo-router/entry"]);
+});
+
 test("no key and no address of a real server", () => {
   for (const f of files.filter((f) => /\.(tsx?|jsx?|cjs|mjs|json)$/.test(f))) {
     const source = read(f);
