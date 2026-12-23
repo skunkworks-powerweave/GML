@@ -23,7 +23,7 @@ import { recordAuditTx } from "../audit";
 import { currentConsent } from "../mel/survey";
 import type { Actor, Db } from "../visibility";
 import { definitionsOf, isOpenStatus, myEnrolmentIds, workbookAccess, type WorkbookAccess } from "./access";
-import { AGAIN, keepCopy, lockRelease, releaseTurn, type Tx } from "./draft";
+import { AGAIN, keepCopy, lockRelease, releaseTurn, same, type Tx } from "./draft";
 import { refused, safely, WorkbookFault, type WorkbookError } from "./errors";
 
 export type SubmitInput = {
@@ -36,6 +36,11 @@ export type SubmitInput = {
   versionId: string;
   attempt: number;
   baseRevision: number;
+  /**
+   * Her answers as her screen showed them when she pressed Send. The save just before it may have brought in what
+   * another device wrote, so the revision alone does not say that she saw it.
+   */
+  shown?: unknown;
 };
 export type SubmitResult =
   | { ok: true; submissionId: string }
@@ -128,6 +133,13 @@ async function send(tx: Tx, actor: Actor, found: WorkbookAccess, input: SubmitIn
   const result = checkAnswers(def, (draft?.answers ?? {}) as Answers, "submit");
   if (!result.ok) return { ok: false, error: "invalid_answers", problems: result.problems };
   if (!draft) return refused("not_a_draft");
+  if (input.shown !== undefined) {
+    const hers = checkAnswers(def, input.shown, "submit");
+    const keys = Object.keys(result.answers);
+    if (!hers.ok || Object.keys(hers.answers).length !== keys.length || !keys.every((k) => same(hers.answers[k], result.answers[k]))) {
+      return { ok: false, error: "revision_conflict", attempt: draft.attempt, revision: draft.revision };
+    }
+  }
 
   if (Object.keys(result.hidden).length) {
     await keepCopy(tx, actor.id, a, { kind: "answers", reason: "hidden_answer", versionId, payload: result.hidden });

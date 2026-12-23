@@ -181,7 +181,8 @@ export function Player(props: PlayerProps) {
 
   const submit = () => {
     if (sending.current) return;
-    const check = checkAnswers(definition, saver.answers(), "submit");
+    const onScreen = saver.answers();
+    const check = checkAnswers(definition, onScreen, "submit");
     setProblems(check.ok ? [] : check.problems);
     if (!check.ok) return focusOn("errors");
     void send(async () => {
@@ -190,7 +191,7 @@ export function Player(props: PlayerProps) {
         return false;
       }
       if (submitKey.current?.attempt !== saver.attempt) submitKey.current = { key: newId(), attempt: saver.attempt };
-      const r = await submitAction({ activityId, enrolmentId, submitKey: submitKey.current.key, versionId, attempt: saver.attempt, baseRevision: saver.revision });
+      const r = await submitAction({ activityId, enrolmentId, submitKey: submitKey.current.key, versionId, attempt: saver.attempt, baseRevision: saver.revision, shown: onScreen });
       submitKey.current = null;
       if (r.ok) return true;
       if (r.error === "revision_conflict" || r.error === "not_a_draft") {

@@ -66,7 +66,7 @@ async function saved(db: Db, p: Person, w: Workbook, answers: Record<string, unk
 const SEEN = { why: "Invented reason" };
 const FILLED = { pick: ["no"], why: "Invented reason" };
 
-type More = Partial<{ submitKey: string; versionId: string; attempt: number; enrolmentId: string }>;
+type More = Partial<{ submitKey: string; versionId: string; attempt: number; enrolmentId: string; shown: unknown }>;
 /** "Send", from a screen showing the first attempt on the released version unless said otherwise. */
 const send = async (db: Db, p: Person, w: Workbook, baseRevision: number, more: More = {}) =>
   (await lib()).submitWorkbookAttempt(db, { id: p.user, role: "member" }, { activityId: w.activity, submitKey: randomUUID(), versionId: w.version, attempt: 1, baseRevision, ...more });
@@ -541,6 +541,24 @@ test("S13: an older view is not sent over a newer draft: the revision says so", 
     assert.deepEqual(await send(db, her, w, r), { ok: false, error: "revision_conflict", attempt: 1, revision: newer });
     await stillDraft(c, her, w, newer, { pick: ["no"], why: "Invented newer" });
     assert.equal((await send(db, her, w, newer)).ok, true);
+  });
+});
+
+test("S13: what the save just before brought in from another tab is not sent unseen", { skip }, async () => {
+  await inWorld("wbs-s13-unseen", async (x, db, c) => {
+    const her = await member(x, "her");
+    const w = await released(x);
+    const r = await saved(db, her, w, FILLED);
+    await saved(db, her, w, { why: "Half a sentence in the other tab and" }, r, SEEN);
+    // This tab changes other questions only, so its save is accepted and answers with both.
+    const mine = { pick: ["yes"], detail: "Invented detail" };
+    const merged = await saved(db, her, w, mine, r, { pick: ["no"] });
+    const both = { ...mine, why: "Half a sentence in the other tab and" };
+    for (const shown of [{ ...mine, ...SEEN }, mine, { ...both, more: "x" }, null, "text"]) {
+      assert.deepEqual(await send(db, her, w, merged, { shown }), { ok: false, error: "revision_conflict", attempt: 1, revision: merged }, JSON.stringify(shown));
+    }
+    await stillDraft(c, her, w, merged, both);
+    assert.equal((await send(db, her, w, merged, { shown: both })).ok, true);
   });
 });
 

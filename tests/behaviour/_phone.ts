@@ -41,6 +41,12 @@ export class Phone {
     for (const c of this.outbox) if (c.kind === "answers" && c.enrolmentId === p.enrolment && c.activityId === p.activity && question in c.answers) v = c.answers[question];
     return emptyValue(v) ? undefined : v;
   }
+  /** All her answers as the check page shows them. */
+  screen(p: Place): Record<string, Value> {
+    const all: Record<string, Value> = { ...this.record(p)?.work?.answers };
+    for (const c of this.outbox) if (c.kind === "answers" && c.enrolmentId === p.enrolment && c.activityId === p.activity) Object.assign(all, c.answers);
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => !emptyValue(v)));
+  }
   /** Her note at a question as the screen shows it. */
   shownNote(p: Place, blockId: string): { id: string; body: string; revision: number; last?: Change } | null {
     const held = [...this.notes.values()].find((n) => n.enrolmentId === p.enrolment && n.activityId === p.activity && n.blockId === blockId);
@@ -71,7 +77,7 @@ export class Phone {
   submit(p: Place) {
     const dependsOn = this.lastAnswers(p);
     const { attempt, revision } = this.record(p)?.work ?? { attempt: 0, revision: 0 };
-    return this.add({ ...this.on(p), kind: "submit", ...(dependsOn ? { dependsOn } : { base: { attempt, revision } }) });
+    return this.add({ ...this.on(p), kind: "submit", answers: this.screen(p), ...(dependsOn ? { dependsOn } : { base: { attempt, revision } }) });
   }
   note(p: Place, blockId: string, body: string) {
     const was = this.shownNote(p, blockId);
@@ -81,7 +87,8 @@ export class Phone {
     const was = this.shownNote(p, blockId)!;
     return this.add({ id: randomUUID(), enrolmentId: p.enrolment, kind: "noteDelete", noteId: was.id, base: was.revision, dependsOn: was.last?.id });
   }
-  settle = (c: Copy, erase = false) => this.add({ id: randomUUID(), enrolmentId: c.enrolmentId, kind: "copyResolve", copyId: c.id, erase });
+  /** `used`: the change that put its words back into her work. */
+  settle = (c: Copy, erase = false, used?: Change) => this.add({ id: randomUUID(), enrolmentId: c.enrolmentId, kind: "copyResolve", copyId: c.id, erase, dependsOn: used?.id });
 
   // ── what goes over the network ────────────────────────────────────────────
 

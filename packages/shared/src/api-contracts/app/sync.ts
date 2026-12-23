@@ -4,7 +4,9 @@
 //   - One request at a time. A lost answer: send the same changes again, with the same ids, before anything newer. The
 //     server decides a change once and says the same again. The answer to a request that was given up is thrown away.
 //   - A change without a result (or with `wait`) goes into every message until it has one. An id is used for one
-//     change; trying again after `conflict` or `refused` is a new change with a new id.
+//     change; trying again after `conflict` or `refused` is a new change with a new id. So a change that has been in a
+//     message is never edited or joined with a newer one, also when no answer came.
+//   - A message has at most 50 changes and 1 MB. Too large is a 413 with `too_large`: send fewer changes at a time.
 //   - When a change is refused, a submission that depends on it is dropped, and any other that does loses its
 //     `dependsOn`.
 //   - Only a cursor of the last 60 days lets changes in. Without one a change is refused with `too_old`, and the answer
@@ -32,7 +34,9 @@ const revision = z.number().int().min(0);
  * `dependsOn`: the change this one was made on top of, when that one had no result yet: for `answers` the one before it
  * on the activity, for a note the one before it on the note, for `submit` the last `answers`. Unknown to the server:
  * `wait`. A submission sends the draft as that change left it, and is refused with `depends_failed` when that change
- * was not accepted. A note is changed from what that change left. For the other kinds it is the order.
+ * was not accepted. A note is changed from what that change left. A saved copy she put back into her work is settled
+ * with the change that did it; when that one was not accepted the copy stays, with `depends_failed`. For the other
+ * kinds it is the order.
  */
 const every = { id, enrolmentId: id, dependsOn: id.optional() };
 const onActivity = { ...every, activityId: id, versionId: id };
@@ -56,8 +60,12 @@ export const change = z.discriminatedUnion("kind", [
   z.object({ ...every, kind: z.literal("copyResolve"), copyId: id, erase: z.boolean() }).strict(),
   /** "Mark as done" where nothing is handed in. */
   z.object({ ...onActivity, kind: z.literal("finish") }).strict(),
-  /** `base` is the draft as the phone last had it; with `dependsOn` it is left out. */
-  z.object({ ...onActivity, kind: z.literal("submit"), base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
+  /**
+   * `answers`: all her answers as the check page showed them. When the server would hand in anything else, because
+   * another phone wrote in between or a change of hers was not accepted, it is refused with `revision_conflict`: show
+   * her what is there now and ask again. `base` is the draft as the phone last had it; with `dependsOn` it is left out.
+   */
+  z.object({ ...onActivity, kind: z.literal("submit"), answers, base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
 ]);
 export type Change = z.infer<typeof change>;
 

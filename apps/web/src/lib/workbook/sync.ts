@@ -21,7 +21,7 @@
 
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { assignments, auditLog, programmeEnrolments, syncMutations, workbookReleases, workbookSavedCopies } from "@gml/db/schema";
+import { assignments, auditLog, programmeEnrolments, syncMutations, workbookNotes, workbookReleases, workbookSavedCopies } from "@gml/db/schema";
 import { change, type Change, type ChangeResult } from "@gml/shared/api-contracts/app/sync";
 import { canonicalJson } from "@gml/shared/workbook";
 import type { Actor, Db } from "../visibility";
@@ -115,16 +115,18 @@ async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined
     }
     case "note": {
       const { activityId, enrolmentId, versionId, blockId, body } = c;
-      const r = await saveNote(tx, userId, { ...noteSeen(c, before), activityId, enrolmentId, versionId, blockId, body });
+      const r = await saveNote(tx, userId, { ...(await noteSeen(tx, c, before)), activityId, enrolmentId, versionId, blockId, body });
       return r.ok ? { result: "accepted", recordId: r.id, revision: r.revision } : lostText(tx, userId, c, r.error, body ? [["body", body]] : []);
     }
     case "noteDelete": {
-      const r = await deleteNote(tx, userId, noteSeen(c, before));
+      const r = await deleteNote(tx, userId, await noteSeen(tx, c, before));
       if (r.ok) return { result: "accepted", revision: r.revision };
       // Another phone wrote more: the note stays.
       return r.error === "revision_conflict" ? { result: "conflict", error: r.error } : no(r.error);
     }
     case "copyResolve":
+      // She used the copy, and that did not become her work: the copy may be all there is of it.
+      if (before && before.result !== "accepted") return no("depends_failed");
       return plain(await (c.erase ? deleteSavedCopy : resolveSavedCopy)(tx, userId, c.copyId));
     case "parts":
     case "resume": {
@@ -142,7 +144,7 @@ async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined
       }
       if (!seen) return no("invalid_answers");
       const { activityId, enrolmentId, versionId } = c;
-      const r = await submitWorkbookAttempt(tx, actor, { activityId, enrolmentId, versionId, submitKey: c.id, attempt: seen.attempt, baseRevision: seen.revision });
+      const r = await submitWorkbookAttempt(tx, actor, { activityId, enrolmentId, versionId, submitKey: c.id, attempt: seen.attempt, baseRevision: seen.revision, shown: c.answers });
       return r.ok ? { result: "accepted", attempt: seen.attempt } : no(r.error);
     }
   }
@@ -153,10 +155,16 @@ async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined
  * left, which can be her note from another phone with the same words. When the first did not become the note, neither
  * does this one: the revision she had before it is no longer the note's.
  */
-const noteSeen = (c: Extract<Change, { noteId: string }>, before: Row | undefined) =>
-  before?.kind === "note" && before.result === "accepted" && before.enrolmentId === c.enrolmentId
-    ? { id: before.recordId, baseRevision: before.revision! }
-    : { id: c.noteId, baseRevision: c.base };
+async function noteSeen(tx: Db, c: Extract<Change, { noteId: string }>, before: Row | undefined) {
+  const own = { id: c.noteId, baseRevision: c.base };
+  if (before?.kind !== "note" || before.result !== "accepted" || before.enrolmentId !== c.enrolmentId) return own;
+  if (before.recordId !== c.noteId) {
+    // Her note took another's place only when it was never stored itself; else the change before was of another note.
+    const [stored] = await tx.select({ id: workbookNotes.id }).from(workbookNotes).where(eq(workbookNotes.id, c.noteId));
+    if (stored) return own;
+  }
+  return { id: before.recordId, baseRevision: before.revision! };
+}
 
 const inOrder = (v: unknown) => canonicalJson(Array.isArray(v) ? [...v].sort() : v);
 /** With these the text may be in a saved copy; draft.ts and notes.ts decide when. With any other it is not. */

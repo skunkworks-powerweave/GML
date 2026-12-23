@@ -302,7 +302,7 @@ const own = (o: Record<string, unknown>, k: string): Answer | undefined => {
   const v = Object.hasOwn(o, k) ? (o[k] as Answer) : undefined;
   return v === "" || (Array.isArray(v) && v.length === 0) ? undefined : v;
 };
-const same = (x: unknown, y: unknown) =>
+export const same = (x: unknown, y: unknown) =>
   Array.isArray(x) && Array.isArray(y) ? canonicalJson([...x].sort()) === canonicalJson([...y].sort()) : x === y;
 
 /** The size the database measures. */

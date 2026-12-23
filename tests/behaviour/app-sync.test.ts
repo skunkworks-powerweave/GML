@@ -455,6 +455,40 @@ test("a submission names what she saw: work that moved on since is not sent", { 
   assert.deepEqual(results(await f.sync()), ["refused revision_conflict"]);
 });
 
+test("text of another phone that she never saw is not handed in, whichever change came before", { skip }, async () => {
+  const w = await x.workbook("submit");
+  const w2 = await x.workbook("submit");
+  const me = await x.person("unseen");
+  await x.consent(me);
+  const [f, g] = [await onPhone(me), await onPhone(me)];
+  for (const here of [at(me, w), at(me, w2)]) {
+    f.type(here, "pick", ["yes"]);
+    f.type(here, "why", "First words");
+  }
+  await f.sync();
+  await g.sync();
+  for (const here of [at(me, w), at(me, w2)]) g.type(here, "why", "Half a sentence on the other phone and");
+  await g.sync();
+
+  // She changed the same question too: hers is a saved copy, and the change after it was accepted.
+  const lost = at(me, w);
+  f.type(lost, "why", "From this phone");
+  f.type(lost, "pick", ["no"]);
+  f.submit(lost);
+  // She changed another question only: nothing is lost, and still her screen showed something else.
+  const merged = at(me, w2);
+  f.type(merged, "pick", ["no"]);
+  f.submit(merged);
+  assert.deepEqual(results(await f.sync()), ["conflict revision_conflict", "accepted", "refused revision_conflict", "accepted", "refused revision_conflict"]);
+
+  for (const [here, work] of [[lost, w], [merged, w2]] as const) {
+    assert.deepEqual((await attempts(me, work)).map((a) => [a.status, a.answers.why]), [["draft", "Half a sentence on the other phone and"]]);
+    f.submit(here); // the page shows it now
+    assert.deepEqual(results(await f.sync()), ["accepted"]);
+    assert.deepEqual((await attempts(me, work)).map((a) => [a.status, a.answers]), [["submitted", { pick: ["no"], why: "Half a sentence on the other phone and" }]]);
+  }
+});
+
 // ── order, and two phones ───────────────────────────────────────────────────
 
 test("an older draft after a newer one: with its order it waits; without, both texts are kept", { skip }, async () => {
@@ -494,6 +528,45 @@ test("two phones, one answer: the first stays, the second is a saved copy; other
   g.settle([...g.copies.values()][0]!);
   assert.deepEqual(results(await g.sync()), ["accepted", "accepted"]);
   assert.deepEqual([g.shown(here, "why"), g.copies.size], ["From the second", 0]);
+});
+
+test("a saved copy she puts back stays when her work did not take it", { skip }, async () => {
+  const w = await x.workbook("submit");
+  const me = await x.person("copy-back");
+  const [f, g] = [await onPhone(me), await onPhone(me)];
+  const here = at(me, w);
+  g.type(here, "why", "Theirs");
+  await g.sync();
+  f.type(here, "why", "Precious");
+  assert.deepEqual(results(await f.sync()), ["conflict revision_conflict"]);
+  g.type(here, "why", "Theirs, longer");
+  await g.sync();
+  const [copy] = [...f.copies.values()];
+  // The same words are in the open copy already, so the first answer is right that nothing is lost: the copy must stay.
+  for (const erase of [true, false]) {
+    f.settle(copy!, erase, f.type(here, "why", "Precious"));
+    assert.deepEqual(results(await f.sync()), ["conflict revision_conflict", "refused depends_failed"]);
+    assert.deepEqual((await copies(me, w)).map((c) => c.payload), [{ why: "Precious" }]);
+    g.type(here, "why", `Longer still ${erase}`);
+    await g.sync();
+  }
+  await f.sync();
+  f.settle(copy!, true, f.type(here, "why", "Precious"));
+  assert.deepEqual(results(await f.sync()), ["accepted", "accepted"]);
+  assert.equal((await attempts(me, w))[0]!.answers.why, "Precious");
+});
+
+test("a note is deleted by its own id, also after a change of another note", { skip }, async () => {
+  const [w, w2] = [await x.workbook("submit"), await x.workbook("submit")];
+  const me = await x.person("two-notes");
+  const f = await onPhone(me);
+  f.note(at(me, w), "own-note", "To be deleted");
+  await f.sync();
+  const kept = f.note(at(me, w2), "own-note", "To be kept");
+  f.deleteNote(at(me, w), "own-note").dependsOn = kept.id;
+  assert.deepEqual(results(await f.sync()), ["accepted", "accepted"]);
+  assert.equal(f.shownNote(at(me, w), "own-note"), null);
+  assert.equal(f.shownNote(at(me, w2), "own-note")?.body, "To be kept");
 });
 
 test("two phones, one note", { skip }, async () => {
