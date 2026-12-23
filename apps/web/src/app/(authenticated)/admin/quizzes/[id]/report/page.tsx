@@ -50,7 +50,7 @@ export default async function QuizReportPage({ params, searchParams }: { params:
             <form method="get" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }} data-tour="report-version">
               <label style={{ display: "grid", gap: 3, fontSize: 12 }}>
                 {t("quizzes.report.version")}
-                <select name="version" defaultValue={String(version.versionNo)} style={CONTROL}>
+                <select className="text" name="version" defaultValue={String(version.versionNo)} style={CONTROL}>
                   {versions.map((v) => (
                     <option key={v.versionNo} value={v.versionNo}>
                       {v.versionNo}

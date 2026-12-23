@@ -47,7 +47,7 @@ export default async function QuizResultsPage({ params, searchParams }: { params
         <form method="get" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }} data-tour="results-cohort">
           <label style={{ display: "grid", gap: 3, fontSize: 12, minWidth: 0 }}>
             {t("quizzes.results.cohort")}
-            <select name="cohort" defaultValue={cohortId ?? ""} style={CONTROL}>
+            <select className="text" name="cohort" defaultValue={cohortId ?? ""} style={CONTROL}>
               <option value="">{t("quizzes.results.allCohorts")}</option>
               {options.map((c) => (
                 <option key={c.id} value={c.id}>

@@ -261,7 +261,7 @@ export default async function QuizHistoryPage({ params, searchParams, assessment
                         padding: "12px 14px",
                         fontFamily: "var(--mono)",
                         fontSize: 14,
-                        color: r.passed ? "var(--lichen)" : "var(--saffron)",
+                        color: r.passed ? "var(--lichen)" : "var(--amber-text)",
                         fontWeight: 600,
                         borderBottom:
                           i === rows.length - 1
@@ -293,7 +293,7 @@ export default async function QuizHistoryPage({ params, searchParams, assessment
                           background: r.passed
                             ? "var(--lichen-soft)"
                             : "var(--saffron-soft)",
-                          color: r.passed ? "var(--lichen)" : "var(--saffron)",
+                          color: r.passed ? "var(--lichen)" : "var(--amber-text)",
                         }}
                       >
                         {r.passed ? t("history.pass") : t("history.retry")}

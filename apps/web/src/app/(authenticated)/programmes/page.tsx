@@ -158,7 +158,7 @@ export default async function ProgrammesPage() {
           ) : null}
           {rule?.phases.required ? <div>{t("completion.phases", { done: rule.phases.done, required: rule.phases.required })}</div> : null}
           {rule?.tasks.required ? <div>{t("completion.tasks", { done: rule.tasks.done, required: rule.tasks.required })}</div> : null}
-          {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("completion.outstanding", { items: missing.join(", ") })}</div> : null}
+          {missing.length ? <div style={{ color: "var(--amber-text)" }}>{t("completion.outstanding", { items: missing.join(", ") })}</div> : null}
           {rule?.met && !rule.completion && !closed && open && !rule.ownAdmin && !rule.revokedBefore ? <div>{t("completion.met")}</div> : null}
           {closed ? <div style={{ color: "var(--lichen)" }}>{t("completion.completedOn", { date: day(closed.completedOn) })}</div> : null}
           {named.map((r) => (

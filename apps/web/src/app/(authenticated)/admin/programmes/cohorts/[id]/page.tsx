@@ -197,7 +197,7 @@ export default async function CohortPage({
                       ) : null}
                       {r.phases.required ? <div>{t("cohort.rule.phases", { done: r.phases.done, required: r.phases.required })}</div> : null}
                       {r.tasks.required ? <div>{t("cohort.rule.tasks", { done: r.tasks.done, required: r.tasks.required })}</div> : null}
-                      {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
+                      {missing.length ? <div style={{ color: "var(--amber-text)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
                       {/* The dry run promises only what turning the rule on does: the sweep completes an active enrolment, never one revoked under it before. */}
                       {r.met && !r.completion && !r.ownAdmin ? (
                         <div>{r.active || e.status !== "active" || r.revokedBefore ? t("cohort.rule.met") : t("cohort.rule.wouldComplete")}</div>
@@ -221,7 +221,7 @@ export default async function CohortPage({
                 {open ? (
                   <>
                     {warnings.length ? (
-                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: "var(--saffron)" }} data-testid="indicators">
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: "var(--amber-text)" }} data-testid="indicators">
                         {warnings.map((w) => (
                           <li key={w.key}>{w.key === "consent" ? t(`cohort.indicator.consent.${w.state}`) : t(`cohort.indicator.${w.key}`, { count: w.count })}</li>
                         ))}

@@ -149,7 +149,7 @@ export default async function QuizResultPage({
             style={{
               fontFamily: "var(--serif)",
               fontSize: 56,
-              color: passed ? "var(--lichen)" : "var(--saffron)",
+              color: passed ? "var(--lichen)" : "var(--amber-text)",
             }}
           >
             {score}%
@@ -165,7 +165,7 @@ export default async function QuizResultPage({
               textTransform: "uppercase",
               letterSpacing: "0.05em",
               background: passed ? "var(--lichen-soft)" : "var(--saffron-soft)",
-              color: passed ? "var(--lichen)" : "var(--saffron)",
+              color: passed ? "var(--lichen)" : "var(--amber-text)",
             }}
           >
             {passed ? t("result.passBadge", { threshold }) : t("result.failBadge", { threshold })}
@@ -226,7 +226,7 @@ export default async function QuizResultPage({
               correct: correctCount,
               skipped: skippedCount,
               good: (chunks) => <span style={{ color: "var(--lichen)" }}>{chunks}</span>,
-              skip: (chunks) => <span style={{ color: "var(--saffron)" }}>{chunks}</span>,
+              skip: (chunks) => <span style={{ color: "var(--amber-text)" }}>{chunks}</span>,
             })}
           </div>
 

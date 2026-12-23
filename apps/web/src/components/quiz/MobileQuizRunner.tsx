@@ -463,7 +463,7 @@ export function MobileQuizRunner({
                   padding: "14px 14px",
                   minHeight: 56,
                   background: isSel ? "var(--saffron)" : "var(--card-hi)",
-                  color: isSel ? "var(--paper)" : "var(--ink)",
+                  color: "var(--ink)", // on the saffron too: white on it is 2.4:1
                   border:
                     "1px solid " + (isSel ? "var(--saffron)" : "var(--line)"),
                   borderRadius: 10,
@@ -483,7 +483,7 @@ export function MobileQuizRunner({
                     minWidth: 28,
                     borderRadius: "50%",
                     background: isSel ? "var(--paper)" : "var(--paper-3)",
-                    color: isSel ? "var(--saffron)" : "var(--ink-3)",
+                    color: isSel ? "var(--ink)" : "var(--ink-3)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
