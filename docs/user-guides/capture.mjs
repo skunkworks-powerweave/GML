@@ -319,7 +319,7 @@ async function browserFor(chrome) {
   const key = chrome ? "chrome" : "chromium";
   if (!browsers.has(key)) {
     // Installed Chrome can show a PDF and an H.264 video; the bundled Chromium cannot.
-    browsers.set(key, chrome ? await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch({ channel: "msedge" })) : await chromium.launch());
+    browsers.set(key, chrome ? await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch({ channel: "msedge" })) : await chromium.launch({ channel: process.env.GUIDES_CHANNEL }));
   }
   return browsers.get(key);
 }

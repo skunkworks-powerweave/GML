@@ -115,7 +115,7 @@ function fitTests() {
 async function build() {
   const faces = fonts();
   const secrets = readSecrets();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.GUIDES_CHANNEL });
   // Lay out as printed (A4 less the margins, 96 px per inch) so block heights can be measured.
   const page = await browser.newPage({ viewport: { width: 673, height: 1000 } });
   await page.emulateMedia({ media: "print" });

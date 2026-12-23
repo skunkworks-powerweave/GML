@@ -19,6 +19,7 @@ The Help panel lists a guide only once its PDF exists, so on a first run capture
 | What | Where (change with) |
 |---|---|
 | Test site | `http://localhost:3202` (`GUIDES_BASE_URL`) |
+| Browser | Playwright's own; an installed one with `GUIDES_CHANNEL=msedge` |
 | Screenshots and `manifest.json` | `D:/GML/lx/ws/user-guides/screens/`, not in Git (`GUIDES_OUT`) |
 | PDFs | `D:/GML/lx/ws/user-guides/` (`GUIDES_OUT`) |
 | Logins and section passwords | env files in `D:/GML/lx/uat/state/` (`GUIDES_STATE`) |
