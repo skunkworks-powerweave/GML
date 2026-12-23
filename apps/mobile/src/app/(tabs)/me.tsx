@@ -1,0 +1,73 @@
+// Me: who is signed in, the language, and signing out. What has not reached GML
+// is never removed without her saying so twice.
+
+import { useState } from "react";
+import { when } from "../../core/words";
+import { LOCALE_NAMES, LOCALES } from "../../i18n";
+import { setLocale, signOut } from "../../native/app";
+import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
+import { Banners } from "../../ui/parts";
+import { months, useApp } from "../../ui/useApp";
+
+export default function Me() {
+  const app = useApp();
+  const { t, open, locale } = app;
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notSent, setNotSent] = useState(false);
+  if (!open) return null;
+  const { user, store } = open.account;
+  const unsent = store.unsent();
+  const end = app.clock && !app.lock ? new Date(Date.now() + Math.max(0, app.clock.allow - app.clock.elapsed)).toISOString() : null;
+
+  const out = async (remove: boolean) => {
+    setBusy(true);
+    await signOut(remove);
+    setBusy(false);
+  };
+  const send = async () => {
+    setBusy(true);
+    await open.runner.now();
+    setNotSent(store.unsent() > 0);
+    setBusy(false);
+  };
+
+  return (
+    <Screen>
+      <Banners app={app} />
+      <H>{user.name ?? user.email ?? ""}</H>
+      {user.name && user.email ? <P soft>{user.email}</P> : null}
+      {end ? <P soft>{t("me.offline", { date: when(end, months(t)) })}</P> : null}
+
+      <H small>{t("me.language")}</H>
+      {LOCALES.map((l) => (
+        <Tick key={l} one title={LOCALE_NAMES[l]} on={locale === l} onPress={() => setLocale(l)} />
+      ))}
+      {locale !== "en" ? <P soft>{t("me.draft")}</P> : null}
+
+      {!asking ? (
+        <Button title={t("me.signOut")} disabled={busy} onPress={() => (unsent ? setAsking(true) : void out(false))} />
+      ) : (
+        <Banner>
+          <P live>{unsent ? t("signOut.unsent", { count: unsent }) : t("unsent.none")}</P>
+          {notSent && unsent ? <P bad live>{t("signOut.notSent")}</P> : null}
+          {unsent ? <Button kind="primary" title={t("signOut.send")} disabled={busy || !app.online} onPress={() => void send()} /> : null}
+          <Button title={t("signOut.stay")} disabled={busy} onPress={() => setAsking(false)} />
+          {unsent ? (
+            <>
+              <Button title={t("signOut.keep")} disabled={busy} onPress={() => void out(false)} />
+              <Button
+                kind="danger"
+                title={t("signOut.delete")}
+                disabled={busy}
+                onPress={() => confirm(t("signOut.confirm"), t("signOut.confirmYes"), t("cancel"), () => void out(true))}
+              />
+            </>
+          ) : (
+            <Button title={t("me.signOut")} disabled={busy} onPress={() => void out(false)} />
+          )}
+        </Banner>
+      )}
+    </Screen>
+  );
+}

@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "GML Learning",
+    "slug": "gml-learning",
+    "version": "0.1.0",
+    "scheme": "gml-learning",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "org.example.gmllearning",
+      "allowBackup": false
+    },
+    "ios": {
+      "bundleIdentifier": "org.example.gmllearning"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-sqlite", { "useSQLCipher": true }],
+      "expo-secure-store",
+      "expo-video",
+      "expo-background-task",
+      "expo-splash-screen"
+    ]
+  }
+}

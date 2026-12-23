@@ -1,0 +1,142 @@
+// What several screens show: the banners, what is written and not yet received,
+// and one video's download.
+
+import { Share, View } from "react-native";
+import { useRouter } from "expo-router";
+import { fieldsOf, labelText } from "@gml/shared/workbook";
+import type { Place, Queued, Value } from "../core/store";
+import { notReceived, when } from "../core/words";
+import type { Key } from "../i18n";
+import type { Open } from "../native/app";
+import { Banner, Button, Card, confirm, H, P, Row } from "./kit";
+import { months, type App } from "./useApp";
+
+export function Banners({ app }: { app: App }) {
+  const { t, open, online, lock, clock } = app;
+  const router = useRouter();
+  const blocked = open?.runner.blocked;
+  return (
+    <>
+      {!online ? <P soft live>{t("sync.offline")}</P> : null}
+      {blocked === "signin" ? (
+        <Banner>
+          <P>{t("signIn.ended")}</P>
+          <Button title={t("signIn.again")} onPress={() => router.push("/sign-in")} />
+        </Banner>
+      ) : null}
+      {blocked === "password" ? (
+        <Banner>
+          <P>{t("password.banner")}</P>
+        </Banner>
+      ) : null}
+      {lock ? (
+        <Banner>
+          <P>{t(lock === "account" ? "locked.account" : lock === "clock" ? "locked.clock" : "locked.expired")}</P>
+        </Banner>
+      ) : null}
+    </>
+  );
+}
+
+export const refusedText = (t: App["t"], error: string) => {
+  const known = ["closed", "enrolment_closed", "no_consent", "revision_conflict", "depends_failed", "already_submitted", "too_old", "invalid_answers"];
+  return t((known.includes(error) ? `refused.${error}` : "refused.other") as Key);
+};
+
+/** The words of her change, with the question they answer when that is on the phone. */
+export function textOf(app: App, open: Open, row: Queued): string {
+  const c = row.change;
+  if (c.kind === "note") return c.body;
+  if (c.kind !== "answers" && c.kind !== "submit") return "";
+  const content = "activityId" in c ? open.account.store.content({ enrolment: c.enrolmentId, activity: c.activityId }) : null;
+  const fields = new Map(content?.definition.parts.length ? fieldsOf(content.definition).map((f) => [f.key, f]) : []);
+  return Object.entries(c.answers as Record<string, Value>)
+    .map(([key, v]) => {
+      const field = fields.get(key);
+      const words = Array.isArray(v) ? v.map((id) => (field?.options?.some((o) => o.id === id) ? app.say(field.options.find((o) => o.id === id)!.label, content!.definition.reviewed) : id)).join(", ") : v;
+      return field ? `${app.say(labelText(field.labels), content!.definition.reviewed)}\n${words}` : words;
+    })
+    .join("\n\n");
+}
+
+const KIND: Partial<Record<Queued["change"]["kind"], Key>> = { note: "unsent.note", noteDelete: "unsent.deleteNote", finish: "unsent.done", parts: "unsent.parts", submit: "unsent.submit" };
+
+/**
+ * What she wrote or did and GML has not received. Readable and copyable also when everything else is locked. On an
+ * activity's own screen only what was refused; `all` where that screen cannot show the activity.
+ */
+export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?: Place; all?: boolean }) {
+  const { t } = app;
+  const { store } = open.account;
+  const rows = notReceived(store, of ?? null, all);
+  if (!rows.length) return of ? null : <P soft>{t("unsent.none")}</P>;
+  return (
+    <View style={{ gap: 8 }}>
+      <H small>{t(all ? "unsent.title" : "refused.title")}</H>
+      {rows.map((row) => {
+        const text = textOf(app, open, row);
+        const kind = KIND[row.change.kind];
+        return (
+          <Card key={row.seq}>
+            {row.title ? <P soft>{app.say(row.title)}</P> : null}
+            {kind ? <P soft>{t(kind)}</P> : null}
+            {text ? <P>{text}</P> : null}
+            {row.refused ? <P bad>{refusedText(t, row.refused)}</P> : null}
+            <Row>
+              {text ? <Button title={t("share")} onPress={() => void Share.share({ message: text })} /> : null}
+              {row.refused ? (
+                <Button kind="danger" title={t("refused.remove")} onPress={() => confirm(t("refused.removeConfirm"), t("refused.remove"), t("cancel"), () => store.dismiss(row.change.id))} />
+              ) : null}
+            </Row>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_048_576).toFixed(1);
+
+export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId: string }) {
+  const { t } = app;
+  const { downloads } = open;
+  const info = open.account.store.media().find((m) => m.id === mediaId);
+  const state = downloads.state(mediaId);
+  const get = (title: Key) => <Button kind="primary" title={t(title)} onPress={() => void downloads.start(mediaId)} />;
+  const remove = <Button title={t("download.remove")} onPress={() => downloads.remove(mediaId)} />;
+  const size = info?.download ? <P soft>{t("sync.size", { size: megabytes(info.download.bytes) })}</P> : null;
+  if (state.is === "downloading")
+    return (
+      <Row>
+        <P live>{t("content.downloading", { percent: state.percent })}</P>
+        <Button title={t("download.pause")} onPress={() => downloads.pause(mediaId)} />
+        {remove}
+      </Row>
+    );
+  if (state.is === "done" || state.is === "update")
+    return (
+      <Row>
+        <P>{t(app.lock ? "content.expired" : state.is === "done" ? "content.available" : "content.update")}</P>
+        {state.is === "update" ? get("download.get") : null}
+        {remove}
+        {app.clock && !app.lock ? <P soft>{t("sync.until", { date: when(new Date(Date.now() + Math.max(0, app.clock.allow - app.clock.elapsed)).toISOString(), months(t)) })}</P> : null}
+      </Row>
+    );
+  if (!info?.offlineAllowed || !info.download) return <P soft>{t(info?.offlineAllowed ? "download.not_ready" : "video.website")}</P>;
+  if (state.is === "none")
+    return (
+      <Row>
+        {size}
+        {get("download.get")}
+      </Row>
+    );
+  const why = state.is === "failed" ? (["no_space", "wifi", "network", "checksum", "not_ready"].includes(state.error) ? (`download.${state.error}` as Key) : "download.failed") : null;
+  return (
+    <Row>
+      <P bad={state.is === "failed"}>{why ? t(why) : t("content.paused")}</P>
+      {size}
+      {get("download.resume")}
+      {remove}
+    </Row>
+  );
+}

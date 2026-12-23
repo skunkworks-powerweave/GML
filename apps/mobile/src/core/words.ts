@@ -1,0 +1,107 @@
+// What the screen says about her work (plan F9), and the server address of a build.
+// "GML has not received it yet" stands until the server says it has.
+
+import { sameValue, type Enrolment, type Place, type Queued, type Store } from "./store";
+
+export type Status = "action" | "ready" | "sending" | "waiting" | "saved" | "received" | "synced";
+
+export const isOf = (r: Queued, p: Place) => r.change.enrolmentId === p.enrolment && "activityId" in r.change && r.change.activityId === p.activity;
+
+/** `blocked`: she has to sign in again, or change her password, before anything is sent. */
+export function statusOf(store: Store, p: Place, now: { online: boolean; sending: boolean; blocked: boolean }): Status | null {
+  if (store.kept().some((r) => isOf(r, p))) return "action";
+  const waiting = store.waiting().filter((r) => isOf(r, p));
+  if (waiting.length) {
+    if (now.blocked) return "action";
+    if (now.sending && waiting.some((r) => r.sent)) return "sending";
+    if (waiting.some((r) => r.change.kind === "submit")) return "ready";
+    return now.online ? "saved" : "waiting";
+  }
+  const work = store.activity(p)?.work;
+  if (work?.submittedAt && work.status !== "draft" && work.status !== "changes_requested") return "received";
+  return work?.startedAt || work?.revision ? "synced" : null;
+}
+
+const HANDED_IN = new Set(["submitted", "waiting", "done", "rejected"]);
+/** The step after the last part, where she checks and submits (the website's name for it). */
+export const CHECK = "check";
+
+/** What the screen of one activity lets her do (the website's rules). The server decides everything again. */
+export function may(store: Store, p: Place) {
+  const record = store.activity(p);
+  const queued = store.submitState(p);
+  const writable = record?.mode === "work";
+  // Start is a change of its own, also without a network.
+  const notStarted = writable && record!.state === "not_started" && !store.waiting().some((r) => isOf(r, p));
+  const open = writable && !notStarted && record!.state !== "closed";
+  const editing = open && queued !== "sent" && (record!.state === "exempt" ? !record!.work?.submittedAt : !HANDED_IN.has(record!.state));
+  return { queued, notStarted, editing, answering: editing && record!.donePolicy !== "confirm", noting: writable && !notStarted };
+}
+
+/**
+ * What she wrote or did and GML has not taken, oldest refused first. `all`: also what is still waiting, for where it
+ * cannot be read from the activity itself. A place in the text is not her writing.
+ */
+export function notReceived(store: Store, of: Place | null, all: boolean): Queued[] {
+  return [...store.kept(), ...(all ? store.waiting() : [])].filter((r) => (!of || isOf(r, of)) && r.change.kind !== "resume" && r.change.kind !== "copyResolve");
+}
+
+/**
+ * Work sent back and nothing changed yet. The server begins her next attempt with a changed answer, so a submission
+ * of the same answers would be refused. (The website has "Revise" for that.)
+ */
+export function changeFirst(store: Store, p: Place): boolean {
+  const record = store.activity(p);
+  if (record?.state !== "changes_requested") return false;
+  const sent = record.work!.answers;
+  const now = store.screen(p);
+  return Object.keys({ ...sent, ...now }).every((question) => sameValue(sent[question], now[question]));
+}
+
+/**
+ * Which of `steps` is on the screen. `chosen`: where Start, Next and Back took her. A refused submission opens the
+ * check page again, with what is there now. Once it is sent there is no check step, and she stays at the end.
+ */
+export function stepOf(store: Store, p: Place, steps: readonly string[], chosen: string | null): number {
+  const again = may(store, p).answering && store.kept().some((r) => r.change.kind === "submit" && isOf(r, p));
+  const at = chosen ?? (again ? steps.at(-1) : store.resume(p).part);
+  if (at === CHECK && !steps.includes(CHECK)) return steps.length - 1;
+  return Math.max(0, steps.indexOf(at ?? ""));
+}
+
+type Module = NonNullable<Enrolment["workbook"]>["modules"][number];
+
+/** What her downloaded videos take, for each module that has one (plan F9). A video of two counts for the first. */
+export function spaceByModule(store: Store): { id: string; title: Module["title"]; reviewed: Module["reviewed"]; bytes: number }[] {
+  const activities = store.activities();
+  const modules = store.enrolments().flatMap((e) => (e.workbook?.modules ?? []).map((m) => ({ ...m, key: `${e.id}/${m.id}`, has: new Set(m.activities.map((a) => `${e.id}/${a}`)) })));
+  const used = new Map<string, number>();
+  for (const f of store.files()) {
+    if (!f.done) continue;
+    const of = new Set(activities.filter((a) => a.version?.media.includes(f.mediaId)).map((a) => `${a.enrolmentId}/${a.id}`));
+    const unit = modules.find((m) => [...of].some((a) => m.has.has(a)));
+    if (unit) used.set(unit.key, (used.get(unit.key) ?? 0) + f.bytes);
+  }
+  return modules.flatMap((m) => (used.has(m.key) ? [{ id: m.key, title: m.title, reviewed: m.reviewed, bytes: used.get(m.key)! }] : []));
+}
+
+/** Start: where she begins is what tells the server. */
+export const start = (store: Store, p: Place, part: string) => store.position(p, { part });
+
+/** "12 January, 4:10 pm", by the phone's time zone. `months`: the twelve names in her language. */
+export function when(iso: string, months: readonly string[]): string {
+  const d = new Date(iso);
+  const hour = d.getHours();
+  return `${d.getDate()} ${months[d.getMonth()]}, ${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * The address of the server is a setting of the build (EXPO_PUBLIC_API_URL). A
+ * development build talks to this computer only: with a phone on USB, by
+ * `adb reverse tcp:3000 tcp:3000`. A released one only over https.
+ */
+export function serverUrl(raw: string | undefined, dev: boolean): string {
+  const url = (raw || (dev ? "http://localhost:3000" : "")).replace(/\/+$/, "");
+  if ((dev ? /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d{1,5})?$/ : /^https:\/\/[^\s/?#@\\]+$/).test(url)) return url;
+  throw new Error(dev ? "A development build talks to this computer only." : "This build has no https server address.");
+}

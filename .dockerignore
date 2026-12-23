@@ -64,3 +64,8 @@ Makefile
 **/*.dump.gz
 **/*.sql.gz
 **/backups
+
+# The phone app is built on a developer's computer, never in an image. The lock
+# file still names it: `pnpm install --frozen-lockfile --filter` in the images
+# installs only what web, worker and migrate need.
+apps/mobile
