@@ -11,6 +11,7 @@ import { emit } from "../../native/app";
 import { Card, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
 import { RttHome } from "../../ui/RttHome";
+import { TaskList } from "../../ui/Tasks";
 import { useOpened } from "../../ui/useOpened";
 import { months, useApp } from "../../ui/useApp";
 
@@ -81,6 +82,7 @@ export default function Learning() {
           ) : null,
         )
       )}
+      {app.lock ? null : <TaskList app={app} open={open} ascend={both ? programme === "ascend" : undefined} />}
     </Screen>
   );
 }

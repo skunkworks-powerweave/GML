@@ -142,7 +142,7 @@ export class Engine {
     const stuck = new Set<string>();
     for (const { change: c } of this.files ? this.store.waiting() : []) {
       if (c.kind !== "file" && c.kind !== "fileRemove") continue;
-      const of = `${c.enrolmentId}/${c.activityId}`;
+      const of = `${c.enrolmentId}/${c.assignmentId ?? c.activityId}`;
       if (this.stopped) return { out: "later", moved };
       if (stuck.has(of)) continue;
       const r = await this.sendFile(c);
@@ -178,7 +178,8 @@ export class Engine {
   private async sendFile(c: FileStep): Promise<Reply | null> {
     if (c.kind === "fileRemove") {
       if (!this.store.sendingFile(c.id)) return null;
-      return this.api.call("DELETE", `files/${c.fileId}?enrolmentId=${c.enrolmentId}&activityId=${c.activityId}`);
+      const where = c.assignmentId !== undefined ? `assignmentId=${c.assignmentId}` : `activityId=${c.activityId}`;
+      return this.api.call("DELETE", `files/${c.fileId}?enrolmentId=${c.enrolmentId}&${where}`);
     }
     let bytes: Uint8Array;
     try {
@@ -189,7 +190,8 @@ export class Engine {
     }
     if (!this.store.sendingFile(c.id)) return null;
     const boundary = `gml-${c.fileId}`;
-    const fields = { id: c.fileId, enrolmentId: c.enrolmentId, activityId: c.activityId, versionId: c.versionId };
+    const where: Record<string, string> = c.assignmentId !== undefined ? { assignmentId: c.assignmentId } : { activityId: c.activityId!, versionId: c.versionId! };
+    const fields = { id: c.fileId, enrolmentId: c.enrolmentId, ...where };
     const form = multipart(boundary, fields, { name: c.name ?? "file", type: c.type, bytes });
     return this.api.upload("files", new Form(`multipart/form-data; boundary=${boundary}`, form));
   }

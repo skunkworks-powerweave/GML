@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { rttSubjects } from "@gml/db/schema";
+import { learningResume, rttSubjects } from "@gml/db/schema";
 import { lessonNeighbours, moduleCounts, subjectLessons } from "@/lib/learning/progress";
 import { lessonVideoRow } from "@/lib/rtt/lesson-video";
 import { doneItems } from "@/lib/rtt/progress";
@@ -42,7 +42,14 @@ export async function lessonView(db: Db, viewer: Actor, subjectId: string, lesso
   // playlist): a link to any other kind of recording shows as "not available" and never plays.
   const video = lesson.videoId ? await lessonVideoRow(db, lesson.videoId) : null;
 
-  return { scope, subject, lessons, nav, lesson, done, here, video };
+  // Where she was in it, on any device.
+  const [resume] = await db
+    .select({ seconds: learningResume.seconds })
+    .from(learningResume)
+    .where(and(eq(learningResume.userId, viewer.id), eq(learningResume.rttLessonId, lesson.id)))
+    .limit(1);
+
+  return { scope, subject, lessons, nav, lesson, done, here, video, place: resume?.seconds };
 }
 
 /**

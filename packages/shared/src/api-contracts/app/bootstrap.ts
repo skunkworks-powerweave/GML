@@ -121,6 +121,43 @@ export const record = z
   })
   .strict();
 
+/**
+ * One of her ordinary tasks, RTT or ASCEND (workbook tasks are in `enrolments`). `seen` goes back with the next
+ * `task` change (sync.ts): it stands for the text and link of the open draft, or for none.
+ */
+const myTask = z
+  .object({
+    enrolmentId: uuid,
+    id: uuid,
+    programmeName: z.string(),
+    ascend: z.boolean(),
+    kind: z.string(),
+    title: z.string(),
+    instructions: z.string().nullable(),
+    dueOn: day.nullable(),
+    requiresReview: z.boolean(),
+    /** She may write the next attempt. */
+    canStart: z.boolean(),
+    /** Her enrolment and the task take work: an open draft may be changed and sent. */
+    open: z.boolean(),
+    seen: z.number().int(),
+    /** What the reviewer last said, also while she writes the next attempt. */
+    feedback: z.string().nullable(),
+    latest: z
+      .object({
+        attempt: z.number().int(),
+        status: z.string(),
+        feedback: z.string().nullable(),
+        body: z.string().nullable(),
+        linkUrl: z.string().nullable(),
+        files: z.array(z.object({ id: uuid, name: z.string().nullable(), type: z.string(), size: z.number().int().nullable() }).strict()),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type MyTask = z.infer<typeof myTask>;
+
 export const bootstrapResponse = z
   .object({
     serverTime: iso,
@@ -132,6 +169,7 @@ export const bootstrapResponse = z
     /** She may decide attempts at programme tasks: the phone offers her the queue. */
     reviewer: z.boolean(),
     enrolments: z.array(enrolmentWith(activity)),
+    myTasks: z.array(myTask),
     notes: z.array(note),
     media: z.array(media),
     sessions: z.array(

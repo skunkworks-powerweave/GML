@@ -18,15 +18,18 @@
 // either one active (BQ-20: a deactivated record has no tasks).
 // db is a parameter so the behaviour suite runs this directly.
 
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   ascendParticipants,
   assignmentSubmissionFiles,
   assignmentSubmissions,
   assignments,
+  files,
   programmeEnrolments,
   teachers,
 } from "@gml/db/schema";
+import { DRAFT_MAX } from "@gml/shared/api-contracts/app/sync";
 import { isWorkbookTask } from "@/admin/entities/assignments";
 import { recordAuditTx } from "./audit";
 import type { Actor, Db } from "./visibility";
@@ -63,17 +66,17 @@ export async function ownAttempt(db: Db, userId: string, submissionId: string) {
   return row ?? null;
 }
 
-export type AttemptError = "not_found" | "not_open" | "in_progress" | "not_draft" | "empty" | "invalid_link";
+export type AttemptError = "not_found" | "not_open" | "in_progress" | "not_draft" | "empty" | "invalid_link" | "too_long" | "changed_elsewhere";
 
 const code = (err: unknown) => (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
 
-/** Start her next attempt at `assignmentId`, as a draft. */
-export async function startAttempt(db: Db, actor: Actor, assignmentId: string): Promise<{ ok: true; submissionId: string } | { ok: false; error: AttemptError }> {
+/** Start her next attempt at `assignmentId`, as a draft. `enrolmentId`: on that enrolment and no other. */
+export async function startAttempt(db: Db, actor: Actor, assignmentId: string, enrolmentId?: string): Promise<{ ok: true; submissionId: string } | { ok: false; error: AttemptError }> {
   const [enrolment] = await db
     .select({ id: programmeEnrolments.id, programmeId: programmeEnrolments.programmeId })
     .from(programmeEnrolments)
     .innerJoin(assignments, eq(assignments.programmeId, programmeEnrolments.programmeId))
-    .where(and(eq(assignments.id, assignmentId), ownEnrolmentWhere(actor.id), inArray(programmeEnrolments.status, ["active", "paused"])))
+    .where(and(eq(assignments.id, assignmentId), ownEnrolmentWhere(actor.id), inArray(programmeEnrolments.status, ["active", "paused"]), enrolmentId ? eq(programmeEnrolments.id, enrolmentId) : undefined))
     .limit(1);
   if (!enrolment) return { ok: false, error: "not_found" };
   if (await isWorkbookTask(db, assignmentId)) return { ok: false, error: "not_open" };
@@ -88,11 +91,12 @@ export async function startAttempt(db: Db, actor: Actor, assignmentId: string): 
     const [row] = await db
       .insert(assignmentSubmissions)
       .values({ assignmentId, programmeId: enrolment.programmeId, enrolmentId: enrolment.id, attempt: (last?.attempt ?? 0) + 1 })
+      // Somebody was first: said without an error, so that a transaction around this one goes on.
+      .onConflictDoNothing()
       .returning({ id: assignmentSubmissions.id });
-    return { ok: true, submissionId: row!.id };
+    return row ? { ok: true, submissionId: row.id } : { ok: false, error: "in_progress" };
   } catch (err) {
-    // 23505: an attempt is already open; 23514: _post/021 (not her cohort, a closed task, the last one was final).
-    if (code(err) === "23505") return { ok: false, error: "in_progress" };
+    // 23514: _post/021 (not her cohort, a closed task, the last one was final).
     if (code(err) === "23514") return { ok: false, error: "not_open" };
     throw err;
   }
@@ -110,8 +114,45 @@ export function cleanLink(raw: string | null | undefined): string | null | "inva
   }
 }
 
-/** Save her draft's answer and link. */
-export async function saveDraft(db: Db, actor: Actor, submissionId: string, input: { body: string | null; linkUrl: string | null }) {
+/** Her words as they are kept: a form sends CRLF where she typed one line break. */
+const tidy = (body: string | null | undefined) => (body ?? "").replace(/\r\n?/g, "\n").trim() || null;
+
+/**
+ * What she had in front of her, in short: 31 bits of a digest of the text and link of a draft, `linkUrl` as it is
+ * kept (sync_mutations.revision is an integer).
+ */
+export const draftMark = (body: string | null | undefined, linkUrl: string | null | undefined): number =>
+  createHash("sha256").update(JSON.stringify([tidy(body), linkUrl || null])).digest().readUInt32BE(0) >>> 1;
+
+/** What the person had in front of her when she pressed Send. */
+export type Shown = { body: string | null; linkUrl: string | null; files: readonly string[] };
+
+const draftRow = (tx: Db, submissionId: string) =>
+  tx
+    .select({ body: assignmentSubmissions.body, linkUrl: assignmentSubmissions.linkUrl })
+    .from(assignmentSubmissions)
+    .where(and(eq(assignmentSubmissions.id, submissionId), eq(assignmentSubmissions.status, "draft")))
+    // A file added or removed waits for this row too (_post/021).
+    .for("update");
+
+/** Locks her draft until the transaction ends and says whether it is what she was shown. The caller knows it is hers. */
+export async function asShown(tx: Db, submissionId: string, shown: Shown): Promise<boolean> {
+  const [row] = await draftRow(tx, submissionId);
+  if (!row) return false;
+  const held = await tx
+    .select({ id: files.id })
+    .from(assignmentSubmissionFiles)
+    .innerJoin(files, eq(files.id, assignmentSubmissionFiles.fileId))
+    .where(and(eq(assignmentSubmissionFiles.submissionId, submissionId), isNull(files.deletedAt)));
+  const link = cleanLink(shown.linkUrl);
+  return tidy(row.body) === tidy(shown.body) && row.linkUrl === link && held.length === shown.files.length && held.every((f) => shown.files.includes(f.id));
+}
+
+/**
+ * Save her draft's answer and link. `seen`: the `draftMark` of what she had in front of her; with something else
+ * stored since, nothing is written and `stored` says what is there. Without it, as before there was one.
+ */
+export async function saveDraft(db: Db, actor: Actor, submissionId: string, input: { body: string | null; linkUrl: string | null; seen?: number }) {
   const attempt = await ownAttempt(db, actor.id, submissionId);
   if (!attempt) return { ok: false as const, error: "not_found" as const };
   if (attempt.status !== "draft" || !attempt.enrolmentOpen || (await isWorkbookTask(db, attempt.assignmentId))) {
@@ -119,11 +160,18 @@ export async function saveDraft(db: Db, actor: Actor, submissionId: string, inpu
   }
   const link = cleanLink(input.linkUrl);
   if (link === "invalid") return { ok: false as const, error: "invalid_link" as const };
-  await db
-    .update(assignmentSubmissions)
-    .set({ body: input.body?.trim().slice(0, 20_000) || null, linkUrl: link, updatedAt: new Date() })
-    .where(and(eq(assignmentSubmissions.id, submissionId), eq(assignmentSubmissions.status, "draft")));
-  return { ok: true as const };
+  const body = tidy(input.body);
+  if ((body?.length ?? 0) > DRAFT_MAX) return { ok: false as const, error: "too_long" as const };
+  return db.transaction(async (tx) => {
+    const [row] = await draftRow(tx as unknown as Db, submissionId);
+    if (!row) return { ok: false as const, error: "not_draft" as const };
+    const same = tidy(row.body) === body && row.linkUrl === link;
+    if (input.seen !== undefined && !same && draftMark(row.body, row.linkUrl) !== input.seen) {
+      return { ok: false as const, error: "changed_elsewhere" as const, stored: row };
+    }
+    await tx.update(assignmentSubmissions).set({ body, linkUrl: link, updatedAt: new Date() }).where(eq(assignmentSubmissions.id, submissionId));
+    return { ok: true as const };
+  });
 }
 
 /**

@@ -1,13 +1,15 @@
 // One RTT subject (F16 R2): modules and lessons, readings, quizzes, interactive
-// modules and sessions. Reading only: ticks, quizzes, PDFs and videos are on the
-// website for now. A web link opens in the phone's browser.
+// modules and sessions. Lessons and readings are ticked here; quizzes, PDFs and
+// videos are on the website for now. A web link opens in the phone's browser.
 
 import { Linking, Pressable, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { webHost } from "../../core/rtt";
 import { when } from "../../core/words";
+import { word } from "../../ui/ascend";
 import { Button, Card, H, P, Screen } from "../../ui/kit";
 import { Banners } from "../../ui/parts";
+import { RttTick } from "../../ui/RttTick";
 import { months, useApp, type App } from "../../ui/useApp";
 import { missing, useOpened } from "../../ui/useOpened";
 
@@ -32,7 +34,8 @@ export default function SubjectScreen() {
   if (!open) return null;
   const { rtt } = open.account;
   const subject = app.lock ? null : rtt.subject(id);
-  const state = (done: boolean) => t(done ? "rtt.done" : "rtt.notDone");
+  // null is staff: they have no progress of their own.
+  const can = Boolean(rtt.home()?.subjects.find((s) => s.id === id)?.progress);
   return (
     <Screen>
       <Stack.Screen options={{ title: subject?.name ?? "" }} />
@@ -50,12 +53,13 @@ export default function SubjectScreen() {
               {m.id === subject.resumeModuleId ? <P soft>{t("rtt.resume")}</P> : null}
               {m.description ? <P soft>{m.description}</P> : null}
               {m.lessons.map((l) => (
-                <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/lesson/[subject]/[lesson]", params: { subject: id, lesson: l.id } })}>
-                  <Card>
+                <Card key={l.id}>
+                  <Pressable accessibilityRole="button" style={{ gap: 8, minHeight: 48 }} onPress={() => router.push({ pathname: "/lesson/[subject]/[lesson]", params: { subject: id, lesson: l.id } })}>
                     <P>{l.title}</P>
-                    <P soft>{`${state(l.done)} · ${t(rtt.onPhone(l.id) ? "kept.all" : "kept.none")}`}</P>
-                  </Card>
-                </Pressable>
+                    <P soft>{t(rtt.onPhone(l.id) ? "kept.all" : "kept.none")}</P>
+                  </Pressable>
+                  <RttTick app={app} open={open} item="lesson" id={l.id} title={l.title} done={l.done} can={can} />
+                </Card>
               ))}
             </View>
           ))}
@@ -63,7 +67,7 @@ export default function SubjectScreen() {
           {subject.readings.map((r) => (
             <Card key={r.id}>
               <P>{r.title}</P>
-              <P soft>{state(r.done)}</P>
+              <RttTick app={app} open={open} item="reading" id={r.id} title={r.title} done={r.done} can={can} />
               {r.kind === "pdf" ? <P soft>{t("rtt.pdf")}</P> : null}
               <WebLink t={t} title={r.title} url={r.url} />
             </Card>
@@ -88,11 +92,10 @@ export default function SubjectScreen() {
           {subject.sessions.map((s) => (
             <Card key={s.id}>
               <P>{s.title}</P>
-              <P soft>{[s.scheduledAt ? when(s.scheduledAt, months(t)) : null, s.type, s.attendance ? t(`rtt.${s.attendance}`) : null].filter(Boolean).join(" · ")}</P>
+              <P soft>{[s.scheduledAt ? when(s.scheduledAt, months(t)) : null, s.type ? word(t, s.type) : null, s.attendance ? t(`rtt.${s.attendance}`) : null].filter(Boolean).join(" · ")}</P>
               <WebLink t={t} title={s.title} url={s.link} />
             </Card>
           ))}
-          <P soft>{t("rtt.ticks")}</P>
           <P soft>{t("rtt.website")}</P>
         </>
       )}

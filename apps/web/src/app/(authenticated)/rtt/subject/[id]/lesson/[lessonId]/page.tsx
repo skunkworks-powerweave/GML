@@ -20,13 +20,13 @@ import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { HlsPlayer } from "@/components/video/HlsPlayer";
+import { LessonVideo } from "@/components/video/LessonVideo";
 import { RefreshWhileProcessing } from "@/components/video/RefreshWhileProcessing";
 import { uuidOrNotFound } from "@/lib/ids";
 import { lessonView } from "@/lib/rtt/lesson-view";
 import { isVideoProcessing } from "@/lib/video/labels";
 import { signPosterUrls } from "@/lib/video/storage";
-import { markProgressAction } from "../../actions";
+import { markProgressAction, saveLessonPlaceAction } from "../../actions";
 import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
 
   const view = await lessonView(db, viewer, subjectId, lessonId);
   if (!view) notFound();
-  const { scope, subject, lessons, nav, lesson, done, here, video } = view;
+  const { scope, subject, lessons, nav, lesson, done, here, video, place } = view;
   const isDone = done.lessons.has(lesson.id);
   const href = (id: string) => `/rtt/subject/${subjectId}/lesson/${id}`;
 
@@ -90,7 +90,7 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
             <RefreshWhileProcessing active={Boolean(video && isVideoProcessing(video.status))} />
             <h2 id="lesson-video-h" style={{ fontSize: 14, fontWeight: 600, margin: "0 0 10px" }}>{t("subject.videoTitle")}</h2>
             {playable ? (
-              <HlsPlayer src={`/api/media/playlist/${video!.id}`} watermark={watermark} videoId={video!.id} poster={poster} />
+              <LessonVideo key={lesson.id} src={`/api/media/playlist/${video!.id}`} watermark={watermark} videoId={video!.id} poster={poster} startAt={place} save={saveLessonPlaceAction.bind(null, lesson.id)} />
             ) : (
               <div style={{ aspectRatio: "16/9", background: "#000", color: "var(--paper)", borderRadius: "var(--r-3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, padding: 16, textAlign: "center" }}>
                 {!video

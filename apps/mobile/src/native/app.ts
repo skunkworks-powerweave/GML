@@ -9,7 +9,7 @@ import { Accounts, type Account } from "../core/account";
 import { Downloads } from "../core/downloads";
 import type { Moment } from "../core/offline";
 import { Runner } from "../core/runner";
-import type { Place } from "../core/store";
+import type { Spot } from "../core/store";
 import { attach, detach, discard, type AttachError } from "../core/uploads";
 import { serverUrl } from "../core/words";
 import { LOCALES, type Locale } from "../i18n";
@@ -90,7 +90,7 @@ export function open(): Open | null {
 }
 
 /** The picker, then the file with her answers (core/uploads.ts). null: added, or she chose nothing. */
-export async function addFile(o: Open, place: Place): Promise<AttachError | null> {
+export async function addFile(o: Open, place: Spot): Promise<AttachError | null> {
   try {
     const picked = await pickEvidence();
     if (!picked) return null;
@@ -103,7 +103,7 @@ export async function addFile(o: Open, place: Place): Promise<AttachError | null
     return "storage";
   }
 }
-export function removeFile(o: Open, place: Place, fileId: string): void {
+export function removeFile(o: Open, place: Spot, fileId: string): void {
   detach(o.account.store, o.account.held!, place, fileId);
   void o.runner.now();
 }

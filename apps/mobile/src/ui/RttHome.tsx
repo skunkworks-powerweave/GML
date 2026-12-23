@@ -3,7 +3,7 @@
 
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
-import { continueTo } from "../core/rtt";
+import { continueTo, goOn } from "../core/rtt";
 import type { Open } from "../native/app";
 import { Button, Card, H, P } from "./kit";
 import type { App } from "./useApp";
@@ -13,17 +13,19 @@ export function RttHome({ app, open }: { app: App; open: Open }) {
   const router = useRouter();
   const home = open.account.rtt.home();
   if (!home) return null;
-  const go = continueTo(home.next);
+  const held = home.next && home.next !== "done" ? open.account.rtt.subject(home.next.subjectId) : null;
+  const next = goOn(home.next, held, open.account.store.rttTicks());
+  const go = continueTo(next);
   return (
     <View style={{ gap: 12 }}>
       <H>{t("rtt.programme")}</H>
-      {go && home.next && home.next !== "done" ? (
+      {go && next && next !== "done" ? (
         <Card>
-          <P soft>{home.next.subjectName}</P>
-          <P>{home.next.title}</P>
-          <Button kind="primary" title={t("rtt.continue")} label={`${t("rtt.continue")}: ${home.next.title}`} onPress={() => router.push(go)} />
+          <P soft>{next.subjectName}</P>
+          <P>{next.title}</P>
+          <Button kind="primary" title={t("rtt.continue")} label={`${t("rtt.continue")}: ${next.title}`} onPress={() => router.push(go)} />
         </Card>
-      ) : home.next === "done" ? (
+      ) : next === "done" ? (
         <P>{t("rtt.allDone")}</P>
       ) : null}
       {home.subjects.map((s) => (

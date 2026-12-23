@@ -25,6 +25,31 @@ const isLesson = (b: unknown): b is RttLessonResponse => {
 
 const listed = (s: RttSubjectResponse | null) => s?.modules.flatMap((module) => module.lessons.map((lesson) => ({ module, lesson }))) ?? [];
 
+/** The server took her tick: the subjects kept here say so at once, until they are fetched again. */
+export function keptTick(db: Sql, item: "lesson" | "reading", itemId: string, done: boolean): void {
+  for (const { k, v } of db.all<{ k: string; v: string }>("SELECT k, v FROM meta WHERE k LIKE ?", "rtt:subject:%")) {
+    const subject = JSON.parse(v) as RttSubjectResponse;
+    const found = (item === "lesson" ? listed(subject).map((x) => x.lesson) : subject.readings).find((x) => x.id === itemId);
+    if (!found || found.done === done) continue;
+    found.done = done;
+    db.run("UPDATE meta SET v = ? WHERE k = ?", JSON.stringify(subject), k);
+  }
+}
+
+/**
+ * "Continue" comes from the server. When the lesson it names has been ticked on this phone since, the next one in the
+ * subject held here that is not; with none left, the subject. `ticks`: what is not yet at the server.
+ */
+export function goOn(next: RttHomeResponse["next"], subject: RttSubjectResponse | null, ticks: ReadonlyMap<string, boolean>): RttHomeResponse["next"] {
+  if (!next || next === "done" || next.kind !== "lesson" || subject?.id !== next.subjectId) return next;
+  const all = listed(subject).map((x) => x.lesson);
+  const done = (l: (typeof all)[number]) => ticks.get(l.id) ?? l.done;
+  const i = all.findIndex((l) => l.id === next.ref);
+  if (i < 0 || !done(all[i]!)) return next;
+  const after = [...all.slice(i + 1), ...all.slice(0, i)].find((l) => !done(l));
+  return after ? { ...next, ref: after.id, title: after.title } : { ...next, ref: null, title: subject.name };
+}
+
 export class Rtt {
   private stopped = false;
 

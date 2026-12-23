@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import type { Key } from "../i18n";
 import { accounts, emit, server, signIn } from "../native/app";
-import { Button, confirm, Field, H, P, Screen } from "../ui/kit";
+import { Button, confirm, Field, P, Screen } from "../ui/kit";
 import { useApp } from "../ui/useApp";
 
 const ERRORS = ["invalid_credentials", "inactive", "email_not_confirmed", "rate_limited", "offline", "password_change_required", "storage"];
@@ -39,7 +39,6 @@ export default function SignIn() {
 
   return (
     <Screen>
-      <H>{t("signIn.title")}</H>
       {!server ? <P bad>{t("error.server")}</P> : null}
       {open?.runner.blocked === "signin" ? <P>{t("signIn.ended")}</P> : <P soft>{t("signIn.help")}</P>}
       <Field label={t("signIn.email")} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" />

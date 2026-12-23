@@ -38,9 +38,10 @@ export class Ascend {
     this.stopped = true;
   }
 
+  private raw = (name: string) => this.db.all<{ v: string }>("SELECT v FROM meta WHERE k = ?", `asc:${name}`)[0]?.v;
   private read_<T>(name: string): T | null {
-    const row = this.db.all<{ v: string }>("SELECT v FROM meta WHERE k = ?", `asc:${name}`)[0];
-    return row ? (JSON.parse(row.v) as T) : null;
+    const v = this.raw(name);
+    return v ? (JSON.parse(v) as T) : null;
   }
   private write(name: string, value: unknown): void {
     this.db.run("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", `asc:${name}`, JSON.stringify(value));
@@ -61,7 +62,13 @@ export class Ascend {
   async refresh(maxAge = 0): Promise<Fetched> {
     const kept = this.me();
     if (maxAge && kept && Date.now() - kept.at < maxAge) return "done";
-    return this.keep<BootstrapResponse>("bootstrap", "record", "me", (b) => ({ participant: b.participant !== null, reviewer: b.reviewer, sessions: b.sessions, record: b.record, at: Date.now() }) satisfies Kept);
+    const tasks = this.raw("tasks");
+    return this.keep<BootstrapResponse>("bootstrap", "record", "me", (b) => {
+      // Her tasks are read and changed by the store (core/store.ts), under the same name. Where a change was
+      // taken while this answer was on its way, what is kept is newer than what the answer says.
+      if (this.raw("tasks") === tasks) this.write("tasks", b.myTasks ?? []);
+      return { participant: b.participant !== null, reviewer: b.reviewer, sessions: b.sessions, record: b.record, at: Date.now() } satisfies Kept;
+    });
   }
 
   refreshNotices(): Promise<Fetched> {

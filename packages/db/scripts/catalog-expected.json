@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 56,
+  "numberedApplied": 57,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -83,6 +83,7 @@
     "jobs",
     "learners",
     "learning_media",
+    "learning_resume",
     "mel_instruments",
     "mentor_meetings",
     "mentor_pairings",

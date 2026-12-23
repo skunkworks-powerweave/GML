@@ -20,12 +20,18 @@
 //   - `deviceId` is one for each person who signs in on the phone. The clock of the phone decides nothing.
 //   - Until Start or the first answer reached the server, `versionId` is the version the phone shows, also when the
 //     cohort has a newer one by now. Start is told with a `resume` change.
+//   - RTT (`rttTick`, `rttPlace`) and ordinary tasks (`task`, `taskSubmit`) are beside all this: no version, no saved
+//     copy. A task the server does not take is `refused`, and the phone keeps her words.
 
 import { z } from "zod";
 import { iso, reviewed, text } from "./common";
 import { activity, enrolmentWith, media, note, uuid } from "./bootstrap";
 
 export const MAX_CHANGES = 50;
+/** A day: no lesson video is longer. */
+export const MAX_PLACE_SECONDS = 86_400;
+/** The longest answer to an ordinary task, its line breaks counted as one character. */
+export const DRAFT_MAX = 20_000;
 
 const id = uuid.toLowerCase();
 /** Text the database can store: no NUL, no half of a surrogate pair. */
@@ -41,8 +47,13 @@ const revision = z.number().int().min(0);
  * with the change that did it; when that one was not accepted the copy stays, with `depends_failed`. For the other
  * kinds it is the order.
  */
-const every = { id, enrolmentId: id, dependsOn: id.optional() };
+const own = { id, dependsOn: id.optional() };
+const every = { ...own, enrolmentId: id };
 const onActivity = { ...every, activityId: id, versionId: id };
+/** An ordinary task of the programme of one of her enrolments, RTT or ASCEND; never a workbook task. */
+const onTask = { ...every, assignmentId: id, body: words, linkUrl: words.nullable() };
+/** A short digest of a task's text and link. The phone never makes one: it sends back what the server gave. */
+const mark = z.number().int().min(0).max(2_147_483_647);
 
 export const change = z.discriminatedUnion("kind", [
   /** The questions she changed ("" or [] clears one), and in `base` what each of them had before; no entry: it was empty. */
@@ -71,6 +82,25 @@ export const change = z.discriminatedUnion("kind", [
    * as the phone last had it; with `dependsOn` it is left out.
    */
   z.object({ ...onActivity, kind: z.literal("submit"), answers, files: z.array(id).max(10).optional(), base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
+  /**
+   * Her draft. `seen`: `seen` of the task as she had it in front of her; for a change that `dependsOn` the one before
+   * it on the task, what that one left is compared instead. The server writes only when it holds that, or these very
+   * words: otherwise `changed_elsewhere`, show both. The first draft, and the next after "changes requested", is
+   * started by this. The answer's `revision` is the new `seen`. Other codes: too_long, invalid_link, not_found,
+   * not_open, already_submitted, depends_failed.
+   */
+  z.object({ ...onTask, kind: z.literal("task"), seen: mark }).strict(),
+  /**
+   * Send it. `body`, `linkUrl` and `files` as she saw them on pressing Send: anything else on the server is
+   * `changed_elsewhere`. With `dependsOn` the `task` change before it must have been accepted. Also: empty, not_found,
+   * not_open, already_submitted, depends_failed.
+   */
+  z.object({ ...onTask, kind: z.literal("taskSubmit"), files: z.array(id).max(10) }).strict(),
+  // RTT hangs on no enrolment: the server shows her the subject, or the change is `not_found`.
+  /** A lesson or reading ticked, or unticked. The last one the server accepts is what stays. */
+  z.object({ ...own, kind: z.literal("rttTick"), item: z.enum(["lesson", "reading"]), itemId: id, done: z.boolean() }).strict(),
+  /** How far she is in a lesson video, in whole seconds. The furthest wins. */
+  z.object({ ...own, kind: z.literal("rttPlace"), lessonId: id, seconds: z.number().int().min(0).max(MAX_PLACE_SECONDS) }).strict(),
 ]);
 export type Change = z.infer<typeof change>;
 

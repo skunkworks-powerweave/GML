@@ -15,6 +15,7 @@ import { contact, locked, tick, until, type Moment } from "../../apps/mobile/src
 import { migrate, MIGRATIONS, UpgradeError } from "../../apps/mobile/src/core/sql.ts";
 import { forKeeping, MAX_CHANGES, Store } from "../../apps/mobile/src/core/store.ts";
 import { changeFirst, may, moduleMedia, notReceived, onPhone, serverUrl, spaceByModule, start, statusOf, stepOf, when } from "../../apps/mobile/src/core/words.ts";
+import { SESSION_TYPES } from "../../packages/db/src/schema/rtt.ts";
 import { LOCALES, translator } from "../../apps/mobile/src/i18n/index.ts";
 import bo from "../../apps/mobile/src/i18n/bo.json";
 import en from "../../apps/mobile/src/i18n/en.json";
@@ -363,6 +364,7 @@ test("the words of plan F9, in every language the same keys and places", () => {
     }
   }
   assert.deepEqual(Object.keys(hi), Object.keys(en), "Hindi is whole");
+  for (const type of SESSION_TYPES) for (const texts of [en, hi, bo]) assert.ok((texts as Record<string, string>)[`word.${type}`], `a session of type ${type} has a word`);
   assert.equal(translator("bo")("learning.first"), en["learning.first"], "what Tibetan lacks is shown in English");
   assert.equal(LOCALES.length, 3);
 });

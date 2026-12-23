@@ -17,14 +17,15 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
+import { draftMark } from "@/lib/assignments";
 import { ATTEMPT_MAX_FILES } from "@/lib/documents";
 import { getSessionOrRedirect } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
 import { myAttempt } from "@/lib/programmes/assignments";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
-import { saveAttemptAction, startAttemptAction } from "../actions";
+import { startAttemptAction } from "../actions";
+import { DraftForm } from "./draft-form";
 import { EvidenceUpload } from "./evidence-upload";
-import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -134,26 +135,30 @@ export default async function AttemptPage({ params, searchParams }: Props) {
               {files}
               <EvidenceUpload submissionId={id} />
             </section>
-            <form data-tour="attempt-form" action={saveAttemptAction} className="card" data-attempt-form style={{ padding: "12px 14px", display: "grid", gap: 10 }}>
-              <input type="hidden" name="submissionId" value={id} />
-              <h2 className="label">{t("answer")}</h2>
-              <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("answerHelp")}</p>
-              <textarea name="body" defaultValue={a.body ?? ""} rows={8} maxLength={20000} className="text" aria-label={t("answer")} />
-              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                {t("linkLabel")}
-                <input type="url" name="linkUrl" defaultValue={a.linkUrl ?? ""} maxLength={500} className="text" />
-                <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("linkHelp")}</span>
-              </label>
-              <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("submitHelp")}</p>
-              <div data-tour="attempt-send" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="submit" name="intent" value="save" className="btn">
-                  {t("save")}
-                </button>
-                <SubmitButton action="assignmentSend" name="intent" value="submit" className="btn btn-primary">
-                  {t("submit")}
-                </SubmitButton>
-              </div>
-            </form>
+            <DraftForm
+              id={id}
+              seen={draftMark(a.body, a.linkUrl)}
+              body={a.body ?? ""}
+              linkUrl={a.linkUrl ?? ""}
+              files={a.evidence.map((e) => e.id)}
+              words={{
+                answer: t("answer"),
+                answerHelp: t("answerHelp"),
+                // The form fills in the two numbers.
+                linkLabel: t("linkLabel"),
+                linkHelp: t("linkHelp"),
+                submitHelp: t("submitHelp"),
+                save: t("save"),
+                submit: t("submit"),
+                saved: t("saved"),
+                changed: t("changedElsewhere"),
+                other: t("otherVersion"),
+                useOther: t("useOther"),
+                counter: t("counter", { count: "[count]", max: "[max]" }),
+                noAnswer: t("noAnswer"),
+                errors: { too_long: t("tooLong"), ...Object.fromEntries(ERRORS.map((code) => [code, tt(`errors.${code}`)])) },
+              }}
+            />
           </>
         ) : (
           <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 8 }}>

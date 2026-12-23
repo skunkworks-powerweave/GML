@@ -21,10 +21,14 @@
 
 import "server-only";
 import { and, eq, gte, inArray, sql, TransactionRollbackError } from "drizzle-orm";
-import { assignments, auditLog, programmeEnrolments, syncMutations, workbookNotes, workbookReleases, workbookSavedCopies } from "@gml/db/schema";
+import { assignments, assignmentSubmissions, auditLog, programmeEnrolments, syncMutations, workbookNotes, workbookReleases, workbookSavedCopies } from "@gml/db/schema";
 import { change, type Change, type ChangeResult } from "@gml/shared/api-contracts/app/sync";
 import { canonicalJson } from "@gml/shared/workbook";
 import type { Actor, Db } from "../visibility";
+import { openDraft } from "../programmes/open-draft";
+import { submitAttempt } from "../programmes/submit-attempt";
+import { draftMark, ownEnrolmentWhere, saveDraft } from "../assignments";
+import { savePlace, setTick, shownItem } from "../rtt/tick";
 import { accessList, myEnrolmentIds } from "./access";
 import { sha256 } from "./curriculum";
 import { finishConfirm, lockEnrolment, lockRelease, releaseTurn, saveAnswers, startedProgress } from "./draft";
@@ -85,11 +89,16 @@ async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { devi
   if (had) return c && digestOf(c) === had.digest ? decisionOf(had) : no("id_used");
   if (stale) return no("too_old");
   if (!c) return no("invalid_answers");
-  const [mine] = await tx
-    .select({ id: programmeEnrolments.id })
-    .from(programmeEnrolments)
-    .where(and(eq(programmeEnrolments.id, c.enrolmentId), inArray(programmeEnrolments.id, myEnrolmentIds(actor.id))));
-  if (!mine) return no("not_found");
+  const enrolmentId = "enrolmentId" in c ? c.enrolmentId : null;
+  // RTT hangs on no enrolment: rttScope decides, in carryOut.
+  if (enrolmentId) {
+    const [mine] = await tx
+      .select({ id: programmeEnrolments.id })
+      .from(programmeEnrolments)
+      // Ordinary tasks are of any programme she is in, RTT too; the workbook only of the ASCEND ones.
+      .where(and(eq(programmeEnrolments.id, enrolmentId), "assignmentId" in c ? ownEnrolmentWhere(actor.id) : inArray(programmeEnrolments.id, myEnrolmentIds(actor.id))));
+    if (!mine) return no("not_found");
+  }
   const [before] = c.dependsOn ? await tx.select().from(syncMutations).where(and(eq(syncMutations.id, c.dependsOn), eq(syncMutations.userId, actor.id))) : [];
   // The one before it has not arrived: a later message brings both.
   if (c.dependsOn && !before) return { result: "wait" };
@@ -101,8 +110,8 @@ async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { devi
       id,
       userId: actor.id,
       deviceId,
-      enrolmentId: c.enrolmentId,
-      recordId: recordId ?? ("noteId" in c ? c.noteId : "copyId" in c ? c.copyId : c.activityId),
+      enrolmentId,
+      recordId: recordId ?? aboutOf(c),
       kind: c.kind,
       digest: digestOf(c),
       ...(done as { result: Row["result"] }),
@@ -110,6 +119,10 @@ async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { devi
     .returning();
   return decisionOf(row!);
 }
+
+/** What a change is about, for the log. */
+const aboutOf = (c: Change): string =>
+  c.kind === "rttTick" ? c.itemId : c.kind === "rttPlace" ? c.lessonId : "assignmentId" in c ? c.assignmentId : "noteId" in c ? c.noteId : "copyId" in c ? c.copyId : c.activityId;
 
 /** Of a refused change nothing stays, so no activity is started by one. The phone keeps all of it. */
 async function undoneWhenRefused(tx: Db, run: (part: Db) => Promise<Decision>): Promise<Decision> {
@@ -171,7 +184,40 @@ async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined
       const r = await submitWorkbookAttempt(tx, actor, { activityId, enrolmentId, versionId, submitKey: c.id, attempt: seen.attempt, baseRevision: seen.revision, shown: c.answers, shownFiles: c.files ?? [] });
       return r.ok ? { result: "accepted", attempt: seen.attempt } : no(r.error);
     }
+    case "task":
+    case "taskSubmit":
+      return ordinaryTask(tx, actor, c, before);
+    case "rttTick":
+      if (!(await shownItem(tx, actor, c.item, c.itemId)) || !(await setTick(tx, userId, c.item, c.itemId, c.done))) return no("not_found");
+      return { result: "accepted" };
+    case "rttPlace":
+      if (!(await shownItem(tx, actor, "lesson", c.lessonId)) || !(await savePlace(tx, userId, c.lessonId, c.seconds))) return no("not_found");
+      return { result: "accepted" };
   }
+}
+
+/** Her draft of an ordinary task, or the sending of it: the website's own rules (lib/assignments.ts). */
+async function ordinaryTask(tx: Db, actor: Actor, c: Extract<Change, { assignmentId: string }>, before: Row | undefined): Promise<Decision> {
+  if (before && !(before.kind === "task" && before.enrolmentId === c.enrolmentId && before.recordId === c.assignmentId && before.result === "accepted")) {
+    return no("depends_failed");
+  }
+  const found = await openDraft(tx, actor, c.enrolmentId, c.assignmentId, c.kind === "task");
+  if (!found.ok) {
+    // Nothing is there to send, and she says she saw words: another device's doing.
+    const words = c.body.trim() || c.linkUrl || (c.kind === "taskSubmit" && c.files.length);
+    return no(found.error === "no_draft" ? (words ? "changed_elsewhere" : "empty") : found.error);
+  }
+  if (c.kind === "task") {
+    const r = await saveDraft(tx, actor, found.submissionId, { body: c.body, linkUrl: c.linkUrl, seen: before ? before.revision! : c.seen });
+    if (!r.ok) return no(r.error);
+    const [now] = await tx.select({ body: assignmentSubmissions.body, linkUrl: assignmentSubmissions.linkUrl }).from(assignmentSubmissions).where(eq(assignmentSubmissions.id, found.submissionId));
+    return { result: "accepted", attempt: found.attempt, revision: draftMark(now!.body, now!.linkUrl) };
+  }
+  const r = await submitAttempt(tx, actor, found.submissionId, { body: c.body, linkUrl: c.linkUrl, files: c.files });
+  if (r.ok) return { result: "accepted", attempt: found.attempt };
+  // The queue says only that it does not take it.
+  if (r.error === "not_allowed") return no(c.body.trim() || c.linkUrl || c.files.length ? "not_open" : "empty");
+  return no(r.error === "already_pending" ? "already_submitted" : r.error);
 }
 
 /**

@@ -10,9 +10,11 @@
 // message is never edited. Text is only let go when the server has it, or she
 // takes it back herself.
 
+import type { MyTask } from "@gml/shared/api-contracts/app/bootstrap";
 import type { Change, SyncRequest, SyncResponse } from "@gml/shared/api-contracts/app/sync";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
 import { contact, tick, type Clock, type Moment } from "./offline";
+import { keptTick } from "./rtt";
 import { transaction, type Sql } from "./sql";
 
 export type ActivityRecord = SyncResponse["activities"][number];
@@ -25,12 +27,14 @@ export type Value = string | string[];
 export type Place = { enrolment: string; activity: string };
 /** `practice`: her picks, by block and item. Her own, never scored, and not an answer. */
 export type Resume = { part?: string; video?: Record<string, number>; practice?: Record<string, Record<string, string>> };
+/** An ordinary task of one of her enrolments. */
+export type TaskSpot = { enrolment: string; task: string };
+/** Where her words and files go. */
+export type Spot = Place | TaskSpot;
 /** A file she added or took off. It goes by its own road (api-contracts/app/files.ts), never in a message. */
-export type FileStep = {
+export type FileStep = ({ activityId: string; versionId: string; assignmentId?: undefined } | { assignmentId: string; activityId?: undefined; versionId?: undefined }) & {
   id: string;
   enrolmentId: string;
-  activityId: string;
-  versionId: string;
   kind: "file" | "fileRemove";
   fileId: string;
   name: string | null;
@@ -43,13 +47,33 @@ export type Queued = { seq: number; change: Change | FileStep; title: ActivityRe
 export type MediaFile = { mediaId: string; bytes: number; sha256: string; done: boolean; paused: boolean; error: string | null };
 
 type Of<K extends Change["kind"]> = Extract<Change, { kind: K }>;
+type Latest = NonNullable<MyTask["latest"]>;
+/** A task as its screen shows it. */
+export type TaskShown = {
+  task: MyTask;
+  /** What stands in the boxes: hers while GML has not taken it, else what GML holds. */
+  body: string;
+  linkUrl: string;
+  files: Attached[];
+  /** "queued": not sent yet, an edit takes it back. "sent": GML may have it. */
+  sending: "queued" | "sent" | null;
+  editable: boolean;
+  /** What GML did not take. */
+  refused: Queued[];
+  /** It was changed elsewhere and she has not yet said which words stand: nothing is sent before that. */
+  choose: boolean;
+};
 export type NoteShown = { id: string; body: string; revision: number; last?: Queued };
 
 export const MAX_CHANGES = 50;
 /** Of the server's 1 MB, leaving room for the cursor. */
 export const MAX_MESSAGE_BYTES = 900_000;
 /** A refusal of these is kept and shown to her; a position or a settled copy is not her writing. */
-const KEPT = new Set<Queued["change"]["kind"]>(["answers", "note", "noteDelete", "finish", "submit", "file", "fileRemove"]);
+const KEPT = new Set<Queued["change"]["kind"]>(["answers", "note", "noteDelete", "finish", "submit", "file", "fileRemove", "rttTick", "task", "taskSubmit"]);
+const isSubmit = (c: Queued["change"]) => c.kind === "submit" || c.kind === "taskSubmit";
+/** The place of a change that has files or is sent: an activity or a task. */
+const spotOf = (c: FileStep | Of<"task" | "taskSubmit">): Spot =>
+  c.assignmentId !== undefined ? { enrolment: c.enrolmentId, task: c.assignmentId } : { enrolment: c.enrolmentId, activity: c.activityId! };
 const isFile = (c: Queued["change"]): c is FileStep => c.kind === "file" || c.kind === "fileRemove";
 /** A change of nothing: it only asks the server what the draft is now, for a submission made after a file. */
 export const isMarker = (c: Queued["change"]) => c.kind === "answers" && !Object.keys(c.answers).length;
@@ -59,7 +83,8 @@ const inOrder = (v: Value) => JSON.stringify(Array.isArray(v) ? [...v].sort() : 
 export const sameValue = (a: Value | undefined, b: Value | undefined) => (emptyValue(a) ? emptyValue(b) : !emptyValue(b) && inOrder(a!) === inOrder(b!));
 /** What the server can store: no NUL, no half of a surrogate pair. */
 const storable = (s: string) => s.replace(/[\u0000\ud800-\udfff]/gu, "");
-const at = (c: Queued["change"], p: Place) => c.enrolmentId === p.enrolment && "activityId" in c && c.activityId === p.activity;
+const at = (c: Queued["change"], p: Spot) =>
+  "enrolmentId" in c && c.enrolmentId === p.enrolment && ("task" in p ? "assignmentId" in c && c.assignmentId === p.task : "activityId" in c && c.activityId === p.activity);
 const key = (p: Place) => `${p.enrolment}/${p.activity}`;
 
 /**
@@ -214,8 +239,7 @@ export class Store {
   /** How many things she did that have not reached GML. A place in a video is not one. */
   unsent = () => this.rows().filter((r) => (KEPT.has(r.change.kind) || r.change.kind === "parts") && !isMarker(r.change)).length;
 
-  private add<C extends Queued["change"]>(change: C, p: Place | null): C {
-    const title = p ? (this.activity(p)?.title ?? null) : null;
+  private add<C extends Queued["change"]>(change: C, p: Place | null, title: Queued["title"] = p ? (this.activity(p)?.title ?? null) : null): C {
     this.db.run("INSERT INTO outbox (id, change, about) VALUES (?, ?, ?)", change.id, JSON.stringify(change), JSON.stringify(title));
     return change;
   }
@@ -234,10 +258,8 @@ export class Store {
     return this.waiting().findLast((r) => r.change.kind === kind && at(r.change, p)) as (Queued & { change: Of<K> }) | undefined;
   }
   /** What she asked to send is no longer what she sees: a submission not yet sent goes, with the change it rested on. */
-  private unask(p: Place): void {
-    const submit = this.last("submit", p);
-    if (submit && !submit.sent) this.drop(submit);
-    for (const r of this.waiting()) if (!r.sent && at(r.change, p) && isMarker(r.change)) this.drop(r);
+  private unask(p: Spot): void {
+    for (const r of this.waiting()) if (!r.sent && at(r.change, p) && (isSubmit(r.change) || isMarker(r.change))) this.drop(r);
   }
 
   // ── what she sees ────────────────────────────────────────────────────────
@@ -287,7 +309,7 @@ export class Store {
     if (!a?.version) return null;
     if (a.work?.startedAt || a.work?.attempt) return a.version.id;
     const first = this.waiting().find((r) => at(r.change, p) && "versionId" in r.change)?.change;
-    return first && "versionId" in first ? first.versionId : a.version.id;
+    return (first && "versionId" in first && first.versionId) || a.version.id;
   }
   private on = (p: Place) => ({ id: this.newId(), enrolmentId: p.enrolment, activityId: p.activity, versionId: this.versionFor(p)! });
 
@@ -387,11 +409,116 @@ export class Store {
     }, null);
   }
 
+  // ── RTT ticks ────────────────────────────────────────────────────────────
+
+  /** A lesson or reading ticked or unticked, off the network too. `title`: what the list of unsent work calls it. */
+  tickRtt(item: "lesson" | "reading", itemId: string, done: boolean, title: string): void {
+    this.act(() => {
+      const mine = (r: Queued) => r.change.kind === "rttTick" && r.change.itemId === itemId;
+      for (const r of this.kept()) if (mine(r)) this.drop(r);
+      const row = this.waiting().findLast(mine) as (Queued & { change: Of<"rttTick"> }) | undefined;
+      if (row && !row.sent) this.update(row, { ...row.change, done });
+      // After one that is on its way it waits for it: the last one the server takes is what stays.
+      else this.add({ id: this.newId(), kind: "rttTick", item, itemId, done, dependsOn: row?.change.id }, null, { en: title });
+    }, undefined);
+  }
+
+  /** What she ticked and GML has not answered yet, by lesson or reading. */
+  rttTicks(): Map<string, boolean> {
+    return new Map(this.waiting().flatMap((r) => (r.change.kind === "rttTick" ? [[r.change.itemId, r.change.done] as const] : [])));
+  }
+
+  // ── ordinary tasks ───────────────────────────────────────────────────────
+
+  /** Her tasks as bootstrap last said (core/ascend.ts), with what GML has taken since. */
+  tasks = () => this.setting<MyTask[]>("asc:tasks") ?? [];
+  task = (p: TaskSpot) => this.tasks().find((t) => t.enrolmentId === p.enrolment && t.id === p.task);
+
+  private words(rows: Queued[], p: TaskSpot) {
+    return rows.filter((r) => at(r.change, p) && (r.change.kind === "task" || r.change.kind === "taskSubmit")) as (Queued & { change: Of<"task"> | Of<"taskSubmit"> })[];
+  }
+
+  taskShown(p: TaskSpot): TaskShown | null {
+    const task = this.task(p);
+    if (!task) return null;
+    const waiting = this.words(this.waiting(), p);
+    const refused = this.words(this.kept(), p);
+    const submit = waiting.findLast((r) => r.change.kind === "taskSubmit");
+    const sending = submit ? (submit.sent ? ("sent" as const) : ("queued" as const)) : null;
+    // Sent back: the next attempt starts empty, as on the website.
+    const held = task.latest?.status === "changes_requested" ? null : task.latest;
+    const editable = task.open && sending !== "sent" && (task.latest?.status === "draft" || task.canStart);
+    const own = (waiting.at(-1) ?? (editable ? refused.at(-1) : undefined))?.change;
+    const server = editable ? held : task.latest;
+    const choose = editable && !waiting.length && refused.some((r) => r.refused === "changed_elsewhere");
+    return { task, body: own ? own.body : (server?.body ?? ""), linkUrl: (own ? own.linkUrl : server?.linkUrl) ?? "", files: this.attached(p), sending, editable, refused, choose };
+  }
+
+  /** Her text and link as they stand now: kept at once, sent when it can be. */
+  taskDraft(p: TaskSpot, body: string, linkUrl: string): void {
+    this.act(() => {
+      const shown = this.taskShown(p);
+      if (!shown?.editable) return;
+      const words = { body: storable(body), linkUrl: storable(linkUrl) || null };
+      // After a refusal the same words again are a new change: "keep my words".
+      if (!shown.refused.length && words.body === shown.body && (words.linkUrl ?? "") === shown.linkUrl) return;
+      this.unask(p);
+      const row = this.words(this.waiting(), p).findLast((r) => r.change.kind === "task");
+      if (row && !row.sent && !this.dependedOn(row.change.id)) return void this.update(row, { ...row.change, ...words });
+      // `seen`: what GML holds as far as her screen knows. After a change still on its way, GML compares with that one.
+      this.add({ id: this.newId(), kind: "task", enrolmentId: p.enrolment, assignmentId: p.task, ...words, seen: shown.task.seen, dependsOn: row?.change.id }, null, { en: shown.task.title });
+    }, undefined);
+  }
+
+  /** Send what the screen shows: these words and these files, or GML sends nothing. */
+  taskSend(p: TaskSpot): void {
+    this.act(() => {
+      const shown = this.taskShown(p);
+      if (!shown?.editable || shown.sending || shown.choose) return;
+      for (const r of this.words(this.kept(), p)) if (r.change.kind === "taskSubmit") this.drop(r);
+      const before = this.words(this.waiting(), p).findLast((r) => r.change.kind === "task");
+      this.add(
+        { id: this.newId(), kind: "taskSubmit", enrolmentId: p.enrolment, assignmentId: p.task, body: shown.body, linkUrl: shown.linkUrl || null, files: shown.files.map((f) => f.id), dependsOn: before?.change.id },
+        null,
+        { en: shown.task.title },
+      );
+    }, undefined);
+  }
+
+  /** GML has taken something of this attempt: the kept task says so at once. */
+  private patchTask(p: TaskSpot, attempt: number, change: (had: Latest) => Partial<Latest>, more: Partial<MyTask> = {}): void {
+    this.set(
+      "asc:tasks",
+      this.tasks().map((t) => {
+        if (t.enrolmentId !== p.enrolment || t.id !== p.task || (t.latest?.attempt ?? 0) > attempt) return t;
+        const had: Latest = t.latest?.attempt === attempt ? t.latest : { attempt, status: "draft", feedback: null, body: null, linkUrl: null, files: [] };
+        return { ...t, ...more, latest: { ...had, ...change(had) } };
+      }),
+    );
+  }
+
+  private taskTaken(c: Of<"task"> | Of<"taskSubmit">, attempt: number, seen: number | undefined): void {
+    const p = { enrolment: c.enrolmentId, task: c.assignmentId };
+    const status = c.kind === "task" ? "draft" : "submitted";
+    this.patchTask(p, attempt, () => ({ status, body: c.body || null, linkUrl: c.linkUrl }), { canStart: false, ...(seen === undefined ? {} : { seen }) });
+    // She has written since GML refused, and that is taken: the refused words are settled.
+    for (const r of this.words(this.kept(), p)) this.drop(r);
+  }
+
   // ── her files ────────────────────────────────────────────────────────────
 
+  private held(p: Spot): { id: string; name: string | null; type: string; size: number | null }[] {
+    if (!("task" in p)) return this.activity(p)?.work?.files ?? [];
+    const latest = this.task(p)?.latest;
+    return latest && latest.status !== "changes_requested" ? latest.files : [];
+  }
+  private has = (p: Spot) => ("task" in p ? this.task(p) !== undefined : this.versionFor(p) !== null);
+  private onSpot = (p: Spot) => ("task" in p ? { id: this.newId(), enrolmentId: p.enrolment, assignmentId: p.task } : this.on(p));
+  private titleOf = (p: Spot): Queued["title"] => ("task" in p ? { en: this.task(p)!.title } : (this.activity(p)?.title ?? null));
+
   /** Her files as the check page lists them: the server's, less what she took off, then what is on its way. */
-  attached(p: Place): Attached[] {
-    const all = new Map<string, Attached>((this.activity(p)?.work?.files ?? []).map((f) => [f.id, { ...f, pending: false }]));
+  attached(p: Spot): Attached[] {
+    const all = new Map<string, Attached>(this.held(p).map((f) => [f.id, { ...f, pending: false }]));
     for (const { change: c } of this.waiting()) {
       if (!at(c, p)) continue;
       if (c.kind === "file") all.set(c.fileId, { id: c.fileId, name: c.name, type: c.type, size: c.size, pending: true });
@@ -401,17 +528,17 @@ export class Store {
   }
 
   /** `fileId`: made on the phone, and the file's id from then on. */
-  addFile(p: Place, file: { fileId: string; name: string; type: string; size: number }): boolean {
+  addFile(p: Spot, file: { fileId: string; name: string; type: string; size: number }): boolean {
     return this.act(() => {
-      if (!this.versionFor(p)) return false;
+      if (!this.has(p)) return false;
       this.unask(p);
-      this.add({ ...this.on(p), ...file, id: file.fileId, kind: "file" as const }, p);
+      this.add({ ...this.onSpot(p), ...file, id: file.fileId, kind: "file" as const }, null, this.titleOf(p));
       return true;
     }, false);
   }
 
   /** True: the phone needs the bytes no longer, because they were never sent or were refused. */
-  removeFile(p: Place, fileId: string): boolean {
+  removeFile(p: Spot, fileId: string): boolean {
     return this.act(() => {
       const adding = this.rows().find((r) => r.change.kind === "file" && r.change.fileId === fileId);
       if (adding && (adding.refused || !adding.sent)) {
@@ -421,9 +548,9 @@ export class Store {
       }
       // Once sent the server may have it: the removal goes after it, and the file is sent first if need be.
       const had = this.attached(p).find((f) => f.id === fileId);
-      if (!had || !this.versionFor(p)) return false;
+      if (!had || !this.has(p)) return false;
       this.unask(p);
-      this.add({ ...this.on(p), kind: "fileRemove", fileId, name: had.name, type: had.type, size: had.size ?? 0 }, p);
+      this.add({ ...this.onSpot(p), kind: "fileRemove", fileId, name: had.name, type: had.type, size: had.size ?? 0 }, null, this.titleOf(p));
       return false;
     }, false);
   }
@@ -446,7 +573,7 @@ export class Store {
       const row = this.waiting().find((r) => r.change.id === changeId);
       if (!row || !isFile(row.change)) return;
       const c = row.change;
-      const p = { enrolment: c.enrolmentId, activity: c.activityId };
+      const p = spotOf(c);
       const id = fileId ?? c.fileId;
       this.drop(row);
       if (id !== c.fileId) {
@@ -456,8 +583,14 @@ export class Store {
         for (const r of second.length ? second : removals.filter((r) => (r.change as FileStep).fileId === id)) this.drop(r);
         for (const r of this.waiting()) {
           const other = r.change;
-          if (other.kind === "submit" && !r.sent && at(other, p)) this.update(r, { ...other, files: [...new Set((other.files ?? []).map((f) => (f === c.fileId ? id : f)))] });
+          if ((other.kind === "submit" || other.kind === "taskSubmit") && !r.sent && at(other, p)) this.update(r, { ...other, files: [...new Set((other.files ?? []).map((f) => (f === c.fileId ? id : f)))] });
         }
+      }
+      if ("task" in p) {
+        if (!draft) return;
+        return this.patchTask(p, draft.attempt, (had) => ({
+          files: c.kind === "fileRemove" ? had.files.filter((f) => f.id !== id) : had.files.some((f) => f.id === id) ? had.files : [...had.files, { id, name: c.name, type: c.type, size: c.size }],
+        }));
       }
       const record = this.activity(p);
       const work = record?.work;
@@ -486,8 +619,8 @@ export class Store {
         return true;
       }
       this.refuse(row, error);
-      const p = { enrolment: c.enrolmentId, activity: c.activityId };
-      const submit = this.last("submit", p);
+      const p = spotOf(c);
+      const submit = this.waiting().findLast((r) => isSubmit(r.change) && at(r.change, p));
       if (submit && !submit.sent) this.giveUp(submit, "depends_failed");
       this.unask(p);
       return false;
@@ -548,11 +681,12 @@ export class Store {
   free(held: ReadonlySet<string>): (Queued & { change: Change })[] {
     const stopped = new Set(held);
     const rows = this.waiting();
-    const files = new Set(rows.flatMap((r) => (isFile(r.change) ? [`${r.change.enrolmentId}/${r.change.activityId}`] : [])));
+    const files = new Set(rows.flatMap((r) => (isFile(r.change) ? [`${r.change.enrolmentId}/${r.change.assignmentId ?? r.change.activityId}`] : [])));
     return rows.filter((row): row is Queued & { change: Change } => {
       const c = row.change;
       if (isFile(c)) return false;
-      const behind = !row.sent && (c.kind === "submit" || isMarker(c)) && "activityId" in c && files.has(`${c.enrolmentId}/${c.activityId}`);
+      const of = c.kind === "taskSubmit" ? c.assignmentId : (c.kind === "submit" || isMarker(c)) && "activityId" in c ? c.activityId : null;
+      const behind = !row.sent && of !== null && "enrolmentId" in c && files.has(`${c.enrolmentId}/${of}`);
       if (!behind && !stopped.has(c.id) && !(c.dependsOn && stopped.has(c.dependsOn))) return true;
       stopped.add(c.id);
       return false;
@@ -562,11 +696,13 @@ export class Store {
   /** An answer that reached the phone, kept with its cursor in one step. */
   take(r: SyncResponse, now: Moment): void {
     this.write(() => {
-      for (const { id, result, error } of r.results) {
+      for (const { id, result, error, attempt, revision } of r.results) {
         if (result === "wait" || error === "too_old") continue;
         const row = this.waiting().find((x) => x.change.id === id);
         if (!row) continue;
         if (result === "conflict") this.noteLost(row.change);
+        if (result === "accepted" && row.change.kind === "rttTick") keptTick(this.db, row.change.item, row.change.itemId, row.change.done);
+        if (result === "accepted" && (row.change.kind === "task" || row.change.kind === "taskSubmit")) this.taskTaken(row.change, attempt!, revision);
         if (result === "refused") this.giveUp(row, error ?? "refused");
         else this.drop(row);
       }
@@ -594,7 +730,7 @@ export class Store {
     else this.drop(row);
     for (const next of this.waiting()) {
       if (next.change.dependsOn !== row.change.id) continue;
-      if (next.change.kind === "submit") this.giveUp(next, "depends_failed");
+      if (isSubmit(next.change)) this.giveUp(next, "depends_failed");
       // What was to put the copy back was not taken: the copy stays.
       else if (next.change.kind === "copyResolve") this.drop(next);
       else this.update(next, { ...next.change, dependsOn: undefined });
@@ -612,7 +748,7 @@ export class Store {
     const gone = new Set<string>();
     for (const row of this.waiting()) {
       const c = row.change;
-      if (c.kind === "submit") {
+      if (isSubmit(c)) {
         this.refuse(row, "too_old");
         gone.add(c.id);
       } else if (c.kind === "answers") {

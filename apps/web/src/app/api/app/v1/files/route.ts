@@ -1,12 +1,14 @@
 // POST /api/app/v1/files: a photo or a PDF for her answers, from the phone (plan
 // F7, F8 row 9). Who may, what is taken and where it is kept are the website's
-// own: lib/workbook/files.ts. The contract is api-contracts/app/files.ts.
+// own: lib/workbook/files.ts, and lib/programmes/task-files.ts for an ordinary
+// task. The contract is api-contracts/app/files.ts.
 
 import { NextResponse } from "next/server";
 import { db } from "@gml/db";
 import { fileFields, type FileResponse } from "@gml/shared/api-contracts/app/files";
 import { apiRateLimit, appError, requireApiSession } from "@/lib/api-guards";
 import { DOCUMENT_MAX_BODY_BYTES } from "@/lib/documents";
+import { addTaskFile } from "@/lib/programmes/task-files";
 import { readCapped } from "@/lib/request-body";
 import { addUpload } from "@/lib/workbook/files";
 import { answered } from "../shown";
@@ -39,7 +41,11 @@ export async function POST(request: Request) {
     if (!fields.success || !(file instanceof Blob)) return appError("bad_request", 400);
     const { id: fileId, ...where } = fields.data;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const added = await addUpload(db, userId, { ...where, fileId, bytes, filename: file instanceof File ? file.name : null });
+    const sent = { fileId, bytes, filename: file instanceof File ? file.name : null };
+    const added =
+      "assignmentId" in where
+        ? await addTaskFile(db, { id: userId, role: gate.session.user.role }, { ...where, ...sent })
+        : await addUpload(db, userId, { ...where, ...sent });
     if (!added.ok) return appError(added.error, STATUS[added.error] ?? 409);
     const answer: FileResponse = { fileId: added.fileId, attempt: added.attempt, revision: added.revision };
     return NextResponse.json(answer, { headers: { "Cache-Control": "private, no-store" } });

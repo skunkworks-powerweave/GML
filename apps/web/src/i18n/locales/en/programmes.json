@@ -138,6 +138,11 @@
     }
   },
   "attempt": {
+    "counter": "{count} of {max} characters",
+    "tooLong": "Your answer is too long. Make it shorter and save again.",
+    "changedElsewhere": "Your draft was changed on another device. Nothing was written over it. Your words are still in the box. Saving again keeps what is in the box.",
+    "otherVersion": "The other version",
+    "useOther": "Use the other version",
     "metaTitle": "My attempt",
     "back": "← My tasks",
     "instructions": "The task",

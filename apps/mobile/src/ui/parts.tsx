@@ -44,7 +44,7 @@ export function Banners({ app }: { app: App }) {
 }
 
 export const refusedText = (t: App["t"], error: string) => {
-  const known = ["closed", "enrolment_closed", "no_consent", "revision_conflict", "depends_failed", "already_submitted", "too_old", "invalid_answers", "too_many", "no_file"];
+  const known = ["closed", "enrolment_closed", "no_consent", "revision_conflict", "depends_failed", "already_submitted", "too_old", "invalid_answers", "too_many", "no_file", "changed_elsewhere", "too_long", "invalid_link", "empty", "not_open"];
   return t((known.includes(error) ? `refused.${error}` : "refused.other") as Key);
 };
 
@@ -52,6 +52,7 @@ export const refusedText = (t: App["t"], error: string) => {
 export function textOf(app: App, open: Open, row: Queued): string {
   const c = row.change;
   if (c.kind === "note") return c.body;
+  if (c.kind === "task" || c.kind === "taskSubmit") return [c.body, c.linkUrl].filter(Boolean).join("\n\n");
   if (c.kind === "file" || c.kind === "fileRemove") return c.name ?? app.t("upload.unnamed");
   if (c.kind !== "answers" && c.kind !== "submit") return "";
   const content = "activityId" in c ? open.account.store.content({ enrolment: c.enrolmentId, activity: c.activityId }) : null;
@@ -73,6 +74,9 @@ const KIND: Partial<Record<Queued["change"]["kind"], Key>> = {
   submit: "unsent.submit",
   file: "unsent.file",
   fileRemove: "unsent.fileRemove",
+  rttTick: "unsent.tick",
+  task: "unsent.task",
+  taskSubmit: "unsent.submit",
 };
 
 /**
@@ -96,6 +100,7 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
             {row.title ? <P soft>{app.say(row.title)}</P> : null}
             {kind ? <P soft>{t(kind)}</P> : null}
             {text ? <P>{text}</P> : null}
+            {row.change.kind === "rttTick" ? <P>{t(row.change.done ? "rtt.done" : "rtt.notDone")}</P> : null}
             {row.refused ? <P bad>{refusedText(t, row.refused)}</P> : null}
             <Row>
               {text && !file ? <Button title={t("share")} onPress={() => void Share.share({ message: text })} /> : null}

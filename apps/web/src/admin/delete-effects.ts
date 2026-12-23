@@ -61,11 +61,15 @@ function schemaTables(): PgTable[] {
 }
 
 /** The foreign keys that delete or unlink rows elsewhere when a row of `table` is deleted. */
+/** Where she was in a video is no record of study: it goes with its lesson or login without a word. */
+const QUIET = new Set(["learning_resume"]);
+
 export function deleteEffects(table: AnyPgTable): DeleteEffect[] {
   const target = getTableName(table);
   const out: DeleteEffect[] = [];
   for (const t of schemaTables()) {
     const config = getTableConfig(t);
+    if (QUIET.has(config.name)) continue;
     for (const fk of config.foreignKeys) {
       const action = fk.onDelete;
       if (action !== "cascade" && action !== "set null") continue;

@@ -12,6 +12,7 @@ import { apiRateLimit, requireApiSession } from "@/lib/api-guards";
 import { decidableTypes } from "@/lib/approvals";
 import { myRecord } from "@/lib/learning/record";
 import { myTasks } from "@/lib/programmes/assignments";
+import { ordinaryTasks } from "@/lib/programmes/ordinary-tasks";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
 import { answered, iso, learningOf, notesOf, offlineUntil, snapshot } from "../shown";
 
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
       const { enrolments, media } = await learningOf(tx, userId);
       const own = new Set(enrolments.map((e) => e.id));
       const rec = await myRecord(tx, { id: userId, role });
+      const tasks = await myTasks(tx, userId);
 
       return {
         serverTime: now.toISOString(),
@@ -52,6 +54,7 @@ export async function GET(request: Request) {
         },
         reviewer: (await decidableTypes(tx, { id: userId, role })).includes("assignment_submission"),
         enrolments,
+        myTasks: await ordinaryTasks(tx, userId, tasks),
         notes: await notesOf(tx, userId),
         media,
         sessions: me
@@ -67,7 +70,7 @@ export async function GET(request: Request) {
               mark: s.mark,
             }))
           : [],
-        tasks: (await myTasks(tx, userId))
+        tasks: tasks
           .filter((e) => own.has(e.enrolmentId))
           .flatMap((e) =>
             e.tasks.map((k) => ({

@@ -25,6 +25,9 @@
 //   403 forbidden            the activity asks for no file
 //   409 closed | enrolment_closed | already_submitted | version_unknown | too_many
 //   409 id_used              her id, with other bytes
+//
+// An ordinary task (no workbook) is named by `enrolmentId` and `assignmentId` instead, in the form and in the query:
+// the same rules, ids and codes; `revision` is 0, `attempt` the draft's. 409 not_open for a task that takes no work.
 //   413 too_large
 //   422 unsupported | truncated | location
 //   502 storage              try again
@@ -32,14 +35,17 @@
 import { z } from "zod";
 import { uuid } from "./bootstrap";
 
-export const fileFields = z
-  .object({ id: uuid.toLowerCase(), enrolmentId: uuid.toLowerCase(), activityId: uuid.toLowerCase(), versionId: uuid.toLowerCase() })
-  .strict();
+const lower = uuid.toLowerCase();
+/** Where a file goes: an upload box of a workbook activity, or an ordinary task. */
+const box = { enrolmentId: lower, activityId: lower };
+const ordinary = z.object({ enrolmentId: lower, assignmentId: lower }).strict();
+
+export const fileFields = z.union([z.object({ id: lower, ...box, versionId: lower }).strict(), ordinary.extend({ id: lower }).strict()]);
 
 export const fileResponse = z.object({ fileId: uuid, attempt: z.number().int().min(1), revision: z.number().int().min(0) }).strict();
 export type FileResponse = z.infer<typeof fileResponse>;
 
-export const fileWhere = z.object({ enrolmentId: uuid.toLowerCase(), activityId: uuid.toLowerCase() }).strict();
+export const fileWhere = z.union([z.object(box).strict(), ordinary]);
 
 export const fileRemoved = z.object({ attempt: z.number().int().min(0), revision: z.number().int().min(0) }).strict();
 export type FileRemoved = z.infer<typeof fileRemoved>;

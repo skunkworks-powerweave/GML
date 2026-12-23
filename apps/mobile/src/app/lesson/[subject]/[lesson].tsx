@@ -4,6 +4,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, H, P, Row, Screen } from "../../../ui/kit";
 import { Banners } from "../../../ui/parts";
+import { RttTick } from "../../../ui/RttTick";
 import { useApp } from "../../../ui/useApp";
 import { missing, useOpened } from "../../../ui/useOpened";
 
@@ -29,16 +30,15 @@ export default function LessonScreen() {
         <>
           <H>{view.title}</H>
           <P soft>{`${t("rtt.module", { number: view.moduleSequence, title: view.moduleTitle })} · ${t("rtt.position", { number: view.position, total: view.total })}`}</P>
-          <P soft>{t(view.done ? "rtt.done" : "rtt.notDone")}</P>
           {!kept ? (
             <P live>{t(missing(got, "rtt.lessonGone"))}</P>
           ) : (
             <>
               {kept.video ? <P soft>{t("rtt.video")}</P> : null}
               {kept.body ? <P>{kept.body}</P> : <P soft>{t("rtt.noBody")}</P>}
-              <P soft>{t("rtt.ticks")}</P>
             </>
           )}
+          <RttTick app={app} open={open} item="lesson" id={lesson} title={view.title} done={view.done} can={Boolean(open.account.rtt.home()?.subjects.find((s) => s.id === subject)?.progress)} />
           <Row>
             {view.previousId ? <Button title={t("rtt.previous")} onPress={() => to(view.previousId!)} /> : null}
             {view.nextId ? <Button kind="primary" title={t("activity.next")} onPress={() => to(view.nextId!)} /> : null}

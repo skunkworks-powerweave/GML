@@ -3,7 +3,7 @@
 // of all where it was taken, before a byte is kept. It stays in the account's own
 // folder until the server has it.
 
-import type { Place, Store } from "./store";
+import type { Spot, Store } from "./store";
 
 export const MAX_FILE_BYTES = 9 * 1024 * 1024;
 export const MAX_FILES = 10;
@@ -129,8 +129,8 @@ const named = (name: string | null, type: string) => (name && /\.(jpe?g|png|pdf)
 export type Picked = { name: string | null; bytes: Uint8Array };
 export type AttachError = Extract<Prepared, { ok: false }>["error"] | "too_many" | "storage";
 
-/** Put a picked photo or PDF with her answers: cleaned, kept in her folder, queued. It needs no network. */
-export function attach(store: Store, held: Held, newId: () => string, p: Place, picked: Picked): { ok: true; fileId: string } | { ok: false; error: AttachError } {
+/** Put a picked photo or PDF with her answers or a task: cleaned, kept in her folder, queued. It needs no network. */
+export function attach(store: Store, held: Held, newId: () => string, p: Spot, picked: Picked): { ok: true; fileId: string } | { ok: false; error: AttachError } {
   const made = prepare(picked.bytes);
   if (!made.ok) return made;
   if (store.attached(p).length >= MAX_FILES) return { ok: false, error: "too_many" };
@@ -149,7 +149,7 @@ export function attach(store: Store, held: Held, newId: () => string, p: Place, 
 }
 
 /** Take a file off her answers, also without a network. */
-export function detach(store: Store, held: Held, p: Place, fileId: string): void {
+export function detach(store: Store, held: Held, p: Spot, fileId: string): void {
   if (store.removeFile(p, fileId)) held.remove(heldName(fileId));
 }
 

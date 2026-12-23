@@ -49,7 +49,7 @@ const isSent = (latest: AttemptRow | null) => latest !== null && latest.status !
 const noUpload = (a: WorkbookAccess, versionId: unknown): WorkbookError | null =>
   closedTo(a) ?? (!onVersion(a, versionId) ? "version_unknown" : !a.release.assignmentId || !takesFiles(a.version.definition) ? "forbidden" : null);
 
-const remove = (key: string) => storage.remove(BUCKETS.documents, [key]).catch((err) => console.error("[workbook] an object could not be removed", { key }, err));
+export const remove = (key: string) => storage.remove(BUCKETS.documents, [key]).catch((err) => console.error("[workbook] an object could not be removed", { key }, err));
 
 /**
  * After a write that did not say it was done. The connection may have broken just after the database had it, so the
@@ -60,7 +60,7 @@ export async function removeUnnamed(db: DbOrTx, key: string): Promise<void> {
   if (!named) await remove(key);
 }
 
-async function put(key: string, bytes: Uint8Array, type: string): Promise<boolean> {
+export async function put(key: string, bytes: Uint8Array, type: string): Promise<boolean> {
   try {
     await storage.put(BUCKETS.documents, key, bytes, type);
     return true;
@@ -90,7 +90,7 @@ export async function draftNow(db: DbOrTx, userId: string, activityId: string, e
  * A phone's file under an id it has used already. true: it is this one, taken before, whatever has happened to it since.
  * null: the id is free.
  */
-async function takenAs(db: DbOrTx, userId: string, fileId: string, sha: string): Promise<true | null | Failed> {
+export async function takenAs(db: DbOrTx, userId: string, fileId: string, sha: string): Promise<true | null | Failed> {
   const [f] = await db.select({ owner: files.ownerUserId, sha: files.checksumSha256 }).from(files).where(eq(files.id, fileId));
   if (!f) return null;
   return f.owner !== userId ? failed("not_found") : f.sha !== sha ? failed("id_used") : true;

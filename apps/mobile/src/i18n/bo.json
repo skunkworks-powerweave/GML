@@ -66,6 +66,29 @@
 
   "rtt.programme": "RTT — དགེ་རྒན་བསྐྱར་སྦྱོང་།",
   "rtt.continue": "མུ་མཐུད།",
+  "tasks.heading": "ལས་འགན།",
+  "tasks.due": "དུས་འཁོར་ {date}",
+  "tasks.reviewed": "ལས་འགན་འདི་བསྐྱར་ཞིབ་པས་ཀློག",
+  "tasks.notReviewed": "ལས་འགན་འདི་བསྐྱར་ཞིབ་མི་བྱེད།",
+  "tasks.answer": "ཁྱེད་ཀྱི་ལན།",
+  "tasks.link": "དྲ་འབྲེལ། ཡོད་ན།",
+  "tasks.send": "གཏོང་།",
+  "tasks.sendAsk": "འདི་གཏོང་གམ། GML ལ་འབྱོར་རྗེས་བསྒྱུར་མི་ཐུབ།",
+  "tasks.other": "ད་ལྟ་ GML ལ་ཡོད་པའི་པར་གཞི།",
+  "tasks.keepMine": "ངའི་ཚིག་ཉར།",
+  "tasks.useOther": "པར་གཞི་དེ་བེད་སྤྱོད།",
+  "tasks.useOtherAsk": "ཁྱེད་ཀྱི་ཚིག་གི་ཚབ་ཏུ་པར་གཞི་དེ་འཇོག་གམ།",
+  "tasks.gone": "ལས་འགན་འདི་ད་ཁྱེད་ཀྱི་མིན།",
+  "unsent.task": "ལས་འགན་གྱི་ལན།",
+  "refused.changed_elsewhere": "འདི་ཡོ་ཆས་གཞན་ནམ་དྲ་ཚིགས་ནས་བསྒྱུར་འདུག ཁྱེད་ཀྱི་ཚིག་འདིར་ཉར་ཡོད།",
+  "refused.too_long": "ཁྱེད་ཀྱི་ལན་རིང་དྲགས་འདུག",
+  "refused.invalid_link": "དྲ་འབྲེལ་ཆ་ཚང་མེད། https:// ནས་འགོ་འཛུགས།",
+  "refused.empty": "ད་དུང་གཏོང་རྒྱུ་མེད།",
+  "refused.not_open": "ལས་འགན་འདིས་ད་ལྟ་ལན་མི་ལེན།",
+  "rtt.markDone": "ཚར་བར་རྟགས་འགོད།",
+  "rtt.markRead": "ཀློག་ཚར་བར་རྟགས་འགོད།",
+  "rtt.undo": "ཕྱིར་ལྡོག",
+  "unsent.tick": "སློབ་ཚན་དང་ཀློག་རྒྱུའི་རྟགས།",
 
   "me.sessions": "ཚོགས་འདུ།",
   "me.notifications": "བརྡ་ཐོ།",
@@ -74,5 +97,10 @@
 
   "review.do.approved": "ཆོག་མཆན་སྤྲོད།",
 
-  "word.submitted": "ཕུལ་ཟིན།"
+  "word.submitted": "ཕུལ་ཟིན།",
+  "word.synchronous": "དུས་མཉམ་དྲ་ཐོག",
+  "word.asynchronous": "རང་འགུལ་བྱེད་པ།",
+  "word.webinar": "དྲ་བརྙན་ཚོགས་འདུ།",
+  "word.quiz": "དྲི་བ་དྲིས་ལན།",
+  "word.in_person": "ངོ་ཐད།"
 }

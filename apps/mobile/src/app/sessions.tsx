@@ -25,7 +25,7 @@ export default function Sessions() {
           <Card key={s.id}>
             <H small>{s.title}</H>
             <P soft>{[s.scheduledAt ? when(s.scheduledAt, months(t)) : null, s.cohortLabel].filter(Boolean).join(" · ")}</P>
-            <P soft>{[s.type, s.venue, word(t, s.status)].filter(Boolean).join(" · ")}</P>
+            <P soft>{[s.type ? word(t, s.type) : null, s.venue, word(t, s.status)].filter(Boolean).join(" · ")}</P>
             {s.mark ? <P>{t("sessions.mark", { mark: word(t, s.mark) })}</P> : null}
             {site ? <P soft>{t("block.otherSite", { host: site })}</P> : null}
             {site ? <Button title={t("block.open", { title: s.title })} onPress={() => void Linking.openURL(s.link!).catch(() => {})} /> : null}

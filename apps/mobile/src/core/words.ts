@@ -1,11 +1,11 @@
 // What the screen says about her work (plan F9), and the server address of a build.
 // "GML has not received it yet" stands until the server says it has.
 
-import { isMarker, sameValue, type Copy, type Enrolment, type Place, type Queued, type Store, type Value } from "./store";
+import { isMarker, sameValue, type Copy, type Enrolment, type Place, type Queued, type Store, type TaskSpot, type Value } from "./store";
 
 export type Status = "action" | "ready" | "sending" | "waiting" | "saved" | "received" | "synced";
 
-export const isOf = (r: Queued, p: Place) => r.change.enrolmentId === p.enrolment && "activityId" in r.change && r.change.activityId === p.activity;
+export const isOf = (r: Queued, p: Place) => "activityId" in r.change && r.change.enrolmentId === p.enrolment && r.change.activityId === p.activity;
 
 /** `blocked`: she has to sign in again, or change her password, before anything is sent. */
 export function statusOf(store: Store, p: Place, now: { online: boolean; sending: boolean; blocked: boolean }): Status | null {
@@ -20,6 +20,21 @@ export function statusOf(store: Store, p: Place, now: { online: boolean; sending
   const work = store.activity(p)?.work;
   if (work?.submittedAt && work.status !== "draft" && work.status !== "changes_requested") return "received";
   return work?.startedAt || work?.revision ? "synced" : null;
+}
+
+/** The line of a task's screen (plan F9); null while nothing of hers is there. */
+export function taskStatus(store: Store, p: TaskSpot, now: { online: boolean; sending: boolean; blocked: boolean }): Status | null {
+  const shown = store.taskShown(p);
+  if (!shown) return null;
+  if (shown.refused.length) return "action";
+  const waiting = store.waiting().filter((r) => "assignmentId" in r.change && r.change.enrolmentId === p.enrolment && r.change.assignmentId === p.task);
+  if (waiting.length) {
+    if (now.blocked) return "action";
+    if (now.sending && waiting.some((r) => r.sent)) return "sending";
+    if (shown.sending) return "ready";
+    return now.online ? "saved" : "waiting";
+  }
+  return shown.task.latest ? "synced" : null;
 }
 
 const HANDED_IN = new Set(["submitted", "waiting", "done", "rejected"]);

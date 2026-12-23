@@ -24,8 +24,9 @@ export const syncMutations = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     // The next three are no foreign keys: this is a log of 60 days, and must neither hold nor block what it names.
     deviceId: uuid("device_id").notNull(),
-    enrolmentId: uuid("enrolment_id").notNull(),
-    /** The activity, or for a note or a saved copy its own id. */
+    /** Empty only for RTT ticks and places, which hang on no enrolment. */
+    enrolmentId: uuid("enrolment_id"),
+    /** The activity; for a note or a saved copy its own id; for a tick or a place the lesson or reading; for a task the assignment. */
     recordId: uuid("record_id").notNull(),
     kind: varchar("kind", { length: 12 }).notNull(),
     /** Of the change as it came (lib/workbook/sync.ts): an id that comes again with something else is noticed. */
@@ -41,7 +42,8 @@ export const syncMutations = pgTable(
   (t) => [
     index("sync_mutations_user_idx").on(t.userId),
     index("sync_mutations_created_idx").on(t.createdAt),
-    check("sync_mutations_kind_check", sql`${t.kind} IN ('answers', 'parts', 'resume', 'note', 'noteDelete', 'copyResolve', 'finish', 'submit')`),
+    check("sync_mutations_kind_check", sql`${t.kind} IN ('answers', 'parts', 'resume', 'note', 'noteDelete', 'copyResolve', 'finish', 'submit', 'rttTick', 'rttPlace', 'task', 'taskSubmit')`),
+    check("sync_mutations_enrolment_check", sql`${t.enrolmentId} IS NOT NULL OR ${t.kind} IN ('rttTick', 'rttPlace')`),
     check("sync_mutations_result_check", sql`${t.result} IN ('accepted', 'conflict', 'refused') AND (${t.result} = 'accepted') = (${t.error} IS NULL)`),
     check("sync_mutations_error_check", sql`${t.error} ~ '^[a-z_]+$'`),
   ],

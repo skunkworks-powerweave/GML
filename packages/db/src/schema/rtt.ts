@@ -10,7 +10,7 @@
 // renamed exports.
 
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { attendanceStatusEnum } from "./enums";
 import { districts, teachers, zones } from "./geography";
 import { users } from "./identity";
@@ -233,6 +233,24 @@ export const rttProgress = pgTable(
     check("rtt_progress_one_item", sql`(${t.rttLessonId} IS NULL) <> (${t.rttReadingId} IS NULL)`),
     uniqueIndex("rtt_progress_user_lesson_uq").on(t.userId, t.rttLessonId).where(sql`${t.rttLessonId} IS NOT NULL`),
     uniqueIndex("rtt_progress_user_reading_uq").on(t.userId, t.rttReadingId).where(sql`${t.rttReadingId} IS NOT NULL`),
+  ],
+);
+
+// Where she is in a lesson video, on the website and on the phone (WP 7.3): the
+// furthest second reached. It is no record of study: it goes with the lesson
+// without a delete warning (admin/delete-effects.ts).
+export const learningResume = pgTable(
+  "learning_resume",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    rttLessonId: uuid("rtt_lesson_id").notNull().references(() => rttLessons.id, { onDelete: "cascade" }),
+    seconds: integer("seconds").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "learning_resume_pk", columns: [t.userId, t.rttLessonId] }),
+    index("learning_resume_lesson_idx").on(t.rttLessonId),
+    check("learning_resume_seconds_check", sql`${t.seconds} >= 0`),
   ],
 );
 
