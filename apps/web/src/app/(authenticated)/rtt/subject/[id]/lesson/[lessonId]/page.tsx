@@ -1,12 +1,10 @@
 // /rtt/subject/[id]/lesson/[lessonId] — one lesson, with Previous / Next and the
 // subject's outline.
 //
-// WHO SEES IT. The subject is loaded through the same rttScope predicate as the
-// subject page (lib/rtt/scope.ts), so a subject the viewer is not shown is a
-// 404 here too; and the lesson must belong to THAT subject, so a lesson id
-// pasted under another subject's URL is a 404, not a way round the scope. A
-// teacher marks it done with the existing markProgressAction (which re-checks
-// the scope itself); staff read the lesson and have no tick.
+// WHO SEES IT: lib/rtt/lesson-view.ts, which the phone app reads too (a subject
+// the viewer is not shown, or a lesson of another subject, is a 404). A teacher
+// marks it done with the existing markProgressAction (which re-checks the scope
+// itself); staff read the lesson and have no tick.
 //
 // THE LESSON'S VIDEO (rtt_lessons.video_id) is shown here, through the scope check above, in the
 // existing HLS player: the player asks /api/media/playlist/[id], which checks again, for every
@@ -18,19 +16,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { rttSubjects } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { HlsPlayer } from "@/components/video/HlsPlayer";
 import { RefreshWhileProcessing } from "@/components/video/RefreshWhileProcessing";
 import { uuidOrNotFound } from "@/lib/ids";
-import { lessonNeighbours, moduleCounts, subjectLessons } from "@/lib/learning/progress";
-import { lessonVideoRow } from "@/lib/rtt/lesson-video";
-import { doneItems } from "@/lib/rtt/progress";
-import { rttScope } from "@/lib/rtt/scope";
+import { lessonView } from "@/lib/rtt/lesson-view";
 import { isVideoProcessing } from "@/lib/video/labels";
 import { signPosterUrls } from "@/lib/video/storage";
 import { markProgressAction } from "../../actions";
@@ -52,27 +45,12 @@ export default async function RttLessonPage({ params }: { params: Promise<{ id: 
   const viewer = { id: session.user.id, role: session.user.role };
   const t = await getTranslations("rtt");
 
-  const scope = await rttScope(db, viewer);
-  const [subject] = await db
-    .select({ id: rttSubjects.id, name: rttSubjects.name })
-    .from(rttSubjects)
-    .where(and(eq(rttSubjects.id, subjectId), scope.subjectWhere))
-    .limit(1);
-  if (!subject) notFound();
-
-  const lessons = await subjectLessons(db, subjectId);
-  const nav = lessonNeighbours(lessons, lessonId);
-  if (!nav) notFound();
-  const lesson = lessons[nav.index]!;
-  const done = await doneItems(db, viewer.id, lessons.map((l) => l.id), []);
-  const counts = moduleCounts(lessons, done.lessons);
-  const here = counts.get(lesson.moduleId) ?? { done: 0, total: 0 };
+  const view = await lessonView(db, viewer, subjectId, lessonId);
+  if (!view) notFound();
+  const { scope, subject, lessons, nav, lesson, done, here, video } = view;
   const isDone = done.lessons.has(lesson.id);
   const href = (id: string) => `/rtt/subject/${subjectId}/lesson/${id}`;
 
-  // Its video, if one is attached and fit to be a lesson's (the rule lessonVideoAccess applies to the
-  // playlist): a link to any other kind of recording shows as "not available" and never plays.
-  const video = lesson.videoId ? await lessonVideoRow(db, lesson.videoId) : null;
   const playable = Boolean(video && video.status === "ready" && video.hlsMasterKey);
   const poster = playable && video!.posterKey ? (await signPosterUrls([video!.posterKey])).get(video!.posterKey) : undefined;
   const tv = await getTranslations("video");

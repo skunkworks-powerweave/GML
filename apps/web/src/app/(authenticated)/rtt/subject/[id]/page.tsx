@@ -3,31 +3,19 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { and, desc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
-import {
-  rttSubjects,
-  rttModules,
-  rttLessons,
-  rttSessions,
-  rttReadings,
-  terms,
-  phases,
-  districts,
-  zones,
-  videoSubmissions,
-} from "@gml/db/schema";
+import { rttLessons } from "@gml/db/schema";
 import { uploadHref } from "@/app/(authenticated)/uploads/context";
 import { uuidOrNotFound } from "@/lib/ids";
 import { listSubjectAssessments } from "@/lib/rtt/assessments";
-import { attendanceOf, doneItems, resumeModule, type AttendanceStatus } from "@/lib/rtt/progress";
-import { ATTENDED } from "@/lib/rtt/attendance";
-import { teachBackDecisions, type TeachBackDecisionState } from "@/lib/rtt/teach-back";
+import type { AttendanceStatus } from "@/lib/rtt/progress";
+import type { TeachBackDecisionState } from "@/lib/rtt/teach-back";
+import { subjectOwn, subjectView } from "@/lib/rtt/subject-view";
 import { isReadingFileKey } from "@/lib/rtt/reading-file";
-import { rttScope } from "@/lib/rtt/scope";
 import { webLink } from "@/lib/rtt/links";
 import { launchLabel, statusChip, statusLabel } from "@/lib/scorm/format";
 import { subjectPackages } from "@/lib/scorm/store";
@@ -110,30 +98,12 @@ export default async function RttSubjectPage({
   const viewer = { id: session.user.id, role: session.user.role };
   const t = await getTranslations("rtt");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
-  // Only a subject the viewer is shown (lib/rtt/scope.ts): a retired subject
-  // stayed reachable here for everyone, because this page never read `active`.
-  const scope = await rttScope(db, viewer);
-  const [subject] = await db
-    .select()
-    .from(rttSubjects)
-    .where(and(eq(rttSubjects.id, id), scope.subjectWhere))
-    .limit(1);
-  if (!subject) notFound();
-  const [term] = await db.select().from(terms).where(eq(terms.id, subject.termId)).limit(1);
-  const [phase] = term ? await db.select().from(phases).where(eq(phases.id, term.phaseId)).limit(1) : [null];
-  // Where it is taught, when that is not the whole programme (F42).
-  const [taughtIn] = subject.zoneId
-    ? await db
-        .select({ name: sql<string>`${zones.name} || ', ' || ${districts.name}` })
-        .from(zones)
-        .innerJoin(districts, eq(districts.id, zones.districtId))
-        .where(eq(zones.id, subject.zoneId))
-        .limit(1)
-    : subject.districtId
-      ? await db.select({ name: districts.name }).from(districts).where(eq(districts.id, subject.districtId)).limit(1)
-      : [null];
+  // What she is shown and what belongs to it: lib/rtt/subject-view.ts, which the
+  // phone app reads too.
+  const view = await subjectView(db, viewer, id);
+  if (!view) notFound();
+  const { scope, subject, term, phase, taughtIn, modules, sessions, readings, teachBacks, decisions } = view;
 
-  const modules = await db.select().from(rttModules).where(eq(rttModules.rttSubjectId, id)).orderBy(rttModules.sequence);
   // LESSONS. rtt_lessons existed in the schema and nothing read or wrote it,
   // while the card below told teachers to "click a module to expand its
   // lessons" over static rows. They are now authored at /admin/data/rtt-lessons
@@ -156,27 +126,6 @@ export default async function RttSubjectPage({
         )
         .orderBy(rttLessons.rttModuleId, rttLessons.sequence)
     : [];
-  const lessonsByModule = new Map<string, typeof lessons>();
-  for (const l of lessons) {
-    const list = lessonsByModule.get(l.rttModuleId) ?? [];
-    list.push(l);
-    lessonsByModule.set(l.rttModuleId, list);
-  }
-  // isUpcoming is computed by Postgres, not the app process. Doing it in SQL
-  // uses the same clock the scheduled_at timestamps were written against (no
-  // app/DB skew), gives every row one consistent "now", and keeps an impure
-  // clock read out of the render path entirely.
-  const sessions = await db
-    .select({
-      ...getTableColumns(rttSessions),
-      isUpcoming: sql<boolean>`(${rttSessions.scheduledAt} IS NULL OR ${rttSessions.scheduledAt} > now())`,
-    })
-    .from(rttSessions)
-    // A cancelled session is kept, not deleted (spec 172): it is off the teacher's list, as on the calendar.
-    .where(and(eq(rttSessions.rttSubjectId, id), ne(rttSessions.status, "cancelled")))
-    .orderBy(rttSessions.sequence);
-  const readings = await db.select().from(rttReadings).where(eq(rttReadings.rttSubjectId, id)).orderBy(rttReadings.sequence);
-
   // Where an empty card points an administrator. Modules, lessons and readings
   // had no write path anywhere in the product; they are admin grid tables now,
   // and an empty card that says where to fill it reads as "not loaded yet"
@@ -194,62 +143,11 @@ export default async function RttSubjectPage({
   // (lib/scorm/store.ts), so nothing listed here 404s when opened.
   const scorm = await subjectPackages(db, viewer, id);
 
-  // THE LEARNER'S OWN PROGRESS (F36): the lessons and readings she has marked
-  // done (rtt_progress, written by ./actions.ts) and the attendance taken of
-  // her at this subject's sessions. None of it was recorded or shown before.
-  const [done, attendance] = await Promise.all([
-    doneItems(
-      db,
-      session.user.id,
-      lessons.map((l) => l.id),
-      readings.map((r) => r.id),
-    ),
-    attendanceOf(
-      db,
-      session.user.id,
-      sessions.map((s) => s.id),
-    ),
-  ]);
-  // Attended: on time or late, as /rtt/progress counts it.
-  const presentCount = [...attendance.values()].filter((s) => ATTENDED.includes(s)).length;
+  // Her ticks, her attendance and where "Resume" goes (lib/rtt/subject-view.ts).
+  const { lessonsByModule, done, attendance, presentCount, resume } = await subjectOwn(db, session.user.id, view, lessons);
   const passedCount = assessments.filter((q) => q.passed).length;
 
-  // HER TEACH-BACKS OF THIS SUBJECT (FR-02). The review side -- the
-  // /rtt/teach-back queue, the mentor's "Pending video reviews" card and the
-  // badge -- was built, and nothing a teacher could reach sent one: no page
-  // linked a teach-back upload, and its id had no meaning. A teach-back is now
-  // for a subject (uploads/context.ts), offered here to the teacher learning
-  // it. Staff review teach-backs; they are not asked for one.
-  const teachBacks = scope.isStaff
-    ? []
-    : await db
-        .select({
-          id: videoSubmissions.id,
-          status: videoSubmissions.status,
-          createdAt: videoSubmissions.createdAt,
-          reviewedAt: videoSubmissions.reviewedAt,
-        })
-        .from(videoSubmissions)
-        .where(
-          and(
-            eq(videoSubmissions.contextType, "teach_back"),
-            eq(videoSubmissions.contextId, id),
-            eq(videoSubmissions.submittedByUserId, session.user.id),
-          ),
-        )
-        .orderBy(desc(videoSubmissions.createdAt))
-        .limit(10);
-  // What her reviewer decided about each, and the feedback they wrote
-  // (lib/rtt/teach-back.ts): "reviewed" alone told her nothing.
-  const decisions = await teachBackDecisions(
-    db,
-    teachBacks.map((v) => v.id),
-  );
-
-  // "Resume" (spec 119's in-page anchor) goes to the first module with a
-  // lesson she has not done. It always went to module 1, whatever she had
-  // done. No modules: the modules card, so the button is never dead.
-  const resume = resumeModule(modules, lessonsByModule, done.lessons);
+  // No modules: the modules card, so the button is never dead.
   const resumeHref = resume
     ? `/rtt/subject/${id}#module-${resume.sequence}`
     : `/rtt/subject/${id}#modules`;

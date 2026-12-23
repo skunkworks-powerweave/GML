@@ -249,6 +249,9 @@ const EXPECTED: Row[] = [
       ["quizzes/[slug]/start/route.ts", "POST", () => ({ url: "/api/app/v1/quizzes/none/start", params: { slug: "none" } })],
       ["quizzes/[slug]/submit/route.ts", "POST", () => ({ url: "/api/app/v1/quizzes/none/submit", params: { slug: "none" }, ...asJson({}) })],
       ["quizzes/[slug]/result/[submissionId]/route.ts", "GET", () => ({ url: `/api/app/v1/quizzes/none/result/${ID}`, params: { slug: "none", submissionId: ID } })],
+      ["rtt/route.ts", "GET", () => ({ url: "/api/app/v1/rtt" })],
+      ["rtt/subjects/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/subjects/${ID}`, params: { id: ID } })],
+      ["rtt/lessons/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/lessons/${ID}`, params: { id: ID } })],
     ] as [string, Method, () => Call][]
   ).map(([file, method, call]): Row => ({ file: `api/app/v1/${file}`, method, who: [], call, signedOut: { status: 404 }, denied: { status: 404 } })),
 

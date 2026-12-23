@@ -24,6 +24,7 @@ import { bootstrapResponse, type BootstrapResponse } from "../../packages/shared
 import { versionResponse, type VersionResponse } from "../../packages/shared/src/api-contracts/app/versions.ts";
 import { downloadResponse, playResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
 import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
+import { rttHomeResponse, rttLessonResponse, rttSubjectResponse } from "../../packages/shared/src/api-contracts/app/rtt.ts";
 
 export { closeAppDb, request, resetRequest, webRequire };
 
@@ -49,8 +50,14 @@ const ROUTES = {
   file: () => import("../../apps/web/src/app/api/app/v1/media/[id]/file/route.ts"),
   sync: () => import("../../apps/web/src/app/api/app/v1/sync/route.ts"),
   devices: () => import("../../apps/web/src/app/api/app/v1/devices/route.ts"),
+  "quizzes/none/start": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/start/route.ts"),
+  "quizzes/none/submit": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/submit/route.ts"),
+  "quizzes/none/result/none": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/result/[submissionId]/route.ts"),
+  rtt: () => import("../../apps/web/src/app/api/app/v1/rtt/route.ts"),
+  rttSubject: () => import("../../apps/web/src/app/api/app/v1/rtt/subjects/[id]/route.ts"),
+  rttLesson: () => import("../../apps/web/src/app/api/app/v1/rtt/lessons/[id]/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
-const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse };
+const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse, rtt: rttHomeResponse, rttSubject: rttSubjectResponse, rttLesson: rttLessonResponse };
 
 export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
 export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
@@ -71,14 +78,14 @@ async function send<T>(
 ): Promise<Answer<T>> {
   resetRequest({ "x-real-ip": o.ip ?? freshIp() });
   request.cookies = { ...o.cookies };
-  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route;
+  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route === "rttSubject" ? `rtt/subjects/${o.id}` : route === "rttLesson" ? `rtt/lessons/${o.id}` : route;
   const headers = new Headers(o.headers);
   if (o.token) headers.set("authorization", `Bearer ${o.token}`);
   if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
   if (o.json !== undefined) headers.set("content-type", "application/json");
   const body = o.json === undefined ? undefined : typeof o.json === "string" ? o.json : JSON.stringify(o.json);
   const req = new Request(`http://app.test/api/app/v1/${path}${o.query ?? ""}`, { method, headers, body });
-  const res = await (await ROUTES[route]!())[method]!(req, { params: Promise.resolve(o.id === undefined ? {} : { id: o.id }) });
+  const res = await (await ROUTES[route]!())[method]!(req, { params: Promise.resolve(route.startsWith("quizzes/") ? { slug: "none", submissionId: "none" } : o.id === undefined ? {} : { id: o.id }) });
   const raw = await res.text();
   if (request.cookieWrites.length || res.headers.has("set-cookie")) throw new Error(`${method} ${path} wrote a cookie`);
   // A file is not an answer of the contract: only its refusals are.
@@ -103,6 +110,9 @@ export const phone = {
   sync: (token: string | null, json: unknown, o: Options = {}) => send<SyncResponse>("sync", "POST", { token, json, ...o }),
   device: (token: string | null, json: unknown, o: Options = {}) => send("devices", "POST", { token, json, ...o }),
   deviceGone: (token: string | null, json: unknown, o: Options = {}) => send("devices", "DELETE", { token, json, ...o }),
+  rtt: (token: string | null, o: Options = {}) => send("rtt", "GET", { token, ...o }),
+  rttSubject: (token: string | null, id: string, o: Options = {}) => send("rttSubject", "GET", { token, id, ...o }),
+  rttLesson: (token: string | null, id: string, o: Options = {}) => send("rttLesson", "GET", { token, id, ...o }),
 };
 
 /** Every route with a token, for a table: the ids matter only once somebody is let in. */
@@ -116,6 +126,13 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["POST devices", (t, o) => phone.device(t, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null }, o)],
   ["DELETE devices", (t, o) => phone.deviceGone(t, { deviceId: randomUUID() }, o)],
   ["DELETE session", (t, o) => phone.signOut(t, o)],
+  // Refusals only here; what they answer is in app-api-quizzes.test.ts.
+  ["POST quizzes/{slug}/start", (t, o) => send("quizzes/none/start", "POST", { token: t, ...o })],
+  ["POST quizzes/{slug}/submit", (t, o) => send("quizzes/none/submit", "POST", { token: t, json: {}, ...o })],
+  ["GET quizzes/{slug}/result/{submissionId}", (t, o) => send("quizzes/none/result/none", "GET", { token: t, ...o })],
+  ["GET rtt", (t, o) => phone.rtt(t, o)],
+  ["GET rtt/subjects/{id}", (t, o) => phone.rttSubject(t, randomUUID(), o)],
+  ["GET rtt/lessons/{id}", (t, o) => phone.rttLesson(t, randomUUID(), o)],
 ];
 
 /** The provider and its database rows, with the token hook of _post/004, and the switch on. */
