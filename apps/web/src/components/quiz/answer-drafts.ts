@@ -19,7 +19,8 @@
 // sessionStorage ends with the tab.
 //
 // What is read back is checked against the quiz as it is now: an entry for a
-// question that has gone, or an option index it no longer has, is dropped.
+// question that has gone, or an option index it no longer has, is dropped. A
+// question with several right answers keeps a list of them (spec 174).
 //
 // Pure functions of a Storage, so tests/behaviour can run them; the hook at
 // the end is what the runners use.
@@ -40,14 +41,16 @@ export function readAnswers(store: AnswerStore, scope: string, attemptId: string
   return store.getItem(scope + attemptId);
 }
 
+/** One option, or several for a question that asks for every right one. */
+export type Picks = Record<string, number | number[]>;
+
+type Question = { id: string; options: readonly unknown[]; multiple?: boolean };
+
 /**
  * The picks in a saved entry that still name one of these questions and one
  * of its options; {} for anything else, malformed JSON included.
  */
-export function parseAnswers(
-  raw: string | null,
-  questions: ReadonlyArray<{ id: string; options: readonly unknown[] }>,
-): Record<string, number> {
+export function parseAnswers(raw: string | null, questions: ReadonlyArray<Question>): Picks {
   if (!raw) return {};
   let parsed: unknown;
   try {
@@ -56,16 +59,19 @@ export function parseAnswers(
     return {};
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-  const out: Record<string, number> = {};
+  const out: Picks = {};
   for (const q of questions) {
     const pick = (parsed as Record<string, unknown>)[q.id];
-    if (typeof pick === "number" && Number.isInteger(pick) && pick >= 0 && pick < q.options.length) out[q.id] = pick;
+    const option = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < q.options.length;
+    if (q.multiple) {
+      if (Array.isArray(pick) && pick.length > 0 && pick.every(option)) out[q.id] = pick;
+    } else if (option(pick)) out[q.id] = pick;
   }
   return out;
 }
 
 /** Save this attempt's picks; entries of the learner's other attempts at this quiz go. */
-export function saveAnswers(store: AnswerStore, scope: string, attemptId: string, picks: Record<string, number>): void {
+export function saveAnswers(store: AnswerStore, scope: string, attemptId: string, picks: Picks): void {
   const key = scope + attemptId;
   for (let i = store.length - 1; i >= 0; i--) {
     const k = store.key(i);
@@ -97,8 +103,8 @@ export function useQuizAnswers(
   userId: string | null | undefined,
   slug: string,
   attemptId: string | null | undefined,
-  questions: ReadonlyArray<{ id: string; options: readonly unknown[] }>,
-): [Record<string, number>, (questionId: string, pick: number) => void] {
+  questions: ReadonlyArray<Question>,
+): [Picks, (questionId: string, pick: number) => void] {
   const scope = userId && attemptId ? answersScope(userId, slug) : null;
   const saved = useSyncExternalStore(
     subscribe,
@@ -112,10 +118,17 @@ export function useQuizAnswers(
     },
     () => null,
   );
-  const [picked, setPicked] = useState<Record<string, number> | null>(null);
+  const [picked, setPicked] = useState<Picks | null>(null);
   const selected = useMemo(() => picked ?? parseAnswers(saved, questions), [picked, saved, questions]);
   const pick = (questionId: string, index: number) => {
-    const next = { ...selected, [questionId]: index };
+    const next = { ...selected };
+    if (questions.find((q) => q.id === questionId)?.multiple) {
+      // A second tap takes it back; nothing left is no answer.
+      const had = [next[questionId] ?? []].flat();
+      const now = had.includes(index) ? had.filter((n) => n !== index) : [...had, index].sort((a, b) => a - b);
+      if (now.length) next[questionId] = now;
+      else delete next[questionId];
+    } else next[questionId] = index;
     setPicked(next);
     try {
       const store = sessionStore();

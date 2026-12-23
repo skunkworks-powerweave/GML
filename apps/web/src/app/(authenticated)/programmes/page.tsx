@@ -35,6 +35,7 @@ import { myParticipant, participantSessions } from "@/lib/programmes/participant
 import { ascendJourney, type JourneyStep } from "@/lib/programmes/journey";
 import { consentFor, participantProgress } from "@/lib/programmes/progress";
 import { ConsentUpload } from "./consent-upload";
+import { AssessmentsCard } from "./AssessmentsCard";
 import { WorkbookCard } from "./WorkbookCard";
 
 export const dynamic = "force-dynamic";
@@ -218,6 +219,7 @@ export default async function ProgrammesPage() {
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {/* Called, not rendered: this page has no component that waits inside it, and stays drawable in one go. */}
         {await WorkbookCard({ userId: session.user.id })}
+        {await AssessmentsCard({ userId: session.user.id })}
         {journey ? (
           <section data-tour="prog-journey" className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
             <h2 className="label">{t("journey.heading")}</h2>

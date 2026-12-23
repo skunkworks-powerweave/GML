@@ -241,5 +241,20 @@
     "waiting": "Nothing to do just now",
     "open": "Open workbook",
     "empty": "Your workbook will appear here when it opens"
+  },
+  "assessments": {
+    "metaTitle": "Assessments",
+    "title": "Assessments",
+    "intro": "Quizzes of your programme. They do not count towards anything.",
+    "back": "My programmes",
+    "none": "There is no assessment for you now.",
+    "open": "Open assessments",
+    "take": "Take the quiz",
+    "practise": "Practise",
+    "results": "Results",
+    "practice": "Practice. Nothing is saved.",
+    "notTaken": "Not taken yet",
+    "passed": "{count, plural, one {# attempt} other {# attempts}}, passed",
+    "notPassed": "{count, plural, one {# attempt} other {# attempts}}, not passed yet"
   }
 }

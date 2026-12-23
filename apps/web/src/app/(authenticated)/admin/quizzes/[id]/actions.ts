@@ -10,7 +10,7 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { quizzes, quizQuestions, quizSubmissions, rttSubjects } from "@gml/db/schema";
+import { quizzes, quizQuestions, quizSubmissions, quizVersions, rttSubjects } from "@gml/db/schema";
 import { isUuid } from "@/lib/ids";
 import { requireRole } from "@/lib/guards";
 import { recordAudit } from "@/lib/audit";
@@ -19,6 +19,10 @@ type IncomingQuestion = {
   prompt: string;
   options: string[];
   correctIndex: number;
+  /** Several right answers: two or more of the options, correctIndex the first of them. Absent or null: one. */
+  correctIndexes?: number[] | null;
+  /** From 1 to 20; absent: 1. */
+  marks?: number;
   explanation?: string | null;
 };
 
@@ -42,6 +46,8 @@ type IncomingPayload = {
   // is accepted only where there is none to clear (see below).
   rttSubjectId?: string | null;
   active?: boolean;
+  // Practice: no tries counted and no clock, and nothing stored (spec 174, D9). Changed by approving once there is a version.
+  practice?: boolean;
   questions?: IncomingQuestion[];
 };
 
@@ -117,6 +123,23 @@ export async function saveQuizSchema(
         error: "invalid_correct_index",
         message: t("quizzes.save.correctIndex", { n: i + 1, max: q.options.length - 1 }),
       };
+    }
+    const several: unknown = q.correctIndexes;
+    const options = q.options.length;
+    if (
+      several != null &&
+      !(
+        Array.isArray(several) &&
+        several.length >= 2 &&
+        new Set(several).size === several.length &&
+        several.every((n) => Number.isInteger(n) && n >= 0 && n < options) &&
+        Math.min(...(several as number[])) === q.correctIndex
+      )
+    ) {
+      return { ok: false, error: "invalid_correct_indexes", message: t("quizzes.save.correctIndexes", { n: i + 1 }) };
+    }
+    if (q.marks != null && !(Number.isInteger(q.marks) && q.marks >= 1 && q.marks <= 20)) {
+      return { ok: false, error: "invalid_marks", message: t("quizzes.save.marks", { n: i + 1 }) };
     }
   }
 
@@ -210,6 +233,10 @@ export async function saveQuizSchema(
   if (parsed.rttSubjectId === null && existing.rttSubjectId === null) {
     // Nothing to change.
   } else if (parsed.rttSubjectId !== undefined) {
+    // A programme quiz stays its programme's; the data table moves one that is not approved yet.
+    if (existing.programmeId) {
+      return { ok: false, error: "programme_quiz", message: t("quizzes.save.programmeQuiz") };
+    }
     const [subject] = isUuid(parsed.rttSubjectId)
       ? await db
           .select({ id: rttSubjects.id })
@@ -231,8 +258,24 @@ export async function saveQuizSchema(
   if (typeof parsed.active === "boolean") {
     updateSet.active = parsed.active;
   }
+  if (typeof parsed.practice === "boolean") {
+    updateSet.practice = parsed.practice;
+  }
 
-  const questionCount = await db.transaction(async (tx) => {
+  let practice = false; // what the quiz is after this save, for the audit row
+  const saved = await db.transaction(async (tx) => {
+    // The row lock an approval takes too (lib/quizzes/versions.ts): what is checked here cannot change under it.
+    const [held] = await tx.select().from(quizzes).where(eq(quizzes.id, quizId)).for("no key update"); // i18n-ignore: a Postgres lock strength, never shown
+    if (!held) return "not_found" as const;
+    const [version] = await tx.select({ id: quizVersions.id }).from(quizVersions).where(eq(quizVersions.quizId, quizId)).limit(1);
+    const next = { ...held, ...updateSet };
+    // The newest version says whether it is practice.
+    if (version && next.practice !== held.practice) return "practice_approved" as const;
+    if (next.practice && next.rttSubjectId) return "practice_rtt" as const;
+    if (next.practice && (next.maxAttempts != null || next.timeLimitSeconds != null)) return "practice_limited" as const;
+    if (updateSet.active && held.programmeId && !version) return "not_approved" as const;
+    practice = next.practice;
+
     await tx.update(quizzes).set(updateSet).where(eq(quizzes.id, quizId));
 
     // Settings only: report the questions the quiz still has.
@@ -277,6 +320,9 @@ export async function saveQuizSchema(
         prompt: q.prompt.trim(),
         options: q.options.map((o) => String(o)),
         correctIndex: q.correctIndex,
+        // Written together with correct_index: a save without them is one right answer and one mark.
+        correctIndexes: q.correctIndexes ? [...q.correctIndexes].sort((a, b) => a - b) : null,
+        marks: q.marks ?? 1,
         explanation: q.explanation ?? null,
       };
       const existingId = idBySequence.get(sequence);
@@ -295,6 +341,17 @@ export async function saveQuizSchema(
     }
     return incoming.length;
   });
+  if (typeof saved === "string") {
+    const said = {
+      not_found: "quizzes.save.notFound",
+      practice_approved: "quizzes.save.practiceApproved",
+      practice_rtt: "quizzes.save.practiceRtt",
+      practice_limited: "quizzes.save.practiceLimited",
+      not_approved: "quizzes.save.notApproved",
+    } as const;
+    return { ok: false, error: saved, message: t(said[saved]) };
+  }
+  const questionCount = saved;
 
   void recordAudit({
     action: "quiz.schema.update",
@@ -315,6 +372,7 @@ export async function saveQuizSchema(
       maxAttempts: updateSet.maxAttempts,
       rttSubjectId: updateSet.rttSubjectId,
       active: updateSet.active,
+      practice,
     },
   });
 

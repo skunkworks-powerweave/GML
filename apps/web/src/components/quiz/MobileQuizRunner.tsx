@@ -40,6 +40,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useSwipe } from "@/lib/use-swipe";
+import { sent } from "@/lib/quizzes/answers";
 import { PickedMark } from "./PickedMark";
 import { useQuizAnswers } from "./answer-drafts";
 import { loadLatencyMs } from "./deadline";
@@ -50,6 +51,8 @@ export type MobileQuizRunnerQuestion = {
   id: string;
   prompt: string;
   options: string[];
+  /** Several right answers (spec 174): every one of them is to be picked. */
+  multiple?: boolean;
 };
 
 export type MobileQuizRunnerProps = {
@@ -163,10 +166,10 @@ export function MobileQuizRunner({
       }
       setNothingSent(false);
       submittedRef.current = true;
-      const answers = questionsRef.current.map((qq) => ({
+      const answers = sent(questionsRef.current.map((qq) => ({
         questionId: qq.id,
         selectedIndex: live[qq.id] === undefined ? null : live[qq.id],
-      }));
+      })));
       submitAction(slug, attemptId, answers).catch((e: unknown) => {
         setServerErr((e as Error).message);
         submittedRef.current = false; // a manual Submit may retry
@@ -257,10 +260,10 @@ export function MobileQuizRunner({
     // 0-second boundary we want exactly one server action, not two.
     if (submittedRef.current) return;
     submittedRef.current = true;
-    const answers = questions.map((qq) => ({
+    const answers = sent(questions.map((qq) => ({
       questionId: qq.id,
       selectedIndex: selected[qq.id] === undefined ? null : selected[qq.id],
-    }));
+    })));
     setServerErr(null);
     startTransition(async () => {
       try {
@@ -436,12 +439,14 @@ export function MobileQuizRunner({
           {q.prompt}
         </h2>
 
+        {q.multiple ? <p style={{ margin: "8px 0 0", fontSize: 13 }}>{t("chooseSeveral")}</p> : null}
+
         <div
           data-testid="mobile-quiz-options"
           style={{ display: "grid", gap: 10, marginTop: 22 }}
         >
           {q.options.map((opt, i) => {
-            const isSel = selection === i;
+            const isSel = [selection].flat().includes(i);
             return (
               <button
                 key={i}

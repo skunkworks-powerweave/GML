@@ -4,44 +4,53 @@
 // reads a session.
 
 import "server-only";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { quizAttempts, quizQuestions, quizSubmissions, type Quiz } from "@gml/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { quizAttempts, quizSubmissions, type Quiz, type QuizVersionQuestion } from "@gml/db/schema";
 import type { Actor, Db } from "@/lib/visibility";
 import { quizShownTo } from "./scope";
 import { SUBMIT_GRACE_SECONDS } from "./submit";
+import { newestVersion, rowQuestions, versionById } from "./versions";
+
+/** A question without the key, the marks and the explanation: what a runner is given. */
+export type AskedQuestion = { id: string; prompt: string; options: string[]; multiple?: true };
+
+const forRunner = (questions: QuizVersionQuestion[]): AskedQuestion[] =>
+  questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options, ...(q.correctIndexes ? { multiple: true as const } : {}) }));
 
 export type Started =
-  | { kind: "gone" | "attempts_exhausted" | "time_up" }
+  /** `on_website`: the caller said it can take one answer to a question and nothing else. */
+  | { kind: "gone" | "attempts_exhausted" | "time_up" | "on_website" }
+  /** Nothing is opened or stored; answers are checked one by one (lib/quizzes/practice.ts). */
+  | { kind: "practice"; versionId: string | null; questions: AskedQuestion[] }
   /** `closedNow`: this call closed the attempt, so it is the one to audit it. */
   | { kind: "time_expired"; closedNow: boolean }
   | {
       kind: "ready";
       /** Without the key and the explanations: what a runner is given. */
-      questions: { id: string; prompt: string; options: string[] }[];
+      questions: AskedQuestion[];
       /** None if it was closed between the opening and the reading. */
       attempt: { id: string; serverNowMs: number } | undefined;
       /** Seconds left on the attempt; null: no time limit. */
       remainingSeconds: number | null;
     };
 
-/** `quiz` is the row the caller loaded by its slug, if there is one. */
-export async function startAttempt(db: Db, actor: Actor, quiz: Quiz | undefined): Promise<Started> {
+/**
+ * `quiz` is the row the caller loaded by its slug, if there is one.
+ * `oneAnswerOnly`: a phone app that has no several-answer and no practice screen.
+ */
+export async function startAttempt(db: Db, actor: Actor, quiz: Quiz | undefined, { oneAnswerOnly = false } = {}): Promise<Started> {
   // A quiz on an RTT subject this viewer is not shown -- retired, or taught
   // in another district or zone -- is treated as not there, as /rtt and the
   // subject page treat it; a direct link used to open it (lib/quizzes/scope.ts,
   // W3-21).
   if (!quiz || !quiz.active || !(await quizShownTo(db, actor, quiz))) return { kind: "gone" };
 
-  const questions = await db
-    .select({
-      id: quizQuestions.id,
-      sequence: quizQuestions.sequence,
-      prompt: quizQuestions.prompt,
-      options: quizQuestions.options,
-    })
-    .from(quizQuestions)
-    .where(eq(quizQuestions.quizId, quiz.id))
-    .orderBy(asc(quizQuestions.sequence));
+  // The newest approved version (spec 174, D9); a quiz without one is asked from its rows.
+  const newest = await newestVersion(db, quiz.id);
+  const current = newest?.questions ?? (await rowQuestions(db, quiz.id));
+  if (newest?.practice ?? quiz.practice) {
+    return oneAnswerOnly ? { kind: "on_website" } : { kind: "practice", versionId: newest?.id ?? null, questions: forRunner(current) };
+  }
 
   // ── OPEN AN ATTEMPT ────────────────────────────────────────────────────────
   //
@@ -70,10 +79,21 @@ export async function startAttempt(db: Db, actor: Actor, quiz: Quiz | undefined)
     if (attemptsUsed >= quiz.maxAttempts) return { kind: "attempts_exhausted" };
   }
 
-  await db
-    .insert(quizAttempts)
-    .values({ quizId: quiz.id, userId: actor.id })
-    .onConflictDoNothing();
+  const hers = and(eq(quizAttempts.quizId, quiz.id), eq(quizAttempts.userId, actor.id), isNull(quizAttempts.closedAt));
+  // Refused before an attempt is opened, so that no clock starts for a screen that cannot show it.
+  if (oneAnswerOnly) {
+    const [running] = await db.select({ versionId: quizAttempts.versionId }).from(quizAttempts).where(hers).limit(1);
+    const would = running?.versionId && running.versionId !== newest?.id ? (await versionById(db, running.versionId))!.questions : current;
+    if (would.some((q) => q.correctIndexes)) return { kind: "on_website" };
+  }
+
+  // The version goes on the attempt as it is opened, and never changes (_post/032).
+  const openOne = () =>
+    db
+      .insert(quizAttempts)
+      .values({ quizId: quiz.id, userId: actor.id, versionId: newest?.id ?? null })
+      .onConflictDoNothing();
+  await openOne();
 
   // THE COUNTDOWN MUST CONTINUE THE ATTEMPT, NOT RESTART IT.
   //
@@ -105,30 +125,33 @@ export async function startAttempt(db: Db, actor: Actor, quiz: Quiz | undefined)
   // early. now() - started_at uses one clock for both ends. It also keeps
   // the page free of Date.now(), which React's purity rule flags in a
   // component body.
-  const [attempt] = await db
-    .select({
-      id: quizAttempts.id,
-      elapsedSeconds: sql<number>`EXTRACT(EPOCH FROM (now() - ${quizAttempts.startedAt}))::int`,
-      // The same clock at the same moment, for the runner to measure how long
-      // the page took to reach it (components/quiz/deadline.ts).
-      serverNowMs: sql<number>`(EXTRACT(EPOCH FROM now()) * 1000)::float8`,
-    })
-    .from(quizAttempts)
-    .where(
-      and(
-        eq(quizAttempts.quizId, quiz.id),
-        eq(quizAttempts.userId, actor.id),
-        isNull(quizAttempts.closedAt),
-      ),
-    )
-    .limit(1);
-  let remainingSeconds: number | null = quiz.timeLimitSeconds ?? null;
-  if (remainingSeconds != null && attempt) {
-    remainingSeconds = Math.max(
-      0,
-      Math.round(remainingSeconds - (attempt.elapsedSeconds ?? 0)),
-    );
+  const readOpen = () =>
+    db
+      .select({
+        id: quizAttempts.id,
+        versionId: quizAttempts.versionId,
+        elapsedSeconds: sql<number>`EXTRACT(EPOCH FROM (now() - ${quizAttempts.startedAt}))::int`,
+        // The same clock at the same moment, for the runner to measure how long
+        // the page took to reach it (components/quiz/deadline.ts).
+        serverNowMs: sql<number>`(EXTRACT(EPOCH FROM now()) * 1000)::float8`,
+      })
+      .from(quizAttempts)
+      .where(hers)
+      .limit(1);
+  const left = (a: { elapsedSeconds: number } | undefined): number | null =>
+    quiz.timeLimitSeconds == null || !a ? (quiz.timeLimitSeconds ?? null) : Math.max(0, Math.round(quiz.timeLimitSeconds - (a.elapsedSeconds ?? 0)));
+  let [attempt] = await readOpen();
+
+  // AN ATTEMPT BEGUN BEFORE THE FIRST VERSION (spec 174) has none and never gets
+  // one, so it is closed here and a new one is opened on the version. The cap
+  // counts results, so no try is lost. Not one that is out of time: its answers
+  // may still be on their way (below).
+  if (newest && attempt && attempt.versionId === null && left(attempt) !== 0) {
+    await db.update(quizAttempts).set({ closedAt: sql`now()` }).where(and(eq(quizAttempts.id, attempt.id), isNull(quizAttempts.closedAt)));
+    await openOne();
+    [attempt] = await readOpen();
   }
+  const remainingSeconds = left(attempt);
 
   // NO TIME LEFT: NO RUNNER.
   //
@@ -166,13 +189,12 @@ export async function startAttempt(db: Db, actor: Actor, quiz: Quiz | undefined)
     return { kind: "time_up" };
   }
 
+  // Her attempt's own version, also when a newer one has been approved meanwhile.
+  const asked = !attempt?.versionId || attempt.versionId === newest?.id ? current : (await versionById(db, attempt.versionId))!.questions;
+
   return {
     kind: "ready",
-    questions: questions.map((q) => ({
-      id: q.id,
-      prompt: q.prompt,
-      options: Array.isArray(q.options) ? q.options : [],
-    })),
+    questions: forRunner(asked),
     attempt: attempt && { id: attempt.id, serverNowMs: attempt.serverNowMs },
     remainingSeconds,
   };

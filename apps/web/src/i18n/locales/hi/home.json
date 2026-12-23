@@ -527,6 +527,9 @@
       "title": "आपकी पूरी की गई कार्यपुस्तिका गतिविधियाँ",
       "version": "संस्करण {version}",
       "done": "पूरी की: {date}"
+    },
+    "assessments": {
+      "title": "ASCEND आकलन"
     }
   }
 }

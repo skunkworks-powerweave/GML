@@ -3,11 +3,13 @@
 // row and decides where to send her; nothing here redirects or reads a session.
 
 import "server-only";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { quizAttempts, quizQuestions, quizSubmissions, type Quiz } from "@gml/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { quizAttempts, quizSubmissions, quizVersions, type Quiz, type QuizQuestionSnapshot, type QuizVersionQuestion } from "@gml/db/schema";
 import { isUuid } from "@/lib/ids";
 import type { Actor, Db } from "@/lib/visibility";
+import { isRight, pickedOf, type Entry, type Keyed } from "./answers";
 import { quizShownTo } from "./scope";
+import { rowQuestions, versionById } from "./versions";
 
 // Seconds past the time limit a submission is still scored. It exists for the
 // time the learner did NOT see: the auto-submit at 00:00 still has to travel
@@ -26,23 +28,13 @@ import { quizShownTo } from "./scope";
 export const SUBMIT_GRACE_SECONDS = 30;
 
 export type Submitted =
-  | { kind: "gone" | "attempt_closed" | "time_expired" | "attempts_exhausted" }
+  | { kind: "gone" | "practice" | "attempt_closed" | "time_expired" | "attempts_exhausted" }
   | { kind: "submitted"; submissionId: string; score: number; passed: boolean; questionCount: number; answeredCount: number };
 
-/** `quiz` is the row the caller loaded by its slug, if there is one; `answers` is whatever was posted. */
-export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined, attemptId: string, answers: unknown): Promise<Submitted> {
-  // Active, and on a subject this learner is shown: a runner opened before its
-  // subject was retired cannot still submit (lib/quizzes/scope.ts, W3-21).
-  if (!quiz || !quiz.active || !(await quizShownTo(db, actor, quiz))) return { kind: "gone" };
-  const userId = actor.id;
+type Asked = Keyed & { id: string; options: string[]; marks?: number };
 
-  // Load questions ordered by sequence.
-  const qs = await db
-    .select()
-    .from(quizQuestions)
-    .where(eq(quizQuestions.quizId, quiz.id))
-    .orderBy(asc(quizQuestions.sequence));
-
+/** What a submit records and how it scores. `answers` is whatever was posted. */
+export function scoreAnswers(asked: Asked[], answers: unknown) {
   // Spec 146 — grading-bug fix.
   // The denominator MUST be the count of questions stored in the DB,
   // NOT the count of answers the client posted. Before this fix the
@@ -63,34 +55,75 @@ export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined
   // questions: one entry each, in order, the pick kept only if it is a whole
   // number naming one of that question's options, and null (skipped)
   // otherwise. A non-array is no answers, not a TypeError.
-  const posted = new Map<string, unknown>();
+  const posted = new Map<string, { selectedIndex?: unknown; selectedIndexes?: unknown }>();
   for (const a of Array.isArray(answers) ? (answers as unknown[]) : []) {
     if (a && typeof a === "object" && typeof (a as { questionId?: unknown }).questionId === "string") {
-      const entry = a as { questionId: string; selectedIndex?: unknown };
-      posted.set(entry.questionId, entry.selectedIndex);
+      const entry = a as { questionId: string; selectedIndex?: unknown; selectedIndexes?: unknown };
+      posted.set(entry.questionId, entry);
     }
   }
-  const recorded = qs.map((q) => {
-    const raw = posted.get(q.id);
-    const optionCount = Array.isArray(q.options) ? q.options.length : 0;
-    const selectedIndex =
-      typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw < optionCount ? raw : null;
-    return { questionId: q.id, selectedIndex };
+  const recorded: Entry[] = asked.map((q) => {
+    const entry = posted.get(q.id);
+    const option = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < q.options.length;
+    if (!q.correctIndexes) {
+      const raw = entry?.selectedIndex;
+      return { questionId: q.id, selectedIndex: option(raw) ? raw : null };
+    }
+    // Several right answers: all or nothing, so a pick that names no option makes the whole answer none.
+    const raw = entry?.selectedIndexes;
+    return { questionId: q.id, selectedIndexes: Array.isArray(raw) && raw.every(option) ? [...new Set(raw)].sort((a, b) => a - b) : [] };
   });
   const answerMap = new Map(
-    recorded.map((a) => [a.questionId, a.selectedIndex] as const),
+    recorded.map((a) => [a.questionId, pickedOf(a)] as const),
   );
-  let correct = 0;
   let answeredCount = 0;
-  for (const q of qs) {
+  for (const q of asked) {
     const picked = answerMap.get(q.id);
-    if (picked !== undefined && picked !== null) {
-      answeredCount += 1;
-      if (picked === q.correctIndex) correct += 1;
-    }
+    if (picked !== undefined && picked !== null) answeredCount += 1;
   }
+  // MARKS EARNED OF ALL MARKS (spec 174, D9): one entry for each mark. With one
+  // mark each these are the questions themselves, the formula every quiz had.
+  const qs = asked.flatMap((q) => Array<Asked>(q.marks ?? 1).fill(q));
+  let correct = 0;
+  for (const q of qs) if (isRight(q, answerMap.get(q.id))) correct += 1;
   const score = qs.length === 0 ? 0 : Math.round((correct / qs.length) * 100);
-  const passed = score >= quiz.passThreshold;
+  return { recorded, answeredCount, score };
+}
+
+/** The copy kept on a result. Nothing new is written for a quiz of the old kind. */
+const snapshot = (q: QuizVersionQuestion): QuizQuestionSnapshot => ({
+  id: q.id,
+  prompt: q.prompt,
+  options: q.options,
+  correctIndex: q.correctIndex,
+  ...(q.correctIndexes ? { correctIndexes: q.correctIndexes } : {}),
+  ...(q.marks === 1 ? {} : { marks: q.marks }),
+  explanation: q.explanation,
+});
+
+/** Was this attempt of hers begun on a version that is marked? */
+async function begunMarked(db: Db, userId: string, quizId: string, attemptId: string): Promise<boolean> {
+  if (!isUuid(attemptId)) return false;
+  const [marked] = await db
+    .select({ id: quizAttempts.id })
+    .from(quizAttempts)
+    .innerJoin(quizVersions, and(eq(quizVersions.id, quizAttempts.versionId), eq(quizVersions.practice, false)))
+    .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.quizId, quizId), eq(quizAttempts.userId, userId)))
+    .limit(1);
+  return Boolean(marked);
+}
+
+/** `quiz` is the row the caller loaded by its slug, if there is one; `answers` is whatever was posted. */
+export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined, attemptId: string, answers: unknown): Promise<Submitted> {
+  // Active, and on a subject this learner is shown: a runner opened before its
+  // subject was retired cannot still submit (lib/quizzes/scope.ts, W3-21).
+  if (!quiz || !quiz.active || !(await quizShownTo(db, actor, quiz))) return { kind: "gone" };
+  const userId = actor.id;
+  // Practice stores nothing (spec 174, D9). An attempt begun on a marked version is still marked by that version.
+  if (quiz.practice && !(await begunMarked(db, userId, quiz.id, attemptId))) return { kind: "practice" };
+
+  // What an attempt without a version is scored from.
+  const rows = await rowQuestions(db, quiz.id);
 
   // ── ATTEMPT CAP AND TIME LIMIT, SERVER-SIDE ────────────────────────────────
   //
@@ -144,6 +177,7 @@ export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined
       // started_at -- as lib/quizzes/start.ts does -- not by this process's clock.
       .returning({
         id: quizAttempts.id,
+        versionId: quizAttempts.versionId,
         elapsedSeconds: sql<number>`EXTRACT(EPOCH FROM (now() - ${quizAttempts.startedAt}))::float8`,
       });
     if (!attempt) return { kind: "attempt_closed" };
@@ -166,21 +200,24 @@ export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined
       if ((prior?.n ?? 0) >= quiz.maxAttempts) return { kind: "attempts_exhausted" };
     }
 
+    // The version this attempt was started on, also when a newer one has been
+    // approved meanwhile. An attempt without one is scored from the rows.
+    const version = attempt.versionId ? await versionById(tx, attempt.versionId) : undefined;
+    const asked = version?.questions ?? rows;
+    const { recorded, answeredCount, score } = scoreAnswers(asked, answers);
+    const passed = score >= (version?.passThreshold ?? quiz.passThreshold);
+
     const [inserted] = await tx
       .insert(quizSubmissions)
       .values({
         quizId: quiz.id,
         userId,
-        answers: recorded,
+        // The column's declared shape is the one-answer entry; a several-answer one has selectedIndexes (./answers.ts).
+        answers: recorded as Array<{ questionId: string; selectedIndex: number | null }>,
         // The questions this was graded against, so the result keeps meaning
         // the same thing after the quiz is edited (migration 0030).
-        questionSnapshot: qs.map((q) => ({
-          id: q.id,
-          prompt: q.prompt,
-          options: Array.isArray(q.options) ? q.options : [],
-          correctIndex: q.correctIndex,
-          explanation: q.explanation ?? null,
-        })),
+        questionSnapshot: asked.map(snapshot),
+        versionId: attempt.versionId,
         score,
         passed,
       })
@@ -189,7 +226,7 @@ export async function submitAttempt(db: Db, actor: Actor, quiz: Quiz | undefined
       .update(quizAttempts)
       .set({ submissionId: inserted!.id })
       .where(eq(quizAttempts.id, attempt.id));
-    return { kind: "submitted", submissionId: inserted!.id, score, passed, questionCount: qs.length, answeredCount };
+    return { kind: "submitted", submissionId: inserted!.id, score, passed, questionCount: asked.length, answeredCount };
   });
 }
 
@@ -207,5 +244,5 @@ export async function recordedFor(db: Db, userId: string, quizId: string, attemp
   if (!row) return null;
   // `answers` holds one entry for each question that was asked (see above).
   const { answers, ...recorded } = row;
-  return { ...recorded, questionCount: answers.length, answeredCount: answers.filter((a) => a.selectedIndex !== null).length };
+  return { ...recorded, questionCount: answers.length, answeredCount: answers.filter((a) => pickedOf(a) !== null).length };
 }

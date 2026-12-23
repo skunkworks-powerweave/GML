@@ -45,6 +45,7 @@ const CRUMB_KEY: Record<string, string> = {
   videos: "videos",
   forms: "forms",
   quizzes: "quizzes",
+  assessments: "assessments",
   scorm: "scorm",
   inbox: "inbox",
   menu: "menu",
@@ -222,6 +223,11 @@ export const ROUTABLE: readonly string[] = [
   // Her digital consent form and her baseline / endline questionnaire (MEL).
   "/programmes/consent",
   "/programmes/survey/[kind]",
+  // Her programme's quizzes (spec 174, D9).
+  "/programmes/assessments",
+  "/programmes/assessments/[slug]",
+  "/programmes/assessments/[slug]/history",
+  "/programmes/assessments/[slug]/result/[submissionId]",
   // Her tasks and one attempt at a task (spec 172, AS-11).
   "/programmes/assignments",
   "/programmes/assignments/[submissionId]",

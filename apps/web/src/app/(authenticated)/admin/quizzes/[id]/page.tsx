@@ -68,10 +68,14 @@ export default async function AdminQuizDetailPage({ params }: Props) {
     // subject (W3-16).
     ...(row.rttSubjectId ? { rttSubjectId: row.rttSubjectId } : {}),
     active: row.active,
+    // These three only when they say something: an old quiz exports as it did.
+    ...(row.practice ? { practice: true } : {}),
     questions: qs.map((q) => ({
       prompt: q.prompt,
       options: q.options,
       correctIndex: q.correctIndex,
+      ...(q.correctIndexes ? { correctIndexes: q.correctIndexes } : {}),
+      ...(q.marks === 1 ? {} : { marks: q.marks }),
       explanation: q.explanation ?? undefined,
     })),
   };

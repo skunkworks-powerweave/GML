@@ -219,7 +219,7 @@ export const WORKBOOK_GUIDES = [
   {
     file: "GML_Workbook_Guide_Administrator.pdf",
     title: "GML Workbook Guide for Programme Administrators",
-    render: guide("Workbook Guide for Programme Administrators", "Give activities to a cohort, follow the work and review it.", ADMIN, undefined, ["Workbook figures are never mixed with the baseline and endline questionnaires.", "An activity that is done does not show that the programme had an effect."]),
+    render: guide("Workbook Guide for Programme Administrators", "Give activities to a cohort, follow the work and review it.", ADMIN, undefined, ["Workbook figures are never mixed with the baseline and endline questionnaires.", "An activity that is done does not show that the programme had an effect.", "A quiz made for a programme (**Assessments**) is for everyone enrolled in that programme, not for single cohorts. It counts for nothing."]),
   },
   {
     file: "GML_Workbook_Guide_Editor.pdf",

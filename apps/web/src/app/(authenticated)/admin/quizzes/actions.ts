@@ -46,6 +46,7 @@ export async function createQuizAction(
     slug: String(formData.get("slug") ?? ""),
     passThreshold: String(formData.get("passThreshold") ?? "60"),
     rttSubjectId: String(formData.get("rttSubjectId") ?? ""),
+    programmeId: String(formData.get("programmeId") ?? ""),
   });
   if (!created.ok) return { error: created.error };
 
@@ -57,7 +58,7 @@ export async function createQuizAction(
       slug: created.slug,
       title: created.title,
       passThreshold: created.passThreshold,
-      rttSubjectId: created.rttSubjectId,
+      ...(created.programmeId ? { programmeId: created.programmeId } : { rttSubjectId: created.rttSubjectId }),
     },
   });
 

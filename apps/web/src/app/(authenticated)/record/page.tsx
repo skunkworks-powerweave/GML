@@ -39,7 +39,7 @@ export default async function MyRecordPage() {
   const intl = INTL_LOCALE[locale];
   const day = (d: Date) => d.toLocaleDateString(intl, { dateStyle: "medium" });
   const rec = await myRecord(db, actor);
-  const nothing = !rec.learning?.subjects.length && !rec.quizzes.length && !rec.programmes.length && !rec.workbook.length && !rec.assignments.length && rec.mentorship === null && rec.observation === null;
+  const nothing = !rec.learning?.subjects.length && !rec.quizzes.length && !rec.assessments.length && !rec.programmes.length && !rec.workbook.length && !rec.assignments.length && rec.mentorship === null && rec.observation === null;
 
   const locked = (section: "mentorship" | "observation") => (
     <div className="card" style={{ padding: 14, display: "grid", gap: 8 }} data-locked={section}>
@@ -94,20 +94,22 @@ export default async function MyRecordPage() {
           </section>
         ) : null}
 
-        {rec.quizzes.length > 0 ? (
-          <section aria-labelledby="rec-quizzes" data-section="quizzes">
-            <h2 id="rec-quizzes" style={H2}>{t("record.quizzes.title")}</h2>
-            <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {rec.quizzes.map((q, i) => (
-                <li key={q.quizId} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
-                  <span style={{ fontWeight: 500 }}>{q.title}</span>
-                  <span className={q.passed ? "chip chip-lichen" : "chip"}>{q.passed ? t("record.quizzes.passed") : t("record.quizzes.notPassed")}</span>
-                  <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("record.quizzes.attempts", { count: q.attempts, date: day(q.lastAt) })}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        {(["quizzes", "assessments"] as const).map((kind) =>
+          rec[kind].length > 0 ? (
+            <section key={kind} aria-labelledby={`rec-${kind}`} data-section={kind}>
+              <h2 id={`rec-${kind}`} style={H2}>{t(`record.${kind}.title`)}</h2>
+              <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                {rec[kind].map((q, i) => (
+                  <li key={q.quizId} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
+                    <span style={{ fontWeight: 500 }}>{q.title}</span>
+                    <span className={q.passed ? "chip chip-lichen" : "chip"}>{q.passed ? t("record.quizzes.passed") : t("record.quizzes.notPassed")}</span>
+                    <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("record.quizzes.attempts", { count: q.attempts, date: day(q.lastAt) })}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null,
+        )}
 
         {rec.programmes.length > 0 ? (
           <section aria-labelledby="rec-programmes" data-section="programmes">

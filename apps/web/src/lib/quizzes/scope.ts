@@ -11,22 +11,49 @@
 //
 // A quiz on a curriculum subject (no rtt_subject_id) is outside RTT's scoping
 // and stays as it was.
+//
+// A PROGRAMME QUIZ (spec 174, D9; it counts for nothing, OD-16) is for
+// administrators and for people enrolled in that programme: active or paused
+// take it, completed read their results. For everybody else it is not there.
+// That the programme is a tracked one is checked here, not in the database.
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { rttSubjects } from "@gml/db/schema";
+import { programmeEnrolments, programmes, rttSubjects } from "@gml/db/schema";
 import { rttScope } from "@/lib/rtt/scope";
-import type { Actor } from "@/lib/visibility";
+import { isAdmin, type Actor } from "@/lib/visibility";
+import { isOpenStatus, myEnrolmentIds } from "@/lib/workbook/access";
 
 type Db = NodePgDatabase<Record<string, unknown>>;
 
-export async function quizShownTo(db: Db, actor: Actor, quiz: { rttSubjectId: string | null }): Promise<boolean> {
-  if (!quiz.rttSubjectId) return true;
+export type QuizAccess = "take" | "results" | null;
+type Scoped = { rttSubjectId: string | null; programmeId?: string | null };
+
+async function programmeAccess(db: Db, actor: Actor, programmeId: string): Promise<QuizAccess> {
+  const [programme] = await db.select({ workflow: programmes.workflow }).from(programmes).where(eq(programmes.id, programmeId)).limit(1);
+  if (programme?.workflow !== "tracking") return null;
+  if (isAdmin(actor)) return "take";
+  const mine = await db
+    .select({ status: programmeEnrolments.status })
+    .from(programmeEnrolments)
+    .where(and(eq(programmeEnrolments.programmeId, programmeId), inArray(programmeEnrolments.id, myEnrolmentIds(actor.id))));
+  if (mine.some((e) => isOpenStatus(e.status))) return "take";
+  return mine.some((e) => e.status === "completed") ? "results" : null;
+}
+
+export async function quizAccess(db: Db, actor: Actor, quiz: Scoped): Promise<QuizAccess> {
+  if (quiz.programmeId) return programmeAccess(db, actor, quiz.programmeId);
+  if (!quiz.rttSubjectId) return "take";
   const scope = await rttScope(db, actor);
   const [subject] = await db
     .select({ id: rttSubjects.id })
     .from(rttSubjects)
     .where(and(eq(rttSubjects.id, quiz.rttSubjectId), scope.subjectWhere))
     .limit(1);
-  return Boolean(subject);
+  return subject ? "take" : null;
+}
+
+/** Whether she may take it now, an inactive quiz aside. */
+export async function quizShownTo(db: Db, actor: Actor, quiz: Scoped): Promise<boolean> {
+  return (await quizAccess(db, actor, quiz)) === "take";
 }

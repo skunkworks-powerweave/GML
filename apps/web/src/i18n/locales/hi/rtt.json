@@ -306,7 +306,8 @@
     "metaTitle": "क्विज़",
     "gone": "वह क्विज़ अब उपलब्ध नहीं है, इसलिए ये उत्तर दर्ज नहीं हो सके।",
     "backDashboard": "← डैशबोर्ड",
-    "backQuiz": "← क्विज़"
+    "backQuiz": "← क्विज़",
+    "backAssessments": "← आकलन"
   },
   "history": {
     "metaTitle": "क्विज़ प्रयास",
@@ -337,7 +338,8 @@
     "takeAgainLeft": "क्विज़ फिर से दें ({left} शेष)",
     "noAttemptsLeft": "कोई प्रयास शेष नहीं",
     "notOpen": "क्विज़ खुली नहीं",
-    "backToDashboard": "डैशबोर्ड पर वापस"
+    "backToDashboard": "डैशबोर्ड पर वापस",
+    "backToAssessments": "आकलन पर वापस"
   },
   "result": {
     "metaTitle": "क्विज़ परिणाम",
@@ -359,7 +361,8 @@
     "correctAnswer": "सही: <value>{answer}</value>",
     "viewHistory": "इतिहास देखें",
     "backSubject": "विषय पर वापस",
-    "continue": "आगे बढ़ें"
+    "continue": "आगे बढ़ें",
+    "marks": "{marks} अंक"
   },
   "scorm": {
     "withdrawnTitle": "एडमिन → SCORM पर फिर से सक्रिय किए जाने तक शिक्षार्थी इसे नहीं खोल सकते",
@@ -463,7 +466,18 @@
         "oneMinute": "1 मिनट शेष।",
         "timeUp": "समय समाप्त। आपके उत्तर जमा किए जा रहे हैं।",
         "timeUpNothingSent": "समय समाप्त। कुछ भी जमा नहीं किया गया।"
-      }
+      },
+      "chooseSeveral": "हर सही उत्तर चुनें।",
+      "practiceNote": "अभ्यास। कुछ भी सहेजा नहीं जाता।",
+      "check": "उत्तर जाँचें",
+      "checking": "जाँच हो रही है…",
+      "finish": "समाप्त",
+      "correct": "सही",
+      "incorrect": "सही नहीं",
+      "rightAnswer": "सही उत्तर",
+      "checkFailed": "उत्तर जाँचा नहीं जा सका। फिर कोशिश करें।",
+      "practiceDone": "आपने {total} में से {right} सही उत्तर दिए। कुछ भी सहेजा नहीं जाता।",
+      "startAgain": "फिर से शुरू करें"
     },
     "scormPlayer": {
       "unsaved": "आपकी प्रगति अभी सहेजी नहीं गई है। ऑनलाइन वापस आने पर इसे फिर से भेजा जाएगा, इसलिए तब तक यह पृष्ठ खुला रखें।",

@@ -20,7 +20,6 @@
 //     not a seqscan.
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
@@ -30,6 +29,9 @@ import { auth } from "@/auth";
 import { lookupOwn } from "@/lib/lookup";
 import { quizGrader } from "@/lib/grading/quiz";
 import { quizShownTo } from "../quiz-scope";
+import { placeQuiz } from "../place";
+import { QuizLink } from "@/components/quiz/QuizLink";
+import { newestVersion } from "@/lib/quizzes/versions";
 import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
@@ -45,9 +47,11 @@ const formatSubmittedAt = (d: Date): string => stampIst(d);
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams?: Promise<{ error?: string }>;
+  /** Drawn for /programmes/assessments/[slug]/history (spec 174). */
+  assessment?: boolean;
 };
 
-export default async function QuizHistoryPage({ params, searchParams }: Props) {
+export default async function QuizHistoryPage({ params, searchParams, assessment = false }: Props) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const userId = session.user.id;
@@ -88,6 +92,10 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
     .where(eq(quizzes.slug, slug))
     .limit(1);
   if (!quiz) notFound();
+  const actor = { id: userId, role: session.user.role };
+  await placeQuiz(actor, quiz, assessment, `/quizzes/${slug}/history`);
+  // The pass mark an attempt begun now would be judged by.
+  const threshold = (await newestVersion(db, quiz.id))?.passThreshold ?? quiz.passThreshold;
 
   const rows = await db
     .select({
@@ -123,7 +131,7 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
   // retired one, one taught elsewhere: W3-21), cannot be started from here:
   // the runner answers it with a 404. Her own past results stay readable.
   const open =
-    quiz.active && (await quizShownTo(db, { id: userId, role: session.user.role }, quiz));
+    quiz.active && (await quizShownTo(db, actor, quiz));
   const canRetake = open && (attemptsLeft === null || attemptsLeft > 0);
 
   return (
@@ -146,13 +154,14 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
         </p>
       ) : null}
       <div className="page-header">
-        <Link
-          href={`/quizzes/${slug}`}
+        <QuizLink
+          quiz={quiz}
+          href={canRetake || !quiz.programmeId ? `/quizzes/${slug}` : "/dashboard"}
           className="btn btn-sm btn-ghost"
           style={{ marginBottom: 6, textDecoration: "none" }}
         >
-          {t("quiz.backQuiz")}
-        </Link>
+          {t(canRetake || !quiz.programmeId ? "quiz.backQuiz" : "quiz.backAssessments")}
+        </QuizLink>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>
           {t("history.title")}
         </h1>
@@ -163,7 +172,7 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
             fontSize: 13,
           }}
         >
-          {t("history.subtitle", { title: quiz.title, threshold: quiz.passThreshold })}
+          {t("history.subtitle", { title: quiz.title, threshold })}
         </p>
       </div>
 
@@ -181,13 +190,14 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
               {t("history.emptyBody")}
             </p>
             {canRetake ? (
-              <Link
+              <QuizLink
+                quiz={quiz}
                 href={`/quizzes/${slug}`}
                 className="btn btn-primary"
                 style={{ marginTop: 16, textDecoration: "none" }}
               >
                 {t("history.startQuiz")}
-              </Link>
+              </QuizLink>
             ) : (
               <p style={{ marginTop: 16, fontSize: 13, color: "var(--ink-3)" }}>
                 {open ? t("history.noAttemptsLeftBody") : t("history.notOpenBody")}
@@ -237,13 +247,14 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
                             : "1px solid var(--line)",
                       }}
                     >
-                      <Link
+                      <QuizLink
+                        quiz={quiz}
                         href={`/quizzes/${slug}/result/${r.id}`}
                         aria-label={t("history.attemptLabel", { date: formatSubmittedAt(r.submittedAt) })}
                         style={{ color: "inherit" }}
                       >
                         {formatSubmittedAt(r.submittedAt)}
-                      </Link>
+                      </QuizLink>
                     </td>
                     <td
                       style={{
@@ -314,7 +325,8 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
                             : "1px solid var(--line)",
                       }}
                     >
-                      <Link
+                      <QuizLink
+                        quiz={quiz}
                         href={`/quizzes/${slug}/result/${r.id}`}
                         aria-hidden="true"
                         tabIndex={-1}
@@ -325,7 +337,7 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
                         }}
                       >
                         {t("history.viewResult")}
-                      </Link>
+                      </QuizLink>
                     </td>
                   </tr>
                 ))}
@@ -342,17 +354,17 @@ export default async function QuizHistoryPage({ params, searchParams }: Props) {
           }}
         >
           {canRetake ? (
-            <Link href={`/quizzes/${slug}`} className="btn">
+            <QuizLink quiz={quiz} href={`/quizzes/${slug}`} className="btn">
               {attemptsLeft !== null ? t("history.takeAgainLeft", { left: attemptsLeft }) : t("history.takeAgain")}
-            </Link>
+            </QuizLink>
           ) : (
             <span className="btn" aria-disabled="true" style={{ opacity: 0.5, cursor: "default" }}>
               {open ? t("history.noAttemptsLeft") : t("history.notOpen")}
             </span>
           )}
-          <Link href="/dashboard" className="btn btn-ghost">
-            {t("history.backToDashboard")}
-          </Link>
+          <QuizLink quiz={quiz} href="/dashboard" className="btn btn-ghost">
+            {t(quiz.programmeId ? "history.backToAssessments" : "history.backToDashboard")}
+          </QuizLink>
         </div>
       </div>
     </main>

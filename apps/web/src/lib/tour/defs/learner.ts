@@ -848,6 +848,75 @@ export const LEARNER_TOURS: readonly TourDef[] = [
       ),
     ],
   },
+  // Her programme's quizzes (spec 174, D9).
+  {
+    id: "assessments",
+    route: "/programmes/assessments",
+    steps: [
+      title(
+        ["Assessments", "The quizzes of your programme are listed here. They do not count towards anything."],
+        ["आकलन", "आपके कार्यक्रम की क्विज़ यहाँ हैं। इनकी गिनती किसी चीज़ में नहीं होती।"],
+        ["དཔྱད་རྒྱུགས།", "ཁྱེད་ཀྱི་ལས་རིམ་གྱི་དྲི་བ་འདིར་ཡོད། འདི་དག་གང་དུའང་བརྩི་མི་བྱེད།"],
+      ),
+      step(
+        "[data-tour='assessments-list']",
+        ["Each quiz", "Take it or practise it while it is open, or see your results."],
+        ["हर क्विज़", "खुली होने पर दें या अभ्यास करें, या अपने परिणाम देखें।"],
+        ["དྲི་བ་རེ་རེ།", "ཁ་ཕྱེ་སྐབས་རྒྱུགས་གཏོང་བའམ་སྦྱོང་བརྡར་བྱེད། ཡང་ན་འབྲས་བུ་ལྟ།"],
+      ),
+    ],
+  },
+  {
+    id: "assessment-quiz",
+    route: "/programmes/assessments/[slug]",
+    steps: [
+      title(
+        ["Your quiz", "You see one question at a time. Where it says so, choose every right answer."],
+        ["आपकी क्विज़", "एक समय में एक प्रश्न दिखता है। जहाँ लिखा हो, हर सही उत्तर चुनें।"],
+        ["ཁྱེད་ཀྱི་དྲི་བ།", "ཐེངས་རེར་དྲི་བ་གཅིག་མངོན། གང་དུ་བཤད་ཡོད་པར་ལན་ཡང་དག་ཚང་མ་འདེམས།"],
+      ),
+      step(
+        "[data-tour='quiz-runner']",
+        ["Answer each question", "Choose, then go on. A marked quiz is submitted at the end; practice checks each answer at once and saves nothing."],
+        ["हर प्रश्न का उत्तर दें", "चुनकर आगे बढ़ें। अंक वाली क्विज़ अंत में जमा होती है; अभ्यास हर उत्तर तुरंत जाँचता है और कुछ नहीं सहेजता।"],
+        ["དྲི་བ་རེ་རེར་ལན་སྤྲོད།", "འདེམས་ནས་མུ་མཐུད། སྐར་སྤྲོད་དྲི་བ་མཇུག་ཏུ་ཕུལ། སྦྱོང་བརྡར་གྱིས་ལན་རེ་རེ་འཕྲལ་དུ་ཞིབ་བཤེར་བྱེད་ཅིང་ཅི་ཡང་ཉར་མི་བྱེད།"],
+      ),
+    ],
+  },
+  {
+    id: "assessment-history",
+    route: "/programmes/assessments/[slug]/history",
+    steps: [
+      title(
+        ["Your attempts", "Every time you have submitted this quiz is listed here."],
+        ["आपके प्रयास", "आपने यह क्विज़ जितनी बार जमा की, सब यहाँ दिखता है।"],
+        ["ཁྱེད་ཀྱི་ཐེངས།", "ཁྱེད་ཀྱིས་དྲི་བ་འདི་ཕུལ་བའི་ཐེངས་རྣམས་འདིར་མངོན།"],
+      ),
+      step(
+        "[data-testid='quiz-history-table']",
+        ["Scores", "Each line shows the date, score and result. Press View result for the detail."],
+        ["अंक", "हर पंक्ति में तारीख़, अंक और नतीजा है। विवरण के लिए परिणाम देखें दबाएँ।"],
+        ["ཐོབ་སྐར།", "ཐིག་རེར་ཚེས་གྲངས། ཐོབ་སྐར། གྲུབ་འབྲས་ཡོད། ཞིབ་ཕྲར་གྲུབ་འབྲས་ལྟ་མནན།"],
+      ),
+    ],
+  },
+  {
+    id: "assessment-result",
+    route: "/programmes/assessments/[slug]/result/[submissionId]",
+    steps: [
+      title(
+        ["Quiz results", "This is how you did on this attempt."],
+        ["क्विज़ परिणाम", "इस प्रयास में आपका प्रदर्शन यह है।"],
+        ["དྲི་བའི་གྲུབ་འབྲས།", "ཐེངས་འདིའི་གྲུབ་འབྲས་འདི་ཡིན།"],
+      ),
+      step(
+        "[data-testid='quiz-result-breakdown']",
+        ["Question by question", "See how each answer went. Correct answers appear only after you pass or have no attempts left."],
+        ["प्रश्न-वार", "हर उत्तर का नतीजा देखें। सही उत्तर पास होने या प्रयास ख़त्म होने के बाद ही दिखते हैं।"],
+        ["དྲི་བ་རེ་རེ།", "ལན་རེ་རེའི་གྲུབ་འབྲས་ལྟ། ལན་དྲང་མ་ཐོན་པའམ་ཐེངས་ཚར་རྗེས་ཁོ་ན་མངོན།"],
+      ),
+    ],
+  },
   {
     id: "tasks",
     route: "/programmes/assignments",

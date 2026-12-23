@@ -23,6 +23,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { sent } from "@/lib/quizzes/answers";
 import { PickedMark } from "./PickedMark";
 import { useQuizAnswers } from "./answer-drafts";
 import { loadLatencyMs } from "./deadline";
@@ -33,6 +34,8 @@ export type QuizRunnerQuestion = {
   id: string;
   prompt: string;
   options: string[];
+  /** Several right answers (spec 174): every one of them is to be picked. */
+  multiple?: boolean;
 };
 
 export type QuizRunnerProps = {
@@ -173,10 +176,10 @@ export function QuizRunner({
       }
       setNothingSent(false);
       submittedRef.current = true;
-      const answers = questionsRef.current.map((qq) => ({
+      const answers = sent(questionsRef.current.map((qq) => ({
         questionId: qq.id,
         selectedIndex: live[qq.id] === undefined ? null : live[qq.id],
-      }));
+      })));
       // Fire-and-forget: same shape as the manual onSubmit but without
       // the useTransition wrapper (we're already inside an interval
       // callback, not a render path).
@@ -233,10 +236,10 @@ export function QuizRunner({
     // the 0-second boundary.
     if (submittedRef.current) return;
     submittedRef.current = true;
-    const answers = questions.map((qq) => ({
+    const answers = sent(questions.map((qq) => ({
       questionId: qq.id,
       selectedIndex: selected[qq.id] === undefined ? null : selected[qq.id],
-    }));
+    })));
     setServerErr(null);
     startTransition(async () => {
       try {
@@ -345,9 +348,11 @@ export function QuizRunner({
             {q.prompt}
           </h2>
 
+          {q.multiple ? <p style={{ margin: "8px 0 0", fontSize: 13 }}>{t("chooseSeveral")}</p> : null}
+
           <div style={{ display: "grid", gap: 8, marginTop: 22 }}>
             {q.options.map((opt, i) => {
-              const isSel = selection === i;
+              const isSel = [selection].flat().includes(i);
               return (
                 <button
                   key={i}

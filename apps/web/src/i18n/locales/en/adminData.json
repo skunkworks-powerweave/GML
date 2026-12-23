@@ -607,6 +607,7 @@
         "slug": "Address",
         "rttSubjectId": "RTT subject",
         "subjectId": "School subject",
+        "programmeId": "Programme",
         "passThreshold": "Pass mark %",
         "gradingScaleId": "Grade scale",
         "active": "Active"
@@ -617,11 +618,12 @@
       },
       "help": {
         "slug": "The quiz's web address after /quizzes/. Lowercase letters, digits and hyphens.",
-        "rttSubjectId": "An RTT subject or a school subject: one of the two.",
+        "rttSubjectId": "An RTT subject, a school subject or a programme: one of the three.",
         "gradingScaleId": "A scale for quizzes. Empty: the default quiz scale.",
         "timeLimitSeconds": "From 60 to 7200. Empty: no time limit.",
         "maxAttempts": "From 1 to 20. Empty: no limit.",
-        "active": "A quiz can go live only once it has questions (add them under Admin, Quizzes)."
+        "active": "A quiz can go live only once it has questions (add them under Admin, Quizzes).",
+        "programmeId": "A tracked programme's quiz, for its people under My programmes. Empty for a subject quiz."
       }
     },
     "approvals": {
@@ -1137,7 +1139,7 @@
     "learnerGradeNotClass": "The student's grade ({grade}) is not the class's grade ({classGrade}). Enter {classGrade}, or leave this blank to use the class's grade.",
     "marksOverMaximum": "cannot be more than the test's maximum, {max}",
     "absentNoMarks": "leave empty for a student marked absent",
-    "quizScope": "choose an RTT subject or a school subject: one, not both",
+    "quizScope": "choose an RTT subject, a school subject or a programme: only one",
     "quizSlug": "lowercase letters, digits and hyphens only, for example reading-1",
     "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first",
     "phaseNotRtt": "must be one of RTT's phases",
@@ -1195,7 +1197,10 @@
     "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue.",
     "readingFileKey": "Must be a PDF uploaded with this form",
     "lessonVideo": "Must be the id of a video an administrator uploaded with the context \"general\" (not one from WhatsApp, and not a mentorship, observation or teach-back video).",
-    "resourceFileKey": "A reading's PDF cannot be used here: upload the file again as a resource."
+    "resourceFileKey": "A reading's PDF cannot be used here: upload the file again as a resource.",
+    "quizPracticeRtt": "a practice quiz cannot belong to an RTT subject",
+    "quizProgrammeFixed": "the programme cannot change once the quiz has been approved or has results",
+    "quizProgrammeTracking": "choose a tracked programme; RTT quizzes belong to an RTT subject"
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
@@ -1319,7 +1324,9 @@
     "completionItemLink": "A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first.",
     "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted",
     "workbookEnrolmentKept": "This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn.",
-    "workbookTask": "This task belongs to a workbook activity. Change it in the workbook."
+    "workbookTask": "This task belongs to a workbook activity. Change it in the workbook.",
+    "quizNotApproved": "A programme quiz can be active only after its questions have been approved.",
+    "quizPracticeLimited": "A practice quiz has no limit on attempts and no time limit."
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
@@ -1452,7 +1459,8 @@
     "empty": "No quizzes yet. Create one above, then add its questions.",
     "scope": {
       "subject": "subject",
-      "rttSubject": "rtt_subject"
+      "rttSubject": "rtt_subject",
+      "programme": "Programme"
     },
     "edit": "Edit →",
     "footer": "{count, plural, one {# quiz} other {# quizzes}} · ordered by title",
@@ -1463,7 +1471,8 @@
       "threshold": "The pass threshold must be a whole number between 1 and 100.",
       "slugTaken": "A quiz already uses the address \"{slug}\". Choose another slug.",
       "failedRetry": "That quiz could not be created. Please try again.",
-      "failed": "That quiz could not be created."
+      "failed": "That quiz could not be created.",
+      "noProgramme": "Choose a tracked programme, or an RTT subject: one, not both."
     },
     "detail": {
       "back": "← Quizzes registry",
@@ -1474,7 +1483,7 @@
       "timeLimit": "time limit: {minutes}m",
       "timeLimitSeconds": "time limit: {minutes}m {seconds}s",
       "submissions": "{count, plural, one {# submitted attempt} other {# submitted attempts}}. Each result keeps the questions exactly as that learner was asked them, so changes here apply to new attempts only. The questions cannot all be removed; set <code>active</code> to <code>false</code> to take the quiz offline.",
-      "schemaReference": "<strong>Schema reference.</strong> The payload accepts <code>title</code>, <code>passThreshold</code>,<code> active</code>, an optional <code>timeLimitSeconds</code>(<code>null</code> = untimed; otherwise an integer between 60 and 7200 = 1 min to 2 h), an optional <code>maxAttempts</code> (<code>null</code> = unlimited; otherwise a whole number from 1 to 20 — attempts each learner may submit), <code>rttSubjectId</code> (the RTT subject the quiz belongs to; it can be changed, not removed; a quiz on a curriculum subject has none, and setting one moves it to that RTT subject), and a <code>questions[]</code> array. Each question must have <code>prompt</code> (string), <code>options</code> (array of ≥ 2 strings), <code>correctIndex</code> (0-based integer into options), and an optional <code>explanation</code>."
+      "schemaReference": "<strong>Schema reference.</strong> The payload accepts <code>title</code>, <code>passThreshold</code>,<code> active</code>, an optional <code>timeLimitSeconds</code>(<code>null</code> = untimed; otherwise an integer between 60 and 7200 = 1 min to 2 h), an optional <code>maxAttempts</code> (<code>null</code> = unlimited; otherwise a whole number from 1 to 20 — attempts each learner may submit), <code>rttSubjectId</code> (the RTT subject the quiz belongs to; it can be changed, not removed; a quiz on a curriculum subject has none, and setting one moves it to that RTT subject), and a <code>questions[]</code> array. Each question must have <code>prompt</code> (string), <code>options</code> (array of ≥ 2 strings), <code>correctIndex</code> (0-based integer into options), and an optional <code>explanation</code>. Also optional: <code>practice</code> (<code>true</code> = answered one question at a time with the explanation, nothing stored), and on a question <code>correctIndexes</code> (two or more right options, all to be picked; <code>correctIndex</code> is the lowest of them) and <code>marks</code> (1 to 20, default 1)."
     },
     "save": {
       "notObject": "Payload must be an object.",
@@ -1487,7 +1496,14 @@
       "timeLimit": "timeLimitSeconds must be null (untimed) or an integer between 60 (1 min) and 7200 (2 h).",
       "maxAttempts": "maxAttempts must be null (unlimited) or a whole number between 1 and 20.",
       "rttSubject": "rttSubjectId must be the id of an existing RTT subject.",
-      "notFound": "That quiz no longer exists. Reload the list of quizzes."
+      "notFound": "That quiz no longer exists. Reload the list of quizzes.",
+      "correctIndexes": "Question {n}'s correctIndexes must list two or more of its options, each once, and correctIndex must be the lowest of them.",
+      "marks": "Question {n}'s marks must be a whole number from 1 to 20.",
+      "practiceApproved": "This quiz has an approved version, which says whether it is practice. To change that, approve a new version.",
+      "practiceRtt": "A quiz of an RTT subject cannot be a practice quiz.",
+      "practiceLimited": "A practice quiz has no limit on attempts and no time limit: set maxAttempts and timeLimitSeconds to null.",
+      "notApproved": "A programme quiz can be active only after its questions have been approved.",
+      "programmeQuiz": "This quiz belongs to a programme and cannot be moved to an RTT subject here."
     }
   },
   "scorm": {
@@ -1644,7 +1660,10 @@
       "noSubjects": "A quiz belongs to an RTT subject, and there are none yet. Create one in <link>RTT subjects</link> first.",
       "creating": "Creating…",
       "create": "Create quiz",
-      "note": "Created inactive and empty. You add questions on the next screen, then switch it on — so a half-built quiz is never served to a learner."
+      "note": "Created inactive and empty. You add questions on the next screen, then switch it on — so a half-built quiz is never served to a learner.",
+      "programme": "Programme",
+      "noProgramme": "None: an RTT subject",
+      "programmeHelp": "For the people of this programme, under My programmes. It can be switched on only after its questions are approved."
     },
     "scormUpload": {
       "tooLarge": "This file is larger than {mb} MB, the most a package can be.",

@@ -10,10 +10,10 @@ import "server-only";
 // Its refusals go straight back to the form, in the user's language
 // (adminData.quizzes.create).
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { getTranslations } from "next-intl/server";
-import { quizzes, rttSubjects } from "@gml/db/schema";
+import { programmes, quizzes, rttSubjects } from "@gml/db/schema";
 import { isUuid } from "@/lib/ids";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,10 +27,12 @@ export type CreateQuizFields = {
   slug: string;
   passThreshold: string;
   rttSubjectId: string;
+  /** Instead of the RTT subject: a tracked programme's quiz (spec 174, D9). */
+  programmeId?: string;
 };
 
 export type CreateQuizOutcome =
-  | { ok: true; id: string; slug: string; title: string; passThreshold: number; rttSubjectId: string }
+  | { ok: true; id: string; slug: string; title: string; passThreshold: number; rttSubjectId: string; programmeId?: string }
   | { ok: false; error: string };
 
 export async function createQuiz(db: AnyDb, fields: CreateQuizFields): Promise<CreateQuizOutcome> {
@@ -58,19 +60,28 @@ export async function createQuiz(db: AnyDb, fields: CreateQuizFields): Promise<C
 
   // THE SCOPE IS PART OF CREATION.
   //
-  // quizzes_one_scope requires exactly one of subject_id / rtt_subject_id, and
-  // this INSERT used to set neither -- so every quiz the product tried to create
+  // quizzes_one_scope requires exactly one of subject_id / rtt_subject_id /
+  // programme_id, and this INSERT used to set neither of the first two -- so every quiz the product tried to create
   // was refused by Postgres and reported as "Please try again". Asked for on
   // the form and checked here, so a stale or hand-edited id gets a message
   // rather than a foreign-key error.
   const rttSubjectId = fields.rttSubjectId.trim();
-  if (!isUuid(rttSubjectId)) return { ok: false, error: NO_SUBJECT };
-  const [subject] = await db
-    .select({ id: rttSubjects.id })
-    .from(rttSubjects)
-    .where(eq(rttSubjects.id, rttSubjectId))
-    .limit(1);
-  if (!subject) return { ok: false, error: NO_SUBJECT };
+  const programmeId = fields.programmeId?.trim() ?? "";
+  if (programmeId) {
+    const [programme] =
+      isUuid(programmeId) && !rttSubjectId
+        ? await db.select({ id: programmes.id }).from(programmes).where(and(eq(programmes.id, programmeId), eq(programmes.workflow, "tracking"))).limit(1)
+        : [];
+    if (!programme) return { ok: false, error: t("quizzes.create.noProgramme") };
+  } else {
+    if (!isUuid(rttSubjectId)) return { ok: false, error: NO_SUBJECT };
+    const [subject] = await db
+      .select({ id: rttSubjects.id })
+      .from(rttSubjects)
+      .where(eq(rttSubjects.id, rttSubjectId))
+      .limit(1);
+    if (!subject) return { ok: false, error: NO_SUBJECT };
+  }
 
   // Checked before inserting so the message names the real problem. The unique
   // index still backstops a race.
@@ -91,7 +102,7 @@ export async function createQuiz(db: AnyDb, fields: CreateQuizFields): Promise<C
         slug,
         title,
         passThreshold,
-        rttSubjectId,
+        ...(programmeId ? { programmeId } : { rttSubjectId }),
         // INACTIVE until it has questions. /quizzes/[slug] serves active
         // quizzes only, so a learner cannot walk into an empty one.
         active: false,
@@ -110,5 +121,5 @@ export async function createQuiz(db: AnyDb, fields: CreateQuizFields): Promise<C
   }
 
   if (!created) return { ok: false, error: t("quizzes.create.failed") };
-  return { ok: true, id: created.id, slug, title, passThreshold, rttSubjectId };
+  return { ok: true, id: created.id, slug, title, passThreshold, rttSubjectId, ...(programmeId ? { programmeId } : {}) };
 }

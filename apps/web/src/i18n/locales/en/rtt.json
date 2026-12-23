@@ -306,7 +306,8 @@
     "metaTitle": "Quiz",
     "gone": "That quiz is no longer available, so these answers could not be recorded.",
     "backDashboard": "← Dashboard",
-    "backQuiz": "← Quiz"
+    "backQuiz": "← Quiz",
+    "backAssessments": "← Assessments"
   },
   "history": {
     "metaTitle": "Quiz attempts",
@@ -337,7 +338,8 @@
     "takeAgainLeft": "Take quiz again ({left} left)",
     "noAttemptsLeft": "No attempts left",
     "notOpen": "Quiz not open",
-    "backToDashboard": "Back to dashboard"
+    "backToDashboard": "Back to dashboard",
+    "backToAssessments": "Back to assessments"
   },
   "result": {
     "metaTitle": "Quiz results",
@@ -359,7 +361,8 @@
     "correctAnswer": "Correct: <value>{answer}</value>",
     "viewHistory": "View history",
     "backSubject": "Back to the subject",
-    "continue": "Continue"
+    "continue": "Continue",
+    "marks": "{marks} marks"
   },
   "scorm": {
     "withdrawnTitle": "Learners cannot open it until it is re-activated at Admin → SCORM",
@@ -463,7 +466,18 @@
         "oneMinute": "1 minute remaining.",
         "timeUp": "Time is up. Your answers are being submitted.",
         "timeUpNothingSent": "Time is up. Nothing was submitted."
-      }
+      },
+      "chooseSeveral": "Choose every right answer.",
+      "practiceNote": "Practice. Nothing is saved.",
+      "check": "Check answer",
+      "checking": "Checking…",
+      "finish": "Finish",
+      "correct": "Correct",
+      "incorrect": "Not correct",
+      "rightAnswer": "Right answer",
+      "checkFailed": "That answer could not be checked. Try again.",
+      "practiceDone": "You answered {right} of {total} correctly. Nothing is saved.",
+      "startAgain": "Start again"
     },
     "scormPlayer": {
       "unsaved": "Your progress is not saved yet. It will be sent again when you are back online, so keep this page open until then.",

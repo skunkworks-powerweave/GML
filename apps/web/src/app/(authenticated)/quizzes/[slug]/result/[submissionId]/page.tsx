@@ -6,7 +6,6 @@
 // `LMS GML Frontend/forms.jsx::QuizRunner` (lines 166-200).
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
@@ -14,8 +13,11 @@ import { db } from "@gml/db";
 import { quizzes, quizSubmissions } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { quizGrader } from "@/lib/grading/quiz";
-import { askedQuestions, retakeState } from "@/lib/quizzes/result";
+import { askedQuestions, passMark, retakeState } from "@/lib/quizzes/result";
+import { isRight, pickedOf } from "@/lib/quizzes/answers";
+import { QuizLink } from "@/components/quiz/QuizLink";
 import { quizShownTo } from "../../quiz-scope";
+import { placeQuiz } from "../../place";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +28,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function QuizResultPage({
   params,
+  assessment = false,
 }: {
   params: Promise<{ slug: string; submissionId: string }>;
+  /** Drawn for /programmes/assessments/[slug]/result/[submissionId] (spec 174). */
+  assessment?: boolean;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
@@ -41,6 +46,8 @@ export default async function QuizResultPage({
     .where(eq(quizzes.slug, slug))
     .limit(1);
   if (!quiz) notFound();
+  const actor = { id: session.user.id, role: session.user.role };
+  await placeQuiz(actor, quiz, assessment, `/quizzes/${slug}/result/${encodeURIComponent(submissionId)}`);
 
   const [submission] = await db
     .select()
@@ -63,12 +70,12 @@ export default async function QuizResultPage({
   const questions = await askedQuestions(db, quiz.id, submission.questionSnapshot);
 
   const answerMap = new Map(
-    (submission.answers ?? []).map((a) => [a.questionId, a.selectedIndex] as const),
+    (submission.answers ?? []).map((a) => [a.questionId, pickedOf(a)] as const),
   );
 
   const passed = submission.passed;
   const score = submission.score;
-  const threshold = quiz.passThreshold;
+  const threshold = await passMark(db, quiz.passThreshold, submission.versionId);
   // The grade band beside pass/fail: the quiz's own scale, else the default
   // quiz scale; none when neither exists (lib/grading/quiz.ts).
   const tGrading = await getTranslations("grading");
@@ -80,7 +87,7 @@ export default async function QuizResultPage({
   // Whether the quiz can be taken now: switched off, or on an RTT subject this
   // learner is no longer shown (W3-21), the runner 404s, so no Retake is
   // offered -- and the subject's page is not there to go back to.
-  const shown = await quizShownTo(db, { id: session.user.id, role: session.user.role }, quiz);
+  const shown = await quizShownTo(db, actor, quiz);
   const offerRetake = canRetake && quiz.active && shown;
 
   // WHERE "CONTINUE" GOES (W3-22). A pass said "you may proceed to the next
@@ -104,7 +111,7 @@ export default async function QuizResultPage({
     const wasAnswered = picked !== undefined && picked !== null;
     if (wasAnswered) {
       answeredCount += 1;
-      if (picked === q.correctIndex) correctCount += 1;
+      if (isRight(q, picked)) correctCount += 1;
     }
   }
   const skippedCount = totalCount - answeredCount;
@@ -112,13 +119,14 @@ export default async function QuizResultPage({
   return (
     <main>
       <div className="page-header">
-        <Link
-          href={`/quizzes/${slug}`}
+        <QuizLink
+          quiz={quiz}
+          href={offerRetake || !quiz.programmeId ? `/quizzes/${slug}` : "/dashboard"}
           className="btn btn-sm btn-ghost"
           style={{ marginBottom: 6, textDecoration: "none" }}
         >
-          {t("quiz.backQuiz")}
-        </Link>
+          {t(offerRetake || !quiz.programmeId ? "quiz.backQuiz" : "quiz.backAssessments")}
+        </QuizLink>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>
           {t("result.title")}
         </h1>
@@ -237,7 +245,9 @@ export default async function QuizResultPage({
               // undefined = legacy submission predating spec 146.
               // Both count as wrong, but neither is "correct".
               const wasAnswered = picked !== undefined && picked !== null;
-              const isCorrect = wasAnswered && picked === q.correctIndex;
+              const isCorrect = wasAnswered && isRight(q, picked);
+              // The option is the quiz's own text: shown as stored. Several are set apart by semicolons.
+              const named = (indexes: number[]) => indexes.map((n) => q.options[n] ?? t("result.option", { index: n })).join("; ");
               return (
                 <div
                   key={q.id}
@@ -278,6 +288,9 @@ export default async function QuizResultPage({
                       <div style={{ fontWeight: 500 }}>
                         {i + 1}. {q.prompt}
                       </div>
+                      {(q.marks ?? 1) > 1 ? (
+                        <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{t("result.marks", { marks: q.marks! })}</div>
+                      ) : null}
                       <div
                         style={{
                           fontSize: 12,
@@ -287,8 +300,7 @@ export default async function QuizResultPage({
                       >
                         {wasAnswered ? (
                           t.rich("result.yourAnswer", {
-                            // The option is the quiz's own text: shown as stored.
-                            answer: q.options[picked as number] ?? t("result.option", { index: picked as number }),
+                            answer: named([picked].flat() as number[]),
                             value: (chunks) => <span style={{ color: "var(--ink)" }}>{chunks}</span>,
                           })
                         ) : (
@@ -304,7 +316,7 @@ export default async function QuizResultPage({
                           }}
                         >
                           {t.rich("result.correctAnswer", {
-                            answer: q.options[q.correctIndex] ?? t("result.option", { index: q.correctIndex }),
+                            answer: named(q.correctIndexes ?? [q.correctIndex]),
                             value: (chunks) => <span style={{ color: "var(--lichen)" }}>{chunks}</span>,
                           })}
                         </div>
@@ -342,24 +354,25 @@ export default async function QuizResultPage({
             {/* Only while an attempt remains: the runner sends a learner with
                 none left straight to their history. */}
             {offerRetake ? (
-              <Link href={`/quizzes/${slug}`} className="btn">
+              <QuizLink quiz={quiz} href={`/quizzes/${slug}`} className="btn">
                 {t("common.retake")}
-              </Link>
+              </QuizLink>
             ) : null}
             {/* Spec 159 — link to the per-user attempts history. The
                 history page is server-rendered and scopes to the
                 current user, so this link is safe to surface
                 unconditionally for any logged-in viewer. */}
-            <Link
+            <QuizLink
+              quiz={quiz}
               href={`/quizzes/${slug}/history`}
               className="btn btn-ghost"
               data-testid="quiz-result-history-link"
             >
               {t("result.viewHistory")}
-            </Link>
-            <Link href={subjectHref ?? "/dashboard"} className="btn btn-primary">
+            </QuizLink>
+            <QuizLink quiz={quiz} href={subjectHref ?? "/dashboard"} className="btn btn-primary">
               {subjectHref ? t("result.backSubject") : t("result.continue")}
-            </Link>
+            </QuizLink>
           </div>
         </div>
       </div>

@@ -6,6 +6,12 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { quizQuestions, quizSubmissions, type Quiz, type QuizQuestionSnapshot } from "@gml/db/schema";
 import type { Db } from "@/lib/visibility";
+import { versionById } from "./versions";
+
+/** The pass mark a result was judged by: that of its version, else the quiz's own `passThreshold`. */
+export async function passMark(db: Db, passThreshold: number, versionId: string | null): Promise<number> {
+  return (versionId ? (await versionById(db, versionId))?.passThreshold : undefined) ?? passThreshold;
+}
 
 // WHAT THE LEARNER WAS ASKED, NOT WHAT THE QUIZ SAYS NOW.
 //

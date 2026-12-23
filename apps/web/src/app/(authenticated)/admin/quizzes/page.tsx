@@ -10,7 +10,7 @@ import Link from "next/link";
 import { asc, eq, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { phases, quizzes, quizQuestions, rttSubjects, terms } from "@gml/db/schema";
+import { phases, programmes, quizzes, quizQuestions, rttSubjects, terms } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { NewQuizForm } from "./new-quiz-form";
 
@@ -32,6 +32,7 @@ export default async function AdminQuizzesIndexPage() {
       active: quizzes.active,
       subjectId: quizzes.subjectId,
       rttSubjectId: quizzes.rttSubjectId,
+      programmeId: quizzes.programmeId,
       questionCount: sql<number>`count(${quizQuestions.id})::int`,
     })
     .from(quizzes)
@@ -54,6 +55,12 @@ export default async function AdminQuizzesIndexPage() {
     .where(eq(rttSubjects.active, true))
     .orderBy(asc(phases.sequence), asc(terms.sequence), asc(rttSubjects.name));
   const subjects = subjectRows.map((s) => ({ id: s.id, label: `${s.phase} · ${s.term} · ${s.name}` }));
+  // Or the programme of a programme quiz (spec 174): tracked ones only.
+  const tracked = await db
+    .select({ id: programmes.id, label: programmes.name })
+    .from(programmes)
+    .where(eq(programmes.workflow, "tracking"))
+    .orderBy(asc(programmes.name));
 
   return (
     <main>
@@ -75,7 +82,7 @@ export default async function AdminQuizzesIndexPage() {
             <p style={{ color: "var(--ink-3)", marginTop: 4, maxWidth: 640 }}>{t("quizzes.intro")}</p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-            <NewQuizForm subjects={subjects} />
+            <NewQuizForm subjects={subjects} programmes={tracked} />
             <Link
               href="/admin/forms"
               className="chip"
@@ -147,7 +154,9 @@ export default async function AdminQuizzesIndexPage() {
                           ? t("quizzes.scope.subject")
                           : r.rttSubjectId
                             ? t("quizzes.scope.rttSubject")
-                            : "—"}
+                            : r.programmeId
+                              ? t("quizzes.scope.programme")
+                              : "—"}
                       </span>
                     </td>
                     <td

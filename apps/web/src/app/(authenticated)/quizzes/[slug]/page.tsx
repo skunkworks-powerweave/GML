@@ -5,7 +5,8 @@
 // attempt graded and kept as a `quiz_submissions` row, audits `quiz.submit`, and
 // redirects to /quizzes/[slug]/result/[submissionId]. What starting and
 // submitting check and record is in lib/quizzes/, which the phone app's routes
-// run too.
+// run too. A programme quiz is served under /programmes/assessments/[slug],
+// which draws this page (spec 174).
 //
 // JSX prototype reference: LMS GML Frontend/forms.jsx::QuizRunner (lines 157-266).
 
@@ -21,8 +22,13 @@ import { recordAudit } from "@/lib/audit";
 import { getDeviceType } from "@/lib/device";
 import { QuizRunner } from "@/components/quiz/QuizRunner";
 import { MobileQuizRunner } from "@/components/quiz/MobileQuizRunner";
+import { PracticeRunner } from "@/components/quiz/PracticeRunner";
+import { QuizLink } from "@/components/quiz/QuizLink";
+import { quizAddress } from "@/lib/quizzes/address";
 import { startAttempt } from "@/lib/quizzes/start";
 import { submitAttempt } from "@/lib/quizzes/submit";
+import { placeQuiz } from "./place";
+import { checkPracticeAnswer } from "./practice-action";
 
 export const dynamic = "force-dynamic";
 
@@ -72,9 +78,13 @@ export async function submitQuizAttempt(
     .where(eq(quizzes.slug, slug))
     .limit(1);
   const result = await submitAttempt(db, { id: userId, role: session.user.role }, quiz, attemptId, answers);
+  // A programme quiz's people are kept within /programmes/assessments.
+  const to = (path: string) => (quiz ? quizAddress(quiz, path) : path);
   if (!quiz || result.kind === "gone") {
-    redirect(`/quizzes/${slug}?error=not_found`);
+    redirect(to(`/quizzes/${slug}?error=not_found`));
   }
+  // Made into a practice quiz while she was answering: nothing is stored, and its page starts it as practice.
+  if (result.kind === "practice") redirect(to(`/quizzes/${slug}`));
 
   // Refusals land on the history page, NOT back on the runner. Rendering the
   // runner opens a fresh attempt with the full limit, and after a time_expired
@@ -82,7 +92,7 @@ export async function submitQuizAttempt(
   // tick -- scored. The history page says why, shows past scores, and starts
   // nothing until the learner chooses "Take quiz again".
   if (result.kind === "time_expired") auditExpired(quiz, slug);
-  if (result.kind !== "submitted") redirect(`/quizzes/${slug}/history?error=${result.kind}`);
+  if (result.kind !== "submitted") redirect(to(`/quizzes/${slug}/history?error=${result.kind}`));
   const { submissionId, score, passed, questionCount, answeredCount } = result;
 
   void recordAudit({
@@ -100,7 +110,7 @@ export async function submitQuizAttempt(
     },
   });
 
-  redirect(`/quizzes/${slug}/result/${submissionId}`);
+  redirect(to(`/quizzes/${slug}/result/${submissionId}`));
 }
 
 // ---------------------------------------------------------------------------
@@ -110,9 +120,12 @@ export async function submitQuizAttempt(
 export default async function QuizRunnerPage({
   params,
   searchParams,
+  assessment = false,
 }: {
   params: Promise<{ slug: string }>;
   searchParams?: Promise<{ error?: string }>;
+  /** Drawn for /programmes/assessments/[slug]. */
+  assessment?: boolean;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
@@ -126,9 +139,16 @@ export default async function QuizRunnerPage({
     .where(eq(quizzes.slug, slug))
     .limit(1);
 
+  const actor = { id: session.user.id, role: session.user.role };
+  if (quiz && (quiz.programmeId || assessment)) {
+    const access = await placeQuiz(actor, quiz, assessment, `/quizzes/${slug}`);
+    // Completed: her results only.
+    if (access === "results") redirect(quizAddress(quiz, `/quizzes/${slug}/history`));
+  }
+
   // Whether there is anything to show her, the open attempt and the time left
   // on it: lib/quizzes/start.ts.
-  const started = await startAttempt(db, { id: session.user.id, role: session.user.role }, quiz);
+  const started = await startAttempt(db, actor, quiz);
   if (!quiz || started.kind === "gone") {
     // submitQuizAttempt sends a learner here with ?error=not_found when the
     // quiz was switched off (or removed) while they were answering it. This
@@ -155,8 +175,8 @@ export default async function QuizRunnerPage({
             {t("quiz.gone")}
           </p>
           <div className="page-header">
-            <Link href="/dashboard" className="btn btn-sm" style={{ textDecoration: "none" }}>
-              {t("quiz.backDashboard")}
+            <Link href={assessment ? "/programmes/assessments" : "/dashboard"} className="btn btn-sm" style={{ textDecoration: "none" }}>
+              {t(assessment ? "quiz.backAssessments" : "quiz.backDashboard")}
             </Link>
           </div>
         </main>
@@ -167,7 +187,19 @@ export default async function QuizRunnerPage({
 
   // No tries or no time left: no runner; the history page says why.
   if (started.kind === "time_expired" && started.closedNow) auditExpired(quiz, slug);
-  if (started.kind !== "ready") redirect(`/quizzes/${slug}/history?error=${started.kind}`);
+  if (started.kind === "practice") {
+    return (
+      <main data-tour="quiz-runner">
+        <div className="page-header" style={{ paddingBottom: 0 }}>
+          <QuizLink quiz={quiz} href="/dashboard" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, textDecoration: "none" }}>
+            {t(quiz.programmeId ? "quiz.backAssessments" : "quiz.backDashboard")}
+          </QuizLink>
+        </div>
+        <PracticeRunner slug={slug} title={quiz.title} versionId={started.versionId} questions={started.questions} checkAction={checkPracticeAnswer} />
+      </main>
+    );
+  }
+  if (started.kind !== "ready") redirect(quizAddress(quiz, `/quizzes/${slug}/history?error=${started.kind}`));
   const { attempt, questions } = started;
 
   // Spec 134 — device-aware runner. Mobile gets the full-screen
@@ -219,13 +251,14 @@ export default async function QuizRunnerPage({
   return (
     <main data-tour="quiz-runner">
       <div className="page-header" style={{ paddingBottom: 0 }}>
-        <Link
+        <QuizLink
+          quiz={quiz}
           href="/dashboard"
           className="btn btn-sm btn-ghost"
           style={{ marginBottom: 6, textDecoration: "none" }}
         >
-          {t("quiz.backDashboard")}
-        </Link>
+          {t(quiz.programmeId ? "quiz.backAssessments" : "quiz.backDashboard")}
+        </QuizLink>
       </div>
       <QuizRunner
         key={runnerKey}

@@ -31,6 +31,8 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   teacher_postings_no_overlap: "dbError.postingOverlap",
   teacher_postings_one_open_uq: "dbError.postingOneOpen",
   teacher_postings_years_check: "dbError.postingYears",
+  // Migration 0055: a practice quiz has no cap on tries and no clock.
+  quizzes_practice_unlimited: "dbError.quizPracticeLimited",
   // Migration 0047: certifications, programme staff, session duties, observations, sessions, attendance.
   certifications_kind_check: "dbError.certificationKind",
   certifications_teacher_check: "dbError.certificationTeacher",
@@ -113,6 +115,7 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
  * rule's general sentence.
  */
 export const TRIGGER_RULES: Record<string, { fallback: string; reasons: ReadonlyArray<readonly [RegExp, string]> }> = {
+  quiz_programme_approved: { fallback: "dbError.quizNotApproved", reasons: [] },
   session_staff_consistent: {
     fallback: "dbError.dutyRefused",
     reasons: [

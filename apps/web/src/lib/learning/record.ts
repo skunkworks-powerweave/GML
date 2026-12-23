@@ -34,6 +34,8 @@ export type MyRecord = {
   hasTeacher: boolean;
   learning: { subjects: SubjectProgressRow[]; roll: ReturnType<typeof rollUp> } | null;
   quizzes: RecordQuiz[];
+  /** Her results at programme quizzes (ASCEND assessments): not among the quizzes above. */
+  assessments: RecordQuiz[];
   programmes: EnrolmentProgress[];
   workbook: FinishedActivity[];
   assignments: RecordAssignment[];
@@ -42,11 +44,12 @@ export type MyRecord = {
   observation: "locked" | OwnCycle[] | null;
 };
 
-async function ownQuizzes(db: Db, userId: string): Promise<RecordQuiz[]> {
+async function ownQuizzes(db: Db, userId: string): Promise<{ quizzes: RecordQuiz[]; assessments: RecordQuiz[] }> {
   const rows = await db
     .select({
       quizId: quizzes.id,
       title: quizzes.title,
+      programmeId: quizzes.programmeId,
       attempts: sql<number>`count(*)::int`,
       passed: sql<boolean>`bool_or(${quizSubmissions.passed})`,
       lastAt: sql<Date>`max(${quizSubmissions.submittedAt})`,
@@ -54,9 +57,11 @@ async function ownQuizzes(db: Db, userId: string): Promise<RecordQuiz[]> {
     .from(quizSubmissions)
     .innerJoin(quizzes, eq(quizzes.id, quizSubmissions.quizId))
     .where(eq(quizSubmissions.userId, userId))
-    .groupBy(quizzes.id, quizzes.title)
+    .groupBy(quizzes.id)
     .orderBy(desc(sql`max(${quizSubmissions.submittedAt})`), asc(quizzes.title));
-  return rows.map((r) => ({ ...r, lastAt: new Date(r.lastAt) }));
+  const listed = (programme: boolean) =>
+    rows.filter((r) => Boolean(r.programmeId) === programme).map(({ programmeId: _, ...r }) => ({ ...r, lastAt: new Date(r.lastAt) }));
+  return { quizzes: listed(false), assessments: listed(true) };
 }
 
 async function ownAssignments(db: Db, userId: string): Promise<RecordAssignment[]> {
@@ -113,5 +118,5 @@ export async function myRecord(db: Db, actor: Actor, now = new Date()): Promise<
     mentorship = (await activeGrant(db, actor.id, "mentorship")) ? await ownMentoring(db, teacherId) : "locked";
     observation = (await activeGrant(db, actor.id, "observation")) ? await ownCycles(db, teacherId) : "locked";
   }
-  return { hasTeacher: !!teacherId, learning, quizzes: qz, programmes, workbook, assignments: asg, mentorship, observation };
+  return { hasTeacher: !!teacherId, learning, ...qz, programmes, workbook, assignments: asg, mentorship, observation };
 }
