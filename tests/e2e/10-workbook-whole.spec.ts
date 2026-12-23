@@ -93,7 +93,7 @@ test("administrator: every activity opens as a participant sees it, at phone and
   const list = await fresh(browser);
   await signIn(list, "progadmin");
   await list.goto("/admin/programmes/workbook");
-  const hrefs = await list.locator("a[href^='/admin/programmes/workbook/']").evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute("href")!.split("?")[0]!))].filter((h) => /[0-9a-f-]{36}$/.test(h)));
+  const hrefs = await list.locator("a[href^='/admin/programmes/workbook/']").evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute("href")!.split("?")[0]!))].filter((h) => /workbook\/[0-9a-f-]{36}$/.test(h)));
   expect(hrefs).toHaveLength(34);
   const state = await list.context().storageState();
   const found: string[] = [];
