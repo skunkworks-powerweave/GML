@@ -250,7 +250,16 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         editNotes={editNotes}
         policy={a.release.donePolicy}
         consentMissing={me ? !(await currentConsent(db, me.id, false)) : false}
-        initial={{ answers: a.answers, parts: a.parts, part: a.resume.part, video: a.resume.video, attempt: a.attempt, revision: a.revision }}
+        initial={{
+          answers: a.answers,
+          parts: a.parts,
+          part: a.resume.part,
+          video: a.resume.video,
+          // Practice picks are never part of what she sent: once she cannot change her work they stay on the server.
+          practice: editAnswers ? a.resume.practice : undefined,
+          attempt: a.attempt,
+          revision: a.revision,
+        }}
         watermark={watermark}
         notes={notes.map((n) => ({ block: n.blockId, id: n.id, body: n.body, revision: n.revision }))}
         media={media}

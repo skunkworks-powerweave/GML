@@ -685,6 +685,21 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
    (the a rule beats a Tailwind colour utility). */
 .gml-grid-head a, .gml-grid-head a:visited { color: var(--slate-2); }
 
+/* Workbook tables (WP 4.1b): a table from 720px, one card for each row below it, the same inputs. A cell's label
+   names its row and column; on the table the headers show them, so the label is for a screen reader only. */
+.wb-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.wb-table caption { text-align: start; font-weight: 600; padding-bottom: 6px; }
+.wb-table th, .wb-table td { text-align: start; vertical-align: top; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  .wb-table td > label, .wb-table .wb-narrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 719.98px) {
+  .wb-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wb-table, .wb-table caption, .wb-table tbody, .wb-table th, .wb-table td { display: block; }
+  .wb-table tbody tr { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-3); padding: 10px; margin-bottom: 10px; }
+  .wb-table th, .wb-table td { padding: 0; border: 0; }
+}
+
 /* Status dots */
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .dot-green { background: var(--lichen); }

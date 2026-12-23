@@ -15,7 +15,7 @@
 
 import { MAX_ANSWER_CHARS, type Answer, type Answers } from "@gml/shared/workbook";
 import { COPIES_CLEARED, retryDelayMs } from "@/components/forms/draft-resilience";
-import type { SaveInput, SaveResult } from "@/lib/workbook/draft";
+import type { Practice, SaveInput, SaveResult } from "@/lib/workbook/draft";
 import type { WorkbookError } from "@/lib/workbook/errors";
 import type { NoteInput, NoteResult } from "@/lib/workbook/notes";
 
@@ -47,6 +47,10 @@ export type SaverSetup = {
   notes: { block: string; id?: string; body: string; revision: number }[];
   /** The longest text for a field that is shorter than the common limit. */
   max?: Record<string, number>;
+  /** The fields typed on one line: "keep both" joins their two texts with a space. */
+  oneLine?: string[];
+  /** Her practice picks. Not an answer: they travel in `resume`, and there is no device copy of them. */
+  practice?: Practice;
   /** Fields she cannot change here: device text for them is listed in `left`, never sent. */
   locked?: string[];
 };
@@ -68,6 +72,11 @@ export function newId(): string {
 }
 
 const sorted = (v: Answer) => (Array.isArray(v) ? JSON.stringify([...v].sort()) : v);
+/** Own properties only: `constructor` is a legal id. */
+const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined);
+/** `over` on top of `under`, pick by pick: the last one made wins, as on the server. */
+const picksOver = (under: Practice, over: Practice): Practice =>
+  Object.fromEntries([...new Set([...Object.keys(under), ...Object.keys(over)])].map((b) => [b, { ...own(under, b), ...own(over, b) }]));
 const put = (o: Answers, k: string, v: Answer | undefined) => {
   if (v === undefined) delete o[k];
   else o[k] = v;
@@ -94,6 +103,8 @@ export class Saver {
   private savedPart?: string;
   private video: Record<string, number>;
   private savedVideo: Record<string, number>;
+  private practice: Practice;
+  private savedPractice: Practice;
   private leaving = false;
   attempt: number;
   revision: number;
@@ -132,6 +143,8 @@ export class Saver {
     this.part = this.savedPart = setup.part;
     this.video = { ...setup.video };
     this.savedVideo = { ...setup.video };
+    this.practice = picksOver({}, setup.practice ?? {});
+    this.savedPractice = picksOver({}, setup.practice ?? {});
     this.attempt = setup.attempt;
     this.revision = setup.revision;
   }
@@ -195,7 +208,31 @@ export class Saver {
     return this.video[mediaId];
   }
 
+  /** Her pick on a practice item. */
+  picked(block: string, item: string): string | undefined {
+    return own(own(this.practice, block) ?? {}, item);
+  }
+  private newPicks(): Practice {
+    return Object.fromEntries(
+      Object.entries(this.practice).flatMap(([block, items]) => {
+        const fresh = Object.entries(items).filter(([item, option]) => own(own(this.savedPractice, block) ?? {}, item) !== option);
+        return fresh.length ? [[block, Object.fromEntries(fresh)]] : [];
+      }),
+    );
+  }
+
   // ── changing it ──────────────────────────────────────────────────────────
+
+  pick(block: string, item: string, option: string): void {
+    this.practice = picksOver(this.practice, { [block]: { [item]: option } });
+    this.changed();
+    this.schedule();
+  }
+  /** "Try again": the screen forgets the pick; the server keeps the last one made. */
+  unpick(block: string, item: string): void {
+    this.practice = { ...this.practice, [block]: Object.fromEntries(Object.entries(own(this.practice, block) ?? {}).filter(([i]) => i !== item)) };
+    this.changed();
+  }
 
   /** How far she is in a video: the furthest point. It asks for no request: it goes with the next one. */
   seen(mediaId: string, seconds: number): void {
@@ -229,7 +266,7 @@ export class Saver {
     if (which === "theirs") put(this.values, block, theirs);
     if (which === "both") {
       if (Array.isArray(mine) || Array.isArray(theirs)) put(this.values, block, [...new Set([...((theirs ?? []) as string[]), ...((mine ?? []) as string[])])]);
-      else put(this.values, block, [theirs, mine].filter((v) => !this.blank(block, v)).join("\n\n"));
+      else put(this.values, block, [theirs, mine].filter((v) => !this.blank(block, v)).join(this.setup.oneLine?.includes(block) ? " " : "\n\n"));
     }
     this.keep(block);
     this.changed();
@@ -244,7 +281,9 @@ export class Saver {
     const parts = [...this.parts].filter((p) => !this.savedParts.has(p));
     const video = Object.fromEntries(Object.entries(this.video).filter(([id, at]) => at > (this.savedVideo[id] ?? 0)));
     const watched = Object.keys(video).length > 0;
-    if (fields.length || parts.length || this.part !== this.savedPart || (this.leaving && watched)) {
+    const practice = this.newPicks();
+    const picked = Object.keys(practice).length > 0;
+    if (fields.length || parts.length || this.part !== this.savedPart || picked || (this.leaving && watched)) {
       return {
         kind: "answers",
         input: {
@@ -255,7 +294,7 @@ export class Saver {
           answers: Object.fromEntries(fields.map((k) => [k, this.values[k] ?? ""])),
           base: Object.fromEntries(fields.filter((k) => !this.blank(k, this.saved[k])).map((k) => [k, this.saved[k]!])),
           parts,
-          ...(this.part || watched ? { resume: { ...(this.part ? { part: this.part } : {}), ...(watched ? { video } : {}) } } : {}),
+          ...(this.part || watched || picked ? { resume: { ...(this.part ? { part: this.part } : {}), ...(watched ? { video } : {}), ...(picked ? { practice } : {}) } } : {}),
         },
       };
     }
@@ -343,9 +382,10 @@ export class Saver {
     this.revision = r.revision!;
     this.savedParts = new Set([...r.parts!, ...(input.parts as string[])]);
     for (const p of r.parts!) this.parts.add(p);
-    const resume = input.resume as { part?: string; video?: Record<string, number> } | undefined;
+    const resume = input.resume as { part?: string; video?: Record<string, number>; practice?: Practice } | undefined;
     this.savedPart = resume?.part ?? this.savedPart;
     if (r.ok) Object.assign(this.savedVideo, resume?.video);
+    if (r.ok && resume?.practice) this.savedPractice = picksOver(this.savedPractice, resume.practice);
   }
 
   private noted(block: string, input: NoteInput, r: NoteResult) {

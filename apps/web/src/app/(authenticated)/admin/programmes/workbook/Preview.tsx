@@ -77,12 +77,12 @@ export async function Preview({
               <li key={q.id}>
                 <div>{say(q.label)}</div>
                 <div style={{ fontSize: 12, color: "var(--ink-3)" }}>
-                  {q.type === "choice" ? t(q.multiple ? "activity.chooseMany" : "activity.chooseOne") : t("activity.written")}
+                  {q.type === "choice" ? t(q.multiple ? "activity.chooseMany" : "activity.chooseOne") : t(q.type === "rows" ? "activity.table" : "activity.written")}
                   {q.showIf ? ` · ${t("activity.conditional")}` : ""}
                 </div>
-                {q.type === "choice" ? (
+                {q.type === "choice" || q.type === "rows" ? (
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    {q.options.map((o) => (
+                    {(q.type === "choice" ? q.options : q.columns).map((o) => (
                       <li key={o.id}>{say(o.label)}</li>
                     ))}
                   </ul>

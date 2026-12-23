@@ -54,6 +54,8 @@ const PROBLEMS = [
   "media_not_approved",
   "media_wrong_kind",
   "changed_question",
+  "rows_or_slots",
+  "bad_option",
 ];
 /** What the screen before a release carries from the form into its post. */
 const CARRIED = ["versionId", "cohortId", "required", "donePolicy", "opensAt", "dueOn"] as const;

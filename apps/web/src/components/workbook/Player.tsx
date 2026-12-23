@@ -16,10 +16,12 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { answerLines, checkAnswers, fieldsOf, isQuestion, labelText, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block } from "@gml/shared/workbook";
 import { finishAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
+import { classBlock, diagramBlock, fileBlock, imageBlock, linkBlock, practiceBlock, rowsBlock, SUMMARY, uploadBlock, wordLists, type Kit } from "./blocks";
 import { contentText, TYPED } from "./content";
 import { newId } from "./saver";
 import { conflictBox, leftBox, stateLine, troubleBox, useSaver } from "./saving";
 import { WorkbookVideo } from "./WorkbookVideo";
+import type { Practice } from "@/lib/workbook/draft";
 import type { PlayerMedia } from "@/lib/workbook/media";
 
 export type PlayerMediaLine = { available: boolean; attribution: string | null; withdrawnOn?: string } & Partial<
@@ -38,7 +40,8 @@ export type PlayerProps = {
   policy: string;
   /** Submitting will be refused until her consent form is on file. */
   consentMissing: boolean;
-  initial: { answers: Answers; parts: string[]; part?: string; video?: Record<string, number>; attempt: number; revision: number };
+  /** `practice`: her picks, passed only while she can still change her work. */
+  initial: { answers: Answers; parts: string[]; part?: string; video?: Record<string, number>; practice?: Practice; attempt: number; revision: number };
   /** Over the video: who is watching and when. Without it the player says it is a preview. */
   watermark?: string;
   notes: { block: string; id: string; body: string; revision: number }[];
@@ -76,6 +79,7 @@ export function Player(props: PlayerProps) {
       fields: keys,
       notes: boxes.map((block) => ({ block, body: "", revision: 0, ...props.notes.find((n) => n.block === block) })),
       max: Object.fromEntries([...fields.values()].flatMap((f) => (f.type === "text" ? [[f.key, f.max]] : []))),
+      oneLine: blocks.flatMap((b) => (b.type === "shortText" ? [b.id] : [])),
       locked: [...(answering ? [] : keys), ...(editNotes ? [] : boxes)],
     };
   });
@@ -104,6 +108,11 @@ export function Player(props: PlayerProps) {
   const focusOn = (target: string) => setWant({ target });
 
   const [open, setOpen] = useState<string[]>([]);
+  const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  /** How many numbered rows a table has shown, and which practice items she has checked. */
+  const [opened, setOpened] = useState<Record<string, number>>({});
+  const [checked, setChecked] = useState<string[]>([]);
+  const [added, setAdded] = useState<string | null>(null);
   const [problems, setProblems] = useState<AnswerProblem[]>([]);
   const [unfinished, setUnfinished] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -112,12 +121,19 @@ export function Player(props: PlayerProps) {
   /** One key for one attempt: kept while the request is repeated without an answer, never carried to a new attempt. */
   const submitKey = useRef<{ key: string; attempt: number } | null>(null);
 
+  const tableOf = (key: string) => blocks.find((b) => b.id === key && b.type === "rows") as Extract<Block, { type: "rows" }> | undefined;
+  /** A table as a whole is filled in from its first empty cell. */
+  const box = (key: string) => {
+    if (!tableOf(key)) return key;
+    const cells = [...fields.values()].filter((f) => f.block === key);
+    return (cells.find((f) => !String(saver.values[f.key] ?? "").trim()) ?? cells[0]!).key;
+  };
   const go = (step: string, target = "title") => {
     setAt(step);
     setNotice(null);
     if (editAnswers && step !== CHECK) saver.at(step);
     if (editAnswers || editNotes) void saver.flush();
-    focusOn(target);
+    focusOn(box(target));
   };
   const next = () => {
     if (editAnswers && current) saver.pass(current.part.id);
@@ -207,6 +223,8 @@ export function Player(props: PlayerProps) {
     <p style={{ margin: 0 }}>{media[id]?.withdrawnOn ? t("withdrawn", { date: media[id].withdrawnOn }) : t("unavailable")}</p>
   );
 
+  const kit: Kit = { t, say, plain, saver, media, unavailable, open, toggle };
+
   const block = (b: Block) => {
     switch (b.type) {
       case "text":
@@ -268,7 +286,7 @@ export function Player(props: PlayerProps) {
                     aria-expanded={shows}
                     aria-controls={id}
                     style={{ ...BUTTON, width: "100%", justifyContent: "space-between", textAlign: "start" }}
-                    onClick={() => setOpen((o) => (shows ? o.filter((x) => x !== id) : [...o, id]))}
+                    onClick={() => toggle(id)}
                   >
                     <span>{say(c.title)}</span>
                     <span aria-hidden="true">{shows ? "−" : "+"}</span>
@@ -307,6 +325,23 @@ export function Player(props: PlayerProps) {
       case "choice": {
         const chosen = (saver.values[b.id] ?? []) as string[];
         const full = b.multiple && b.max !== undefined && chosen.length >= b.max;
+        const option = (o: (typeof b.options)[number]) => {
+          const on = chosen.includes(o.id);
+          return (
+            <label key={o.id} style={{ ...TICK, background: on ? "var(--card-hi)" : undefined }}>
+              <input
+                type={b.multiple ? "checkbox" : "radio"}
+                name={`wb-${b.id}`}
+                value={o.id}
+                checked={on}
+                disabled={full && !on}
+                onChange={() => saver.change(b.id, !b.multiple ? [o.id] : on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])}
+                style={{ width: 20, height: 20, flex: "none" }}
+              />
+              <span>{say(o.label)}</span>
+            </label>
+          );
+        };
         return (
           <fieldset key={b.id} id={`wb-${b.id}`} tabIndex={-1} style={{ border: 0, padding: 0, margin: 0, ...FIELD }}>
             <legend style={{ padding: 0, fontWeight: 600 }}>
@@ -318,23 +353,21 @@ export function Player(props: PlayerProps) {
               <>
                 <p style={HINT}>{!b.multiple ? t("chooseOne") : b.max ? t("chooseUpTo", { max: b.max }) : t("chooseMany")}</p>
                 <p style={HINT}>{t("shared")}</p>
-                {b.options.map((o) => {
-                  const on = chosen.includes(o.id);
-                  return (
-                    <label key={o.id} style={{ ...TICK, background: on ? "var(--card-hi)" : undefined }}>
-                      <input
-                        type={b.multiple ? "checkbox" : "radio"}
-                        name={`wb-${b.id}`}
-                        value={o.id}
-                        checked={on}
-                        disabled={full && !on}
-                        onChange={() => saver.change(b.id, !b.multiple ? [o.id] : on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])}
-                        style={{ width: 20, height: 20, flex: "none" }}
-                      />
-                      <span>{say(o.label)}</span>
-                    </label>
-                  );
-                })}
+                {b.groups
+                  ? b.groups.map((g) => {
+                      const mine = chosen.filter((id) => g.options.includes(id));
+                      return (
+                        // Never opened or closed for her: the summary says what is chosen inside.
+                        <details key={g.id}>
+                          <summary style={SUMMARY}>
+                            {say(g.label)}
+                            {mine.length ? `: ${words(b.id, mine)}` : null}
+                          </summary>
+                          <div style={FIELD}>{g.options.map((id) => option(b.options.find((o) => o.id === id)!))}</div>
+                        </details>
+                      );
+                    })
+                  : b.options.map(option)}
               </>
             ) : (
               <p style={TYPED}>{words(b.id, chosen) || t("notAnswered")}</p>
@@ -343,34 +376,36 @@ export function Player(props: PlayerProps) {
           </fieldset>
         );
       }
+      case "shortText":
       case "longText":
       case "note": {
         const value = (saver.values[b.id] ?? "") as string;
         const mine = b.type === "note";
         const editable = mine ? editNotes : answering;
-        const max = (b.type === "longText" && b.max) || MAX_ANSWER_CHARS;
+        const max = fields.get(b.id)?.max ?? MAX_ANSWER_CHARS;
         const long = saver.tooLong(b.id);
+        const typing = {
+          id: `wb-${b.id}`,
+          className: "text",
+          value,
+          onChange: (e: { target: { value: string } }) => saver.change(b.id, e.target.value),
+          "aria-describedby": `wb-${b.id}-who`,
+          "aria-invalid": long || saver.problems.includes(b.id) || undefined,
+        };
         return (
           <div key={b.id} style={FIELD} data-private={mine || undefined}>
             <label htmlFor={`wb-${b.id}`} style={{ fontWeight: 600 }}>
               {say(b.label)}
-              {b.type === "longText" && b.required ? <span style={HINT}> ({t("required")})</span> : null}
+              {"required" in b && b.required ? <span style={HINT}> ({t("required")})</span> : null}
             </label>
             {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
             <p id={`wb-${b.id}-who`} style={HINT}>
               {mine ? t("private") : editable ? t("shared") : null}
             </p>
-            {editable ? (
-              <textarea
-                id={`wb-${b.id}`}
-                className="text"
-                rows={mine ? 4 : 6}
-                value={value}
-                onChange={(e) => saver.change(b.id, e.target.value)}
-                aria-describedby={`wb-${b.id}-who`}
-                aria-invalid={long || saver.problems.includes(b.id) || undefined}
-                style={{ width: "100%" }}
-              />
+            {editable && b.type === "shortText" ? (
+              <input type="text" {...typing} style={{ width: "100%", minHeight: 44 }} />
+            ) : editable ? (
+              <textarea rows={mine ? 4 : 6} {...typing} style={{ width: "100%" }} />
             ) : (
               <p id={`wb-${b.id}`} style={TYPED}>
                 {value || t("notAnswered")}
@@ -383,20 +418,47 @@ export function Player(props: PlayerProps) {
               </p>
             ) : null}
             {conflictBox(t, saver, b.id, (v) => words(b.id, v))}
+            {b.type === "note"
+              ? wordLists(
+                  kit,
+                  b,
+                  editable
+                    ? (word) => {
+                        saver.change(b.id, value && !/\s$/.test(value) ? `${value} ${word}` : value + word);
+                        setAdded(word);
+                      }
+                    : undefined,
+                )
+              : null}
+            {b.type === "note" && b.words ? (
+              <p role="status" className="sr-only">
+                {added ? t("wordAdded", { word: added }) : null}
+              </p>
+            ) : null}
           </div>
         );
       }
-      // Their screens are package 4.1b. Listed, so that a new type still has to be placed here.
-      case "shortText":
       case "rows":
+        return rowsBlock(kit, b, [...fields.values()].filter((f) => f.block === b.id), {
+          answering,
+          opened: opened[b.id] ?? 1,
+          grow: (count) => setOpened((o) => ({ ...o, [b.id]: Math.max(count, o[b.id] ?? 1) })),
+        });
       case "practice":
+        // Also where there is nothing to submit: practice is not an answer.
+        return practiceBlock(kit, b, { editable: editAnswers, checked, setChecked, focusOn });
       case "classActivity":
+        return classBlock(kit, b);
       case "diagram":
+        return diagramBlock(kit, b);
       case "image":
+        return imageBlock(kit, b);
       case "file":
+        return fileBlock(kit, b, props.watermark ?? t("previewMark"));
       case "link":
+        return linkBlock(kit, b);
       case "upload":
-        return null;
+        return uploadBlock(kit, b);
     }
   };
 
@@ -414,11 +476,13 @@ export function Player(props: PlayerProps) {
   const problemBox = (list: { block: string; code?: string }[]) =>
     errorBox(
       t("problems"),
-      list.map((p) =>
-        p.block
-          ? { key: p.block, text: t(p.code === "required" ? "problemRequired" : "problemOther", { question: labelOf(p.block) }), step: whereIs(p.block), target: p.block }
-          : { key: "empty", text: t("problemEmpty"), step: steps[0]! },
-      ),
+      list.map((p) => {
+        if (!p.block) return { key: "empty", text: t("problemEmpty"), step: steps[0]! };
+        const question = labelOf(p.block);
+        const rows = p.code === "required" ? tableOf(p.block)?.minRows : undefined;
+        const text = rows ? t("problemRows", { question, count: rows }) : t(p.code === "required" ? "problemRequired" : "problemOther", { question });
+        return { key: p.block, text, step: whereIs(p.block), target: p.block };
+      }),
     );
 
   const checkView = () => {

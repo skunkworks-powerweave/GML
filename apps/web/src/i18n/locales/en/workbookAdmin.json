@@ -107,7 +107,8 @@
     "after": "After",
     "archive": "Archive activity",
     "restore": "Restore activity",
-    "minutesNow": "About {minutes} minutes. This is shown as it is now, also on running releases."
+    "minutesNow": "About {minutes} minutes. This is shown as it is now, also on running releases.",
+    "table": "A table"
   },
   "release": {
     "heading": "Releases to cohorts",
@@ -309,6 +310,8 @@
     "media_not_approved": "The media rights are not approved",
     "media_wrong_kind": "The media is of the wrong kind",
     "changed_question": "A question changed its kind or choices. Give it a new id.",
+    "rows_or_slots": "A table has both named rows and numbered rows. Keep one.",
+    "bad_option": "Something points at a choice that is not there",
     "other": "There is a problem here"
   }
 }
