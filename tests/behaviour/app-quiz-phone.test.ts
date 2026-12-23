@@ -7,7 +7,7 @@ import { appProvider, closeAppDb, phone, request, resetRequest, type AppProvider
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, needsDatabase } from "./_harness.js";
@@ -271,6 +271,109 @@ test("at 00:00 what she chose goes by itself, only with a network and once; noth
   assert.equal(calls.length, 1);
 });
 
+test("two screens of one quiz: the newest picks are sent from either, and one whose answers left opens nothing new from the other", async () => {
+  const { store, replies, run, calls } = fresh();
+  replies.push(started(), started());
+  const behind = run();
+  await behind.start();
+  behind.choose(QUESTIONS[0]!, 1);
+  const front = run();
+  await front.start();
+  front.choose(QUESTIONS[0]!, 2);
+  front.choose(QUESTIONS[1]!, 0);
+  assert.deepEqual(behind.kept!.picks, { q1: 2, q2: [0] });
+  behind.choose(QUESTIONS[1]!, 1);
+  assert.deepEqual(store.quiz("invented")!.picks, { q1: 2, q2: [0, 1] }, "a pick on one takes none of the other's away");
+  replies.push(LOST);
+  await behind.send();
+  assert.deepEqual((calls.at(-1)!.json as { answers: unknown }).answers, [{ questionId: "q1", selectedIndex: 2 }, { questionId: "q2", selectedIndexes: [0, 1] }]);
+  assert.equal(front.kept!.sent, true, "the other one knows");
+  const asked = calls.length;
+  assert.equal(await front.start(), "later");
+  assert.equal(calls.length, asked, "no new attempt over answers GML may have");
+  replies.push(scored);
+  await front.send();
+  assert.deepEqual([behind.kept, behind.running], [null, null], "and that it is over");
+});
+
+test("a phone without room keeps her picks on the screen, and they are what is sent", async () => {
+  const { db, replies, run, calls } = fresh();
+  replies.push(started(), scored);
+  const q = run();
+  await q.start();
+  q.choose(QUESTIONS[0]!, 1);
+  db.exec("CREATE TRIGGER no_room BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'full'); END");
+  q.choose(QUESTIONS[0]!, 2);
+  assert.equal(q.kept!.picks.q1, 2);
+  await q.send();
+  assert.deepEqual((calls.at(-1)!.json as { answers: unknown }).answers, [{ questionId: "q1", selectedIndex: 2 }]);
+  assert.equal(q.kept, null);
+});
+
+test("a phone clock that was put forward does not end the quiz: GML is asked for the time before anything is sent", async () => {
+  const { time, replies, run, calls } = fresh();
+  replies.push(started("att-1", 600), started("att-1", 570));
+  const q = run();
+  await q.start();
+  q.choose(QUESTIONS[0]!, 1);
+  time.pass(30, 1230); // corrected by twenty minutes
+  assert.equal(q.due(true), true);
+  assert.equal(await q.timeUp(), null, "nothing was sent");
+  assert.deepEqual([q.left(), q.due(true), q.kept!.picks], [570, false, { q1: 1 }]);
+  assert.ok(calls.every((c) => c.path.includes("/start")));
+
+  // It had slept until the time was over: what she chose goes.
+  replies.push(no(409, "time_up"), scored);
+  time.pass(1, 600);
+  assert.equal(q.due(true), true);
+  assert.ok("result" in (await q.timeUp())!);
+
+  // GML cannot be reached: nothing is sent, and it does not ask again each second.
+  const lost = fresh();
+  lost.replies.push(started("att-1", 60), LOST);
+  const l = lost.run();
+  await l.start();
+  l.choose(QUESTIONS[0]!, 1);
+  lost.time.pass(1, 600);
+  assert.equal(l.due(true), true);
+  assert.equal(await l.timeUp(), null);
+  assert.deepEqual([l.due(true), l.kept!.picks], [false, { q1: 1 }]);
+
+  // Too late: her picks go, and she hears why.
+  const late = fresh();
+  late.replies.push(started("att-1", 60), no(409, "time_expired"));
+  const x = late.run();
+  await x.start();
+  x.choose(QUESTIONS[0]!, 1);
+  late.time.pass(1, 600);
+  assert.equal(x.due(true), true);
+  assert.deepEqual(await x.timeUp(), { refused: "time_expired" });
+
+  // The time ran out on the clock that cannot be set: no question, it goes.
+  const plain = fresh();
+  plain.replies.push(started("att-1", 60), scored);
+  const s = plain.run();
+  await s.start();
+  s.choose(QUESTIONS[0]!, 1);
+  plain.time.pass(60);
+  assert.equal(s.due(true), true);
+  assert.ok("result" in (await s.timeUp())!);
+});
+
+test("another attempt than the one she chose answers in: she is told that they are gone", async () => {
+  const { replies, run } = fresh();
+  replies.push(started("att-1"), started("att-1"), started("att-2"), started("att-3"));
+  const q = run();
+  await q.start();
+  q.choose(QUESTIONS[0]!, 1);
+  await q.start();
+  assert.equal(q.lost, false, "the same attempt");
+  await q.start();
+  assert.equal(q.lost, true);
+  await q.start();
+  assert.equal(q.lost, false, "she had chosen nothing in that one");
+});
+
 test("signing out asks while her answers have not reached GML, and no longer once their time is over", async () => {
   const { store, replies, run } = fresh();
   assert.equal(store.unsent(), 0);
@@ -303,7 +406,9 @@ test("signing out asks while her answers have not reached GML, and no longer onc
 test("the quiz screen is locked like the rest, and the lists say what is done on the website", () => {
   const app = resolve(__dirname, "../../apps/mobile/src");
   const read = (f: string) => readFileSync(join(app, f), "utf8");
-  assert.match(read("app/quiz/[slug].tsx"), /app\.lock \? null/);
+  const quiz = read("app/quiz/[slug].tsx");
+  assert.match(quiz, /app\.lock \? \(?\s*<Unsent /);
+  assert.match(quiz, /if \(!app\.lock && navigation\.isFocused\(\) && run\.due\(online\)\) void post\(\(\) => run\.timeUp\(\)\)/, "nothing goes by itself from a locked screen, or from one behind another");
   assert.match(read("app/_layout.tsx"), /name="quiz\/\[slug\]"/);
   assert.match(read("app/record.tsx"), /app\.lock/);
 });
@@ -388,7 +493,7 @@ function onAPhone() {
   const device = fakePhone();
   const line = { loseNext: "" as string, sent: [] as string[] };
   const open = (id: string) => (opened.push(sqlite(join(dir, `${id}.db`))), opened.at(-1)!);
-  const local = { ...device.local, open, destroy: (id: string) => rmSync(join(dir, `${id}.db`), { force: true }) };
+  const local = { ...device.local, open, exists: (id: string) => existsSync(join(dir, `${id}.db`)), destroy: (id: string) => rmSync(join(dir, `${id}.db`), { force: true }) };
   const net: Net = async (url, init) => {
     const at = url.slice("http://app.test/api/app/v1/".length);
     const token = init.headers.authorization?.slice("Bearer ".length) ?? null;

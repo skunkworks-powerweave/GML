@@ -160,7 +160,13 @@ told that her time is still running. When the time is up, what she chose is sent
 by itself, once, if the screen is open and there is a network. Answers that did
 not reach GML are listed with her unsent work, and signing out asks about them.
 The countdown is a help, not the rule: a phone that sleeps for less than 30
-seconds at a time can show more time than GML allows (`core/quiz.ts`).
+seconds at a time can show more time than GML allows (`core/quiz.ts`). Where the
+phone's own clock says that the time is up (it slept, or somebody set the clock),
+GML is asked for the true time before anything is sent. A quiz open on two
+screens has one set of picks. If the attempt was ended elsewhere, *Go on* begins
+a new one and says that the earlier picks are gone.
+A phone clock set far ahead has one effect that is left: timed picks count as too
+late, and signing out then does not ask about them.
 
 ## ASCEND screens in *Me*
 

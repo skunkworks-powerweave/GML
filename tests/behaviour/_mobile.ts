@@ -45,6 +45,7 @@ export function fakePhone() {
         close: () => void (held.open = false),
       };
     },
+    exists: (userId) => databases.has(userId),
     destroy: (userId) => void databases.delete(userId),
   };
   return { secrets, databases, store, local };

@@ -813,6 +813,14 @@ test("the app started again opens the same account; a renewal that ends after sh
   assert.equal(k.phone.secrets.get("rt.asha"), undefined);
 });
 
+test("an app that was deleted and installed again belongs to nobody, also where the secure store has outlived it", async () => {
+  const k = school();
+  await k.accounts.signIn("asha@example.invalid", "right");
+  k.phone.databases.clear();
+  assert.equal(new Accounts(k.deps).current(), null);
+  assert.deepEqual([...k.phone.secrets.keys()], ["key.asha"], "her token too");
+});
+
 test("a wrong password says so; saved work that cannot be opened is not touched", async () => {
   const k = school();
   assert.deepEqual(await k.accounts.signIn("asha@example.invalid", "wrong"), { ok: false, error: "invalid_credentials", retryAfterMs: undefined });

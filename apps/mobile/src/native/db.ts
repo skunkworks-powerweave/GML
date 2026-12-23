@@ -2,6 +2,7 @@
 // in the secure store (expo-sqlite built with SQLCipher, app.json).
 
 import * as Crypto from "expo-crypto";
+import { File, Paths } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import type { Local } from "../core/account";
 import { mediaFolder } from "./files";
@@ -34,6 +35,8 @@ export const local: Local = {
       close: () => db.closeSync(),
     };
   },
+
+  exists: (userId) => new File(Paths.document, "SQLite", nameOf(userId)).exists, // expo-sqlite's own folder
 
   destroy(userId) {
     try {

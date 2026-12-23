@@ -1,6 +1,7 @@
 import { Text, useWindowDimensions, type ColorValue } from "react-native";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "../../ui/kit";
 import { useApp } from "../../ui/useApp";
 
 /** The words of a tab grow with the phone's text size up to here: three of them share the width. */
@@ -25,6 +26,8 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerStyle: { height: top + 36 + 28 * Math.max(1, fontScale) },
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.soft,
         tabBarIcon: () => null,
         tabBarIconStyle: { display: "none" },
         tabBarStyle: { height: bottom + 14 + 42 * Math.min(MOST, Math.max(1, fontScale)) },

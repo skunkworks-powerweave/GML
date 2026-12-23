@@ -52,8 +52,8 @@ export default function Me() {
           <Button title={t("me.notes")} onPress={() => router.push("/notes")} />
         </>
       ) : null}
-      {/* A teacher has an RTT record also when she is not in ASCEND. */}
-      {!kept?.participant && kept?.record.learning ? <Button title={t("me.record")} onPress={() => router.push("/record")} /> : null}
+      {/* A teacher has an RTT record also when she is not in ASCEND; staff may have results only. */}
+      {!kept?.participant && (kept?.record.learning || kept?.record.quizzes?.length || kept?.record.assessments?.length) ? <Button title={t("me.record")} onPress={() => router.push("/record")} /> : null}
       <Button title={t("me.notifications")} onPress={() => router.push("/notifications")} />
       <NotifySwitch notify={open.notify} t={t} />
       {kept?.participant ? (

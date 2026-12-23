@@ -17,6 +17,6 @@ export function leaveOutOfBackup(): void {
       native.leaveOut(folder.uri);
     }
   } catch {
-    // The app must start either way: what would be copied is encrypted, or is no personal record.
+    // The app must start either way. Copied would be: databases nobody can open, learning material, and photos that still wait to be sent.
   }
 }

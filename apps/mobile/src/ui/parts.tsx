@@ -101,8 +101,8 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
       <H small>{t(all ? "unsent.title" : "refused.title")}</H>
       {quizzes.map((q) => (
         <Card key={q.slug}>
-          <P>{t("quiz.waiting", { title: q.title })}</P>
-          <P soft>{t("quiz.fromItsScreen")}</P>
+          <P>{q.sent ? q.title : t("quiz.waiting", { title: q.title })}</P>
+          <P soft>{t(q.sent ? "quiz.mayHave" : "quiz.fromItsScreen")}</P>
           {app.lock ? null : <Button title={t("quiz.open")} label={`${t("quiz.open")}: ${q.title}`} onPress={() => router.push({ pathname: "/quiz/[slug]", params: q.subject ? { slug: q.slug, subject: q.subject } : { slug: q.slug } })} />}
         </Card>
       ))}

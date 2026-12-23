@@ -17,6 +17,8 @@ export type Secrets = { get(name: string): string | null; set(name: string, valu
 export type Local = {
   /** This person's database, opened with her key. */
   open(userId: string, key: string): Sql & { close(): void };
+  /** Whether this phone has her database. */
+  exists(userId: string): boolean;
   /** Her database and her folder of files. */
   destroy(userId: string): void;
   newKey(): string;
@@ -36,6 +38,11 @@ export class Accounts {
   current(): Account | null {
     if (this.opened) return this.opened;
     const id = this.deps.secrets.get("current");
+    if (id && !this.deps.local.exists(id)) {
+      // iOS keeps the secure store when an app is deleted: whoever installs it next is not her.
+      for (const of of ["current", `rt.${id}`, `user.${id}`]) this.deps.secrets.delete(of);
+      return null;
+    }
     const user = id ? this.deps.secrets.get(`user.${id}`) : null;
     return user ? this.open(JSON.parse(user) as User, null) : null;
   }

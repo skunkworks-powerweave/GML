@@ -6,13 +6,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import type { QuizResultResponse, QuizSubmitResponse } from "@gml/shared/api-contracts/app/quizzes";
 import { QuizRun, type Question, type Sent, type Started } from "../../core/quiz";
 import type { Key } from "../../i18n";
 import { emit, moment, type Open } from "../../native/app";
 import { Button, Card, confirm, H, P, Row, Screen, Tick } from "../../ui/kit";
-import { Banners } from "../../ui/parts";
+import { Banners, Unsent } from "../../ui/parts";
 import { useApp, type App } from "../../ui/useApp";
 import { useFetched, useOnline, whyNot } from "../../ui/useOnline";
 
@@ -29,6 +29,12 @@ export default function QuizScreen() {
   const { slug, subject } = useLocalSearchParams<{ slug: string; subject?: string }>();
   const app = useApp();
   const [round, setRound] = useState(0);
+  // The clock. Drawn from here, so that who is signed in is asked each time.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const every = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(every);
+  }, []);
   if (!app.open) return null;
   // Another quiz, another person, or another try is a screen of its own.
   return <Quiz key={`${app.open.account.user.id} ${slug} ${round}`} app={app} open={app.open} slug={slug} subject={subject} again={() => setRound(round + 1)} />;
@@ -36,6 +42,7 @@ export default function QuizScreen() {
 
 function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug: string; subject?: string; again: () => void }) {
   const { t, online } = app;
+  const navigation = useNavigation();
   const run = useMemo(() => new QuizRun(open.account.api, open.account.store, slug, moment, subject), [open.account]);
   const [why, setWhy] = useState<Why | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -60,9 +67,13 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
     setBusy(false);
     emit();
   };
-  const send = async () => {
+  const post = async (how: () => Promise<Sent | null>) => {
     setBusy(true);
-    const out = await run.send();
+    const out = await how();
+    if (!out) {
+      setBusy(false);
+      return emit();
+    }
     setSent("refused" in out ? null : out);
     setWhy("refused" in out ? out.refused : null);
     setBusy(false);
@@ -74,17 +85,15 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
     }
   };
 
+  const send = () => post(() => run.send());
+
   const left = run.left();
   const picks = run.kept?.picks ?? {};
   const chosen = Object.keys(picks).length;
 
+  // At 00:00 what she chose goes by itself, once, when there is a network (core/quiz.ts), and she sees this screen.
   useEffect(() => {
-    const every = setInterval(redraw, 1000);
-    return () => clearInterval(every);
-  }, []);
-  // At 00:00 what she chose goes by itself, once, when there is a network (core/quiz.ts).
-  useEffect(() => {
-    if (run.due(online)) void send();
+    if (!app.lock && navigation.isFocused() && run.due(online)) void post(() => run.timeUp());
   });
 
   const title = run.running?.title ?? rules?.title ?? run.kept?.title ?? "";
@@ -100,9 +109,10 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
     const blank = questions.length - chosen;
     return (
       <>
+        {run.lost ? <P live>{t("quiz.lost")}</P> : null}
         <P soft>{t("quiz.question", { number: i + 1, total: questions.length })}</P>
         {left === null ? null : <P>{left ? t("quiz.left", { time: clockText(left) }) : t("quiz.timeUp")}</P>}
-        {!online ? (
+        {!online && left !== 0 ? (
           <P bad live>
             {t(left === null ? "quiz.offlineKept" : "quiz.offline")}
           </P>
@@ -133,7 +143,7 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
             kind="primary"
             title={t("quiz.send")}
             disabled={busy || !online}
-            onPress={() => (blank ? confirm(t("quiz.blank", { count: blank }), t("quiz.send"), t("cancel"), () => void send()) : void send())}
+            onPress={() => (blank ? confirm(t("quiz.blank", { count: blank }), t("quiz.send"), t("cancel"), () => run.running && !run.kept!.sent && void send()) : void send())}
           />
         ) : null}
       </>
@@ -188,7 +198,7 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
             <P soft>{t("quiz.attemptsLeft", { count: Math.max(0, rules.maxAttempts - rules.attempts) })}</P>
           </>
         ) : null}
-        {minutes ? <P>{minutes === 1 ? t("quiz.timeOne") : t("quiz.time", { minutes })}</P> : null}
+        {minutes ? <P>{run.kept ? t("quiz.timeRuns") : minutes === 1 ? t("quiz.timeOne") : t("quiz.time", { minutes })}</P> : null}
         {why ? <P live>{t(why === "time_up" && !chosen ? "quiz.timeUp" : said(why))}</P> : null}
         {why === "time_up" && chosen ? <Button kind="primary" title={t("quiz.send")} disabled={busy || !online} onPress={() => void send()} /> : null}
         {!rules ? (
@@ -215,7 +225,9 @@ function Quiz({ app, open, slug, subject, again }: { app: App; open: Open; slug:
     <Screen>
       <Stack.Screen options={{ title }} />
       <Banners app={app} />
-      {app.lock ? null : sent && "result" in sent ? (
+      {app.lock ? (
+        <Unsent app={app} open={open} />
+      ) : sent && "result" in sent ? (
         <Result app={app} open={open} slug={slug} sent={sent.result} again={again} />
       ) : run.kept?.sent ? (
         unsure()
