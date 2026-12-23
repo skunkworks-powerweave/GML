@@ -39,5 +39,5 @@ The rules of an activity (what is shown, what is missing, what is finished) are 
 1. **One activity:** Workbook, the activity, **Stop**. People can still read their own work.
 2. **One video, file or reading:** Media, **Stop using this**. It is hidden everywhere at once, for good.
 3. **The phone app:** remove `APP_API`. Work waiting on phones stays there and is sent when it is on again.
-4. **A new database check blocks ordinary work:** drop that one trigger (the names are at the top of `_post/030` and `_post/031`); the older functions were never touched. Stop the workbook releases until it is corrected.
-5. **Remove it all:** `specs/174-ascend-workbook/contracts/remove-0054.sql`, then `remove-0053.sql`. Only while no participant has work: they refuse otherwise. After that, stop releases instead and correct with a new migration.
+4. **A new database check blocks ordinary work:** drop that one trigger (the names are at the top of `_post/030`, `_post/031` and `_post/032`); the older functions were never touched. Stop the workbook releases until it is corrected.
+5. **Remove it all:** `specs/174-ascend-workbook/contracts/remove-0055.sql`, then `remove-0054.sql`, then `remove-0053.sql`. Only while no participant has work and no quiz uses what `0055` added: they refuse otherwise. After that, stop releases instead and correct with a new migration.

@@ -1692,6 +1692,7 @@
       "quiz_attempts": "learners' quiz attempts",
       "quiz_questions": "quiz questions",
       "quiz_submissions": "learners' quiz results",
+      "quiz_versions": "approved versions of the questions",
       "teacher_postings": "teachers' posting histories"
     },
     "unlinks": {
