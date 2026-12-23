@@ -6,6 +6,7 @@
 //   assessments  her own quiz attempts
 //   programmes   her ASCEND enrolments, with her attendance and phases (lib/programmes/progress.ts), and the
 //                assignments she has handed in
+//   workbook     the ASCEND workbook activities she has finished (lib/workbook/state.ts)
 //   mentorship   her mentor and her meetings   (ONLY with the Mentorship section open)
 //   observation  her classroom-observation cycles and their lifecycle   (ONLY with the Observation section open)
 //
@@ -22,6 +23,7 @@ import { rollUp } from "@/lib/learning/progress";
 import { participantProgress, type EnrolmentProgress } from "@/lib/programmes/progress";
 import { progressBySubject, type SubjectProgressRow } from "@/lib/rtt/progress";
 import { rttScope } from "@/lib/rtt/scope";
+import { finishedActivities, type FinishedActivity } from "@/lib/workbook/state";
 import { activeGrant, teacherIdFor, type Actor, type Db } from "@/lib/visibility";
 
 export type RecordQuiz = { quizId: string; title: string; attempts: number; passed: boolean; lastAt: Date };
@@ -33,6 +35,7 @@ export type MyRecord = {
   learning: { subjects: SubjectProgressRow[]; roll: ReturnType<typeof rollUp> } | null;
   quizzes: RecordQuiz[];
   programmes: EnrolmentProgress[];
+  workbook: FinishedActivity[];
   assignments: RecordAssignment[];
   /** "locked": the section password is not open; null: she has no teacher record. */
   mentorship: "locked" | RecordMentoring[] | null;
@@ -97,10 +100,11 @@ export async function myRecord(db: Db, actor: Actor, now = new Date()): Promise<
   }
 
   const [participant] = await db.select({ id: ascendParticipants.id }).from(ascendParticipants).where(and(eq(ascendParticipants.userId, actor.id), eq(ascendParticipants.active, true))).limit(1);
-  const [qz, programmes, asg] = await Promise.all([
+  const [qz, programmes, asg, workbook] = await Promise.all([
     ownQuizzes(db, actor.id),
     participant ? participantProgress(db, participant.id, now) : Promise.resolve([] as EnrolmentProgress[]),
     ownAssignments(db, actor.id),
+    finishedActivities(db, actor.id),
   ]);
 
   let mentorship: MyRecord["mentorship"] = null;
@@ -109,5 +113,5 @@ export async function myRecord(db: Db, actor: Actor, now = new Date()): Promise<
     mentorship = (await activeGrant(db, actor.id, "mentorship")) ? await ownMentoring(db, teacherId) : "locked";
     observation = (await activeGrant(db, actor.id, "observation")) ? await ownCycles(db, teacherId) : "locked";
   }
-  return { hasTeacher: !!teacherId, learning, quizzes: qz, programmes, assignments: asg, mentorship, observation };
+  return { hasTeacher: !!teacherId, learning, quizzes: qz, programmes, workbook, assignments: asg, mentorship, observation };
 }

@@ -65,7 +65,9 @@
     "expandMenu": "དཀར་ཆག་རྒྱ་བསྐྱེད།",
     "training": "སྦྱོང་བརྡར།",
     "myProgrammes": "ངའི་ལས་གཞི།",
-    "adminProgrammes": "ལས་གཞི།"
+    "adminProgrammes": "ལས་གཞི།",
+    "myLearning": "ངའི་སློབ་སྦྱོང་།",
+    "workbook": "ལས་དེབ།"
   },
   "navSection": {
     "programme": "ལས་གཞི།",

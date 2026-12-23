@@ -32,6 +32,8 @@ const BASE_NAV = {
         ["rtt","rtt","/rtt",null],
         // Not at BASE: spec 172 (plan E.4) -- cohorts, enrolments, consent, reports.
         ["admin-programmes","adminProgrammes","/admin/programmes",null],
+        // Spec 174: the workbook, under Programmes.
+        ["admin-workbook","workbook","/admin/programmes/workbook",null],
         ["videos","videos","/videos",null],
         ["approvals","approvals","/approvals",null],
         ["attendance","attendanceMarking","/attendance",null],
@@ -474,5 +476,44 @@ test("the sidebar names the role, and its brand mark is not a link", async () =>
     assert.ok(html.includes((loadMessages("en").role as Strings)[role]), role);
     // Every link is a nav item (ActiveNavLink, with the pending hint).
     assert.equal((html.match(/class="nav-pending-hint"/g) ?? []).length, openingTags(html, "a").length, role);
+  }
+});
+
+test("spec 174: My learning stands beside My programmes for a workbook enrolment, Workbook under Programmes for administrators, on both menus", async () => {
+  const { navFor, sidebarFor, tabsFor, workspaceFor, activeNavIdFor, activeTabIdFor, NAV_BY_ROLE } = await import("../../apps/web/src/config/nav.ts");
+  const hrefs = (role: "member" | "teacher", ctx: Record<string, boolean>) => navFor(role, ctx).flatMap((s) => s.items.map((i) => i.href));
+  for (const role of ["member", "teacher"] as const) {
+    const with_ = hrefs(role, { programmes: true, learning: true });
+    assert.equal(with_.indexOf("/programmes/learn"), with_.indexOf("/programmes") + 1, `${role}: ${with_.join(" ")}`);
+    assert.ok(!hrefs(role, { programmes: true }).includes("/programmes/learn"), `${role}: not without an enrolment`);
+    assert.ok(sidebarFor(role, { learning: true })[0]!.items.some((i) => i.href === "/programmes/learn"), `${role}: sidebar`);
+    assert.equal(activeNavIdFor(role, "/programmes/learn/M1/A1"), "my-learning", role);
+  }
+  const bar = (role: "member" | "teacher", ctx: Record<string, boolean>) => tabsFor(role, ctx).map((t) => t.id);
+  assert.deepEqual(bar("member", { programmes: true, learning: true }), ["home", "inbox", "my-programmes", "my-learning", "menu"]);
+  assert.equal(activeTabIdFor("member", "/programmes/learn", { programmes: true, learning: true }), "my-learning");
+  // A redesigned bar is already five: My learning takes My programmes' place, which More still lists.
+  const teacher = { programmes: true, learning: true };
+  assert.deepEqual(bar("teacher", teacher), ["home", "teaching", "rtt", "inbox", "my-learning", "more"]);
+  assert.equal(activeTabIdFor("teacher", "/programmes", teacher), "more");
+  assert.equal(activeTabIdFor("teacher", "/programmes", { programmes: true }), "my-programmes");
+
+  for (const role of ["super_admin", "programme_admin"] as const) {
+    assert.ok(NAV_BY_ROLE[role].find((s) => s.section === "programme")!.items.some((i) => i.href === "/admin/programmes/workbook"), `${role}: the menu`);
+  }
+  assert.equal(activeNavIdFor("programme_admin", "/admin/programmes/workbook/media"), "admin-workbook");
+  assert.deepEqual(workspaceFor("super_admin", "/admin/programmes/workbook")!.tabs.map((t) => t.href), ["/admin/programmes", "/admin/programmes/workbook"]);
+  for (const locale of SUPPORTED_LOCALES) {
+    const nav = loadMessages(locale).nav as Strings;
+    for (const key of ["myLearning", "workbook"]) {
+      assert.ok(nav[key], `${locale}: nav.${key}`);
+      if (locale !== "en") assert.notEqual(nav[key], (loadMessages("en").nav as Strings)[key], `${locale}: nav.${key} translated`);
+    }
+    resetRequest();
+    request.locale = locale;
+    const side = links(await render(h((await import("../../apps/web/src/components/nav/Sidebar.tsx")).Sidebar, { role: "member", learning: true })));
+    assert.equal(side.find((l) => l.href === "/programmes/learn")?.label, nav.myLearning, `${locale}: the sidebar`);
+    const tabs = links(await render(h((await import("../../apps/web/src/components/nav/BottomTabs.tsx")).BottomTabs, { role: "member", learning: true })));
+    assert.ok(tabs.some((l) => l.href === "/programmes/learn"), `${locale}: the tab bar`);
   }
 });

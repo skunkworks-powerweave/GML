@@ -65,7 +65,9 @@
     "expandMenu": "Expand menu",
     "training": "Training",
     "myProgrammes": "My programmes",
-    "adminProgrammes": "Programmes"
+    "adminProgrammes": "Programmes",
+    "myLearning": "My learning",
+    "workbook": "Workbook"
   },
   "navSection": {
     "programme": "Programme",

@@ -79,13 +79,15 @@ async function assignmentTodos(t: Translate, userId: string): Promise<ProgrammeT
       const last = k.latest;
       // The same task can sit in two of her enrolments (a programme-wide one).
       const id = `task:${e.enrolmentId}:${k.assignmentId}`;
+      // A workbook task is done on its activity's page (`k.href`); an optional one says so.
+      const push = (text: string, href: string) => todos.push({ id, text: k.optional ? t("todos.optional", { text }) : text, href: k.href ?? href });
       // Sent back, or begun and not sent: its attempt page. Never begun: the list, where it is started.
       if (last?.status === "changes_requested" && k.canStart) {
-        todos.push({ id, text: t("todos.taskChanges", { title: k.title }), href: `/programmes/assignments/${last.id}` });
+        push(t("todos.taskChanges", { title: k.title }), `/programmes/assignments/${last.id}`);
       } else if (last?.status === "draft" && open) {
-        todos.push({ id, text: t("todos.taskDraft", { title: k.title }), href: `/programmes/assignments/${last.id}` });
+        push(t("todos.taskDraft", { title: k.title }), `/programmes/assignments/${last.id}`);
       } else if (!last && k.canStart) {
-        todos.push({ id, text: t("todos.taskStart", { title: k.title }), href: "/programmes/assignments" });
+        push(t("todos.taskStart", { title: k.title }), "/programmes/assignments");
       }
     }
   }

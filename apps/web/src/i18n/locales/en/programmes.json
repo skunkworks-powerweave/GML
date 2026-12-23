@@ -234,5 +234,12 @@
         "unknown": "The file could not be added. Please try again."
       }
     }
+  },
+  "workbookCard": {
+    "continue": "Continue",
+    "done": "All released activities done",
+    "waiting": "Nothing to do just now",
+    "open": "Open workbook",
+    "empty": "Your workbook will appear here when it opens"
   }
 }

@@ -3,11 +3,13 @@
 // combined percentage: each module says "x of y required done".
 
 import "server-only";
+import { inArray } from "drizzle-orm";
+import { workbookActivityVersions } from "@gml/db/schema";
 import { checkAnswers, partsProgress, readyToFinish, type Activity, type Answers, type Text } from "@gml/shared/workbook";
 import { toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
 import type { Db } from "../visibility";
-import { accessList, definitionsOf, isOpenStatus, modeOf, participantWork, type WorkRow } from "./access";
+import { accessList, activityHref, definitionsOf, isOpenStatus, modeOf, participantWork, type WorkRow } from "./access";
 import { withLastPart, type Resume } from "./draft";
 
 export type ActivityStateName =
@@ -101,7 +103,7 @@ function standing(r: WorkRow, def: Activity) {
   const doneAt =
     facts.policy === "confirm" ? r.progress?.doneAt : facts.policy === "submit" ? latest?.submittedAt : latest?.status === "approved" ? latest.decidedAt : null;
   facts.doneFirst = Boolean(exemptAt && doneAt && doneAt <= exemptAt && stateOf({ ...facts, exempt: false }).done);
-  return { latest, answers, parts, ...stateOf(facts) };
+  return { latest, answers, parts, doneAt, ...stateOf(facts) };
 }
 
 export type HomeActivity = {
@@ -248,6 +250,36 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
     });
   }
   return { enrolments };
+}
+
+export type FinishedActivity = { activityId: string; title: Text; reviewed?: string[]; versionNo: number; date: Date; href: string };
+
+/** What she has finished, newest first, each with the version she did it on (My record). Titles only, never an answer. */
+export async function finishedActivities(db: Db, userId: string): Promise<FinishedActivity[]> {
+  if (!isUuid(userId)) return [];
+  const rows = (await participantWork(db, userId)).filter((r) => modeOf(r) !== null);
+  const definitions = await definitionsOf(db, rows.map((r) => r.versionId), { skipUnreadable: true });
+  const done = rows.flatMap((r) => {
+    const def = definitions.get(r.versionId);
+    if (!def) return [];
+    const s = standing(r, def);
+    return s.done && s.doneAt ? [{ r, def, date: s.doneAt }] : [];
+  });
+  if (!done.length) return [];
+  const versions = await db
+    .select({ id: workbookActivityVersions.id, versionNo: workbookActivityVersions.versionNo })
+    .from(workbookActivityVersions)
+    .where(inArray(workbookActivityVersions.id, done.map((d) => d.r.versionId)));
+  return done
+    .map(({ r, def, date }) => ({
+      activityId: r.activity.id,
+      title: def.title,
+      reviewed: def.reviewed,
+      versionNo: versions.find((v) => v.id === r.versionId)!.versionNo,
+      date,
+      href: activityHref(r.module.code, r.activity.code, r.enrolment.id),
+    }))
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 /** One activity for its page: the access, where she stands, and her own work on it. null: not found. Writes nothing. */

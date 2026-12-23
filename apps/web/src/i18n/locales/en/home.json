@@ -112,7 +112,8 @@
       "taskStart": "Start your task: {title}",
       "taskDraft": "Finish and send your task: {title}",
       "taskChanges": "Changes were requested on your task: {title}",
-      "nextSession": "Next session: {title}, {date}"
+      "nextSession": "Next session: {title}, {date}",
+      "optional": "Optional: {text}"
     },
     "programmes": {
       "title": "Programmes",
@@ -521,6 +522,11 @@
       "unlock": "Unlock Observation",
       "none": "No observation cycles yet.",
       "open": "Open cycle"
+    },
+    "workbook": {
+      "title": "Workbook activities you finished",
+      "version": "Version {version}",
+      "done": "Done {date}"
     }
   }
 }

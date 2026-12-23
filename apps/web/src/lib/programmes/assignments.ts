@@ -43,6 +43,8 @@ export type Task = {
   nextAttempt: number;
   /** A workbook task's activity page, where it is done instead of on the attempt page; null for an ordinary task. */
   href: string | null;
+  /** A workbook activity her cohort does not require. */
+  optional: boolean;
 };
 
 export type EnrolmentTasks = { enrolmentId: string; programmeName: string; cohortLabel: string; status: string; tasks: Task[] };
@@ -66,6 +68,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       requiresReview: assignments.requiresReview,
       active: assignments.active,
       release: workbookReleases.id,
+      required: workbookReleases.required,
     })
     .from(programmeEnrolments)
     .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
@@ -127,6 +130,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       canStart: open && r.active && !workbook?.exempt && (!last || last.status === "changes_requested"),
       nextAttempt: (last?.attempt ?? 0) + 1,
       href: workbook?.href ?? null,
+      optional: r.required === false,
     });
     out.set(r.enrolmentId, section);
   }

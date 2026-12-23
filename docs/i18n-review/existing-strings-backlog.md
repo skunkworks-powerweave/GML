@@ -948,6 +948,26 @@ The video block of the activity player. 7 keys added to `workbook.client` in en,
 | `workbook` | `client.demoMedia` | DEMO, not approved content |
 | `workbook` | `client.previewMark` | Preview |
 
+## Strings added for the ASCEND workbook menu, Home card and My record (WP 2.4, 23 December 2026)
+
+11 keys added in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| (chrome) | `nav.myLearning` | My learning |
+| (chrome) | `nav.workbook` | Workbook |
+| `home` | `dashboard.todos.optional` | Optional: {text} |
+| `home` | `record.workbook.title` | Workbook activities you finished |
+| `home` | `record.workbook.version` | Version {version} |
+| `home` | `record.workbook.done` | Done {date} |
+| `programmes` | `workbookCard.continue` | Continue |
+| `programmes` | `workbookCard.done` | All released activities done |
+| `programmes` | `workbookCard.waiting` | Nothing to do just now |
+| `programmes` | `workbookCard.open` | Open workbook |
+| `programmes` | `workbookCard.empty` | Your workbook will appear here when it opens |
+
 ## Page tours for the ASCEND workbook (WP 2.5, 23 December 2026)
 
 Nine tours added in `apps/web/src/lib/tour/defs/` (not the locale files, so there are no message keys). The English is final. Every Hindi and Bhoti heading and explanation is a machine draft, **draft-unreviewed for Tashi** (AP-K).

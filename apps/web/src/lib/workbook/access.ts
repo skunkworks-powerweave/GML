@@ -61,6 +61,13 @@ export function myEnrolmentIds(userId: string): SQL {
                  AND ${inArray(sql`u.role`, ASCEND_LOGIN_ROLES)})`;
 }
 
+/** The statuses of her ASCEND enrolments: none, no workbook (and no My learning in her menu). */
+export async function enrolmentStatuses(db: DbOrTx, userId: string): Promise<string[]> {
+  if (!isUuid(userId)) return [];
+  const rows = await db.select({ status: programmeEnrolments.status }).from(programmeEnrolments).where(inArray(programmeEnrolments.id, myEnrolmentIds(userId)));
+  return rows.map((r) => r.status);
+}
+
 /** An activity counts as opened once its opening has passed and it was not stopped before that. */
 const everOpened = sql<boolean>`(${workbookReleases.opensAt} <= now() AND (${workbookReleases.stoppedAt} IS NULL OR ${workbookReleases.stoppedAt} > ${workbookReleases.opensAt}))`;
 

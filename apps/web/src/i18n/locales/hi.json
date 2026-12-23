@@ -65,7 +65,9 @@
     "expandMenu": "मेनू बड़ा करें",
     "training": "प्रशिक्षण",
     "myProgrammes": "मेरे कार्यक्रम",
-    "adminProgrammes": "कार्यक्रम"
+    "adminProgrammes": "कार्यक्रम",
+    "myLearning": "मेरा अधिगम",
+    "workbook": "कार्यपुस्तिका"
   },
   "navSection": {
     "programme": "कार्यक्रम",

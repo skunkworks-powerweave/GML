@@ -17,6 +17,7 @@ import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { myRecord } from "@/lib/learning/record";
 import { timelineItems } from "@/lib/observation/timeline-words";
 import { actorFrom } from "@/lib/visibility";
+import { contentText, TAP } from "@/components/workbook/content";
 
 export const dynamic = "force-dynamic";
 
@@ -34,10 +35,11 @@ export default async function MyRecordPage() {
   const t = await getTranslations("home");
   const to = await getTranslations("observation");
   const tp = await getTranslations("programmes");
-  const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
+  const locale = normalizeLocale(await getLocale());
+  const intl = INTL_LOCALE[locale];
   const day = (d: Date) => d.toLocaleDateString(intl, { dateStyle: "medium" });
   const rec = await myRecord(db, actor);
-  const nothing = !rec.learning?.subjects.length && !rec.quizzes.length && !rec.programmes.length && !rec.assignments.length && rec.mentorship === null && rec.observation === null;
+  const nothing = !rec.learning?.subjects.length && !rec.quizzes.length && !rec.programmes.length && !rec.workbook.length && !rec.assignments.length && rec.mentorship === null && rec.observation === null;
 
   const locked = (section: "mentorship" | "observation") => (
     <div className="card" style={{ padding: 14, display: "grid", gap: 8 }} data-locked={section}>
@@ -130,6 +132,21 @@ export default async function MyRecordPage() {
               ))}
             </ul>
             <p style={{ margin: "8px 0 0" }}><Link href="/programmes">{t("record.programmes.open")}</Link></p>
+          </section>
+        ) : null}
+
+        {rec.workbook.length > 0 ? (
+          <section aria-labelledby="rec-workbook" data-section="workbook">
+            <h2 id="rec-workbook" style={H2}>{t("record.workbook.title")}</h2>
+            <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {rec.workbook.map((w, i) => (
+                <li key={w.href} style={{ padding: "10px 14px", borderTop: i ? "1px solid var(--line)" : "none", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  <Link href={w.href} style={{ ...TAP, fontWeight: 500 }}>{contentText(locale, w.reviewed).say(w.title)}</Link>
+                  <span className="chip">{t("record.workbook.version", { version: w.versionNo })}</span>
+                  <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("record.workbook.done", { date: day(w.date) })}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 

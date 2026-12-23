@@ -76,6 +76,7 @@ import { FieldMapSection } from "./FieldMap";
 import { ProgrammesPanel } from "./ProgrammesPanel";
 import { HomeLearning } from "./HomeLearning";
 import { programmeTodos } from "./programme-todos";
+import { WorkbookCard } from "../programmes/WorkbookCard";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
 import { Icon } from "@/components/nav/Icon";
@@ -907,6 +908,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             </div>
           </section>
         ) : null}
+
+        {/* A participant's workbook (spec 174): nothing for anyone without one. */}
+        {learner ? <WorkbookCard userId={session.user.id} /> : null}
 
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
         <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

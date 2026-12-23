@@ -112,7 +112,8 @@
       "taskStart": "अपना कार्य शुरू करें: {title}",
       "taskDraft": "अपना कार्य पूरा करके भेजें: {title}",
       "taskChanges": "आपके कार्य में बदलाव माँगे गए हैं: {title}",
-      "nextSession": "अगला सत्र: {title}, {date}"
+      "nextSession": "अगला सत्र: {title}, {date}",
+      "optional": "वैकल्पिक: {text}"
     },
     "programmes": {
       "title": "कार्यक्रम",
@@ -521,6 +522,11 @@
       "unlock": "कक्षा अवलोकन खोलें",
       "none": "अभी कोई अवलोकन चक्र नहीं।",
       "open": "चक्र खोलें"
+    },
+    "workbook": {
+      "title": "आपकी पूरी की गई कार्यपुस्तिका गतिविधियाँ",
+      "version": "संस्करण {version}",
+      "done": "पूरी की: {date}"
     }
   }
 }
