@@ -42,6 +42,8 @@
   "error.storageConfirm": "Remove the saved work of this account from this phone for good? Work that never reached GML is lost.",
   "error.server": "This copy of the app has no usable server address.",
   "password.banner": "Change your password on the website. Your work is sent after that.",
+  "update.banner": "This app is too old. Install its latest version. What you have not sent stays on this phone.",
+  "error.update_required": "This app is too old. Install its latest version, then sign in. What you have not sent stays on this phone.",
   "locked.account": "This account is switched off. Your work stays on this phone. Contact your programme team.",
   "cancel": "Cancel",
 
@@ -292,6 +294,12 @@
   "me.record": "My record",
   "me.forms": "Consent and questionnaires",
   "me.notifications": "Notifications",
+  "notify.switch": "Notifications on this phone",
+  "notify.all": "You hear of sessions, new learning, work that is due and feedback, and of work that waits to be sent.",
+  "notify.local": "The phone reminds you when work waits to be sent. This version of the app cannot get notifications from GML yet.",
+  "notify.forbidden": "This app may not show notifications. You can allow it in the settings of the phone.",
+  "notify.settings": "Open the phone's settings",
+  "notify.waiting": "Some work is waiting to be sent",
   "me.reviews": "Reviews",
   "me.progress": "Workbook progress",
 

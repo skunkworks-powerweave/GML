@@ -129,12 +129,27 @@ export function appOfflineDays(): number {
   return /^[1-9]\d?$/.test(raw) && Number(raw) <= 60 ? Number(raw) : OFFLINE_DAYS;
 }
 
-/** The app API's settings that are set and mean nothing. Values are shown: neither is a secret. */
+const versionOf = (raw: string | null | undefined): number[] | null => (/^\d{1,6}(\.\d{1,6}){0,2}$/.test(raw ?? "") ? raw!.split(".").map(Number) : null);
+/**
+ * Whether an app of this version is refused: older than APP_MIN_VERSION, compared number by number (0.10 is newer
+ * than 0.9), or a version nobody can read. Without the setting, or with one that is no version, nobody is.
+ */
+export function appVersionRefused(version: string | null): boolean {
+  const least = versionOf(process.env.APP_MIN_VERSION);
+  if (!least) return false;
+  const has = versionOf(version);
+  if (!has) return true;
+  for (let i = 0; i < 3; i++) if ((has[i] ?? 0) !== (least[i] ?? 0)) return (has[i] ?? 0) < (least[i] ?? 0);
+  return false;
+}
+
+/** The app API's settings that are set and mean nothing. Values are shown: none is a secret. */
 function appSettingProblems(): string[] {
-  const { APP_API: api, APP_OFFLINE_DAYS: days } = process.env;
+  const { APP_API: api, APP_OFFLINE_DAYS: days, APP_MIN_VERSION: least } = process.env;
   return [
     api && !appApiOn() ? `APP_API = ${JSON.stringify(api)} is not "on", so the app API is off` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
     days && String(appOfflineDays()) !== days ? `APP_OFFLINE_DAYS = ${JSON.stringify(days)} is not a whole number from 1 to 60, so ${OFFLINE_DAYS} is used` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+    least && !versionOf(least) ? `APP_MIN_VERSION = ${JSON.stringify(least)} is not a version like 1.2.0, so no app is refused` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
   ];
 }
 

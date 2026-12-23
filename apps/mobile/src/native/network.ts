@@ -1,5 +1,7 @@
 import { fetch } from "expo/fetch";
+import Constants from "expo-constants";
 import * as Network from "expo-network";
+import { APP_VERSION_HEADER } from "@gml/shared/api-contracts/app/common";
 import type { Net } from "../core/api";
 import type { FetchRange } from "../core/downloads";
 
@@ -24,7 +26,8 @@ export const onWifi = async () => {
 
 // The phone app signs in with a token only: no cookie is sent or kept.
 // The cast: expo/fetch sends a byte array (an upload) as it is, which the DOM's BodyInit type does not say.
-export const net: Net = (url, init) => fetch(url, { ...init, body: init.body as BodyInit | undefined, credentials: "omit" });
+const version = { [APP_VERSION_HEADER]: Constants.expoConfig?.version ?? "" };
+export const net: Net = (url, init) => fetch(url, { ...init, headers: { ...init.headers, ...version }, body: init.body as BodyInit | undefined, credentials: "omit" });
 
 export const fetchRange: FetchRange = async (url, from, to) => {
   const abort = new AbortController();

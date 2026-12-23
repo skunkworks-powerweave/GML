@@ -7,6 +7,7 @@ import { when } from "../../core/words";
 import { LOCALE_NAMES, LOCALES } from "../../i18n";
 import { setLocale, signOut } from "../../native/app";
 import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
+import { NotifySwitch } from "../../ui/NotifySwitch";
 import { Banners } from "../../ui/parts";
 import { months, useApp } from "../../ui/useApp";
 import { useFetched } from "../../ui/useOnline";
@@ -51,6 +52,7 @@ export default function Me() {
         </>
       ) : null}
       <Button title={t("me.notifications")} onPress={() => router.push("/notifications")} />
+      <NotifySwitch notify={open.notify} t={t} />
       {kept?.participant ? (
         <>
           <H small>{t("me.forms")}</H>

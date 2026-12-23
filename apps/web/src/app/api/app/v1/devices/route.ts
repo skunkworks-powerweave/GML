@@ -42,7 +42,7 @@ export async function POST(request: Request) {
 
 /** No more notifications on this phone. Asked before signing out; a phone that is not hers, or not there, answers the same. */
 export async function DELETE(request: Request) {
-  const gate = await requireApiSession(request);
+  const gate = await requireApiSession(request, "anyVersion");
   if (gate.response) return gate.response;
   const { id: userId } = gate.session.user;
   const read = await readJsonBody(request, { maxBytes: MAX_BODY_BYTES });

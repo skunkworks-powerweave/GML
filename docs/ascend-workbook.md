@@ -30,6 +30,7 @@ The rules of an activity (what is shown, what is missing, what is finished) are 
 |---|---|---|
 | `APP_API` | off | `on` opens `/api/app/v1` and its token sign-in. Off: every route there answers 404 |
 | `APP_OFFLINE_DAYS` | 14 | How long a phone shows what it holds without contact, 1 to 60 days |
+| `APP_MIN_VERSION` | none | An older app, or one that does not say its version, gets 426 on every route but signing out. It shows "Install its latest version" and keeps what is unsent |
 | `WORKBOOK_TRAINER_ACCESS` | off | `on` lets trainers read the published activities of their own cohorts, nothing else |
 
 `docker-compose.yml` passes none of them to the app, on purpose. Each needs GML's decision before real use.

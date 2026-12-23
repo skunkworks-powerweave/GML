@@ -1,9 +1,12 @@
 import { StatusBar } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import { useTouched } from "../native/notify";
 import { useApp } from "../ui/useApp";
 
 export default function Layout() {
   const { t, open } = useApp();
+  const router = useRouter();
+  useTouched((to) => open && router.push(to));
   return (
     <>
       {/* The app is light only: without this the phone draws its clock white on white. */}

@@ -19,7 +19,8 @@
       "expo-secure-store",
       "expo-video",
       "expo-background-task",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      ["expo-notifications", { "enableRemoteNotifications": false }]
     ]
   }
 }

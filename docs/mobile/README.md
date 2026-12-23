@@ -112,6 +112,15 @@ and makes no network call. A real one (Expo's push service in front of Google
 and Apple) needs GML's approval and a Firebase project, and the build needs an
 Expo project id so that the app can ask for a token.
 
+On the phone nothing happens before she switches notifications on in *Me*
+(`src/core/notify.ts`). Then the phone reminds her by itself, three days after
+work began to wait and every three days after that, never at night. With an
+Expo project id (`extra.eas.projectId`) it also registers its address with GML at
+every start; without one, as in every build today, nobody is asked for an
+address and the screen says so. When she signs out or another person signs in,
+the reminder is removed and the address given up. For iPhones the push
+entitlement is off in `app.json` (`enableRemoteNotifications`) until then.
+
 ## What the app does not do yet
 
 - RTT: ticks, quizzes, PDFs, videos, interactive modules, teach-backs,

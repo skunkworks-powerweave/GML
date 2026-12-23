@@ -7,15 +7,17 @@ import * as Crypto from "expo-crypto";
 import * as TaskManager from "expo-task-manager";
 import { Accounts, type Account } from "../core/account";
 import { Downloads } from "../core/downloads";
+import { Notify } from "../core/notify";
 import type { Moment } from "../core/offline";
 import { Runner } from "../core/runner";
 import type { Spot } from "../core/store";
 import { attach, detach, discard, type AttachError } from "../core/uploads";
 import { serverUrl } from "../core/words";
-import { LOCALES, type Locale } from "../i18n";
+import { LOCALES, translator, type Locale } from "../i18n";
 import { local } from "./db";
 import { filesOf, heldOf, pickEvidence } from "./files";
 import { fetchRange, net, network, onWifi, watchNetwork } from "./network";
+import { leave, noticesOf } from "./notify";
 import { secrets } from "./secrets";
 
 const run = Crypto.randomUUID();
@@ -51,7 +53,7 @@ export const server = (() => {
 
 export const accounts = new Accounts({ base: server ?? "", net, secrets, local, moment, newId: () => Crypto.randomUUID(), changed: emit, held: heldOf });
 
-export type Open = { account: Account; runner: Runner; downloads: Downloads };
+export type Open = { account: Account; runner: Runner; downloads: Downloads; notify: Notify };
 const opened = new WeakMap<Account, Open>();
 
 /** The person who is signed in, with what works for her. null also when her saved work cannot be opened. */
@@ -67,7 +69,8 @@ export function open(): Open | null {
   if (!o) {
     const { store, api, engine, user } = account;
     const downloads = new Downloads(store, api, filesOf(user.id), fetchRange, onWifi, emit);
-    const ran = () => (downloads.reconcile(), emit()); // also when a photo could not go: what the messages brought is there
+    const notify = new Notify(store, api, noticesOf((key) => translator(locale())(key)));
+    const ran = () => (downloads.reconcile(), void notify.plan(), emit()); // also when a photo could not go: what the messages brought is there
     const runner = new Runner(engine, store, () => network.online, ran, () => {
       void downloads.resume();
       void account.rtt.refresh().then(emit);
@@ -83,8 +86,9 @@ export function open(): Open | null {
       runner.stop();
       downloads.stop();
     });
-    opened.set(account, (o = { account, runner, downloads }));
+    opened.set(account, (o = { account, runner, downloads, notify }));
     void runner.now();
+    void notify.tell();
   }
   return o;
 }
@@ -131,6 +135,7 @@ const inBackground = (on: boolean) =>
 export async function signIn(email: string, password: string) {
   const r = await accounts.signIn(email, password);
   if (r.ok) {
+    await leave(); // whoever was here before
     await open()?.runner.now();
     inBackground(true);
   }
@@ -140,6 +145,7 @@ export async function signIn(email: string, password: string) {
 
 export async function signOut(remove: boolean) {
   await accounts.signOut(remove);
+  await leave();
   inBackground(false);
   emit();
 }
@@ -148,4 +154,5 @@ const now = () => void open()?.runner.now();
 watchNetwork(now, emit);
 AppState.addEventListener("change", (state) => {
   if (state === "active") now();
+  if (state === "background") void open()?.notify.plan();
 });

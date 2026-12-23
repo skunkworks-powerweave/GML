@@ -37,9 +37,11 @@ export const whyNot = (out: Fetched | null): Key =>
           ? "locked.account"
           : out === "password"
             ? "password.banner"
-            : out === "gone"
-              ? "online.gone"
-              : "error.unavailable";
+            : out === "update"
+              ? "update.banner"
+              : out === "gone"
+                ? "online.gone"
+                : "error.unavailable";
 
 /** Fetches a kept copy again when its screen opens. null: not answered yet. */
 export function useFetched(open: Open | null, connected: boolean, fetch: (open: Open) => Promise<Fetched>): Fetched | null {

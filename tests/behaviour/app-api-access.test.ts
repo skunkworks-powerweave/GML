@@ -256,3 +256,42 @@ test("switched off: every route is not there, whatever is sent, and the provider
   }
   assert.equal(said(await phone.bootstrap(s.accessToken)), "200", "switched on again, her session is still there");
 });
+
+test("an app older than APP_MIN_VERSION: 426 everywhere, but it can go on with its session and sign out", { skip }, async () => {
+  const who = await x.person("oldapp");
+  const s = await p.signedIn(who.user);
+  const from = (version?: string) => ({ headers: version === undefined ? undefined : { "x-app-version": version } });
+  const was = process.env.APP_MIN_VERSION;
+  const LEAVING = ["DELETE session", "DELETE devices"];
+  try {
+    process.env.APP_MIN_VERSION = "1.10.0";
+    for (const [route, call] of EVERY_ROUTE) {
+      if (LEAVING.includes(route)) continue;
+      assert.equal(said(await call(s.accessToken)), refusal(426, "update_required"), `${route}, no version`);
+    }
+    for (const old of ["1.9.9", "1.9", "1", "0.99.99", "", "nonsense", "1.10.0-beta", "-1.0"]) assert.equal(said(await phone.bootstrap(s.accessToken, from(old))), refusal(426, "update_required"), old);
+    for (const good of ["1.10.0", "1.10", "1.10.1", "1.11", "2"]) assert.equal(said(await phone.bootstrap(s.accessToken, from(good))), "200", good);
+
+    const asked = p.fake.calls("POST", "/token").length;
+    assert.equal(said(await phone.signIn(s.user.email, s.user.password, from("1.9.0"))), refusal(426, "update_required"));
+    assert.equal(p.fake.calls("POST", "/token").length, asked, "no password was tried");
+    assert.equal(said(await phone.signIn(s.user.email, s.user.password, from("1.10.0"))), "200");
+
+    // What she has not sent is on her phone, so her session lives on and she can leave it properly.
+    const next = await phone.refresh(s.refreshToken, from("1.9.0"));
+    assert.equal(next.status, 200);
+    assert.equal((await phone.deviceGone(next.body.accessToken, { deviceId: randomUUID() }, from("1.9.0"))).status, 204);
+    assert.equal((await phone.signOut(next.body.accessToken, from("1.9.0"))).status, 204);
+
+    // Not set, or set to something that is no version: nobody is refused.
+    const again = (await phone.signIn(s.user.email, s.user.password, from("1.10.0"))).body.accessToken;
+    for (const least of [undefined, "", "newest", "1.2.3.4"]) {
+      if (least === undefined) delete process.env.APP_MIN_VERSION;
+      else process.env.APP_MIN_VERSION = least;
+      assert.equal(said(await phone.bootstrap(again)), "200", String(least));
+    }
+  } finally {
+    if (was === undefined) delete process.env.APP_MIN_VERSION;
+    else process.env.APP_MIN_VERSION = was;
+  }
+});

@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { sessionRequest, type SessionResponse } from "@gml/shared/api-contracts/app/session";
 import { endBearerSession, refreshTokens, signInForTokens } from "@/auth";
-import { appApiOff, appError, bearerToken, requireApiSession } from "@/lib/api-guards";
+import { appApiOff, appError, appTooOld, bearerToken, requireApiSession } from "@/lib/api-guards";
 import { readJsonBody } from "@/lib/api-json";
 import { recordAudit } from "@/lib/audit";
 import { recordSignIn, recordSignInFailure } from "@/lib/sign-in-events";
@@ -32,6 +32,9 @@ export async function POST(request: Request) {
   if (read.response) return read.response;
   const asked = sessionRequest.safeParse(read.body);
   if (!asked.success) return appError("missing_fields", 400);
+  // Going on is not refused: an app that is too old still has to be able to sign out, and its session must not be lost.
+  const old = "email" in asked.data ? appTooOld(request) : null;
+  if (old) return old;
 
   return answered("session", async () => {
     const { data } = asked;
@@ -42,7 +45,7 @@ export async function POST(request: Request) {
       return appError(got.error, STATUS[got.error]);
     }
     // New tokens leave only when the guard of every other route lets them in.
-    const gate = await requireApiSession(new Request(request.url, { headers: { authorization: `Bearer ${got.tokens.accessToken}` } }));
+    const gate = await requireApiSession(new Request(request.url, { headers: { authorization: `Bearer ${got.tokens.accessToken}` } }), "anyVersion");
     if (gate.response) {
       if ("email" in data) {
         // A session nobody was given. (After a refresh it stays: a database that is away signs nobody out.)
@@ -59,7 +62,7 @@ export async function POST(request: Request) {
 
 /** Ends this phone's session at the provider, and no other; also for somebody who has to change the password first. */
 export async function DELETE(request: Request) {
-  const gate = await requireApiSession(request, "passwordDue");
+  const gate = await requireApiSession(request, "leaving");
   if (gate.response) return gate.response;
   if (!(await endBearerSession(bearerToken(request)!))) return appError("unavailable", 503);
   const { id } = gate.session.user;

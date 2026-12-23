@@ -15,8 +15,8 @@ export class Form {
 }
 /** The refresh token of one person, in the phone's secure store. */
 export type TokenStore = { read(): string | null; keep(refreshToken: string): void };
-/** signin: sign in again. locked: her account is off. password: to be changed on the website. */
-export type Blocked = "signin" | "locked" | "password";
+/** signin: sign in again. locked: her account is off. password: to be changed on the website. update: this app is too old. */
+export type Blocked = "signin" | "locked" | "password" | "update";
 /** `status` 0: no answer in time, no network, or not ours. */
 export type Reply = { status: number; body: unknown; auth?: Blocked };
 
@@ -40,6 +40,7 @@ function blocked(r: Reply): Reply {
   const code = errorOf(r.body);
   if (r.status === 403 && (code === "inactive" || code === "email_not_confirmed")) return { ...r, auth: "locked" };
   if (r.status === 403 && code === "password_change_required") return { ...r, auth: "password" };
+  if (r.status === 426) return { ...r, auth: "update" };
   return r;
 }
 

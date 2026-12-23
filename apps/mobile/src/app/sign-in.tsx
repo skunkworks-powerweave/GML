@@ -5,7 +5,7 @@ import { accounts, emit, server, signIn } from "../native/app";
 import { Button, confirm, Field, P, Screen } from "../ui/kit";
 import { useApp } from "../ui/useApp";
 
-const ERRORS = ["invalid_credentials", "inactive", "email_not_confirmed", "rate_limited", "offline", "password_change_required", "storage"];
+const ERRORS = ["invalid_credentials", "inactive", "email_not_confirmed", "rate_limited", "offline", "password_change_required", "update_required", "storage"];
 
 export default function SignIn() {
   const { t, open } = useApp();

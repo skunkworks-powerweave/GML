@@ -15,9 +15,11 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "@gml/db";
 import { enqueue } from "@gml/db/queue";
 import { APPROVAL_ITEM_TYPES, SYSTEM_SETTINGS_ID } from "@gml/db/schema";
+import { quietUntil } from "@gml/shared/api-contracts/app/devices";
 import { log } from "./log.js";
 import { eligible, oneWorker, REMINDERS, type Reminder } from "./reminders.js";
 
+export { quietUntil };
 export type PushJob = { notificationId: string; deviceId: string };
 export type PushMessage = { token: string; text: string; data: { notificationId: string } };
 
@@ -68,16 +70,6 @@ const deliverable: SQL = sql`
   JOIN app_devices d ON d.user_id = n.user_id AND d.push_token IS NOT NULL AND d.revoked_at IS NULL
    AND n.read_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM system_settings s WHERE s.id = ${SYSTEM_SETTINGS_ID} AND NOT s.notifications_enabled ? n.kind)`;
-
-/** 07:00 in India after `now`, or null when a push may go out now. */
-export function quietUntil(now: Date): Date | null {
-  const offset = 330 * 60_000;
-  const india = new Date(now.getTime() + offset);
-  const hour = india.getUTCHours();
-  if (hour >= 7 && hour < 21) return null;
-  const day = india.getUTCDate() + (hour >= 21 ? 1 : 0);
-  return new Date(Date.UTC(india.getUTCFullYear(), india.getUTCMonth(), day, 7) - offset);
-}
 
 /** Returns how many jobs were queued. */
 export async function queuePushes(now = new Date()): Promise<number> {

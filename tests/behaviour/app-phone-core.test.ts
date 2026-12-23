@@ -423,6 +423,8 @@ test("401 after a renewal asks her to sign in; a switched-off account is said to
   const down = server({ refresh: () => json(503, { error: "unavailable" }) });
   const r: Reply = await new Api("http://app.test", down.net, down.tokens).call("GET", "bootstrap");
   assert.deepEqual([r.status, r.auth], [503, undefined]);
+  const tooOld = server({ route: () => json(426, { error: "update_required" }) });
+  assert.equal((await new Api("http://app.test", tooOld.net, tooOld.tokens).call("GET", "bootstrap")).auth, "update");
   const old = server({ route: () => json(403, { error: "password_change_required" }) });
   assert.equal((await new Api("http://app.test", old.net, old.tokens).call("GET", "bootstrap")).auth, "password");
   const other = server({ route: () => json(403, { error: "offline_not_allowed" }) });

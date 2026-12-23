@@ -34,6 +34,11 @@ export function Banners({ app }: { app: App }) {
           <P>{t("password.banner")}</P>
         </Banner>
       ) : null}
+      {blocked === "update" ? (
+        <Banner>
+          <P>{t("update.banner")}</P>
+        </Banner>
+      ) : null}
       {lock ? (
         <Banner>
           <P>{t(lock === "account" ? "locked.account" : lock === "clock" ? "locked.clock" : "locked.expired")}</P>

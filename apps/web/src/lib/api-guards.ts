@@ -2,7 +2,8 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { auth, bearerSession } from "@/auth";
 import { hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
-import { appApiOn } from "@/lib/env";
+import { APP_VERSION_HEADER } from "@gml/shared/api-contracts/app/common";
+import { appApiOn, appVersionRefused } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import type { Session } from "@/auth";
 
@@ -45,10 +46,16 @@ export async function requireApiRole(
   return { session };
 }
 
+/**
+ * What a request of the app may do although others are refused. "leaving": she signs out, also when a new password is
+ * due and from an app that is too old. "anyVersion": only the version is not looked at.
+ */
+type Allowance = "leaving" | "anyVersion";
+
 /** Session-only variant for endpoints open to any signed-in user. `request`: as for requireApiRole. */
 export async function requireApiSession(
   request?: Request,
-  allow?: "passwordDue",
+  allow?: Allowance,
 ): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
   if (request) return appSession(request, allow);
   const session = await auth();
@@ -66,19 +73,22 @@ export const appError = (error: string, status: number) => NextResponse.json({ e
 /** The app API is not there unless APP_API=on: the 404 to return, or null. The guard asks this first; a route that reads its body before the guard asks it itself. */
 export const appApiOff = () => (appApiOn() ? null : appError("not_found", 404));
 
+/** 426 for an app older than this server takes, or null. What she has not sent stays on her phone. */
+export const appTooOld = (request: Request) => (appVersionRefused(request.headers.get(APP_VERSION_HEADER)) ? appError("update_required", 426) : null);
+
 /** The access token of an app request, from its Authorization header and nowhere else. */
 export const bearerToken = (request: Request) => /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
 
 /** Who an app request comes from. No cookie is read, so another site's page cannot make a browser send one. */
-async function appSession(request: Request, allow?: "passwordDue"): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
-  const off = appApiOff();
+async function appSession(request: Request, allow?: Allowance): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
+  const off = appApiOff() ?? (allow ? null : appTooOld(request));
   if (off) return { response: off };
   const token = bearerToken(request);
   const session = token && (await bearerSession(token));
   if (session === "unavailable") return { response: appError("unavailable", 503) };
   if (!session) return { response: appError("unauthenticated", 401) };
   // On the website this is the proxy's redirect to /settings; nothing redirects a phone.
-  if (session.user.mustChangePassword && allow !== "passwordDue") return { response: appError("password_change_required", 403) };
+  if (session.user.mustChangePassword && allow !== "leaving") return { response: appError("password_change_required", 403) };
   return { session };
 }
 

@@ -11,7 +11,7 @@ export const EDIT_DELAY_MS = 10_000;
 export const IDLE_MS = 5 * 60_000;
 
 type Marks = { setting<T>(name: string): T | undefined; set(name: string, value: unknown): void };
-const BLOCKED = new Set<Outcome>(["signin", "locked", "password"]);
+const BLOCKED = new Set<Outcome>(["signin", "locked", "password", "update"]);
 
 export class Runner {
   blocked: Blocked | null;
