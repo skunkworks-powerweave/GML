@@ -77,12 +77,16 @@ async function withLesson(body: (x: Lesson) => Promise<void>) {
     const second = await make(w.zoneId, `Second ${w.T}`);
     const far = await make(w.zoneYId, `Far ${w.T}`);
     const s = await p.signedIn(w.teacher.id);
+    her = w.teacher.id;
     await body({ w, storage, token: s.accessToken, refreshToken: s.refreshToken, email: s.user.email, password: s.user.password, mine, second, far });
   } finally {
     await storage.close();
     await w.cleanup();
   }
 }
+
+/** Whose page sends a result, unless a test says otherwise: the teacher of the lesson. */
+let her = "";
 
 // ── What the browser window does ─────────────────────────────────────────────
 
@@ -140,12 +144,12 @@ const commitBody = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-async function commit(pkg: string, cookie: string | null, o: { body?: unknown; headers?: Record<string, string>; web?: Record<string, string> } = {}): Promise<Response> {
+async function commit(pkg: string, cookie: string | null, o: { of?: string; body?: unknown; headers?: Record<string, string>; web?: Record<string, string> } = {}): Promise<Response> {
   const { POST } = await import("../../apps/web/src/app/api/scorm/app/[id]/attempts/route.ts");
   resetRequest();
   request.cookies = jar(cookie, o.web);
   const body = o.body ?? commitBody();
-  const req = new Request(`http://app.test/api/scorm/app/${pkg}/attempts`, {
+  const req = new Request(`http://app.test/api/scorm/app/${pkg}/attempts?of=${o.of ?? her}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...o.headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -242,7 +246,6 @@ test("the ticket opens once: a cookie for this module only, no Max-Age, 4 hours 
     const res = await open(path);
     assert.equal(res.status, 303);
     assert.equal(res.headers.get("location"), `/scorm-app/${mine}`);
-    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
     assert.equal(res.headers.get("cache-control"), "no-store");
     const set = res.headers.getSetCookie();
     const value = valueOf(set[0]!);
@@ -278,12 +281,13 @@ test("used, expired, unknown or malformed: one plain page, 410, the same for all
       const res = await open(path);
       assert.equal(res.status, 410, path);
       assert.deepEqual(res.headers.getSetCookie(), [], path);
-      assert.equal(res.headers.get("referrer-policy"), "no-referrer");
       assert.equal(res.headers.get("cache-control"), "no-store");
       assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
       answers.push(await res.text());
     }
     assert.equal(new Set(answers).size, 1, "no hint which");
+    // proxy.ts sets a Referrer-Policy of its own on every answer, and that one wins: the page says it itself.
+    assert.ok(answers[0]!.includes('<meta name="referrer" content="no-referrer">'));
     for (const words of ["Open the lesson again from the app", 'lang="hi"', 'lang="bo"']) assert.ok(answers[0]!.includes(words), words);
     assert.equal((await launches(w)).filter((r) => r.opened_at).length, 1, "the late one was not marked opened");
   });
@@ -368,13 +372,14 @@ test("the cookie serves this module's files as the website does, saves its resul
     const { ScormPlayer } = await import("../../apps/web/src/app/(authenticated)/scorm/[id]/player.tsx");
     const props = find(shown.tree, ScormPlayer)!.props as Record<string, any>;
     assert.equal(props.src, `/api/scorm/app/${mine}/content/index.html`);
-    assert.equal(props.commitUrl, `/api/scorm/app/${mine}/attempts`);
+    assert.equal(props.commitUrl, `/api/scorm/app/${mine}/attempts?of=${w.teacher.id}`);
     assert.equal(props.backHref, undefined, "no way into the website from this window");
     assert.equal(props.init.studentId, w.teacher.id);
     assert.equal(props.init.suspendData, "a=2");
     const html = await render(shown.tree as never);
     assert.match(html, /<iframe/);
     assert.ok(html.includes(`Mine ${w.T}`));
+    assert.ok(html.includes(`>${props.init.studentName}</p>`), "she sees whose lesson it is");
     assert.doesNotMatch(html, /href="\/(rtt|dashboard|settings)/);
   });
 });
@@ -421,6 +426,22 @@ test("a ticket is no cookie, a cookie no ticket, and no website or app sign-in o
     assert.equal((await commit(mine, null, { headers: { authorization: `Bearer ${token}` } })).status, 401);
     assert.equal((await file(x, mine, ["index.html"], null)).status, 401);
     assert.deepEqual(await attempts(w, mine), []);
+  });
+});
+
+test("one browser, two teachers after one another: what the first one's page still sends is not written to the second one's record", { skip }, async () => {
+  await withLesson(async (x) => {
+    const { w, token, mine } = x;
+    await window_(token, mine);
+    const next = await p.signedIn((await w.addTeacher("Next")).user.id);
+    const cookie = await window_(next.accessToken, mine);
+    // The browser holds the second one's cookie now; the page of the first one is still open and reports.
+    const late = await commit(mine, cookie, { of: w.teacher.id, body: commitBody({ suspendData: "typed by the first", lessonStatus: "passed", final: true }) });
+    assert.deepEqual([late.status, await late.json()], [401, { error: "unauthenticated" }]);
+    assert.equal((await commit(mine, cookie, { of: "" })).status, 401);
+    assert.deepEqual(await attempts(w, mine), []);
+    assert.equal((await commit(mine, cookie, { of: next.user.id })).status, 200);
+    assert.deepEqual((await attempts(w, mine)).map((r) => [r.user_id, r.suspend_data]), [[next.user.id, "a=1"]]);
   });
 });
 

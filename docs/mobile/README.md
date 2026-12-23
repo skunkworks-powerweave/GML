@@ -133,8 +133,10 @@ and opens it in the browser window inside the app; a phone that has none uses
 its own browser, and the screen says so. `GET /api/scorm/open` trades the
 ticket for a cookie that opens that one module and nothing else of the website,
 for at most 4 hours and only while the phone stays signed in. The window shows
-the website's player and sends the results to the server itself; nothing of the
-module is kept on the phone. The switch is `APP_API`, as for the rest: with it
+the website's player and her name, and sends the results to the server itself;
+nothing of the module is kept on the phone. A page still open from another
+person on a shared phone can store nothing: each page names the person it was
+made for, and the server compares that with the cookie. The switch is `APP_API`, as for the rest: with it
 off no ticket is given, none opens and no window is served. The ticket is in the
 address: the edge server removes it from its logs (`docker/Caddyfile`), and any
 other proxy in front of the server has to do the same.

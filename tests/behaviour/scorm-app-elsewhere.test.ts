@@ -112,7 +112,8 @@ async function answer(file: string, method: string, cookies: Record<string, stri
   const body = method === "GET" || method === "HEAD" ? undefined : "{}";
   if (body) headers.set("content-type", "application/json");
   try {
-    const res = await handler(new NextRequest(`http://app.test${path}`, { method, headers, body }), { params: Promise.resolve(params) });
+    // `of`: the lesson's own results route also asks whose page is speaking.
+    const res = await handler(new NextRequest(`http://app.test${path}?of=${w.teacher.id}`, { method, headers, body }), { params: Promise.resolve(params) });
     const set = res.headers.getSetCookie().map((c) => c.split("=")[0]);
     return JSON.stringify([res.status, res.headers.get("location"), res.headers.get("content-type"), set, steady(await res.text()), request.cookieWrites.map((c) => c.name)]);
   } catch (err) {

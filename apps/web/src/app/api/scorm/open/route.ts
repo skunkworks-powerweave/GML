@@ -11,14 +11,14 @@ import { isSecureOrigin } from "@/lib/supabase/cookies";
 
 export const dynamic = "force-dynamic";
 
-const PRIVATE = { "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" };
+const PRIVATE = { "Cache-Control": "no-store" };
 
 /** Who she is cannot be known here, so it says what to do in all three languages. */
 async function gone(): Promise<Response> {
   const lines = await Promise.all(
     SUPPORTED_LOCALES.map(async (locale) => `<p lang="${LOCALE_HTML_LANG[locale]}">${(await getTranslations({ locale, namespace: "rtt" }))("scorm.reopen")}</p>`),
   );
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Goldenmile RTT LMS</title></head><body><main>${lines.join("")}</main></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Goldenmile RTT LMS</title></head><body><main>${lines.join("")}</main></body></html>`;
   return new Response(html, { status: 410, headers: { ...PRIVATE, "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
 }
 

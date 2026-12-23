@@ -30,7 +30,9 @@ export default async function ScormAppPage({ params }: { params: Promise<{ id: s
     <NextIntlClientProvider locale={locale} messages={{ rtt: clientMessages(locale).rtt! }}>
       <main lang={LOCALE_HTML_LANG[locale]} style={{ fontFamily: LOCALE_FONT_FAMILY[locale], display: "grid", gap: 10, padding: 12 }}>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 20, margin: 0 }}>{pkg.title}</h1>
-        <ScormPlayer packageId={pkg.id} src={src} title={pkg.title} commitUrl={`/api/scorm/app/${pkg.id}/attempts`} init={init} />
+        {/* Whose lesson this is: a ticket may have been opened by somebody else. */}
+        <p style={{ margin: 0 }}>{init.studentName}</p>
+        <ScormPlayer packageId={pkg.id} src={src} title={pkg.title} commitUrl={`/api/scorm/app/${pkg.id}/attempts?of=${viewer.id}`} init={init} />
       </main>
     </NextIntlClientProvider>
   );
