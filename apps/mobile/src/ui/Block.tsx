@@ -5,12 +5,14 @@
 import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, Text as Glyph, View } from "react-native";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
-import { fieldsOf, MAX_ANSWER_CHARS, tableRows, type Activity, type Block, type Text } from "@gml/shared/workbook";
+import { fieldsOf, labelText, MAX_ANSWER_CHARS, tableRows, type Activity, type Block, type Text } from "@gml/shared/workbook";
 import { blockOfCopy, pickOf, siteOf, verdict } from "../core/blocks";
 import type { Copy, Place, Value } from "../core/store";
-import type { Open } from "../native/app";
+import type { AttachError } from "../core/uploads";
+import { besideCopy } from "../core/words";
+import { addFile, removeFile, type Open } from "../native/app";
 import { uriOf } from "../native/files";
-import { Button, Card, colors, Field, H, P, Row, Tick } from "./kit";
+import { Button, Card, colors, confirm, Field, H, P, Row, Tick } from "./kit";
 import { Download } from "./parts";
 import { Video } from "./Video";
 import type { App } from "./useApp";
@@ -34,23 +36,55 @@ export type Kit = {
 export function Copies({ kit, copies }: { kit: Kit; copies: Copy[] }) {
   const { app, open } = kit;
   const { t } = app;
+  const { store } = open.account;
   const fields = new Map(fieldsOf(kit.definition).map((f) => [f.key, f]));
   return copies.map((c) => {
-    const entries = c.kind === "note" ? [["", String(c.payload.body ?? "")] as const] : (Object.entries(c.payload) as [string, Value][]);
-    const words = entries
-      .map(([key, v]) => (Array.isArray(v) ? v.map((id) => fields.get(key)?.options?.find((o) => o.id === id)).map((o, i) => (o ? app.say(o.label, c.reviewed) : v[i])).join(", ") : String(v)))
-      .join("\n\n");
+    const entries = c.kind === "note" ? [[c.blockId ?? "", String(c.payload.body ?? "")] as const] : (Object.entries(c.payload) as [string, Value][]);
+    const words = (key: string, v: Value) =>
+      Array.isArray(v) ? v.map((id) => fields.get(key)?.options?.find((o) => o.id === id)).map((o, i) => (o ? app.say(o.label, c.reviewed) : v[i])).join(", ") : String(v);
     const usable = c.kind === "note" ? kit.noting && kit.definition.parts.some((p) => p.blocks.some((b) => b.id === c.blockId)) : kit.answering && entries.every(([key]) => fields.has(key));
     const joinable = entries.every(([, v]) => typeof v === "string");
+    const use = (how: "instead" | "both") => store.useCopy(c, how);
+    const drop = () => store.settle(c);
+    // Written in two places (plan F8 case 5): both texts side by side, and she chooses.
+    const two = c.reason === "draft_conflict" ? besideCopy(store, c) : null;
     return (
       <Card key={c.id}>
         <H small>{t("copy.title")}</H>
-        {c.reason === "draft_conflict" ? <P soft>{t("copy.conflict")}</P> : null}
-        <P>{words}</P>
+        {two ? (
+          <>
+            <P>{t("copy.conflict")}</P>
+            {two.lines.map((line) => {
+              const field = fields.get(line.key);
+              return (
+                <View key={line.key} style={{ gap: 4 }}>
+                  {two.lines.length > 1 && field ? <P soft>{app.say(labelText(field.labels), c.reviewed)}</P> : null}
+                  <H small>{t(two.mine ? "copy.fromThisPhone" : "copy.inAnswerNow")}</H>
+                  <P>{words(line.key, two.mine ? line.other : line.now) || t("activity.blank")}</P>
+                  <H small>{t("copy.otherOne")}</H>
+                  <P>{words(line.key, two.mine ? line.now : line.other) || t("activity.blank")}</P>
+                </View>
+              );
+            })}
+          </>
+        ) : (
+          <P>{entries.map(([key, v]) => words(key, v)).join("\n\n")}</P>
+        )}
         <Row>
-          {usable ? <Button title={t("copy.use")} onPress={() => open.account.store.useCopy(c, "instead")} /> : null}
-          {usable && joinable ? <Button title={t("copy.both")} onPress={() => open.account.store.useCopy(c, "both")} /> : null}
-          <Button title={t("copy.drop")} onPress={() => open.account.store.settle(c)} />
+          {!usable ? (
+            <Button title={t("copy.drop")} onPress={drop} />
+          ) : two?.mine ? (
+            <>
+              <Button title={t("copy.keepMine")} onPress={() => use("instead")} />
+              <Button title={t("copy.keepOther")} onPress={drop} />
+            </>
+          ) : (
+            <>
+              <Button title={t("copy.use")} onPress={() => use("instead")} />
+              <Button title={t("copy.drop")} onPress={drop} />
+            </>
+          )}
+          {usable && joinable ? <Button title={t("copy.both")} onPress={() => use("both")} /> : null}
         </Row>
       </Card>
     );
@@ -282,6 +316,48 @@ function Picture({ kit, block: b }: { kit: Kit; block: Of<"image"> }) {
   );
 }
 
+/** A photo or a PDF with her answers: what is there, what is on its way, and adding and removing, also without a network. */
+function Uploads({ kit, block: b }: { kit: Kit; block: Of<"upload"> }) {
+  const { app, open, place, answering } = kit;
+  const { t, store, say } = tools(kit);
+  const [failed, setFailed] = useState<AttachError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    setFailed(null);
+    setFailed(await addFile(open, place));
+    setBusy(false);
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <H small>{say(b.label)}</H>
+      {b.help ? <P soft>{say(b.help)}</P> : null}
+      {store.attached(place).map((f) => {
+        const name = f.name ?? t("upload.unnamed");
+        return (
+          <Card key={f.id}>
+            <P>{f.pending ? t("upload.notSent", { name }) : name}</P>
+            {answering ? (
+              <Button
+                title={t("upload.remove")}
+                label={`${t("upload.remove")}: ${name}`}
+                onPress={() => confirm(t("upload.removeConfirm"), t("upload.remove"), t("cancel"), () => removeFile(open, place, f.id))}
+              />
+            ) : null}
+          </Card>
+        );
+      })}
+      {answering ? (
+        <>
+          <P soft>{t("upload.limits")}</P>
+          <Button title={t("upload.add")} disabled={busy} onPress={() => void add()} />
+          {failed ? <P bad live>{t(`upload.${failed}`)}</P> : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 export function BlockView({ kit, block: b, copies }: { kit: Kit; block: Block; copies: Copy[] }) {
   const { app, open, place, definition, answers } = kit;
   const { t } = app;
@@ -443,19 +519,8 @@ export function BlockView({ kit, block: b, copies }: { kit: Kit; block: Block; c
         </View>
       );
     }
-    case "upload": {
-      const files = store.activity(place)?.work?.files ?? [];
-      return (
-        <View style={{ gap: 8 }}>
-          <H small>{say(b.label)}</H>
-          {help}
-          {files.map((f) => (
-            <P key={f.id}>{f.name ?? t("upload.unnamed")}</P>
-          ))}
-          {kit.editing ? <P soft>{t("upload.website")}</P> : null}
-        </View>
-      );
-    }
+    case "upload":
+      return <Uploads kit={kit} block={b} />;
     case "rows":
       return <Rows kit={kit} block={b} copies={mine} />;
     case "practice":

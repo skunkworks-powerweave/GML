@@ -1,7 +1,7 @@
 // What the screen says about her work (plan F9), and the server address of a build.
 // "GML has not received it yet" stands until the server says it has.
 
-import { sameValue, type Enrolment, type Place, type Queued, type Store } from "./store";
+import { isMarker, sameValue, type Copy, type Enrolment, type Place, type Queued, type Store, type Value } from "./store";
 
 export type Status = "action" | "ready" | "sending" | "waiting" | "saved" | "received" | "synced";
 
@@ -43,16 +43,30 @@ export function may(store: Store, p: Place) {
  * cannot be read from the activity itself. A place in the text is not her writing.
  */
 export function notReceived(store: Store, of: Place | null, all: boolean): Queued[] {
-  return [...store.kept(), ...(all ? store.waiting() : [])].filter((r) => (!of || isOf(r, of)) && r.change.kind !== "resume" && r.change.kind !== "copyResolve");
+  return [...store.kept(), ...(all ? store.waiting() : [])].filter((r) => (!of || isOf(r, of)) && r.change.kind !== "resume" && r.change.kind !== "copyResolve" && !isMarker(r.change));
 }
 
 /**
- * Work sent back and nothing changed yet. The server begins her next attempt with a changed answer, so a submission
- * of the same answers would be refused. (The website has "Revise" for that.)
+ * A saved copy beside what stands in her answer or note now (plan F8 case 5). `mine`: the copy is what this phone
+ * wrote, so "the one from this phone" is the copy; else it is what stands there.
+ */
+export function besideCopy(store: Store, c: Copy): { mine: boolean; lines: { key: string; now: Value; other: Value }[] } {
+  const p = { enrolment: c.enrolmentId, activity: c.activityId };
+  const entries: [string, Value][] = c.kind === "note" ? [[c.blockId!, String(c.payload.body ?? "")]] : Object.entries(c.payload as Record<string, Value>);
+  const lost = store.lost(p);
+  return {
+    mine: entries.every(([key, v]) => lost.some(([k, had]) => k === key && sameValue(had, v))),
+    lines: entries.map(([key, other]) => ({ key, now: (c.kind === "note" ? store.shownNote(p, key)?.body : store.shown(p, key)) ?? "", other })),
+  };
+}
+
+/**
+ * Work sent back and nothing changed yet. The server begins her next attempt with a changed answer or with a file, so a
+ * submission of the same answers alone would be refused. (The website has "Revise" for that.)
  */
 export function changeFirst(store: Store, p: Place): boolean {
   const record = store.activity(p);
-  if (record?.state !== "changes_requested") return false;
+  if (record?.state !== "changes_requested" || store.attached(p).length) return false;
   const sent = record.work!.answers;
   const now = store.screen(p);
   return Object.keys({ ...sent, ...now }).every((question) => sameValue(sent[question], now[question]));

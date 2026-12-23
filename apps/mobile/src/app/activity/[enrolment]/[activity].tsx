@@ -106,8 +106,8 @@ export default function ActivityScreen() {
     return v.map((id) => options?.find((o) => o.id === id)).map((o, i) => (o ? say(o.label) : v[i])).join(", ");
   };
   const refused = store.kept().some((r) => isOf(r, place));
-  /** Her files, added on the website: what the check page lists is what is submitted. */
-  const files = work?.files ?? [];
+  /** Her files, also those still on their way: what the check page lists is what is submitted. */
+  const files = store.attached(place);
   const upload = blocks.find((b) => b.type === "upload");
   const unchanged = changeFirst(store, place);
   const submit = () => {
@@ -212,7 +212,7 @@ export default function ActivityScreen() {
                 <Card>
                   {upload ? <P soft>{say(upload.label)}</P> : null}
                   {files.map((f) => (
-                    <P key={f.id}>{f.name ?? t("upload.unnamed")}</P>
+                    <P key={f.id}>{f.pending ? t("upload.notSent", { name: f.name ?? t("upload.unnamed") }) : (f.name ?? t("upload.unnamed"))}</P>
                   ))}
                 </Card>
               ) : null}

@@ -1,7 +1,9 @@
-// Downloaded videos, in a folder of the app's own for each person.
+// Downloaded videos and the photos that are still to be sent, in a folder of the
+// app's own for each person; and the system's picker for a photo or a PDF.
 
 import { Directory, File, Paths } from "expo-file-system";
 import type { Files } from "../core/downloads";
+import { MAX_FILE_BYTES, type Held, type Picked } from "../core/uploads";
 
 export const mediaFolder = (userId: string) => new Directory(Paths.document, "media", userId);
 export const uriOf = (userId: string, name: string) => new File(mediaFolder(userId), name).uri;
@@ -32,4 +34,32 @@ export function filesOf(userId: string): Files {
       if (f.exists) f.delete();
     },
   };
+}
+
+export function heldOf(userId: string): Held {
+  const folder = mediaFolder(userId);
+  const file = (name: string) => new File(folder, name);
+  return {
+    write(name, bytes) {
+      folder.create({ intermediates: true, idempotent: true });
+      const f = file(name);
+      if (f.exists) f.delete();
+      f.create();
+      f.write(bytes);
+    },
+    read: (name) => file(name).bytes(),
+    remove(name) {
+      const f = file(name);
+      if (f.exists) f.delete();
+    },
+  };
+}
+
+/** A photo or a PDF from the system's picker, which shows the gallery too. null: she chose nothing. */
+export async function pickEvidence(): Promise<Picked | "too_large" | null> {
+  const r = await File.pickFileAsync({ mimeTypes: ["image/jpeg", "image/png", "application/pdf"] });
+  if (r.canceled) return null;
+  // A photo can shrink when its notes are taken out; a file far over the limit is not read into memory at all.
+  if (r.result.size > 4 * MAX_FILE_BYTES) return "too_large";
+  return { name: r.result.name, bytes: await r.result.bytes() };
 }

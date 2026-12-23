@@ -9,10 +9,12 @@ import { Accounts, type Account } from "../core/account";
 import { Downloads } from "../core/downloads";
 import type { Moment } from "../core/offline";
 import { Runner } from "../core/runner";
+import type { Place } from "../core/store";
+import { attach, detach, discard, type AttachError } from "../core/uploads";
 import { serverUrl } from "../core/words";
 import { LOCALES, type Locale } from "../i18n";
 import { local } from "./db";
-import { filesOf } from "./files";
+import { filesOf, heldOf, pickEvidence } from "./files";
 import { fetchRange, net, network, onWifi, watchNetwork } from "./network";
 import { secrets } from "./secrets";
 
@@ -47,7 +49,7 @@ export const server = (() => {
   }
 })();
 
-export const accounts = new Accounts({ base: server ?? "", net, secrets, local, moment, newId: () => Crypto.randomUUID(), changed: emit });
+export const accounts = new Accounts({ base: server ?? "", net, secrets, local, moment, newId: () => Crypto.randomUUID(), changed: emit, held: heldOf });
 
 export type Open = { account: Account; runner: Runner; downloads: Downloads };
 const opened = new WeakMap<Account, Open>();
@@ -83,6 +85,26 @@ export function open(): Open | null {
   }
   return o;
 }
+
+/** The picker, then the file with her answers (core/uploads.ts). null: added, or she chose nothing. */
+export async function addFile(o: Open, place: Place): Promise<AttachError | null> {
+  try {
+    const picked = await pickEvidence();
+    if (!picked) return null;
+    if (picked === "too_large") return picked;
+    const r = attach(o.account.store, o.account.held!, () => Crypto.randomUUID(), place, picked);
+    if (!r.ok) return r.error;
+    void o.runner.now();
+    return null;
+  } catch {
+    return "storage";
+  }
+}
+export function removeFile(o: Open, place: Place, fileId: string): void {
+  detach(o.account.store, o.account.held!, place, fileId);
+  void o.runner.now();
+}
+export const discardChange = (o: Open, changeId: string) => discard(o.account.store, o.account.held!, changeId);
 
 export const locale = (): Locale => {
   const chosen = secrets.get("locale") as Locale | null;

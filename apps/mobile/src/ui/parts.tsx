@@ -7,7 +7,7 @@ import { fieldsOf, labelText } from "@gml/shared/workbook";
 import type { Place, Queued, Value } from "../core/store";
 import { notReceived, when } from "../core/words";
 import type { Key } from "../i18n";
-import type { Open } from "../native/app";
+import { discardChange, type Open } from "../native/app";
 import { Banner, Button, Card, confirm, H, P, Row } from "./kit";
 import { months, type App } from "./useApp";
 
@@ -39,7 +39,7 @@ export function Banners({ app }: { app: App }) {
 }
 
 export const refusedText = (t: App["t"], error: string) => {
-  const known = ["closed", "enrolment_closed", "no_consent", "revision_conflict", "depends_failed", "already_submitted", "too_old", "invalid_answers"];
+  const known = ["closed", "enrolment_closed", "no_consent", "revision_conflict", "depends_failed", "already_submitted", "too_old", "invalid_answers", "too_many", "no_file"];
   return t((known.includes(error) ? `refused.${error}` : "refused.other") as Key);
 };
 
@@ -47,6 +47,7 @@ export const refusedText = (t: App["t"], error: string) => {
 export function textOf(app: App, open: Open, row: Queued): string {
   const c = row.change;
   if (c.kind === "note") return c.body;
+  if (c.kind === "file" || c.kind === "fileRemove") return c.name ?? app.t("upload.unnamed");
   if (c.kind !== "answers" && c.kind !== "submit") return "";
   const content = "activityId" in c ? open.account.store.content({ enrolment: c.enrolmentId, activity: c.activityId }) : null;
   const fields = new Map(content?.definition.parts.length ? fieldsOf(content.definition).map((f) => [f.key, f]) : []);
@@ -59,7 +60,15 @@ export function textOf(app: App, open: Open, row: Queued): string {
     .join("\n\n");
 }
 
-const KIND: Partial<Record<Queued["change"]["kind"], Key>> = { note: "unsent.note", noteDelete: "unsent.deleteNote", finish: "unsent.done", parts: "unsent.parts", submit: "unsent.submit" };
+const KIND: Partial<Record<Queued["change"]["kind"], Key>> = {
+  note: "unsent.note",
+  noteDelete: "unsent.deleteNote",
+  finish: "unsent.done",
+  parts: "unsent.parts",
+  submit: "unsent.submit",
+  file: "unsent.file",
+  fileRemove: "unsent.fileRemove",
+};
 
 /**
  * What she wrote or did and GML has not received. Readable and copyable also when everything else is locked. On an
@@ -76,6 +85,7 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
       {rows.map((row) => {
         const text = textOf(app, open, row);
         const kind = KIND[row.change.kind];
+        const file = row.change.kind === "file" || row.change.kind === "fileRemove";
         return (
           <Card key={row.seq}>
             {row.title ? <P soft>{app.say(row.title)}</P> : null}
@@ -83,9 +93,13 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
             {text ? <P>{text}</P> : null}
             {row.refused ? <P bad>{refusedText(t, row.refused)}</P> : null}
             <Row>
-              {text ? <Button title={t("share")} onPress={() => void Share.share({ message: text })} /> : null}
+              {text && !file ? <Button title={t("share")} onPress={() => void Share.share({ message: text })} /> : null}
               {row.refused ? (
-                <Button kind="danger" title={t("refused.remove")} onPress={() => confirm(t("refused.removeConfirm"), t("refused.remove"), t("cancel"), () => store.dismiss(row.change.id))} />
+                <Button
+                  kind="danger"
+                  title={t("refused.remove")}
+                  onPress={() => confirm(t(file ? "refused.removeFileConfirm" : "refused.removeConfirm"), t("refused.remove"), t("cancel"), () => discardChange(open, row.change.id))}
+                />
               ) : null}
             </Row>
           </Card>

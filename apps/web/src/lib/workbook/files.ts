@@ -11,7 +11,8 @@
 // the same, and an opening is recorded before a byte moves.
 
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { assignmentSubmissionFiles, assignmentSubmissions, files, learningMedia, workbookReleases, workbookVersionMedia } from "@gml/db/schema";
 import type { Activity } from "@gml/shared/workbook";
 import { recordAuditTx } from "@/lib/audit";
@@ -25,7 +26,7 @@ import { closedTo, createDraft, inActivity, onVersion, seedOf, startedProgress }
 import { refused, safely, type Refused, type WorkbookError } from "./errors";
 
 export type Upload = { id: string; name: string | null; type: string; size: number | null };
-export type UploadError = WorkbookError | DocumentRefusal | "location" | "too_many" | "storage";
+export type UploadError = WorkbookError | DocumentRefusal | "location" | "too_many" | "storage" | "id_used";
 type Failed = { ok: false; error: UploadError };
 const failed = (error: UploadError): Failed => ({ ok: false, error });
 
@@ -60,16 +61,56 @@ async function put(key: string, bytes: Uint8Array, type: string): Promise<boolea
   }
 }
 
-/** Add a photo or a PDF to her draft, starting the draft when this is the first thing in it. */
+/** The latest attempt and the draft's revision (0 when it is not a draft), as a phone names them in a submission. */
+const numbers = (a: { attempt: number; status: string; revision: number } | null | undefined) => ({ attempt: a?.attempt ?? 0, revision: a?.status === "draft" ? a.revision : 0 });
+
+/** The same for one activity of one of her enrolments, read now. */
+export async function draftNow(db: DbOrTx, userId: string, activityId: string, enrolmentId: string): Promise<{ attempt: number; revision: number }> {
+  const found = await workbookAccess(db as Db, userId, activityId, { enrolmentId });
+  if (!found?.release.assignmentId) return numbers(null);
+  const [latest] = await db
+    .select({ attempt: assignmentSubmissions.attempt, status: assignmentSubmissions.status, revision: assignmentSubmissions.revision })
+    .from(assignmentSubmissions)
+    .where(and(eq(assignmentSubmissions.enrolmentId, found.enrolment.id), eq(assignmentSubmissions.assignmentId, found.release.assignmentId)))
+    .orderBy(desc(assignmentSubmissions.attempt))
+    .limit(1);
+  return numbers(latest);
+}
+
+/**
+ * A phone's file under an id it has used already. true: it is this one, taken before, whatever has happened to it since.
+ * null: the id is free.
+ */
+async function takenAs(db: DbOrTx, userId: string, fileId: string, sha: string): Promise<true | null | Failed> {
+  const [f] = await db.select({ owner: files.ownerUserId, sha: files.checksumSha256 }).from(files).where(eq(files.id, fileId));
+  if (!f) return null;
+  return f.owner !== userId ? failed("not_found") : f.sha !== sha ? failed("id_used") : true;
+}
+
+type Added = { ok: true; fileId: string; attempt: number; revision: number };
+
+/**
+ * Add a photo or a PDF to her draft, starting the draft when this is the first thing in it. `fileId`: the id a phone
+ * made for it (a UUID), so that sending it again stores nothing more.
+ */
 export function addUpload(
   db: Db,
   userId: string,
-  input: { activityId: string; enrolmentId?: string; versionId: string; bytes: Uint8Array; filename: string | null },
-): Promise<{ ok: true; fileId: string } | Failed> {
-  return safely(async (): Promise<{ ok: true; fileId: string } | Failed> => {
+  input: { activityId: string; enrolmentId?: string; versionId: string; bytes: Uint8Array; filename: string | null; fileId?: string },
+): Promise<Added | Failed> {
+  return safely(async (): Promise<Added | Failed> => {
     // Looked at before anything is stored, and again under the locks.
     const found = await workbookAccess(db, userId, input.activityId, { enrolmentId: input.enrolmentId });
     if (!found) return refused("not_found");
+    const { fileId } = input;
+    const sha = createHash("sha256").update(input.bytes).digest("hex");
+    // Before the rules: a repeat of what was taken is answered also after she has sent it or the activity has closed.
+    const taken = fileId ? await takenAs(db, userId, fileId, sha) : null;
+    if (taken === true) {
+      const now = await draftNow(db, userId, input.activityId, found.enrolment.id);
+      return now.attempt ? { ok: true, fileId: fileId!, ...now } : refused("not_found");
+    }
+    if (taken) return taken;
     const why = noUpload(found, input.versionId);
     if (why) return refused(why);
     const sniffed = sniffUpload(input.bytes);
@@ -80,7 +121,11 @@ export function addUpload(
 
     let linked = false;
     try {
-      const result = await inActivity<{ ok: true; fileId: string; added: boolean } | Failed>(db, userId, input.activityId, found.enrolment.id, async (tx, a, latest) => {
+      const result = await inActivity<(Added & { added: boolean }) | Failed>(db, userId, input.activityId, found.enrolment.id, async (tx, a, latest) => {
+        // The same id from two requests at once: the one that waited finds it here.
+        const meanwhile = fileId ? await takenAs(tx, userId, fileId, sha) : null;
+        if (meanwhile === true) return { ok: true, fileId: fileId!, added: false, ...numbers(latest) };
+        if (meanwhile) return meanwhile;
         const late = noUpload(a, input.versionId);
         if (late) return refused(late);
         if (isSent(latest)) return refused("already_submitted");
@@ -93,7 +138,7 @@ export function addUpload(
             .where(and(eq(assignmentSubmissionFiles.submissionId, draft.id), isNull(files.deletedAt)));
           // The same bytes again, as after a reply that was lost: she has it already.
           const same = held.find((f) => f.sha === row.checksumSha256);
-          if (same) return { ok: true, fileId: same.id, added: false };
+          if (same) return { ok: true, fileId: same.id, added: false, ...numbers(draft) };
           if (held.length >= ATTEMPT_MAX_FILES) return failed("too_many");
         }
         await startedProgress(tx, a);
@@ -102,7 +147,7 @@ export function addUpload(
           draft = await createDraft(tx, userId, a, latest, seed.answers, seed.left);
         }
         await tx.update(assignmentSubmissions).set({ revision: draft.revision + 1, updatedAt: sql`now()` }).where(eq(assignmentSubmissions.id, draft.id));
-        const [file] = await tx.insert(files).values(row).returning({ id: files.id });
+        const [file] = await tx.insert(files).values({ ...row, id: fileId }).returning({ id: files.id });
         await tx.insert(assignmentSubmissionFiles).values({ submissionId: draft.id, fileId: file!.id });
         await recordAuditTx(tx, {
           action: "assignment.file_added",
@@ -111,11 +156,11 @@ export function addUpload(
           userId,
           metadata: { fileId: file!.id, type: sniffed.type, bytes: input.bytes.byteLength },
         });
-        return { ok: true, fileId: file!.id, added: true };
+        return { ok: true, fileId: file!.id, added: true, attempt: draft.attempt, revision: draft.revision + 1 };
       });
       if (!result.ok) return result;
       linked = result.added;
-      return { ok: true, fileId: result.fileId };
+      return { ok: true, fileId: result.fileId, attempt: result.attempt, revision: result.revision };
     } finally {
       // Nothing points at the object.
       if (!linked) await remove(key);

@@ -23,7 +23,8 @@ export const onWifi = async () => {
 };
 
 // The phone app signs in with a token only: no cookie is sent or kept.
-export const net: Net = (url, init) => fetch(url, { ...init, credentials: "omit" });
+// The cast: expo/fetch sends a byte array (an upload) as it is, which the DOM's BodyInit type does not say.
+export const net: Net = (url, init) => fetch(url, { ...init, body: init.body as BodyInit | undefined, credentials: "omit" });
 
 export const fetchRange: FetchRange = async (url, from, to) => {
   const abort = new AbortController();

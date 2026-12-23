@@ -5,7 +5,14 @@
 import type { SessionResponse } from "@gml/shared/api-contracts/app/session";
 
 export type Answered = { status: number; text(): Promise<string>; headers?: { get(name: string): string | null }; arrayBuffer?(): Promise<ArrayBuffer> };
-export type Net = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<Answered>;
+export type Net = (url: string, init: { method: string; headers: Record<string, string>; body?: string | Uint8Array; signal: AbortSignal }) => Promise<Answered>;
+/** A body that is not JSON: a multipart form with a file, and its content type. */
+export class Form {
+  constructor(
+    readonly type: string,
+    readonly bytes: Uint8Array,
+  ) {}
+}
 /** The refresh token of one person, in the phone's secure store. */
 export type TokenStore = { read(): string | null; keep(refreshToken: string): void };
 /** signin: sign in again. locked: her account is off. password: to be changed on the website. */
@@ -16,6 +23,8 @@ export type Reply = { status: number; body: unknown; auth?: Blocked };
 export const TIMEOUT_MS = 10_000;
 /** A picture is larger than any message. */
 const FILE_TIMEOUT_MS = 60_000;
+/** Her photo on a slow line. */
+const UPLOAD_TIMEOUT_MS = 300_000;
 
 export const errorOf = (body: unknown): string | undefined => {
   const e = (body as { error?: unknown } | null)?.error;
@@ -54,9 +63,10 @@ export async function send(base: string, net: Net, method: string, path: string,
   let timer: ReturnType<typeof setTimeout> | undefined;
   const headers: Record<string, string> = { accept: "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
-  if (json !== undefined) headers["content-type"] = "application/json";
+  const form = json instanceof Form ? json : null;
+  if (json !== undefined) headers["content-type"] = form?.type ?? "application/json";
   const answer = async (): Promise<Reply> => {
-    const res = await net(`${base}/api/app/v1/${path}`, { method, headers, body: json === undefined ? undefined : JSON.stringify(json), signal: abort.signal });
+    const res = await net(`${base}/api/app/v1/${path}`, { method, headers, body: json === undefined ? undefined : (form?.bytes ?? JSON.stringify(json)), signal: abort.signal });
     return { status: res.status, body: await read(res) };
   };
   try {
@@ -128,6 +138,10 @@ export class Api {
       if (r.status === 401) return { ...r, auth: "signin" };
     }
     return blocked(r);
+  }
+
+  upload(path: string, form: Form): Promise<Reply> {
+    return this.call("POST", path, form, asJson, UPLOAD_TIMEOUT_MS);
   }
 
   /** A private file she may keep, whole: with status 200 the body is its bytes. */

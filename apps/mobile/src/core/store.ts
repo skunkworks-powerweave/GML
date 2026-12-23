@@ -25,7 +25,21 @@ export type Value = string | string[];
 export type Place = { enrolment: string; activity: string };
 /** `practice`: her picks, by block and item. Her own, never scored, and not an answer. */
 export type Resume = { part?: string; video?: Record<string, number>; practice?: Record<string, Record<string, string>> };
-export type Queued = { seq: number; change: Change; title: ActivityRecord["title"] | null; sent: boolean; refused: string | null };
+/** A file she added or took off. It goes by its own road (api-contracts/app/files.ts), never in a message. */
+export type FileStep = {
+  id: string;
+  enrolmentId: string;
+  activityId: string;
+  versionId: string;
+  kind: "file" | "fileRemove";
+  fileId: string;
+  name: string | null;
+  type: string;
+  size: number;
+  dependsOn?: undefined;
+};
+export type Attached = { id: string; name: string | null; type: string; size: number | null; pending: boolean };
+export type Queued = { seq: number; change: Change | FileStep; title: ActivityRecord["title"] | null; sent: boolean; refused: string | null };
 export type MediaFile = { mediaId: string; bytes: number; sha256: string; done: boolean; paused: boolean; error: string | null };
 
 type Of<K extends Change["kind"]> = Extract<Change, { kind: K }>;
@@ -35,14 +49,17 @@ export const MAX_CHANGES = 50;
 /** Of the server's 1 MB, leaving room for the cursor. */
 export const MAX_MESSAGE_BYTES = 900_000;
 /** A refusal of these is kept and shown to her; a position or a settled copy is not her writing. */
-const KEPT = new Set<Change["kind"]>(["answers", "note", "noteDelete", "finish", "submit"]);
+const KEPT = new Set<Queued["change"]["kind"]>(["answers", "note", "noteDelete", "finish", "submit", "file", "fileRemove"]);
+const isFile = (c: Queued["change"]): c is FileStep => c.kind === "file" || c.kind === "fileRemove";
+/** A change of nothing: it only asks the server what the draft is now, for a submission made after a file. */
+export const isMarker = (c: Queued["change"]) => c.kind === "answers" && !Object.keys(c.answers).length;
 
 export const emptyValue = (v: Value | undefined) => v === undefined || v.length === 0;
 const inOrder = (v: Value) => JSON.stringify(Array.isArray(v) ? [...v].sort() : v);
 export const sameValue = (a: Value | undefined, b: Value | undefined) => (emptyValue(a) ? emptyValue(b) : !emptyValue(b) && inOrder(a!) === inOrder(b!));
 /** What the server can store: no NUL, no half of a surrogate pair. */
 const storable = (s: string) => s.replace(/[\u0000\ud800-\udfff]/gu, "");
-const at = (c: Change, p: Place) => c.enrolmentId === p.enrolment && "activityId" in c && c.activityId === p.activity;
+const at = (c: Queued["change"], p: Place) => c.enrolmentId === p.enrolment && "activityId" in c && c.activityId === p.activity;
 const key = (p: Place) => `${p.enrolment}/${p.activity}`;
 
 /**
@@ -147,26 +164,35 @@ export class Store {
     return this.every<Copy>("copy").filter((c) => !done.has(c.id));
   }
 
+  /** Words this phone sent that did not become her work: the conflict screen says which of two texts is this phone's. */
+  lost = (p: Place) => this.setting<[string, Value][]>(`lost:${key(p)}`) ?? [];
+  private noteLost(c: Queued["change"]): void {
+    if (c.kind !== "answers" && c.kind !== "note") return;
+    const words: [string, Value][] = c.kind === "note" ? [[c.blockId, c.body]] : Object.entries(c.answers);
+    const p = { enrolment: c.enrolmentId, activity: c.activityId };
+    this.set(`lost:${key(p)}`, [...this.lost(p), ...words].slice(-50));
+  }
+
   // ── the queue ────────────────────────────────────────────────────────────
 
   private rows(where = ""): Queued[] {
     return this.db
       .all<{ seq: number; change: string; about: string; sent: number; refused: string | null }>(`SELECT seq, change, about, sent, refused FROM outbox ${where} ORDER BY seq`)
-      .map((r) => ({ seq: r.seq, change: JSON.parse(r.change) as Change, title: JSON.parse(r.about) as Queued["title"], sent: r.sent === 1, refused: r.refused }));
+      .map((r) => ({ seq: r.seq, change: JSON.parse(r.change) as Queued["change"], title: JSON.parse(r.about) as Queued["title"], sent: r.sent === 1, refused: r.refused }));
   }
   /** Not yet decided, in the order she made them. */
   waiting = () => this.rows("WHERE refused IS NULL");
   /** Refused: the server has not kept these, so the phone does. */
   kept = () => this.rows("WHERE refused IS NOT NULL");
   /** How many things she did that have not reached GML. A place in a video is not one. */
-  unsent = () => this.rows().filter((r) => KEPT.has(r.change.kind) || r.change.kind === "parts").length;
+  unsent = () => this.rows().filter((r) => (KEPT.has(r.change.kind) || r.change.kind === "parts") && !isMarker(r.change)).length;
 
-  private add<C extends Change>(change: C, p: Place | null): C {
+  private add<C extends Queued["change"]>(change: C, p: Place | null): C {
     const title = p ? (this.activity(p)?.title ?? null) : null;
     this.db.run("INSERT INTO outbox (id, change, about) VALUES (?, ?, ?)", change.id, JSON.stringify(change), JSON.stringify(title));
     return change;
   }
-  private update<C extends Change>(row: Queued, change: C): C {
+  private update<C extends Queued["change"]>(row: Queued, change: C): C {
     this.db.run("UPDATE outbox SET change = ? WHERE seq = ?", JSON.stringify(change), row.seq);
     return change;
   }
@@ -179,6 +205,12 @@ export class Store {
   private dependedOn = (id: string) => this.waiting().some((r) => r.change.dependsOn === id);
   private last<K extends Change["kind"]>(kind: K, p: Place): (Queued & { change: Of<K> }) | undefined {
     return this.waiting().findLast((r) => r.change.kind === kind && at(r.change, p)) as (Queued & { change: Of<K> }) | undefined;
+  }
+  /** What she asked to send is no longer what she sees: a submission not yet sent goes, with the change it rested on. */
+  private unask(p: Place): void {
+    const submit = this.last("submit", p);
+    if (submit && !submit.sent) this.drop(submit);
+    for (const r of this.waiting()) if (!r.sent && at(r.change, p) && isMarker(r.change)) this.drop(r);
   }
 
   // ── what she sees ────────────────────────────────────────────────────────
@@ -243,9 +275,8 @@ export class Store {
       const was = this.shown(p, question);
       if (!version || sameValue(was, next)) return null;
       // Sending was asked for text that is no longer on the screen: she submits again.
-      const submit = this.last("submit", p);
-      if (submit && !submit.sent) this.drop(submit);
-      const row = this.last("answers", p);
+      this.unask(p);
+      const row = this.waiting().findLast((r) => r.change.kind === "answers" && at(r.change, p) && !isMarker(r.change)) as (Queued & { change: Of<"answers"> }) | undefined;
       if (row && !row.sent && row.change.versionId === version && Object.keys(row.change.answers).join() === question && !this.dependedOn(row.change.id)) {
         return this.update(row, { ...row.change, answers: { [question]: next } });
       }
@@ -312,13 +343,123 @@ export class Store {
     return this.write(() => {
       if (!this.versionFor(p) || this.submitState(p)) return null;
       for (const r of this.kept()) if (r.change.kind === "submit" && at(r.change, p)) this.drop(r);
-      const dependsOn = this.last("answers", p)?.change.id;
+      let dependsOn = this.last("answers", p)?.change.id;
+      // A file makes a new revision of the draft. So while one is on its way, a change of nothing goes behind it all and
+      // the submission rests on that one; the message holds both back until the files are there. (Messages go before
+      // files, so no answer from before a file is still awaited once the file is there.)
+      if (this.waiting().some((r) => isFile(r.change) && at(r.change, p))) {
+        dependsOn = this.add({ ...this.on(p), kind: "answers", answers: {}, base: {}, dependsOn }, p).id;
+      }
       const work = this.activity(p)!.work;
       const shown = Object.fromEntries(Object.entries(answers).filter(([, v]) => !emptyValue(v)));
       return this.add(
         { ...this.on(p), kind: "submit", answers: shown, files, ...(dependsOn ? { dependsOn } : { base: { attempt: work?.attempt ?? 0, revision: work?.revision ?? 0 } }) },
         p,
       );
+    });
+  }
+
+  // ── her files ────────────────────────────────────────────────────────────
+
+  /** Her files as the check page lists them: the server's, less what she took off, then what is on its way. */
+  attached(p: Place): Attached[] {
+    const all = new Map<string, Attached>((this.activity(p)?.work?.files ?? []).map((f) => [f.id, { ...f, pending: false }]));
+    for (const { change: c } of this.waiting()) {
+      if (!at(c, p)) continue;
+      if (c.kind === "file") all.set(c.fileId, { id: c.fileId, name: c.name, type: c.type, size: c.size, pending: true });
+      if (c.kind === "fileRemove") all.delete(c.fileId);
+    }
+    return [...all.values()];
+  }
+
+  /** `fileId`: made on the phone, and the file's id from then on. */
+  addFile(p: Place, file: { fileId: string; name: string; type: string; size: number }): boolean {
+    return this.write(() => {
+      if (!this.versionFor(p)) return false;
+      this.unask(p);
+      this.add({ ...this.on(p), ...file, id: file.fileId, kind: "file" as const }, p);
+      return true;
+    });
+  }
+
+  /** True: the phone needs the bytes no longer, because they were never sent or were refused. */
+  removeFile(p: Place, fileId: string): boolean {
+    return this.write(() => {
+      const adding = this.rows().find((r) => r.change.kind === "file" && r.change.fileId === fileId);
+      if (adding && (adding.refused || !adding.sent)) {
+        this.drop(adding);
+        if (!adding.refused) this.unask(p);
+        return true;
+      }
+      // Once sent the server may have it: the removal goes after it, and the file is sent first if need be.
+      const had = this.attached(p).find((f) => f.id === fileId);
+      if (!had || !this.versionFor(p)) return false;
+      this.unask(p);
+      this.add({ ...this.on(p), kind: "fileRemove", fileId, name: had.name, type: had.type, size: had.size ?? 0 }, p);
+      return false;
+    });
+  }
+
+  /** Before the request: from now on the server may have it. False: she has taken it back meanwhile. */
+  sendingFile(changeId: string): boolean {
+    return this.write(() => {
+      if (!this.waiting().some((r) => r.change.id === changeId)) return false;
+      this.db.run("UPDATE outbox SET sent = 1 WHERE id = ?", changeId);
+      return true;
+    });
+  }
+
+  /**
+   * The server has done it. `draft`: her draft after it, so that a submission made before the next sync names the right
+   * one. `fileId`: the server's, which for the same bytes added twice is the first one's.
+   */
+  fileDone(changeId: string, draft: { attempt: number; revision: number } | null, fileId?: string): void {
+    this.write(() => {
+      const row = this.waiting().find((r) => r.change.id === changeId);
+      if (!row || !isFile(row.change)) return;
+      const c = row.change;
+      const p = { enrolment: c.enrolmentId, activity: c.activityId };
+      const id = fileId ?? c.fileId;
+      this.drop(row);
+      if (id !== c.fileId) {
+        for (const r of this.waiting()) {
+          const other = r.change;
+          if (other.kind === "fileRemove" && other.fileId === c.fileId) this.drop(r);
+          if (other.kind === "submit" && !r.sent && at(other, p)) this.update(r, { ...other, files: [...new Set((other.files ?? []).map((f) => (f === c.fileId ? id : f)))] });
+        }
+      }
+      const record = this.activity(p);
+      const work = record?.work;
+      // Only forward: an answer that comes late must not put an older draft over what a sync brought.
+      if (!work || !draft?.revision || draft.attempt < work.attempt || (draft.attempt === work.attempt && draft.revision <= work.revision)) return;
+      const had = draft.attempt === work.attempt ? work.files : [];
+      const files =
+        c.kind === "fileRemove" ? had.filter((f) => f.id !== id) : had.some((f) => f.id === id) ? had : [...had, { id, name: c.name, type: c.type, size: c.size }];
+      const state = record.state === "not_started" || record.state === "changes_requested" ? "in_progress" : record.state;
+      this.put("activity", key(p), { ...record, state, work: { ...work, attempt: draft.attempt, revision: draft.revision, status: "draft", files } });
+    });
+  }
+
+  /**
+   * The server did not do it: she keeps it and is told, and a submission that listed it does not go without it. True:
+   * it was a file she has since taken off, so nothing is left to tell and its bytes can go.
+   */
+  fileRefused(changeId: string, error: string): boolean {
+    return this.write(() => {
+      const row = this.waiting().find((r) => r.change.id === changeId);
+      if (!row || !isFile(row.change)) return false;
+      const c = row.change;
+      const takenOff = this.waiting().filter((r) => c.kind === "file" && r.change.kind === "fileRemove" && r.change.fileId === c.fileId);
+      if (takenOff.length) {
+        [row, ...takenOff].forEach((r) => this.drop(r));
+        return true;
+      }
+      this.refuse(row, error);
+      const p = { enrolment: c.enrolmentId, activity: c.activityId };
+      const submit = this.last("submit", p);
+      if (submit && !submit.sent) this.giveUp(submit, "depends_failed");
+      this.unask(p);
+      return false;
     });
   }
 
@@ -365,11 +506,19 @@ export class Store {
     });
   }
 
-  /** What is waiting and is not held back, nor rests on one that is. */
-  free(held: ReadonlySet<string>): Queued[] {
+  /**
+   * What may go into a message now: not a file (those go by their own road), nothing held back, nothing that rests on
+   * one that is. A submission and its change of nothing wait until the files of their activity are there.
+   */
+  free(held: ReadonlySet<string>): (Queued & { change: Change })[] {
     const stopped = new Set(held);
-    return this.waiting().filter(({ change: c }) => {
-      if (!stopped.has(c.id) && !(c.dependsOn && stopped.has(c.dependsOn))) return true;
+    const rows = this.waiting();
+    const files = new Set(rows.flatMap((r) => (isFile(r.change) ? [`${r.change.enrolmentId}/${r.change.activityId}`] : [])));
+    return rows.filter((row): row is Queued & { change: Change } => {
+      const c = row.change;
+      if (isFile(c)) return false;
+      const behind = !row.sent && (c.kind === "submit" || isMarker(c)) && "activityId" in c && files.has(`${c.enrolmentId}/${c.activityId}`);
+      if (!behind && !stopped.has(c.id) && !(c.dependsOn && stopped.has(c.dependsOn))) return true;
       stopped.add(c.id);
       return false;
     });
@@ -382,6 +531,7 @@ export class Store {
         if (result === "wait" || error === "too_old") continue;
         const row = this.waiting().find((x) => x.change.id === id);
         if (!row) continue;
+        if (result === "conflict") this.noteLost(row.change);
         if (result === "refused") this.giveUp(row, error ?? "refused");
         else this.drop(row);
       }
@@ -405,7 +555,7 @@ export class Store {
   }
 
   private giveUp(row: Queued, error: string): void {
-    if (KEPT.has(row.change.kind)) this.refuse(row, error);
+    if (KEPT.has(row.change.kind) && !isMarker(row.change)) this.refuse(row, error);
     else this.drop(row);
     for (const next of this.waiting()) {
       if (next.change.dependsOn !== row.change.id) continue;

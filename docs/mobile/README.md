@@ -22,6 +22,12 @@ Tests are in `tests/behaviour/`:
   the repository), and is skipped where there is none.
 - `app-engine.test.ts`: the app's real engine against the real routes over a bad
   network. Needs a test database. `SYNC_ROUNDS` sets how many rounds.
+- `app-files.test.ts`, `app-evidence.test.ts`: photos and PDFs, the routes and
+  then the phone against them, unsent work, and a random run of two phones and
+  the website. Need a test database. `EVIDENCE_ROUNDS` sets how many rounds
+  (300 by default).
+- `app-conflicts.test.ts`: the conflict cases, two phones against the real
+  routes. Needs a test database.
 - `app-offline-copy.test.ts`: the worker's MP4 and its removal of unused ones,
   the download and play routes, and kept pictures. Needs a test database and
   ffmpeg.
@@ -76,7 +82,28 @@ with the first release and cannot be changed later.
   PDF is not handed to another app.
 - A video that may be kept is not played from the internet: it is downloaded
   first.
-- Photos and files of her work are added on the website.
+- It has no camera button. A photo or PDF is chosen with the phone's own file
+  picker, which offers the camera only where the system does.
+- A photo is not made smaller: one over 9 MB is not taken.
+
+## Photos and PDFs as evidence
+
+`POST /api/app/v1/files` takes one file with an id the phone chose, and
+`DELETE /api/app/v1/files/{id}` takes one off; the website's own rules apply
+(`lib/workbook/files.ts`). The same id twice stores one file.
+
+On the phone a file is added and removed without a network. Before a photo is
+kept, what its camera wrote beside the picture (place, time, make) is cut out;
+only which way up it is stays. It is kept in the account's private folder until
+the server has it, then deleted. A submission waits for the files it names. A
+file the server refuses is kept and shown.
+
+## Unsent work
+
+It stays on the phone through an expired session, a deactivated login and an
+offline period that has run out, and goes at the next successful contact.
+Sign-out offers to keep it, encrypted and locked to that account, or to delete
+it. A lost phone takes with it whatever it had not yet sent.
 
 ## What the phone keeps
 
@@ -122,6 +149,7 @@ phone.
 Everything that needs one: the app starting, the Keystore, encryption on disk,
 backup exclusion, background sync, airplane mode, an interrupted or resumed
 download, low storage, video playback and captions (from a file and from the
-internet), pictures shown from a kept file, TalkBack and touch target
+internet), pictures shown from a kept file, the file picker and reading what it
+returns, TalkBack and touch target
 sizes, cleartext HTTP to this computer, and iOS. The Android build has not
 finished yet: its Java and Kotlin parts have built, the native part has not.

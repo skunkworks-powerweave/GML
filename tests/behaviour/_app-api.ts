@@ -50,6 +50,8 @@ const ROUTES = {
   file: () => import("../../apps/web/src/app/api/app/v1/media/[id]/file/route.ts"),
   sync: () => import("../../apps/web/src/app/api/app/v1/sync/route.ts"),
   devices: () => import("../../apps/web/src/app/api/app/v1/devices/route.ts"),
+  files: () => import("../../apps/web/src/app/api/app/v1/files/route.ts"),
+  "files/[id]": () => import("../../apps/web/src/app/api/app/v1/files/[id]/route.ts"),
   "quizzes/none/start": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/start/route.ts"),
   "quizzes/none/submit": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/submit/route.ts"),
   "quizzes/none/result/none": () => import("../../apps/web/src/app/api/app/v1/quizzes/[slug]/result/[submissionId]/route.ts"),
@@ -125,6 +127,9 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["POST sync", (t, o) => phone.sync(t, { deviceId: randomUUID(), sentAt: new Date().toISOString(), cursor: null, changes: [] }, o)],
   ["POST devices", (t, o) => phone.device(t, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null }, o)],
   ["DELETE devices", (t, o) => phone.deviceGone(t, { deviceId: randomUUID() }, o)],
+  // Refusals only here; what they answer is in app-files.test.ts.
+  ["POST files", (t, o) => send("files", "POST", { token: t, ...o })],
+  ["DELETE files/{id}", (t, o) => send("files/[id]", "DELETE", { token: t, id: randomUUID(), ...o })],
   ["DELETE session", (t, o) => phone.signOut(t, o)],
   // Refusals only here; what they answer is in app-api-quizzes.test.ts.
   ["POST quizzes/{slug}/start", (t, o) => send("quizzes/none/start", "POST", { token: t, ...o })],
