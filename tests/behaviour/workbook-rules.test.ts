@@ -20,6 +20,7 @@ import {
   EXAMPLE_VIDEO_ID,
   EXAMPLE_READING_ID,
   type Activity,
+  type Block,
   type Problem,
 } from "../../packages/shared/src/workbook/index.ts";
 
@@ -738,6 +739,47 @@ test("labelText joins the way in words, in a language only when every part of it
   assert.deepEqual(W.labelText([{ en: "Why?" }]), { en: "Why?" });
   const slot = W.fieldsOf(ok(one([{ ...slots("ways", 1), label: { en: "List", hi: "सूची" }, columns: [{ id: "way", label: { en: "Way", hi: "तरीक़ा" } }] }])))[0]!;
   assert.equal(W.labelText(slot.labels).hi, "सूची – 1 – तरीक़ा");
+});
+
+test("a table on a screen: the named rows all; of the numbered ones those up to the last used one and one empty one", () => {
+  const [plan, ways] = ok(one([table("plan"), slots("ways", 4)])).parts[0]!.blocks as Extract<Block, { type: "rows" }>[];
+  const named = W.tableRows(plan!, {}, true, 1);
+  assert.deepEqual(named.rows.map((r) => [r.id, r.name?.en, r.number, r.cells.map((c) => c.key)]), [
+    ["goals", "Row goals", undefined, ["plan.goals.who", "plan.goals.when"]],
+    ["roles", "Row roles", undefined, ["plan.roles.who", "plan.roles.when"]],
+  ]);
+  assert.equal(named.more, null);
+  const numbered = (answers: unknown, answering = true, opened = 1, kept?: (key: string) => boolean) => {
+    const t = W.tableRows(ways!, answers, answering, opened, kept);
+    return [t.rows.map((r) => r.number), t.more];
+  };
+  assert.deepEqual(numbered({}), [[1], 2]);
+  assert.deepEqual(numbered({}, true, 2), [[1, 2], 3], "Add a row");
+  assert.deepEqual(numbered({ "ways.r2.way": "x" }), [[1, 2, 3], 4], "a row with something in it, those before it, and one more");
+  assert.deepEqual(numbered({ "ways.r4.way": "x" }), [[1, 2, 3, 4], null], "never more than the table has");
+  assert.deepEqual(numbered({ "ways.r2.way": "  \n " }), [[1], 2], "blank text is not use");
+  assert.deepEqual(numbered({}, true, 1, (key) => key === "ways.r2.way"), [[1, 2, 3], 4], "a cell with a saved or conflicting text beside it is use");
+  assert.deepEqual(numbered({}, false), [[1], null], "to read: no empty row is offered");
+  assert.deepEqual(numbered({ "ways.r2.way": "x" }, false, 4), [[1, 2], null]);
+  for (const answers of [null, [], "ways.r3.way", JSON.parse('{"__proto__":{"ways.r3.way":"x"}}')]) assert.deepEqual(numbered(answers), [[1], 2]);
+});
+
+test("the check page's cards: a table of one column once with its rows; anything else one card for each answer", () => {
+  const single = { id: "steps", type: "rows", label: T("Numbered"), columns: [{ id: "way", label: T("Way") }], rows: [{ id: "home", label: T("At home") }, { id: "work", label: T("At work") }] };
+  const blocks = ok(one([single, slots("ways", 3), table("plan"), longText("why")])).parts[0]!.blocks;
+  const seen = (answers: unknown) => W.checkCards(blocks, answers).map((c) => [c.key, c.block.id, c.title.en, c.lines.map((l) => [l.key, l.name?.en, l.number])]);
+  assert.deepEqual(seen({ "steps.work.way": "x", "ways.r1.way": "y", "ways.r3.way": "z", "plan.goals.who": "p", why: "w" }), [
+    ["steps", "steps", "Numbered", [["steps.work.way", "At work", undefined]]],
+    ["ways", "ways", "List ways", [["ways.r1.way", undefined, 1], ["ways.r3.way", undefined, 3]]],
+    ["plan.goals.who", "plan", "Table plan – Row goals – Column who", [["plan.goals.who", undefined, undefined]]],
+    ["why", "why", "Question why", [["why", undefined, undefined]]],
+  ]);
+  assert.deepEqual(seen({}), [
+    ["steps", "steps", "Numbered", [["steps", undefined, undefined]]],
+    ["ways", "ways", "List ways", [["ways", undefined, undefined]]],
+    ["plan", "plan", "Table plan", [["plan", undefined, undefined]]],
+    ["why", "why", "Question why", [["why", undefined, undefined]]],
+  ]);
 });
 
 test("cells: a key that is not of the activity is refused by name, whatever it looks like", () => {

@@ -2,7 +2,7 @@
 // limits and what counts as an answer are the shared rules (packages/shared);
 // here is only what the screen has to decide with them.
 
-import { fieldsOf, labelText, answerLines, type Activity, type Block, type Field, type Text } from "@gml/shared/workbook";
+import { fieldsOf, type Activity, type Block, type Text } from "@gml/shared/workbook";
 import type { Copy, Resume } from "./store";
 
 /** Every kind of block the app draws. A new one does not compile until it is here and on the screen. */
@@ -43,46 +43,6 @@ export function forPhone(definition: Activity): { definition: Activity; unknown:
     }),
   }));
   return { definition: { ...definition, parts }, unknown };
-}
-
-type Table = Extract<Block, { type: "rows" }>;
-/** `name` of a named row, `number` of a numbered one. */
-export type TableRow = { id: string; number?: number; name?: Text; cells: Field[] };
-
-const rowOf = (key: string) => key.split(".")[1]!;
-
-/**
- * The rows of a table on her screen, by the website's rule: the named ones, or of
- * the numbered ones those up to the last used one and one empty one. `opened`:
- * how many "Add a row" has shown. `more`: what it would show next, or null.
- */
-export function tableRows(block: Table, fields: readonly Field[], used: (key: string) => boolean, answering: boolean, opened: number): { rows: TableRow[]; more: number | null } {
-  const cells = new Map<string, Field[]>();
-  for (const f of fields) cells.set(rowOf(f.key), [...(cells.get(rowOf(f.key)) ?? []), f]);
-  const all = [...cells].map(([id, of], i): TableRow => (block.slots ? { id, number: i + 1, cells: of } : { id, name: of[0]!.labels[1]!, cells: of }));
-  if (!block.slots) return { rows: all, more: null };
-  const last = all.reduce((at, row, i) => (row.cells.some((f) => used(f.key)) ? i + 1 : at), 0);
-  const count = answering ? Math.min(all.length, Math.max(last + 1, opened)) : Math.max(last, 1);
-  return { rows: all.slice(0, count), more: answering && count < all.length ? count + 1 : null };
-}
-
-export type CheckCard = { key: string; title: Text; lines: { key: string; name?: Text; number?: number }[] };
-
-/** The cards of the check page: one for each answer; a table of one column is one card, its title once and then its rows. */
-export function checkCards(blocks: readonly Block[], answers: unknown): CheckCard[] {
-  const cards: CheckCard[] = [];
-  for (const line of answerLines(blocks, answers)) {
-    const b = line.block;
-    if (b.type !== "rows" || b.columns.length > 1) {
-      cards.push({ key: line.key, title: labelText(line.labels), lines: [{ key: line.key }] });
-      continue;
-    }
-    const row = line.key === b.id ? {} : b.slots ? { number: Number(rowOf(line.key).slice(1)) } : { name: line.labels[1] };
-    const card = cards.find((c) => c.key === b.id);
-    if (card) card.lines.push({ key: line.key, ...row });
-    else cards.push({ key: b.id, title: b.label, lines: [{ key: line.key, ...row }] });
-  }
-  return cards;
 }
 
 /** The block a saved copy belongs beside; undefined when the activity no longer has it. */

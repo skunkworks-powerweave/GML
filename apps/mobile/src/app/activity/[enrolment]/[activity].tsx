@@ -5,9 +5,9 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { checkAnswers, fieldsOf, isQuestion, labelText, partsProgress, visibleParts, type AnswerProblem } from "@gml/shared/workbook";
+import { checkAnswers, checkCards, fieldsOf, isQuestion, labelText, partsProgress, visibleParts, type AnswerProblem } from "@gml/shared/workbook";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
-import { blockOfCopy, checkCards, forPhone } from "../../../core/blocks";
+import { blockOfCopy, forPhone } from "../../../core/blocks";
 import { CHECK, changeFirst, isOf, may, start, statusOf, stepOf, when } from "../../../core/words";
 import { BlockView, Copies, type Kit } from "../../../ui/Block";
 import { Banner, Button, Card, confirm, H, P, Row, Screen } from "../../../ui/kit";

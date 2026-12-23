@@ -118,6 +118,50 @@ export function answerLines(blocks: readonly Block[], answers: unknown): { key: 
   });
 }
 
+// ---- a table on a screen, and the check page -----------------------------------
+
+type Table = Extract<Block, { type: "rows" }>;
+/** A row of a table: `name` of a named one, `number` of a numbered one. */
+export type TableRow = { id: string; number?: number; name?: Text; cells: Field[] };
+
+const rowOf = (key: string) => key.split(".")[1]!;
+
+/**
+ * The rows of a table on her screen, website and phone alike: the named ones, or of the numbered ones those up to
+ * the last used one and one empty one (to read: the used ones, at least one). `kept`: a cell that shows something
+ * beside its answer (a conflict, a saved copy) is used too. `opened`: how many "Add a row" has shown. `more`:
+ * what it would show next, or null.
+ */
+export function tableRows(block: Table, answers: unknown, answering: boolean, opened: number, kept: (key: string) => boolean = () => false): { rows: TableRow[]; more: number | null } {
+  const cells = new Map<string, Field[]>();
+  for (const f of fieldsIn("", block)) cells.set(rowOf(f.key), [...(cells.get(rowOf(f.key)) ?? []), f]);
+  const all = [...cells].map(([id, of], i): TableRow => (block.slots ? { id, number: i + 1, cells: of } : { id, name: of[0]!.labels[1]!, cells: of }));
+  if (!block.slots) return { rows: all, more: null };
+  const used = (key: string) => kept(key) || (isPlain(answers) && has(answers, key) && filled(answers[key]));
+  const last = all.reduce((at, row, i) => (row.cells.some((f) => used(f.key)) ? i + 1 : at), 0);
+  const count = answering ? Math.min(all.length, Math.max(last + 1, opened)) : Math.max(last, 1);
+  return { rows: all.slice(0, count), more: answering && count < all.length ? count + 1 : null };
+}
+
+export type CheckCard = { key: string; block: Question; title: Text; lines: { key: string; name?: Text; number?: number }[] };
+
+/** The cards of the check page: one for each answer; a table of one column is one card, its title once and then its rows. */
+export function checkCards(blocks: readonly Block[], answers: unknown): CheckCard[] {
+  const cards: CheckCard[] = [];
+  for (const { key, block, labels } of answerLines(blocks, answers)) {
+    if (block.type !== "rows" || block.columns.length > 1) {
+      cards.push({ key, block, title: labelText(labels), lines: [{ key }] });
+      continue;
+    }
+    // A table with nothing in it is listed once, by itself.
+    const row = key === block.id ? {} : block.slots ? { number: Number(rowOf(key).slice(1)) } : { name: labels[1] };
+    const card = cards.find((c) => c.key === block.id);
+    if (card) card.lines.push({ key, ...row });
+    else cards.push({ key: block.id, block, title: block.label, lines: [{ key, ...row }] });
+  }
+  return cards;
+}
+
 // ---- visibility ----------------------------------------------------------------
 
 function selected(answers: unknown, id: string): string[] {

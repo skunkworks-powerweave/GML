@@ -5,8 +5,8 @@
 import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, Text as Glyph, View } from "react-native";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
-import { fieldsOf, MAX_ANSWER_CHARS, type Activity, type Block, type Text } from "@gml/shared/workbook";
-import { blockOfCopy, pickOf, siteOf, tableRows, verdict } from "../core/blocks";
+import { fieldsOf, MAX_ANSWER_CHARS, tableRows, type Activity, type Block, type Text } from "@gml/shared/workbook";
+import { blockOfCopy, pickOf, siteOf, verdict } from "../core/blocks";
 import type { Copy, Place, Value } from "../core/store";
 import type { Open } from "../native/app";
 import { Button, Card, colors, Field, H, P, Row, Tick } from "./kit";
@@ -64,12 +64,11 @@ function tools(kit: Kit) {
 
 /** A table: each row a card. With one column the table's title once, then the row names. */
 function Rows({ kit, block: b, copies }: { kit: Kit; block: Of<"rows">; copies: Copy[] }) {
-  const { place, definition, answers, answering } = kit;
+  const { place, answers, answering } = kit;
   const { t, store, say } = tools(kit);
   const [opened, setOpened] = useState(1);
-  const fields = fieldsOf(definition).filter((f) => f.block === b.id);
   const held = new Set(copies.flatMap((c) => Object.keys(c.payload)));
-  const table = tableRows(b, fields, (key) => answers[key] !== undefined || held.has(key), answering, opened);
+  const table = tableRows(b, answers, answering, opened, (key) => held.has(key));
   const one = b.columns.length === 1;
   return (
     <View style={{ gap: 8 }}>
@@ -86,7 +85,7 @@ function Rows({ kit, block: b, copies }: { kit: Kit; block: Of<"rows">; copies: 
               const label = one ? name : say(f.labels[2]!);
               const value = (answers[f.key] ?? "") as string;
               return answering ? (
-                <Field key={f.key} label={label} spoken={one ? undefined : `${name}, ${label}`} value={value} onChangeText={(next) => store.type(place, f.key, next)} multiline maxLength={f.max} />
+                <Field key={f.key} label={label} spoken={one ? undefined : `${name}, ${label}`} value={value} onChangeText={(next) => (setOpened(table.rows.length), store.type(place, f.key, next))} multiline maxLength={f.max} />
               ) : (
                 <View key={f.key}>
                   <P soft>{label}</P>

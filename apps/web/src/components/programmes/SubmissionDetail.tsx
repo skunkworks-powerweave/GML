@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { answerLines, labelText, visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
+import { checkCards, visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
 import { contentText, TYPED } from "@/components/workbook/content";
 import type { SubmissionForReview } from "@/lib/programmes/submission";
 
@@ -27,30 +27,34 @@ async function Withheld() {
 
 async function SubmittedAnswers({ version, answers }: { version: Activity; answers: Answers }) {
   const t = await getTranslations("workbookAdmin");
+  const words = await getTranslations("workbook.client");
   const { say } = contentText(await getLocale(), version.reviewed);
   return (
     <>
       <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("answers.version")}</p>
       <dl data-answers style={{ margin: 0, display: "grid", gap: 10, fontSize: 13, overflowWrap: "anywhere" }}>
-        {answerLines(visibleBlocks(version, answers), answers).map(({ key, block: b, labels }) => {
-          const v = Object.hasOwn(answers, key) ? answers[key] : undefined;
-          return (
-            <div key={key}>
-              <dt style={{ fontWeight: 600 }}>{say(labelText(labels))}</dt>
-              {Array.isArray(v) && v.length && b.type === "choice" ? (
-                v.map((id) => (
+        {checkCards(visibleBlocks(version, answers), answers).map(({ key: card, block: b, title, lines }) => (
+          <div key={card}>
+            <dt style={{ fontWeight: 600 }}>{say(title)}</dt>
+            {lines.map(({ key, name, number }) => {
+              const v = Object.hasOwn(answers, key) ? answers[key] : undefined;
+              if (Array.isArray(v) && v.length && b.type === "choice")
+                return v.map((id) => (
                   <dd key={id} style={{ margin: 0 }}>
                     {say(b.options.find((o) => o.id === id)?.label ?? { en: id })}
                   </dd>
-                ))
-              ) : typeof v === "string" && v ? (
-                <dd style={TYPED}>{v}</dd>
-              ) : (
-                <dd style={{ margin: 0, color: "var(--ink-3)" }}>{t("answers.none")}</dd>
-              )}
-            </div>
-          );
-        })}
+                ));
+              const row = name ? say(name) : number !== undefined ? words("rowNumber", { number }) : null;
+              const written = typeof v === "string" && v !== "";
+              return (
+                <dd key={key} style={written ? TYPED : { margin: 0, color: "var(--ink-3)" }}>
+                  {row ? <span style={{ display: "block", color: "var(--ink-3)" }}>{row}</span> : null}
+                  {written ? v : t("answers.none")}
+                </dd>
+              );
+            })}
+          </div>
+        ))}
       </dl>
     </>
   );

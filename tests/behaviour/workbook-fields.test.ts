@@ -196,6 +196,10 @@ test("sending: too few rows is refused by the table's name; hidden cells are kep
     const seen = decodeEntities(h.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
     for (const wanted of ["In a line", "Invented line", "Your plan – Goals – Who", "Invented who", "Your plan – Goals – When", "Your plan – Roles – Who", "Invented other"]) assert.ok(seen.includes(wanted), wanted);
     for (const no of ["More ways", "Invented way", "Feedback", "Invented practice"]) assert.ok(!seen.includes(no), no);
+    // A table of one column: its title once, then each filled row.
+    const listed = { ...review, answers: { ...review.answers!, pick: ["yes"], "extra.r1.way": "Invented first", "extra.r3.way": "Invented third" } };
+    const one = await render(withAppRouter(React.createElement(SubmissionDetail as never, { submission: listed })));
+    assert.match(decodeEntities(one.replace(/<!-- -->/g, "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " "), /More ways Row 1 Invented first Row 3 Invented third/);
 
     await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = now() WHERE participant_id = $1`, [her.participant]);
     const withheld = (await submissionForReview(db as never, id))!;
@@ -472,6 +476,6 @@ test("the player and its check view take every new block; a table's filled cells
   };
   assert.match(await screen("start"), /Pick one/);
   const seen = await screen("check");
-  for (const wanted of ["Your plan – Roles – When", "Invented when", "More ways – 2 – Way", "Invented way", "In a line"]) assert.ok(seen.includes(wanted), wanted);
+  for (const wanted of ["Your plan – Roles – When", "Invented when", "More ways Row 2 Invented way", "In a line"]) assert.ok(seen.includes(wanted), wanted);
   assert.ok(!seen.includes("Your plan – Goals – Who"), "an empty cell has no line of its own");
 });

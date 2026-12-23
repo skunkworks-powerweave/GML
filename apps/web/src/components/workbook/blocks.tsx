@@ -5,7 +5,7 @@
 
 import type { ChangeEvent, ReactNode } from "react";
 import type { useTranslations } from "next-intl";
-import type { Block, Field, Text } from "@gml/shared/workbook";
+import { tableRows, type Block, type Text } from "@gml/shared/workbook";
 import { PdfViewer } from "@/components/pdf/PdfViewer";
 import type { Upload } from "@/lib/workbook/files";
 import { TAP, TYPED, type contentText } from "./content";
@@ -248,8 +248,6 @@ export function uploadBlock(kit: Kit, b: Of<"upload">, uploads?: Uploads) {
   );
 }
 
-const filled = (v: unknown) => typeof v === "string" && v.trim() !== "";
-
 /**
  * A table: a real one from 720 pixels, one card for each row below that, the same inputs (.wb-table, globals.css).
  * Numbered rows show the used ones and one empty one; `opened` keeps a row from going while she is on the page.
@@ -257,17 +255,9 @@ const filled = (v: unknown) => typeof v === "string" && v.trim() !== "";
 export function rowsBlock(
   { t, say, plain, saver }: Kit,
   b: Of<"rows">,
-  fields: Field[],
   { answering, opened, grow }: { answering: boolean; opened: number; grow: (count: number) => void },
 ) {
-  const rows = new Map<string, Field[]>();
-  for (const f of fields) {
-    const row = f.key.split(".")[1]!;
-    rows.set(row, [...(rows.get(row) ?? []), f]);
-  }
-  const all = [...rows.values()];
-  const used = all.reduce((last, cells, i) => (cells.some((f) => filled(saver.values[f.key]) || saver.conflicts.has(f.key)) ? i + 1 : last), 0);
-  const count = !b.slots ? all.length : answering ? Math.min(b.slots, Math.max(used + 1, opened)) : Math.max(used, 1);
+  const { rows, more } = tableRows(b, saver.values, answering, opened, (key) => saver.conflicts.has(key));
   return (
     <div key={b.id} id={`wb-${b.id}`} tabIndex={-1} style={STACK}>
       {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
@@ -288,12 +278,12 @@ export function rowsBlock(
           </tr>
         </thead>
         <tbody>
-          {all.slice(0, count).map((cells, i) => {
-            const name = b.slots ? t("rowNumber", { number: i + 1 }) : say(cells[0]!.labels[1]!);
+          {rows.map((row) => {
+            const name = row.name ? say(row.name) : t("rowNumber", { number: row.number! });
             return (
-              <tr key={cells[0]!.key}>
+              <tr key={row.id}>
                 <th scope="row">{name}</th>
-                {cells.map((f) => {
+                {row.cells.map((f) => {
                   const column = say(f.labels[2]!);
                   const value = (saver.values[f.key] ?? "") as string;
                   const long = saver.tooLong(f.key);
@@ -311,7 +301,7 @@ export function rowsBlock(
                             rows={2}
                             value={value}
                             onChange={(e) => {
-                              grow(count);
+                              grow(rows.length);
                               saver.change(f.key, e.target.value);
                             }}
                             aria-invalid={long || saver.problems.includes(f.key) || undefined}
@@ -342,13 +332,13 @@ export function rowsBlock(
           })}
         </tbody>
       </table>
-      {answering && b.slots && count < b.slots ? (
+      {more !== null ? (
         <button
           type="button"
           className="btn"
           style={{ ...BUTTON, justifySelf: "start" }}
           aria-label={`${t("addRow")}: ${plain(b.label)}`}
-          onClick={() => grow(count + 1)}
+          onClick={() => grow(more)}
         >
           {t("addRow")}
         </button>

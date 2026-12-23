@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { answerLines, checkAnswers, fieldsOf, isQuestion, labelText, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block } from "@gml/shared/workbook";
+import { checkAnswers, checkCards, fieldsOf, isQuestion, labelText, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block } from "@gml/shared/workbook";
 import { finishAction, removeUploadAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
 import { classBlock, diagramBlock, fileBlock, fileList, imageBlock, linkBlock, practiceBlock, rowsBlock, SUMMARY, uploadBlock, wordLists, type Kit, type Uploads } from "./blocks";
 import { MAX_FILE_BYTES, withoutLocation } from "./upload";
@@ -511,7 +511,7 @@ export function Player(props: PlayerProps) {
         );
       }
       case "rows":
-        return rowsBlock(kit, b, [...fields.values()].filter((f) => f.block === b.id), {
+        return rowsBlock(kit, b, {
           answering,
           opened: opened[b.id] ?? 1,
           grow: (count) => setOpened((o) => ({ ...o, [b.id]: Math.max(count, o[b.id] ?? 1) })),
@@ -558,34 +558,37 @@ export function Player(props: PlayerProps) {
     );
 
   const checkView = () => {
-    const lines = answerLines(shownBlocks, saver.values);
+    const cards = checkCards(shownBlocks, saver.values);
     const upload = shownBlocks.find((b) => b.type === "upload");
     const hidden = [...fields.values()].filter((f) => !shownBlocks.some((b) => b.id === f.block) && (saver.values[f.key]?.length ?? 0) > 0);
     return (
       <section data-check className="card" style={{ padding: 14, ...FIELD }}>
         {current ? <h3 style={{ margin: 0, fontSize: 16 }}>{t("checkTitle")}</h3> : null}
         <dl style={{ margin: 0, ...FIELD }}>
-          {lines.map(({ key, block: q, labels }) => {
-            const answer = words(key, saver.values[key]);
-            const label = labelText(labels);
-            return (
-              <div key={key}>
-                <dt style={{ fontWeight: 600 }}>{say(label)}</dt>
-                <dd style={{ ...TYPED, margin: 0 }}>
-                  {answer.trim() ? (
-                    answer
-                  ) : (
-                    <>
-                      {t("notAnswered")}{" "}
-                      <button type="button" className="btn" style={BUTTON} onClick={() => go(whereIs(q.id), q.id)}>
-                        {t("answerIt", { question: plain(label) })}
-                      </button>
-                    </>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
+          {cards.map((card) => (
+            <div key={card.key}>
+              <dt style={{ fontWeight: 600 }}>{say(card.title)}</dt>
+              {card.lines.map(({ key, name, number }) => {
+                const answer = words(key, saver.values[key]);
+                const row = name ? say(name) : number !== undefined ? t("rowNumber", { number }) : null;
+                return (
+                  <dd key={key} style={{ ...TYPED, margin: 0 }}>
+                    {row ? <span style={{ ...HINT, display: "block" }}>{row}</span> : null}
+                    {answer.trim() ? (
+                      answer
+                    ) : (
+                      <>
+                        {t("notAnswered")}{" "}
+                        <button type="button" className="btn" style={BUTTON} onClick={() => go(whereIs(card.block.id), card.block.id)}>
+                          {t("answerIt", { question: plain(card.title) })}
+                        </button>
+                      </>
+                    )}
+                  </dd>
+                );
+              })}
+            </div>
+          ))}
           {uploads && upload?.type === "upload" ? (
             <div>
               <dt style={{ fontWeight: 600 }}>{say(upload.label)}</dt>

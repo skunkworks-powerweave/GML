@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sqlite } from "./_mobile.ts";
 import { Api, type Net } from "../../apps/mobile/src/core/api.ts";
-import { blockOfCopy, checkCards, forPhone, pickOf, siteOf, tableRows, verdict } from "../../apps/mobile/src/core/blocks.ts";
+import { blockOfCopy, forPhone, pickOf, siteOf, verdict } from "../../apps/mobile/src/core/blocks.ts";
 import { migrate } from "../../apps/mobile/src/core/sql.ts";
 import { Store } from "../../apps/mobile/src/core/store.ts";
 import { may } from "../../apps/mobile/src/core/words.ts";
-import { answerLines, checkAnswers, fieldsOf, parseActivity, partsProgress, visibleParts, type Activity, type Block } from "../../packages/shared/src/workbook/index.ts";
+import { answerLines, checkAnswers, checkCards, fieldsOf, parseActivity, partsProgress, tableRows, visibleParts, type Activity, type Block } from "../../packages/shared/src/workbook/index.ts";
 import type { SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 
 const P = { enrolment: "e1", activity: "a1" };
@@ -51,7 +51,6 @@ const columns = [{ id: "what", label: text("What") }, { id: "why", label: text("
 const named = { id: "named", type: "rows", label: text("Invented table"), columns: [columns[0]!], rows: [{ id: "home", label: text("At home") }, { id: "work", label: text("At work") }] } as const;
 const slots = { id: "slots", type: "rows", label: text("Invented list"), columns, slots: 4, minRows: 2 } as const;
 const definition = (...blocks: unknown[]): Activity => ({ schema: 1, title: text("Invented"), purpose: text("Invented purpose"), parts: [{ id: "one", title: text("One"), blocks: blocks as Block[] }] });
-const fieldsOfBlock = (d: Activity, id: string) => fieldsOf(d).filter((f) => f.block === id);
 
 test("a kind of block the app does not know stops nothing: the rules see nothing in it, and it keeps its label", () => {
   const later = { id: "later", type: "hologram", label: text("Invented new thing") };
@@ -70,15 +69,14 @@ test("a kind of block the app does not know stops nothing: the rules see nothing
 
 test("a table: the named rows are all there; of the numbered ones the used ones and one empty one", () => {
   const d = definition(named, slots);
-  const none = () => false;
-  const all = tableRows(named as never, fieldsOfBlock(d, "named"), none, true, 1);
+  const all = tableRows(named as never, {}, true, 1);
   assert.deepEqual(all.rows.map((r) => [r.id, r.name?.en, r.number, r.cells.map((c) => c.key)]), [
     ["home", "At home", undefined, ["named.home.what"]],
     ["work", "At work", undefined, ["named.work.what"]],
   ]);
   assert.equal(all.more, null);
   const numbered = (used: string[], answering = true, opened = 1) => {
-    const t = tableRows(slots as never, fieldsOfBlock(d, "slots"), (key) => used.includes(key), answering, opened);
+    const t = tableRows(slots as never, Object.fromEntries(used.map((key) => [key, "Invented"])), answering, opened);
     return [t.rows.map((r) => r.number), t.more];
   };
   assert.deepEqual(numbered([]), [[1], 2]);
@@ -206,7 +204,7 @@ test("every workbook definition can be filled in and submitted on the phone, wit
       if (b.type === "rows" && answering) {
         // Only into rows the screen shows, adding one when more are asked for.
         for (let opened = 1; ; ) {
-          const t = tableRows(b, fieldsOfBlock(d, b.id), (key) => s.screen(P)[key] !== undefined, true, opened);
+          const t = tableRows(b, s.screen(P), true, opened);
           for (const row of t.rows) s.type(P, row.cells[0]!.key, "Invented");
           const filled = new Set(Object.keys(s.screen(P)).filter((k) => k.startsWith(`${b.id}.`)).map((k) => k.split(".")[1])).size;
           if (filled >= (b.minRows ?? 1) || t.more === null) break;
