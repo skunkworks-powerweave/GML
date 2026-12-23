@@ -14,7 +14,7 @@
 // out asks about them and removes them like any other unsent answer.
 
 import { MAX_ANSWER_CHARS, type Answer, type Answers } from "@gml/shared/workbook";
-import { retryDelayMs } from "@/components/forms/draft-resilience";
+import { COPIES_CLEARED, retryDelayMs } from "@/components/forms/draft-resilience";
 import type { SaveInput, SaveResult } from "@/lib/workbook/draft";
 import type { WorkbookError } from "@/lib/workbook/errors";
 import type { NoteInput, NoteResult } from "@/lib/workbook/notes";
@@ -111,6 +111,10 @@ export class Saver {
   private failures = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private gone = false;
+  /** Signed out: nothing more goes on the device. */
+  private wiped = false;
+  /** Signed out in another tab: nothing more is sent either. */
+  private over = false;
 
   constructor(
     private setup: SaverSetup,
@@ -171,7 +175,7 @@ export class Saver {
     return this.noteIds.get(block);
   }
   get stopped(): boolean {
-    return this.trouble !== null && STOPS.includes(this.trouble);
+    return this.over || (this.trouble !== null && STOPS.includes(this.trouble));
   }
   /** Her text that the server does not have. */
   unsent(): { block: string; value: Answer }[] {
@@ -407,7 +411,7 @@ export class Saver {
   }
 
   private keep(block: string) {
-    if (this.setup.locked?.includes(block)) return;
+    if (this.wiped || this.setup.locked?.includes(block)) return;
     try {
       if (!this.dirty(block) && !this.conflicts.has(block)) device()?.removeItem(this.key(block));
       else {
@@ -459,9 +463,25 @@ export class Saver {
     this.schedule();
     const now = () => void this.flush();
     const win = typeof window === "undefined" ? null : window;
+    const wipe = () => {
+      this.wiped = true;
+    };
+    const elsewhere = (e: StorageEvent) => {
+      if (e.key !== COPIES_CLEARED || !e.newValue) return;
+      this.wiped = this.over = true;
+      this.clearTimer();
+      this.trouble = "signed_out";
+      this.changed();
+      // Whoever comes back to this tab sees what their own sign-in shows, not her text.
+      win!.addEventListener("focus", () => win!.location.reload(), { once: true });
+    };
     win?.addEventListener("online", now);
     win?.addEventListener("pagehide", now);
+    win?.addEventListener(COPIES_CLEARED, wipe);
+    win?.addEventListener("storage", elsewhere);
     return () => {
+      win?.removeEventListener(COPIES_CLEARED, wipe);
+      win?.removeEventListener("storage", elsewhere);
       win?.removeEventListener("online", now);
       win?.removeEventListener("pagehide", now);
       this.gone = true;

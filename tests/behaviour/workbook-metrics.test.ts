@@ -286,17 +286,23 @@ async function summaryWorld(x: World, c: Client, picks: (string | string[])[], o
 }
 let named = 0;
 const of = (n: number, id: string) => Array<string>(n).fill(id);
+/** `n` who say alpha beside five who say beta: with only one choice in use nothing is shown. */
+const mixed = (n: number) => [...of(n, "alpha"), ...of(5, "beta")];
 const summaryOf = async (db: Db, s: { w: Workbook; cohort: string }) => (await metrics()).styleSummary(db, { cohortId: s.cohort, activityId: s.w.activity });
 const counts = (r: Awaited<ReturnType<typeof summaryOf>>) => Object.fromEntries(r.questions[0]!.options.map((o) => [o.id, o.count]));
 
-test("nothing appears under 5 answers", { skip }, () =>
+test("nothing appears under 5 answers, nor when everybody chose the same", { skip }, () =>
   inWorld("wbm-under", async (x, db, c) => {
     const s = await summaryWorld(x, c, of(4, "alpha"));
     const r = await summaryOf(db, s);
     assert.equal(r.status, "ok");
     assert.deepEqual(r.questions, []);
     await s.answer("alpha");
-    assert.deepEqual(counts(await summaryOf(db, s)), { alpha: 5, beta: 0, gamma: 0, delta: 0 });
+    assert.deepEqual(await summaryOf(db, s), { ...r, questions: [] }, "five times the same: the figure would be each one's answer");
+    for (let i = 0; i < 5; i++) await s.answer("beta");
+    assert.deepEqual(counts(await summaryOf(db, s)), { alpha: 5, beta: 5, gamma: 0, delta: 0 });
+    const several = await summaryWorld(x, c, [...Array<string[]>(5).fill(["alpha", "beta"]), "alpha"], { multiple: true });
+    assert.deepEqual((await summaryOf(db, several)).questions, [], "alpha was chosen by all six");
   }));
 
 test("a style named by 1 to 4 is hidden, the next smallest with it when it is the only one, and no total is given", { skip }, () =>
@@ -328,11 +334,11 @@ test("only after the due date; answers sent after it do not move the figure", { 
   inWorld("wbm-moment", async (x, db, c) => {
     const early = await summaryWorld(x, c, of(6, "alpha"), { dueOn: ist(0) });
     assert.deepEqual(await summaryOf(db, early), { status: "not_yet", dueOn: ist(0), questions: [] });
-    const s = await summaryWorld(x, c, of(6, "alpha"));
+    const s = await summaryWorld(x, c, mixed(6));
     const before = await summaryOf(db, s);
     for (let i = 0; i < 6; i++) await s.answer("gamma", daysFromNow(0));
     assert.deepEqual(await summaryOf(db, s), before);
-    assert.deepEqual(counts(before), { alpha: 6, beta: 0, gamma: 0, delta: 0 });
+    assert.deepEqual(counts(before), { alpha: 6, beta: 5, gamma: 0, delta: 0 });
     // An activity with no due date has no summary.
     const activity = await x.activity("submit");
     const version = await x.version(activity, { definition: styled() });
@@ -340,25 +346,64 @@ test("only after the due date; answers sent after it do not move the figure", { 
     assert.equal((await summaryOf(db, { w: { ...s.w, activity, version, ...release }, cohort: s.cohort })).status, "no_due_date");
   }));
 
-test("a withdrawal before the due date leaves that person out; one after it hides the summary", { skip }, () =>
+test("a withdrawal before the due date leaves that person out; one after it, or recorded after it, hides the summary", { skip }, () =>
   inWorld("wbm-withdrawn", async (x, db, c) => {
-    const s = await summaryWorld(x, c, of(7, "alpha"));
+    const s = await summaryWorld(x, c, mixed(7));
+    const [gone, finished] = [s.people[0]!.enrolment, s.people[1]!];
+    const left = (endedOn: string, recorded: string) => c.query(`UPDATE programme_enrolments SET ended_on = $2, status_changed_at = $3 WHERE id = $1`, [gone, endedOn, recorded]);
     await x.setStatus(s.people[0]!, "withdrawn");
-    await c.query(`UPDATE programme_enrolments SET ended_on = $2 WHERE id = $1`, [s.people[0]!.enrolment, ist(-3)]);
+    await left(ist(-3), daysFromNow(-3));
     assert.equal(counts(await summaryOf(db, s)).alpha, 6);
-    await c.query(`UPDATE programme_enrolments SET ended_on = current_date WHERE id = $1`, [s.people[0]!.enrolment]);
+    await left(ist(0), daysFromNow(-3));
     assert.equal((await summaryOf(db, s)).status, "withdrawal");
+    await left(ist(-3), daysFromNow(0));
+    assert.equal((await summaryOf(db, s)).status, "withdrawal", "recorded late: the summary was already there to see");
 
-    const t = await summaryWorld(x, c, of(7, "alpha"));
+    // Completing the programme after the date changes nothing.
+    await left(ist(-3), daysFromNow(-3));
+    await x.setStatus(finished, "completed");
+    await c.query(`UPDATE programme_enrolments SET status_changed_at = now() WHERE id = $1`, [finished.enrolment]);
+    assert.equal(counts(await summaryOf(db, s)).alpha, 6);
+    // Coming back after the date would add one answer to a summary already seen: both ways it is recorded.
+    const log = (type: string, id: string, action: string, metadata: unknown) => c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [action, type, id, x.admin, JSON.stringify(metadata)]);
+    await x.setStatus(s.people[0]!, "active");
+    assert.equal(counts(await summaryOf(db, s)).alpha, 7, "nothing on record says that she had left");
+    await log("programme-enrolments", gone, "admin.row.update", { op: "update", changes: { status: { from: "withdrawn", to: "active" } } });
+    assert.equal((await summaryOf(db, s)).status, "withdrawal");
+    const u = await summaryWorld(x, c, mixed(6));
+    const back = { userId: u.people[0]!.user, profile: "existing", enrolment: "reopened" };
+    await log("ascend_participant", u.people[0]!.participant, "ascend.membership_assigned", { ...back, cohortId: x.cohort });
+    assert.equal((await summaryOf(db, u)).status, "ok", "another cohort");
+    await log("ascend_participant", u.people[0]!.participant, "ascend.membership_assigned", { ...back, cohortId: u.cohort });
+    assert.equal((await summaryOf(db, u)).status, "withdrawal");
+
+    const t = await summaryWorld(x, c, mixed(7));
     assert.equal(counts(await summaryOf(db, t)).alpha, 7);
     await x.consent(t.people[0]!, "withdrawn");
     const hidden = await summaryOf(db, t);
     assert.deepEqual([hidden.status, hidden.questions], ["withdrawal", []]);
   }));
 
+test("consent: withdrawn by the due date leaves her out, given anew after it hides the summary; tidying up an old form does nothing", { skip }, () =>
+  inWorld("wbm-consent", async (x, db, c) => {
+    const s = await summaryWorld(x, c, mixed(7));
+    const her = s.people[0]!;
+    await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = $2, created_at = $3 WHERE participant_id = $1`, [her.participant, daysFromNow(-4), daysFromNow(-10)]);
+    assert.equal(counts(await summaryOf(db, s)).alpha, 6);
+    await x.consent(her, "received");
+    assert.equal((await summaryOf(db, s)).status, "withdrawal", "counting her again would tell her answer");
+
+    const t = await summaryWorld(x, c, mixed(7));
+    const old = await x.consent(t.people[0]!, "rejected");
+    await c.query(`UPDATE consent_documents SET status = 'erased', erased_at = now() WHERE id = $1`, [old]);
+    assert.equal((await summaryOf(db, t)).status, "withdrawal", "no record of why it was erased: read as a withdrawal");
+    await c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata) VALUES ('consent.erased', 'consent_document', $1, $2, '{"from":"rejected"}')`, [old, x.admin]);
+    assert.equal(counts(await summaryOf(db, t)).alpha, 7);
+  }));
+
 test("subtraction: a due date changed after it passed hides the summary for good, and it takes no other filter", { skip }, () =>
   inWorld("wbm-subtract", async (x, db, c) => {
-    const s = await summaryWorld(x, c, of(6, "alpha"));
+    const s = await summaryWorld(x, c, mixed(6));
     const log = (action: string, dueOn: string, at: string) =>
       c.query(`INSERT INTO audit_log (action, entity_type, entity_id, user_id, metadata, created_at) VALUES ($1, 'workbook_release', $2, $3, $4, $5)`, [action, s.w.release, x.admin, JSON.stringify({ dueOn }), at]);
     await log("workbook.released", ist(-2), daysFromNow(-20));

@@ -221,6 +221,72 @@ test("after a refresh the device copy comes back, and a change made elsewhere is
     stop2();
   }));
 
+/** A window that hears events, as far as the saver uses one. */
+async function withWindow(body: (w: EventTarget & { reloaded: number }) => Promise<void>) {
+  const g = globalThis as Record<string, unknown>;
+  const w = Object.assign(new EventTarget(), { reloaded: 0, localStorage: g.localStorage, location: { reload: () => void w.reloaded++ } });
+  g.window = w;
+  try {
+    await body(w);
+  } finally {
+    delete g.window;
+  }
+}
+
+test("signing out while a save is on its way: its answer puts nothing back on the device", () =>
+  withTimers(() =>
+    withWindow(async () => {
+      const { Saver } = await saverModule();
+      const { clearAllLocalCopies } = await import("../../apps/web/src/components/forms/draft-resilience.ts");
+      let arrive = () => {};
+      const slow = fake(() => new Promise((done) => (arrive = () => done(undefined))));
+      const saver = new Saver(setup(), slow.send, () => undefined);
+      const stop = saver.start();
+      saver.change("why", "sent");
+      await tick(2000);
+      saver.change("why", "sent and typed on");
+      assert.equal(kept.size, 1);
+      clearAllLocalCopies();
+      assert.equal(kept.size, 0);
+      arrive();
+      await tick(1);
+      saver.change("why", "typed after signing out");
+      assert.equal(slow.sent.length, 1);
+      assert.deepEqual([...kept.keys()], []);
+      stop();
+    }),
+  ));
+
+test("signed out in another tab: this one keeps and sends nothing more, and loads again when somebody comes back to it", () =>
+  withTimers(() =>
+    withWindow(async (w) => {
+      const { Saver } = await saverModule();
+      const { COPIES_CLEARED } = await import("../../apps/web/src/components/forms/draft-resilience.ts");
+      const s = fake();
+      const saver = new Saver(setup(), s.send, () => undefined);
+      const stop = saver.start();
+      saver.change("why", "not sent yet");
+      const stored = (key: string, newValue: string | null) => w.dispatchEvent(Object.assign(new Event("storage"), { key, newValue }));
+      // Another tab saved the same field: ordinary work goes on.
+      stored([...kept.keys()][0]!, null);
+      w.dispatchEvent(new Event("focus"));
+      assert.equal(w.reloaded, 0);
+      kept.clear();
+      stored(COPIES_CLEARED, "1");
+      stored(COPIES_CLEARED, null);
+      saver.change("why", "typed later");
+      await tick(60_000);
+      await saver.flush();
+      assert.equal(s.sent.length, 0);
+      assert.equal(kept.size, 0);
+      assert.equal(saver.trouble, "signed_out");
+      w.dispatchEvent(new Event("focus"));
+      w.dispatchEvent(new Event("focus"));
+      assert.equal(w.reloaded, 1);
+      stop();
+    }),
+  ));
+
 test("a read-only screen does not send device text, it lists it", () =>
   withTimers(async () => {
     const { Saver } = await saverModule();

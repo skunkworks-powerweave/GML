@@ -500,7 +500,7 @@ The participant pages of the interactive workbook (/programmes/learn and /progra
 | `workbook` | `page.start` | Start |
 | `workbook` | `page.revise` | Revise |
 | `workbook` | `page.stopped` | This activity was stopped. You can read it, but you cannot change your answers. |
-| `workbook` | `page.completed` | Your programme is complete. You can read this, but you cannot change it. |
+| `workbook` | `page.completed` | Your programme is complete. You can read this and change your notes, but not your answers. |
 | `workbook` | `page.own` | You are no longer in this programme. You can read what you wrote here. The rest of the activity is closed. |
 | `workbook` | `page.ownEmpty` | You did not write anything here. |
 | `workbook` | `page.submitted` | Submission received, {date}. Your answers are final. |
@@ -549,11 +549,11 @@ The participant pages of the interactive workbook (/programmes/learn and /progra
 | `workbook` | `client.conflict` | You changed this in two places |
 | `workbook` | `client.fix` | Not saved: please correct the text marked below |
 | `workbook` | `client.stopped` | Not saved |
-| `workbook` | `client.signedOut` | Your sign-in ended. Your text is kept on this device. |
-| `workbook` | `client.ifSignedOut` | Your text is kept on this device. If you were signed out: |
+| `workbook` | `client.signedOut` | Your sign-in ended. Keep this page open and sign in again; your text is saved after that. |
+| `workbook` | `client.ifSignedOut` | Your text is not saved yet. Keep this page open; it is sent again by itself. If you were signed out: |
 | `workbook` | `client.signIn` | Sign in again (opens a new tab) |
 | `workbook` | `client.closed` | This activity is closed to changes. What is on this screen may not be saved. Copy it to keep it. |
-| `workbook` | `client.alreadySubmitted` | You have already submitted this. Your newer text is kept under My notes. |
+| `workbook` | `client.alreadySubmitted` | You have already submitted this. If you wrote something newer, it is kept under My notes. |
 | `workbook` | `client.versionChanged` | The activity was changed. Your text stays on this screen. |
 | `workbook` | `client.reload` | Load the activity again |
 | `workbook` | `client.gone` | This activity can no longer be opened. Copy your text to keep it. |
@@ -584,11 +584,11 @@ The participant pages of the interactive workbook (/programmes/learn and /progra
 | `workbook` | `client.readers` | These people can read your submitted answers: GML programme administrators and GML super administrators. |
 | `workbook` | `client.readersReview` | These people can read your submitted answers: GML programme administrators and GML super administrators, and the trainers who review for your cohort. |
 | `workbook` | `client.readersShare` | The consent form you signed says GML may also share your work with the Department of School Education and the DIETs. Your private notes and unfinished answers are not included. |
-| `workbook` | `client.consent` | Your consent form is needed before you can submit. Your answers are saved. |
+| `workbook` | `client.consent` | Your consent form is needed before you can submit. |
 | `workbook` | `client.consentLink` | Go to the consent form |
 | `workbook` | `client.submit` | Submit |
 | `workbook` | `client.submitting` | Submitting |
-| `workbook` | `client.submitHelp` | After you submit, your answers are final. |
+| `workbook` | `client.submitHelp` | After you submit, you cannot change your answers. |
 | `workbook` | `client.problems` | Please check these first |
 | `workbook` | `client.problemRequired` | {question}: not answered |
 | `workbook` | `client.problemOther` | {question}: please check this answer |
@@ -805,7 +805,7 @@ The administrator pages of the interactive workbook (/admin/programmes/workbook)
 | `workbookAdmin` | `media.transcript` | Transcript |
 | `workbookAdmin` | `media.saveTranscript` | Save transcript |
 | `workbookAdmin` | `media.withdraw` | Stop using this |
-| `workbookAdmin` | `media.withdrawHelp` | It is hidden everywhere at once. This cannot be undone. |
+| `workbookAdmin` | `media.withdrawHelp` | It is hidden at once everywhere in the workbook. This cannot be undone. An RTT lesson that uses the same video still shows it. |
 | `workbookAdmin` | `media.withdrawnOn` | Withdrawn {date}. Reason: {reason} |
 | `workbookAdmin` | `progress.title` | Workbook progress |
 | `workbookAdmin` | `progress.back` | Back to Workbook |
@@ -844,7 +844,7 @@ The administrator pages of the interactive workbook (/admin/programmes/workbook)
 | `workbookAdmin` | `progress.view` | Open |
 | `workbookAdmin` | `progress.actions` | Exemption |
 | `workbookAdmin` | `progress.exempt` | Exempt |
-| `workbookAdmin` | `progress.exemptReason` | Reason |
+| `workbookAdmin` | `progress.exemptReason` | Reason (this person can read it) |
 | `workbookAdmin` | `progress.removeExempt` | Remove exemption |
 | `workbookAdmin` | `progress.export` | Download CSV |
 | `workbookAdmin` | `progress.exportNote` | The file has names. Each download is recorded. |
@@ -858,7 +858,7 @@ The administrator pages of the interactive workbook (/admin/programmes/workbook)
 | `workbookAdmin` | `state.not_started` | Not started |
 | `workbookAdmin` | `styles.title` | Self-described styles |
 | `workbookAdmin` | `styles.note` | What people said about themselves. |
-| `workbookAdmin` | `styles.rules` | The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people. No names and no download. |
+| `workbookAdmin` | `styles.rules` | The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people, or when everyone chose the same. No names and no download. |
 | `workbookAdmin` | `styles.pick` | Choose a cohort above to see this. |
 | `workbookAdmin` | `styles.activity` | Activity |
 | `workbookAdmin` | `styles.noneToPick` | This cohort has no activity with answers to submit. |
@@ -866,8 +866,8 @@ The administrator pages of the interactive workbook (/admin/programmes/workbook)
 | `workbookAdmin` | `styles.no_due_date` | No summary: the activity has no due date for this cohort. |
 | `workbookAdmin` | `styles.not_yet` | Shown after the due date, {date}. |
 | `workbookAdmin` | `styles.due_changed` | Hidden: the due date was changed after it had passed. |
-| `workbookAdmin` | `styles.withdrawal` | Hidden: somebody has withdrawn since the due date, or their consent no longer stands. |
-| `workbookAdmin` | `styles.nothing` | Nothing to show: fewer than 5 answers. |
+| `workbookAdmin` | `styles.withdrawal` | Hidden: somebody's enrolment or consent changed after the due date. |
+| `workbookAdmin` | `styles.nothing` | Nothing to show: fewer than 5 answers, or everyone chose the same. |
 | `workbookAdmin` | `styles.version` | Version {n} |
 | `workbookAdmin` | `styles.choice` | Choice |
 | `workbookAdmin` | `styles.people` | People |
@@ -983,3 +983,16 @@ Nine tours added in `apps/web/src/lib/tour/defs/` (not the locale files, so ther
 | `admin-workbook-activity` | `/admin/programmes/workbook/[activityId]` | 5 |
 | `admin-workbook-media` | `/admin/programmes/workbook/media` | 5 |
 | `admin-workbook-progress` | `/admin/programmes/workbook/progress` | 6 |
+
+## Strings changed after the privacy review (WP 2.6, 23 December 2026)
+
+Wording made exactly true: 11 values above rewritten in en, hi and bo, 4 keys added. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `client.submitHelpReview` | After you submit, you can change your answers only if a reviewer asks for changes. |
+| `workbook` | `client.videoRecorded` | GML keeps a record of when you play this video. |
+| `workbookAdmin` | `progress.noConsent` | Consent withdrawn |
+| `workbookAdmin` | `answers.withheld` | This person's consent no longer stands, so the answers are not shown. |

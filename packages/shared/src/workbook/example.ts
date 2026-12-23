@@ -22,7 +22,7 @@ export const EXAMPLE_ACTIVITY: Activity = {
       title: T("Start"),
       blocks: [
         { id: "start-intro", type: "text", body: T("This demo has four steps: watch or read, look at eight cards, write a private note, and answer three short questions.") },
-        { id: "start-time", type: "text", body: T("It takes about 25 minutes. You can stop and come back at any time.") },
+        { id: "start-time", type: "text", body: T("It takes about 25 minutes. Leave whenever you like; your place is kept.") },
       ],
     },
     {
@@ -60,7 +60,7 @@ export const EXAMPLE_ACTIVITY: Activity = {
           })),
         },
         { id: "seen-in-action", type: "note", label: T("Have you seen any of these styles in action?"), help: T("Describe the role, not a person.") },
-        { id: "traits-while-leading", type: "note", label: T("Do you notice any of these traits when you lead?"), help: T("Describe the role, not a person.") },
+        { id: "traits-while-leading", type: "note", label: T("Which of these demo features have you used yourself?"), help: T("Describe the role, not a person.") },
       ],
     },
     {

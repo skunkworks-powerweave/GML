@@ -675,8 +675,9 @@ test("exempt: with a reason, never oneself, not when done; it leaves the count a
     assert.deepEqual(await progressOf(c, her), [{ revision: 1, version: null, started: false, done: false, reason: "Invented reason", by: x.admin }]);
     assert.deepEqual(await k.exempt(db, admin, input(w, her, "Invented other reason")), { ok: true, changed: true });
 
-    assert.deepEqual(await k.removeExemption(db, admin, input(w, her, "Invented lifting")), { ok: true, changed: true });
-    assert.deepEqual(await k.removeExemption(db, admin, input(w, her, "Invented lifting")), { ok: true, changed: false });
+    const lifted = { enrolmentId: her.enrolment, activityId: w.activity };
+    assert.deepEqual(await k.removeExemption(db, admin, lifted), { ok: true, changed: true }, "no reason is asked, none is kept");
+    assert.deepEqual(await k.removeExemption(db, admin, lifted), { ok: true, changed: false });
     assert.deepEqual(await counts(), { done: 0, required: 3, exempt: 0 });
     assert.deepEqual(await progressOf(c, her), [{ revision: 3, version: null, started: false, done: false, reason: null, by: null }]);
     const id = (await c.query(`SELECT id FROM workbook_progress WHERE enrolment_id = $1`, [her.enrolment])).rows[0].id;

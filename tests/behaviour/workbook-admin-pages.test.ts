@@ -4,6 +4,7 @@
 
 import { stubSupabaseServer, request, resetRequest, render, withAppRouter, decodeEntities, openingTags, attr, elements } from "./_ui.js";
 import { signIn, outcome, closeAppDb, form, type TestUser } from "./_server-actions.js";
+import { withRowFault } from "./_fake_gotrue.js";
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -413,6 +414,7 @@ test("progress shows each person once per activity, filters by district, exempts
     const risky = await x.person("risky", { profile: place.at(place.zone1) });
     const sent = await x.person("sent", { profile: place.at(place.zone2) });
     await c.query(`UPDATE ascend_participants SET full_name = '=1+1 Invented' WHERE id = $1`, [risky.participant]);
+    await x.consent(sent);
     await x.start(sent, w);
     await x.submit(sent, await x.draft(sent, w));
 
@@ -445,10 +447,14 @@ test("progress shows each person once per activity, filters by district, exempts
     const audit = (await c.query(`SELECT metadata FROM audit_log WHERE action = 'workbook.progress_export' AND user_id = $1`, [x.admin])).rows;
     assert.equal(audit.length, 1);
     assert.deepEqual(audit[0].metadata, { rows: 2, filters: { cohort: x.cohort } });
+    // No file with names without its audit row.
+    const refused = await withRowFault(c, "audit_log", "INSERT", `NEW.action = 'workbook.progress_export' AND NEW.user_id = '${x.admin}'`, () => csv(admin(x), `?cohort=${x.cohort}`));
+    assert.equal(refused.status, 503);
+    assert.deepEqual(JSON.parse(refused.body), { error: "audit_unavailable" });
     assert.equal((await csv(admin(x), "?cohort=everyone")).status, 400);
     assert.equal((await csv(admin(x), "?Cohort=x")).status, 400);
 
-    assert.match(to(await act(admin(x), "removeExemptionAction", { enrolmentId: risky.enrolment, activityId: w.activity, reason: "Invented return" })), /notice=unexempted/);
+    assert.match(to(await act(admin(x), "removeExemptionAction", { enrolmentId: risky.enrolment, activityId: w.activity })), /notice=unexempted/);
   }));
 
 test("the style summary is the whole cohort's, whatever else is filtered, with small groups hidden", { skip }, () =>
@@ -511,6 +517,18 @@ test("a sent attempt shows each answer beside its question on both detail pages;
       assert.match(page, /Pick one No Say why Invented marker-sent sentence/);
       assert.doesNotMatch(page, /reworded later|No written answer/);
     }
+
+    const list = async () => html(await progressPage(admin(x), { cohort: x.cohort }));
+    assert.ok((await list()).includes(`/admin/programmes/submissions/${attempt}`));
+    await x.consent(her, "withdrawn");
+    for (const load of [adminAttempt, queuePage]) {
+      const page = html(await load());
+      assert.match(text(page), /consent no longer stands, so the answers are not shown/);
+      assert.doesNotMatch(page, /marker-sent|data-answers/);
+    }
+    const after = await list();
+    assert.ok(!after.includes(attempt), "the list says why instead of linking to it");
+    assert.match(text(after), /Pending review.*Consent withdrawn/);
   }));
 
 // ── the trainer's page ──────────────────────────────────────────────────────

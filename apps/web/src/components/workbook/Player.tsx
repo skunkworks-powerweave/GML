@@ -443,7 +443,7 @@ export function Player(props: PlayerProps) {
           </div>
         ) : null}
         <p style={{ margin: 0 }}>{t(policy === "approve" ? "readersReview" : "readers")}</p>
-        <p style={{ margin: 0 }}>{t("readersShare")}</p>
+        {props.consentMissing ? null : <p style={{ margin: 0 }}>{t("readersShare")}</p>}
         {props.consentMissing ? (
           <div style={{ ...FIELD, justifyItems: "start" }}>
             <p style={{ margin: 0 }}>{t("consent")}</p>
@@ -452,7 +452,7 @@ export function Player(props: PlayerProps) {
             </a>
           </div>
         ) : null}
-        <p style={HINT}>{t("submitHelp")}</p>
+        <p style={HINT}>{t(policy === "approve" ? "submitHelpReview" : "submitHelp")}</p>
         {problems.length ? problemBox(problems) : null}
         <button type="button" className="btn btn-primary" style={{ ...BUTTON, justifySelf: "start" }} disabled={busy} onClick={submit}>
           {busy ? t("submitting") : t("submit")}

@@ -196,7 +196,7 @@
     "transcript": "Transcript",
     "saveTranscript": "Save transcript",
     "withdraw": "Stop using this",
-    "withdrawHelp": "It is hidden everywhere at once. This cannot be undone.",
+    "withdrawHelp": "It is hidden at once everywhere in the workbook. This cannot be undone. An RTT lesson that uses the same video still shows it.",
     "withdrawnOn": "Withdrawn {date}. Reason: {reason}"
   },
   "progress": {
@@ -237,10 +237,11 @@
     "view": "Open",
     "actions": "Exemption",
     "exempt": "Exempt",
-    "exemptReason": "Reason",
+    "exemptReason": "Reason (this person can read it)",
     "removeExempt": "Remove exemption",
     "export": "Download CSV",
-    "exportNote": "The file has names. Each download is recorded."
+    "exportNote": "The file has names. Each download is recorded.",
+    "noConsent": "Consent withdrawn"
   },
   "state": {
     "exempt": "Exempt",
@@ -255,7 +256,7 @@
   "styles": {
     "title": "Self-described styles",
     "note": "What people said about themselves.",
-    "rules": "The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people. No names and no download.",
+    "rules": "The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people, or when everyone chose the same. No names and no download.",
     "pick": "Choose a cohort above to see this.",
     "activity": "Activity",
     "noneToPick": "This cohort has no activity with answers to submit.",
@@ -263,8 +264,8 @@
     "no_due_date": "No summary: the activity has no due date for this cohort.",
     "not_yet": "Shown after the due date, {date}.",
     "due_changed": "Hidden: the due date was changed after it had passed.",
-    "withdrawal": "Hidden: somebody has withdrawn since the due date, or their consent no longer stands.",
-    "nothing": "Nothing to show: fewer than 5 answers.",
+    "withdrawal": "Hidden: somebody's enrolment or consent changed after the due date.",
+    "nothing": "Nothing to show: fewer than 5 answers, or everyone chose the same.",
     "version": "Version {n}",
     "choice": "Choice",
     "people": "People",
@@ -280,7 +281,8 @@
   "answers": {
     "heading": "Answers",
     "none": "Not answered",
-    "version": "These are the questions of the version that was answered."
+    "version": "These are the questions of the version that was answered.",
+    "withheld": "This person's consent no longer stands, so the answers are not shown."
   },
   "participantNotice": {
     "added": "Added to your workbook: {title}",

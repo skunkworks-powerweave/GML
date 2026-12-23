@@ -362,6 +362,11 @@ test("the older readers hide a workbook task before its opening, then link to th
     assert.equal(await submissionForReview(db, id), null);
     assert.equal((await submissionForReview(db, ordinary.submissionId))?.status, "draft");
     await x.submit(her, id);
+    // Without a consent that stands, a reviewer is told so and sees no answer; the ordinary task is as before.
+    const hidden = await submissionForReview(db, id);
+    assert.deepEqual([hidden?.status, hidden?.withheld, hidden?.answers, hidden?.version, hidden?.evidence], ["submitted", true, null, null, []]);
+    assert.equal((await submissionForReview(db, ordinary.submissionId))?.withheld, false);
+    await x.consent(her);
     const sent = await submissionForReview(db, id);
     assert.deepEqual([sent?.status, sent?.answers, sent?.version?.title.en], ["submitted", answersOf("Invented draft text"), definition().title.en]);
     assert.deepEqual(blocks(sent!.version!), ["pick", "why"]);

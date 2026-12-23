@@ -85,8 +85,9 @@ export type ProgressRow = {
   /** Past its due date in India, for an active enrolment that has not handed in. */
   overdue: boolean;
   submittedOn: string | null;
-  /** The latest attempt handed in: its page shows the answers. */
+  /** The latest attempt handed in: its page shows the answers. Null too when her consent no longer stands (`noConsent`). */
   submissionId: string | null;
+  noConsent: boolean;
   exemptReason: string | null;
 };
 
@@ -102,7 +103,9 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
              r.required, r.done_policy, r.opens_at, r.due_on::text AS due_on, r.stopped_at, r.version_id,
              v.version_no, g.started_at, g.done_at, g.exempt_at, g.exempt_reason,
              s.id AS sent_id, s.status AS sent_status, s.submitted_at, s.decided_at,
-             EXISTS (SELECT 1 FROM assignment_submissions x WHERE x.assignment_id = r.assignment_id AND x.enrolment_id = e.id) AS has_attempt
+             EXISTS (SELECT 1 FROM assignment_submissions x WHERE x.assignment_id = r.assignment_id AND x.enrolment_id = e.id) AS has_attempt,
+             EXISTS (SELECT 1 FROM consent_documents k WHERE k.participant_id = p.id AND (k.programme_id = e.programme_id OR k.programme_id IS NULL)
+                        AND k.status IN ('received', 'verified') AND ${notWithdrawnSince("k")}) AS consents
         FROM programme_enrolments e
         JOIN ascend_participants p ON p.id = e.ascend_participant_id
         JOIN cohorts c ON c.id = e.cohort_id
@@ -170,7 +173,8 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
         approved: sentStatus === "approved",
         overdue: available && status === "active" && dueOn !== null && dueOn < today && (state === "not_started" || state === "started"),
         submittedOn: submittedAt ? toIstDate(submittedAt) : null,
-        submissionId: (r.sent_id as string | null) ?? null,
+        submissionId: r.consents ? ((r.sent_id as string | null) ?? null) : null,
+        noConsent: Boolean(r.sent_id) && !r.consents,
         exemptReason: (r.exempt_reason as string | null) ?? null,
       },
     ];
@@ -310,14 +314,22 @@ export async function styleSummary(db: Db, input: { cohortId: string; activityId
   if (await dueDateMoved(db, release.id as string)) return none("due_changed", dueOn);
   const end = istDayRange(dueOn)![1].toISOString();
 
+  // The withdrawal rule itself is consent-rule.ts's: asked of a form given at the end of the due date, and of one given at the beginning of time.
+  const withdrawnSince = (from: SQL) =>
+    sql`EXISTS (SELECT 1 FROM (SELECT e.ascend_participant_id AS participant_id, ${from} AS created_at) x WHERE NOT ${notWithdrawnSince("x")})`;
   // ASCEND consent of hers, or a general one.
   const consent = (alias: string) => sql`${sql.raw(alias)}.participant_id = e.ascend_participant_id AND (${sql.raw(alias)}.programme_id = ${ASCEND_PROGRAMME_ID} OR ${sql.raw(alias)}.programme_id IS NULL)`;
   const group = (
     await db.execute(sql`
-      SELECT e.status, e.ended_on::text AS ended_on, s.answers, s.activity_version_id AS version_id,
+      SELECT e.status, e.ended_on::text AS ended_on, coalesce(e.status_changed_at >= ${end}, false) AS changed_late, s.answers, s.activity_version_id AS version_id,
              EXISTS (SELECT 1 FROM consent_documents c WHERE ${consent("c")} AND c.status IN ('received', 'verified') AND ${notWithdrawnSince("c")}) AS live,
-             (SELECT max(coalesce(w.withdrawn_at, w.erased_at, w.updated_at)) FROM consent_documents w WHERE ${consent("w")} AND w.status IN ('withdrawn', 'erased')) AS withdrawn_at,
-             EXISTS (SELECT 1 FROM consent_documents n WHERE ${consent("n")} AND n.created_at >= ${end}) AS newer
+             ${withdrawnSince(sql`${end}::timestamptz`)} AS consent_ended_late, ${withdrawnSince(sql`'-infinity'::timestamptz`)} AS consent_ended,
+             EXISTS (SELECT 1 FROM consent_documents n WHERE ${consent("n")} AND n.created_at >= ${end}) AS newer,
+             EXISTS (SELECT 1 FROM audit_log a
+                      WHERE a.created_at >= ${end}
+                        AND ((a.entity_type = 'programme-enrolments' AND a.entity_id = e.id::text AND a.metadata->'changes'->'status'->>'from' = 'withdrawn')
+                          OR (a.entity_type = 'ascend_participant' AND a.entity_id = e.ascend_participant_id::text
+                              AND a.metadata->>'enrolment' = 'reopened' AND a.metadata->>'cohortId' = e.cohort_id::text))) AS back_late
         FROM programme_enrolments e
         JOIN LATERAL (SELECT answers, activity_version_id FROM assignment_submissions
                        WHERE assignment_id = ${release.assignment_id} AND enrolment_id = e.id AND status <> 'draft' AND submitted_at < ${end}
@@ -326,14 +338,14 @@ export async function styleSummary(db: Db, input: { cohortId: string; activityId
   ).rows as Raw[];
 
   // A withdrawal by the due date leaves the person out, and nothing was shown before it. A later one hides the whole
-  // summary: an updated figure would tell what that person had said.
+  // summary: an updated figure would tell what that person had said. So does a departure recorded only after the date,
+  // whatever day it names, and a return after it.
   const counted: { versionId: string; answers: Answers }[] = [];
   for (const r of group) {
-    const at = toDate(r.withdrawn_at);
     const left = r.status === "withdrawn";
-    if (at && (at >= new Date(end) || r.newer)) return none("withdrawal", dueOn);
-    if (left && !(r.ended_on && (r.ended_on as string) <= dueOn)) return none("withdrawal", dueOn);
-    if (!r.live && !at) return none("withdrawal", dueOn);
+    if (r.consent_ended_late || (r.consent_ended && r.newer) || r.back_late) return none("withdrawal", dueOn);
+    if (left && (r.changed_late || !(r.ended_on && (r.ended_on as string) <= dueOn))) return none("withdrawal", dueOn);
+    if (!r.live && !r.consent_ended) return none("withdrawal", dueOn);
     if (r.live && !left) counted.push({ versionId: r.version_id as string, answers: r.answers as Answers });
   }
 
@@ -349,7 +361,10 @@ export async function styleSummary(db: Db, input: { cohortId: string; activityId
       if (b.type !== "choice") return [];
       const chosen = list.map((x) => x.answers[b.id]).filter((v): v is string[] => Array.isArray(v) && v.length > 0);
       if (chosen.length < MIN_GROUP) return [];
-      const { shown, withheld } = suppressed(b.options.map((o) => chosen.filter((v) => v.includes(o.id)).length));
+      const named = b.options.map((o) => chosen.filter((v) => v.includes(o.id)).length);
+      // Chosen by everybody: the figure would be each person's own answer.
+      if (named.includes(chosen.length)) return [];
+      const { shown, withheld } = suppressed(named);
       return [{ versionNo: numbers.get(list[0]!.versionId)!, blockId: b.id, label: b.label, reviewed: def.reviewed, options: b.options.map((o, i) => ({ id: o.id, label: o.label, count: shown[i]! })), withheld }];
     });
   });

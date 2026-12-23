@@ -117,7 +117,7 @@ export async function exemptAction(fd: FormData): Promise<void> {
 
 export async function removeExemptionAction(fd: FormData): Promise<void> {
   const actor = await admin();
-  const result = await removeExemption(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId"), reason: text(fd, "reason") });
+  const result = await removeExemption(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId") });
   back(progressPath(fd), result, "unexempted", "#people");
 }
 

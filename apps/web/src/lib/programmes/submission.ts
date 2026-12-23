@@ -11,6 +11,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers } from "@gml/db/schema";
 import type { Activity, Answers } from "@gml/shared/workbook";
+import { currentConsent } from "../mel/survey";
 import type { Db } from "../visibility";
 import { definitionsOf } from "../workbook/access";
 
@@ -24,7 +25,8 @@ export const questionsOnly = (a: Activity): Activity => ({
 
 /**
  * The attempt `id` with its files and its earlier attempts, oldest first; null when there is none, and for a workbook
- * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`.
+ * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`,
+ * or `withheld` when her consent no longer stands: what she sent is kept, and shown to nobody but her.
  */
 export async function submissionForReview(db: Db, id: string) {
   const [s] = await db
@@ -41,6 +43,7 @@ export async function submissionForReview(db: Db, id: string) {
       answers: assignmentSubmissions.answers,
       title: assignments.title,
       instructions: assignments.instructions,
+      participantId: programmeEnrolments.ascendParticipantId,
       who: sql<string | null>`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})`,
     })
     .from(assignmentSubmissions)
@@ -64,7 +67,9 @@ export async function submissionForReview(db: Db, id: string) {
       .where(and(eq(assignmentSubmissions.assignmentId, s.assignmentId), eq(assignmentSubmissions.enrolmentId, s.enrolmentId), sql`${assignmentSubmissions.attempt} < ${s.attempt}`))
       .orderBy(asc(assignmentSubmissions.attempt)),
   ]);
-  const { versionId, answers, ...attempt } = s;
+  const { versionId, answers, participantId, ...attempt } = s;
+  const withheld = Boolean(versionId) && !(participantId && (await currentConsent(db, participantId, false)));
+  if (withheld) return { ...attempt, withheld, version: null, answers: null, evidence: [], earlier };
   const version = versionId ? questionsOnly((await definitionsOf(db, [versionId])).get(versionId)!) : null;
-  return { ...attempt, version, answers: version ? (answers as Answers) : null, evidence, earlier };
+  return { ...attempt, withheld, version, answers: version ? (answers as Answers) : null, evidence, earlier };
 }

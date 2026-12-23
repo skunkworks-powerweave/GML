@@ -489,10 +489,10 @@ async function lockWork(tx: Tx, w: Held, attempt: "share" | "update"): Promise<A
 
 type Exemption = { enrolmentId: string; activityId: string; reason: string };
 
-async function changeExemption(db: Db, actor: Actor, input: Exemption, exempting: boolean): Promise<{ ok: true; changed: boolean } | AdminRefused> {
+async function changeExemption(db: Db, actor: Actor, input: Omit<Exemption, "reason"> & { reason?: string }, exempting: boolean): Promise<{ ok: true; changed: boolean } | AdminRefused> {
   for (;;) {
     const result = await asAdmin(db, actor, async (tx) => {
-      const reason = reasonOf(input.reason) ?? refuse("reason_required");
+      const reason = exempting ? (reasonOf(input.reason ?? "") ?? refuse("reason_required")) : null;
       ids(input.enrolmentId, input.activityId);
       const [who] = await tx
         .select({ cohortId: programmeEnrolments.cohortId, programmeId: programmeEnrolments.programmeId, participant: ascendParticipants.userId, teacher: teachers.userId })
@@ -559,7 +559,8 @@ async function changeExemption(db: Db, actor: Actor, input: Exemption, exempting
 
 /** Takes one activity out of one person's count. Her work stays. Not once she has done it. */
 export const exempt = (db: Db, actor: Actor, input: Exemption) => changeExemption(db, actor, input, true);
-export const removeExemption = (db: Db, actor: Actor, input: Exemption) => changeExemption(db, actor, input, false);
+/** Undoes it. No reason is asked, because the row keeps none once the exemption is gone. */
+export const removeExemption = (db: Db, actor: Actor, input: Omit<Exemption, "reason">) => changeExemption(db, actor, input, false);
 
 // ── her own move to the version her cohort has now ──────────────────────────
 

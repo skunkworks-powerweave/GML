@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // No "X-Powered-By: Next.js" header: it tells a scanner which advisories to try.
   poweredByHeader: false,
+  // `next dev` prints every server action with its arguments: a participant's private note among them.
+  logging: { serverFunctions: false },
   // forbidden(): the only way to send the refusal page with a real 403. Next resets the status of a
   // page reached by a proxy rewrite to 200 (app/forbidden/page.tsx; e2e 02 asserts the 403).
   experimental: { authInterrupts: true },

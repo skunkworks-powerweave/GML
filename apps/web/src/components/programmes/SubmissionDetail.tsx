@@ -21,6 +21,10 @@ import { visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook
 import { contentText, TYPED } from "@/components/workbook/content";
 import type { SubmissionForReview } from "@/lib/programmes/submission";
 
+async function Withheld() {
+  return <p style={{ margin: 0, fontSize: 13 }}>{(await getTranslations("workbookAdmin"))("answers.withheld")}</p>;
+}
+
 async function SubmittedAnswers({ version, answers }: { version: Activity; answers: Answers }) {
   const t = await getTranslations("workbookAdmin");
   const { say } = contentText(await getLocale(), version.reviewed);
@@ -76,7 +80,9 @@ export async function SubmissionDetail({
       ) : null}
       <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 8 }}>
         <H className="label">{t("submission.answer")}</H>
-        {s.version && s.answers ? (
+        {s.withheld ? (
+          <Withheld />
+        ) : s.version && s.answers ? (
           <SubmittedAnswers version={s.version} answers={s.answers} />
         ) : s.body ? (
           <p style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{s.body}</p>

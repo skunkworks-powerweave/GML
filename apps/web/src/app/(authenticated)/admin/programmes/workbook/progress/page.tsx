@@ -235,15 +235,19 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                             <Link href={`/admin/programmes/submissions/${r.submissionId}`} style={TAP}>
                               {t("progress.view")}
                             </Link>
+                          ) : r.noConsent ? (
+                            <StatusChip tone="amber">{t("progress.noConsent")}</StatusChip>
                           ) : null}
                         </td>
                         <td>
                           {r.state !== "completed" ? (
-                            // Taking an exemption away needs its reason too (lib/workbook/release.ts).
                             <form action={r.state === "exempt" ? removeExemptionAction : exemptAction} style={ROW}>
                               {ids}
-                              {r.state === "exempt" && r.exemptReason ? <span style={NOTE}>{r.exemptReason}</span> : null}
-                              <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.exemptReason")}: ${r.name}, ${r.activityCode}`} placeholder={t("progress.exemptReason")} style={{ ...CONTROL, width: 140 }} />
+                              {r.state === "exempt" ? (
+                                <span style={NOTE}>{r.exemptReason}</span>
+                              ) : (
+                                <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.exemptReason")}: ${r.name}, ${r.activityCode}`} placeholder={t("progress.exemptReason")} style={{ ...CONTROL, width: 140 }} />
+                              )}
                               <SubmitButton className="btn btn-sm" style={submit}>
                                 {t(r.state === "exempt" ? "progress.removeExempt" : "progress.exempt")}
                               </SubmitButton>
