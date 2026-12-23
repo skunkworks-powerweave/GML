@@ -12,3 +12,11 @@ Without `DATABASE_URL` the database tests are skipped and the command still succ
 2. Release it to a cohort with an opening date.
 3. Sign in as a participant of that cohort. My learning: open the activity, write, leave, come back, submit.
 4. As the administrator, open Workbook progress and the submitted answers.
+
+## Upgrade check
+
+`scripts/upgrade-check.sh` compares every existing table before and after the migrations. This release changes one existing value on purpose: `_post/030` adds the notice kind `workbook` to the settings row. Run it with
+
+```bash
+UPGRADE_ALLOW_CHANGED=system_settings bash scripts/upgrade-check.sh
+```

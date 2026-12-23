@@ -204,6 +204,12 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/mel/export?set=tracking" }),
   },
   {
+    file: "api/admin/programmes/workbook/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/programmes/workbook/export" }),
+  },
+  {
     // Local UAT only (404 unless UAT_FEEDBACK_DIR is set): every tester's feedback, so super admin alone.
     file: "api/admin/uat-feedback/route.ts",
     method: "GET",

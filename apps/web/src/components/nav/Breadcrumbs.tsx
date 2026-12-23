@@ -121,6 +121,9 @@ const CRUMB_KEY: Record<string, string> = {
   // a participant's own tasks and attempts (spec 172, AS-11)
   assignments: "assignments",
   // her ASCEND workbook (spec 174)
+  workbook: "workbook",
+  media: "media",
+  "cohort-workbook": "cohortWorkbook",
   learn: "learn",
   notes: "notes",
   observe: "observe",
@@ -206,6 +209,11 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/participants/[id]",
   "/admin/programmes/reports",
   "/admin/programmes/submissions/[id]",
+  // The ASCEND workbook for its administrators (spec 174).
+  "/admin/programmes/workbook",
+  "/admin/programmes/workbook/[activityId]",
+  "/admin/programmes/workbook/media",
+  "/admin/programmes/workbook/progress",
   // An ASCEND participant's own progress and profile (spec 172, AS-08).
   "/programmes",
   "/programmes/profile",
@@ -216,6 +224,8 @@ export const ROUTABLE: readonly string[] = [
   "/programmes/assignments",
   "/programmes/assignments/[submissionId]",
   // Her workbook activities and private notes (spec 174).
+  // The activities a trainer may read; answers "not found" unless the switch is on (spec 174, approval C).
+  "/programmes/cohort-workbook",
   "/programmes/learn",
   "/programmes/learn/[module]",
   "/programmes/learn/[module]/[activity]",

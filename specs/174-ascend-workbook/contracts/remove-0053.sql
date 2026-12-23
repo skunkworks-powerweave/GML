@@ -77,6 +77,12 @@ DROP FUNCTION public.workbook_version_final(), public.workbook_version_media_fin
   public.workbook_submit_key_used(), public.workbook_attempt_without_files(), public.workbook_progress_rules(),
   public.workbook_private_rules(), public.workbook_enrolment_rules();
 
+-- The notice kind that _post/030 switched on: the default is the one of _post/014 again.
+ALTER TABLE public.system_settings
+  ALTER COLUMN notifications_enabled
+  SET DEFAULT '["helpdesk.ticket","cycle.assigned","cycle.complete","video.transcoded","meeting.scheduled","meeting.cancelled","pairing.final_submitted","approval"]'::jsonb;
+UPDATE public.system_settings SET notifications_enabled = notifications_enabled - 'workbook' WHERE notifications_enabled ? 'workbook';
+
 DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1797970808307;
 DELETE FROM public._post_migrations_applied WHERE filename = '030_ascend_workbook_guards.sql';
 COMMIT;

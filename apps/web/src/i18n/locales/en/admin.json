@@ -236,6 +236,10 @@
         "approval": {
           "label": "Approvals",
           "hint": "Approvers are told when something waits for them; the person who sent it is told the decision"
+        },
+        "workbook": {
+          "label": "Workbook",
+          "hint": "Participants are told when an activity is added to a course that is running, or when it becomes required or optional"
         }
       }
     },

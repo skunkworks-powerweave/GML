@@ -21,7 +21,8 @@
 --                                   submitted with answers and a submit_key; then those four are frozen.
 --   workbook_submit_key_used        a draft never keeps a submit_key past its transaction. So "a draft with a
 --                                   key" means "being submitted by the one path, in this transaction".
---   workbook_attempt_without_files  no file on a workbook attempt (until an activity can ask for one).
+--   workbook_attempt_without_files  no file on a workbook attempt, unless its version asks for one (a block of type
+--                                   "upload"). The four columns above are not touched by a file.
 --   workbook_progress_rules         released to her cohort, open, enrolment open, one revision per change; parts
 --                                   only grow; done only where nothing is submitted, and once done it stays done.
 --                                   An exemption needs a person and a reason, and may come before the opening or
@@ -360,8 +361,12 @@ CREATE OR REPLACE FUNCTION public.workbook_attempt_without_files() RETURNS trigg
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.assignment_submissions s JOIN public.workbook_releases r ON r.assignment_id = s.assignment_id WHERE s.id = NEW.submission_id) THEN
-    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'workbook_attempt_without_files', MESSAGE = 'a workbook attempt takes no files';
+  IF EXISTS (SELECT 1 FROM public.assignment_submissions s
+               JOIN public.workbook_releases r ON r.assignment_id = s.assignment_id
+               LEFT JOIN public.workbook_activity_versions v ON v.id = s.activity_version_id
+              WHERE s.id = NEW.submission_id
+                AND NOT coalesce(jsonb_path_exists(v.definition, '$.parts[*].blocks[*] ? (@.type == "upload")'), false)) THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'workbook_attempt_without_files', MESSAGE = 'this workbook activity takes no files';
   END IF;
   RETURN NEW;
 END
@@ -581,6 +586,18 @@ DROP TRIGGER IF EXISTS workbook_enrolment_kept ON public.programme_enrolments;
 CREATE TRIGGER workbook_enrolment_kept
   BEFORE DELETE ON public.programme_enrolments
   FOR EACH ROW EXECUTE FUNCTION public.workbook_enrolment_rules();
+
+-- The notice "your workbook changed" has a kind of its own. As in 014: the inbox shows only the kinds in this list, so
+-- a new one is appended, and an administrator who switched every kind off keeps it that way. The default is set here
+-- too, because on a fresh database 014 runs after 0053. This is the one existing row the workbook changes.
+ALTER TABLE public.system_settings
+  ALTER COLUMN notifications_enabled
+  SET DEFAULT '["helpdesk.ticket","cycle.assigned","cycle.complete","video.transcoded","meeting.scheduled","meeting.cancelled","pairing.final_submitted","approval","workbook"]'::jsonb;
+UPDATE public.system_settings
+   SET notifications_enabled = notifications_enabled || '["workbook"]'::jsonb
+ WHERE jsonb_typeof(notifications_enabled) = 'array'
+   AND NOT (notifications_enabled ? 'workbook')
+   AND jsonb_array_length(notifications_enabled) > 0;
 
 REVOKE EXECUTE ON FUNCTION public.workbook_version_final() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.workbook_version_media_final() FROM PUBLIC;

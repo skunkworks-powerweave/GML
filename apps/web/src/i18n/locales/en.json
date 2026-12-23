@@ -79,6 +79,9 @@
     "myTeaching": "My teaching"
   },
   "crumb": {
+    "workbook": "Workbook",
+    "media": "Media",
+    "cohortWorkbook": "Workbook for trainers",
     "learn": "My learning",
     "notes": "My notes",
     "dashboard": "Dashboard",
@@ -344,6 +347,41 @@
     "tooLong": "The password is too long: at most {max} characters (fewer in Hindi or Tibetan script)."
   },
   "confirm": {
+    "workbookPublish": {
+      "title": "Publish this version?",
+      "body": "A published version can never be changed or removed.",
+      "ok": "Publish"
+    },
+    "workbookStop": {
+      "title": "Stop this activity for the cohort?",
+      "body": "Nothing more is saved or submitted. What people have stays theirs to read.",
+      "ok": "Stop"
+    },
+    "workbookReopen": {
+      "title": "Open this activity again?",
+      "body": "The cohort can save and submit again.",
+      "ok": "Open again"
+    },
+    "workbookUse": {
+      "title": "Give the cohort the newer version?",
+      "body": "People who have not started will see it.",
+      "ok": "Use it"
+    },
+    "workbookArchive": {
+      "title": "Archive this?",
+      "body": "No new changes or releases. Cohorts that have it go on. You can restore it.",
+      "ok": "Archive"
+    },
+    "workbookRestore": {
+      "title": "Restore this?",
+      "body": "It can be changed and released again.",
+      "ok": "Restore"
+    },
+    "workbookWithdraw": {
+      "title": "Stop using this media?",
+      "body": "It is hidden everywhere at once. This cannot be undone.",
+      "ok": "Stop using it"
+    },
     "workbookDelete": {
       "title": "Delete this text?",
       "body": "You cannot get it back.",

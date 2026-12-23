@@ -14,7 +14,7 @@
 // write take turns on.
 
 import "server-only";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   ascendParticipants,
   ASCEND_PROGRAMME_ID,
@@ -30,9 +30,10 @@ import {
   workbookProgress,
   workbookReleases,
 } from "@gml/db/schema";
-import { mediaIds, moveAnswers, type Activity, type Answers } from "@gml/shared/workbook";
+import { mediaIds, moveAnswers, textFor, type Activity, type Answers } from "@gml/shared/workbook";
 import { istDayRange, keepStoredPrecision, parseAdminDate, toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
+import { notifyLocalized } from "@/lib/notify-localized";
 import type { Actor, Db } from "../visibility";
 import { definitionsOf, isOpenStatus, workbookAccess, type AttemptRow } from "./access";
 import { asAdmin, audit, ids, line, lockContent, NO_KEY_UPDATE, policyOf, refuse, sessionPhaseOf, type AdminRefused } from "./curriculum";
@@ -117,7 +118,7 @@ function fits(definition: Activity, policy: string, more: More = {}) {
 }
 
 /** How many people a change reaches. */
-async function peopleOf(tx: Tx, cohortId: string): Promise<number> {
+export async function peopleOf(tx: Tx, cohortId: string): Promise<number> {
   const [row] = await tx
     .select({ n: count() })
     .from(programmeEnrolments)
@@ -126,7 +127,7 @@ async function peopleOf(tx: Tx, cohortId: string): Promise<number> {
 }
 
 /** The cohort was given something on an earlier day (India): what comes now is added to a course under way. */
-async function underWay(tx: Tx, cohortId: string): Promise<boolean> {
+export async function underWay(tx: Tx, cohortId: string): Promise<boolean> {
   const { rows } = await tx.execute(sql`
     SELECT EXISTS (SELECT 1 FROM workbook_releases
                     WHERE cohort_id = ${cohortId} AND (stopped_at IS NULL OR stopped_at > opens_at)
@@ -166,6 +167,29 @@ async function newTask(tx: Tx, actor: Actor, task: { programmeId: string; cohort
     })
     .returning({ id: assignments.id });
   return row!.id;
+}
+
+/**
+ * Tells the cohort what changed while its course was running (D-17). In the change's own transaction: a change
+ * people could not be told of is not made.
+ */
+async function tellCohort(tx: Tx, cohortId: string, releaseId: string, definition: Activity, what: "added" | "required" | "optional", reason: string) {
+  const people = await tx
+    .select({ userId: ascendParticipants.userId })
+    .from(programmeEnrolments)
+    .innerJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
+    .where(and(eq(programmeEnrolments.cohortId, cohortId), inArray(programmeEnrolments.status, ["active", "paused"]), isNotNull(ascendParticipants.userId)));
+  const rows = people.map((p) => ({
+    userId: p.userId!,
+    kind: "workbook",
+    entityType: "workbook_release",
+    entityId: releaseId,
+    text: (t: (key: string, values?: Record<string, string>) => string, intl: string) => ({
+      subject: t(`participantNotice.${what}`, { title: textFor(definition.title, intl.slice(0, 2), definition.reviewed).text }),
+      body: t("participantNotice.reason", { reason }),
+    }),
+  }));
+  if ((await notifyLocalized(tx as unknown as Db, "workbookAdmin", rows)) !== rows.length) throw new Error("workbook: participants could not be told of the change");
 }
 
 // ── releasing ───────────────────────────────────────────────────────────────
@@ -243,6 +267,7 @@ async function releaseOne(tx: Tx, actor: Actor, cohort: Cohort, item: ReleaseIte
     people,
     ...(cohort.reason ? { reason: cohort.reason } : {}),
   });
+  if (cohort.underWay) await tellCohort(tx, cohortId, row!.id, version.definition, "added", cohort.reason!);
   return { ...done, releaseId: row!.id, changed: true };
 }
 
@@ -342,6 +367,10 @@ export function updateRelease(
       ...(moved ? { opensAt: (later ?? new Date()).toISOString() } : {}),
       ...(reason ? { reason } : {}),
     });
+    // Only a course already under way: before that nobody has read what it asks of them.
+    if (changed.includes("required") && (await underWay(tx, was.cohortId))) {
+      await tellCohort(tx, was.cohortId, was.id, await definitionOf(tx, was.versionId), next.required ? "required" : "optional", reason!);
+    }
     return { people, changed: true };
   });
 }

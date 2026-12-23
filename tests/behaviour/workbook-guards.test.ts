@@ -384,7 +384,7 @@ test("a workbook attempt: a draft on a published version of its activity, saved 
       await set("submit_key = $2, revision = revision + 1", [randomUUID()]);
       await c.query("ROLLBACK");
 
-      // No file until the workbook has a file question.
+      // No file unless the version asks for one.
       const file = await x.f.row("files", { bucket: "documents", object_key: `evidence/${x.t}.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
       await assert.rejects(c.query(`INSERT INTO assignment_submission_files (submission_id, file_id) VALUES ($1, $2)`, [id, file]), refused("workbook_attempt_without_files"));
       const task = await x.f.row("assignments", { programme_id: ASCEND, cohort_id: x.cohort, title: `Task ${x.t}` });
@@ -392,6 +392,13 @@ test("a workbook attempt: a draft on a published version of its activity, saved 
       const ordinary = await x.insert("assignment_submissions", { assignment_id: task, programme_id: ASCEND, enrolment_id: p.enrolment });
       const evidence = await x.f.row("assignment_submission_files", { submission_id: ordinary, file_id: file });
       await assert.rejects(c.query(`UPDATE assignment_submission_files SET submission_id = $2 WHERE id = $1`, [evidence, id]), refused("workbook_attempt_without_files"), "nor moved onto it");
+      const plain = definition();
+      const asks = { ...plain, parts: [...plain.parts, { id: "evidence", title: { en: "Invented" }, blocks: [{ id: "photo", type: "upload", label: { en: "Invented" } }] }] };
+      const activity = await x.activity("submit");
+      const version = await x.version(activity, { definition: asks });
+      const open = await x.draft(p, { activity, version, cohort: x.cohort, policy: "submit", ...(await x.release(activity, version, "submit")) });
+      const kept = await x.f.row("assignment_submission_files", { submission_id: open, file_id: await x.f.row("files", { bucket: "documents", object_key: `evidence/${x.t}-2.pdf`, mime_type: "application/pdf", kind: "attachment", status: "stored" }) });
+      assert.ok(kept, "a version with an upload block takes one");
 
       // The start is open only while the release is.
       const soon = await x.workbook("submit", { opensAt: later() });

@@ -65,6 +65,7 @@ const KIND_KEY: Record<string, string> = {
   "digest.weekly": "digestWeekly",
   "quiz.due": "quizDue",
   approval: "approval",
+  workbook: "workbook",
 };
 const ENTITY_TYPES = new Set([
   "approval",
@@ -81,6 +82,7 @@ const ENTITY_TYPES = new Set([
   "pairing",
   "quiz",
   "session",
+  "workbook_release",
 ]);
 
 // Short relative timestamp ("now", "5m", "2h", "Yesterday", "Mon 14 Apr"), in

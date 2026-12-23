@@ -613,3 +613,322 @@ The participant pages of the interactive workbook (/programmes/learn and /progra
 | `workbook` | `page.doneOn` | You marked this as done on {date}. |
 | `workbook` | `page.nextActivity` | Next activity |
 | `workbook` | `notes.goneChoice` | a choice that no longer exists |
+
+## Strings added for the ASCEND workbook administrator pages (WP 2.3, 23 December 2026)
+
+The administrator pages of the interactive workbook (/admin/programmes/workbook), the submitted answers on the two review pages, the trainer reading page and the participant notices add the namespace `workbookAdmin` and keys in the chrome files, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbookAdmin` | `meta.home` | Workbook |
+| `workbookAdmin` | `meta.activity` | Workbook activity |
+| `workbookAdmin` | `meta.media` | Workbook media |
+| `workbookAdmin` | `meta.progress` | Workbook progress |
+| `workbookAdmin` | `meta.trainer` | Workbook for trainers |
+| `workbookAdmin` | `done.saved` | Saved |
+| `workbookAdmin` | `done.unchanged` | Nothing to change |
+| `workbookAdmin` | `done.published` | Published |
+| `workbookAdmin` | `done.released` | Released to the cohort |
+| `workbookAdmin` | `done.updated` | Release changed |
+| `workbookAdmin` | `done.stopped` | Stopped |
+| `workbookAdmin` | `done.reopened` | Opened again |
+| `workbookAdmin` | `done.moved` | The cohort now has the newer version |
+| `workbookAdmin` | `done.exempted` | Exempted |
+| `workbookAdmin` | `done.unexempted` | Exemption removed |
+| `workbookAdmin` | `done.archived` | Archived |
+| `workbookAdmin` | `done.restored` | Restored |
+| `workbookAdmin` | `error.forbidden` | You may not do this. |
+| `workbookAdmin` | `error.invalid` | Please check what you entered. |
+| `workbookAdmin` | `error.not_found` | This record was not found. |
+| `workbookAdmin` | `error.conflict` | Somebody changed the draft. Look at it again. |
+| `workbookAdmin` | `error.code_taken` | This code is already in use. |
+| `workbookAdmin` | `error.released` | This has been released, so its code and wording stay. |
+| `workbookAdmin` | `error.archived` | This is archived. Restore it first. |
+| `workbookAdmin` | `error.too_large` | This is too large. |
+| `workbookAdmin` | `error.problems` | Correct the listed problems first. |
+| `workbookAdmin` | `error.no_draft` | There is no draft to publish. |
+| `workbookAdmin` | `error.reason_required` | Write a reason. |
+| `workbookAdmin` | `error.version_unknown` | This version is not published. |
+| `workbookAdmin` | `error.bad_cohort` | Choose an ASCEND cohort. |
+| `workbookAdmin` | `error.already_released` | This cohort already has this activity. Change the release below. |
+| `workbookAdmin` | `error.has_questions` | This version asks questions, so it is finished by submitting. |
+| `workbookAdmin` | `error.no_questions` | This version asks no questions, so there is nothing to submit. |
+| `workbookAdmin` | `error.opened` | The opening date has passed and stays. |
+| `workbookAdmin` | `error.fixed` | This cannot change once the cohort has the activity open. |
+| `workbookAdmin` | `error.due_before_open` | The due date is before the opening. |
+| `workbookAdmin` | `error.in_use` | A completion rule uses this task. |
+| `workbookAdmin` | `error.own` | You cannot exempt your own work. |
+| `workbookAdmin` | `error.already_done` | This person has already done the activity. |
+| `workbookAdmin` | `error.enrolment_closed` | This person's enrolment has ended. |
+| `workbookAdmin` | `error.withdrawn` | This media was withdrawn. That is final. |
+| `workbookAdmin` | `error.not_approved` | Approve the rights first. |
+| `workbookAdmin` | `error.media_not_approved` | These media have no approved rights: {names} |
+| `workbookAdmin` | `error.wrong_kind` | This is for a different kind of media. |
+| `workbookAdmin` | `error.bad_source` | This video or file cannot be used. |
+| `workbookAdmin` | `error.already_recorded` | This already has a rights record. |
+| `workbookAdmin` | `error.bad_captions` | These captions could not be read. Use the WebVTT format. |
+| `workbookAdmin` | `error.bad_times` | Check the times. They must be in order and inside the video. |
+| `workbookAdmin` | `error.html` | Use plain text, without HTML. |
+| `workbookAdmin` | `error.failed` | That did not work. Please try again. |
+| `workbookAdmin` | `home.title` | Workbook |
+| `workbookAdmin` | `home.intro` | Modules, activities and the cohorts that have them. |
+| `workbookAdmin` | `home.back` | Back to Programmes |
+| `workbookAdmin` | `home.media` | Media |
+| `workbookAdmin` | `home.progress` | Progress |
+| `workbookAdmin` | `home.empty` | No modules yet |
+| `workbookAdmin` | `home.emptyBody` | Content is brought in with the content loader. |
+| `workbookAdmin` | `home.noActivities` | No activities in this module. |
+| `workbookAdmin` | `home.draft` | Draft of version {n} |
+| `workbookAdmin` | `home.published` | Published: version {n} |
+| `workbookAdmin` | `home.noVersion` | No content yet |
+| `workbookAdmin` | `home.archived` | Archived |
+| `workbookAdmin` | `home.noCohorts` | Not released to any cohort |
+| `workbookAdmin` | `home.cohort` | {cohort}: version {n} |
+| `workbookAdmin` | `home.cohortStopped` | {cohort}: version {n}, stopped |
+| `workbookAdmin` | `home.archive` | Archive module |
+| `workbookAdmin` | `home.restore` | Restore module |
+| `workbookAdmin` | `activity.back` | Back to Workbook |
+| `workbookAdmin` | `activity.draft` | Draft of version {n}, not published |
+| `workbookAdmin` | `activity.published` | Published version {n} |
+| `workbookAdmin` | `activity.preview` | Preview, as a participant sees it |
+| `workbookAdmin` | `activity.previewHelp` | Nothing you press here is saved. |
+| `workbookAdmin` | `activity.desktop` | Computer width |
+| `workbookAdmin` | `activity.phone` | Phone width |
+| `workbookAdmin` | `activity.noPreview` | There is no content that can be shown yet. |
+| `workbookAdmin` | `activity.questions` | Questions and choices |
+| `workbookAdmin` | `activity.chooseOne` | Choose one |
+| `workbookAdmin` | `activity.chooseMany` | Choose one or more |
+| `workbookAdmin` | `activity.written` | Written answer |
+| `workbookAdmin` | `activity.conditional` | Shown only after a matching answer |
+| `workbookAdmin` | `activity.problems` | Problems to correct before publishing |
+| `workbookAdmin` | `activity.noProblems` | No problems found. |
+| `workbookAdmin` | `activity.atBlock` | Part {part}, item {block} |
+| `workbookAdmin` | `activity.atPart` | Part {part} |
+| `workbookAdmin` | `activity.publish` | Publish |
+| `workbookAdmin` | `activity.publishNote` | Short note on this version |
+| `workbookAdmin` | `activity.publishHelp` | Publishing changes nothing for any cohort. |
+| `workbookAdmin` | `activity.history` | Versions |
+| `workbookAdmin` | `activity.noHistory` | Nothing has been published yet. |
+| `workbookAdmin` | `activity.versionLine` | Version {n}, published {date} |
+| `workbookAdmin` | `activity.by` | By {name} |
+| `workbookAdmin` | `activity.compare` | Compare wording with the version before |
+| `workbookAdmin` | `activity.compareTitle` | Wording changes from version {from} to version {to} |
+| `workbookAdmin` | `activity.noChanges` | The wording is the same. |
+| `workbookAdmin` | `activity.where` | Place |
+| `workbookAdmin` | `activity.before` | Before |
+| `workbookAdmin` | `activity.after` | After |
+| `workbookAdmin` | `activity.archive` | Archive activity |
+| `workbookAdmin` | `activity.restore` | Restore activity |
+| `workbookAdmin` | `activity.minutesNow` | About {minutes} minutes. This is shown as it is now, also on running releases. |
+| `workbookAdmin` | `release.heading` | Releases to cohorts |
+| `workbookAdmin` | `release.none` | No cohort has this activity. |
+| `workbookAdmin` | `release.new` | Release to a cohort |
+| `workbookAdmin` | `release.notYet` | Publish a version before releasing it. |
+| `workbookAdmin` | `release.cohort` | Cohort |
+| `workbookAdmin` | `release.version` | Version |
+| `workbookAdmin` | `release.opens` | Opens |
+| `workbookAdmin` | `release.opensHelp` | India time. Leave empty to open now. |
+| `workbookAdmin` | `release.due` | Due date |
+| `workbookAdmin` | `release.required` | Required or optional |
+| `workbookAdmin` | `release.isRequired` | Required |
+| `workbookAdmin` | `release.isOptional` | Optional |
+| `workbookAdmin` | `release.finish` | How it finishes |
+| `workbookAdmin` | `release.finishConfirm` | The participant marks it as done |
+| `workbookAdmin` | `release.finishSubmit` | Submitted, without review |
+| `workbookAdmin` | `release.finishApprove` | Submitted, with review by a person |
+| `workbookAdmin` | `release.continue` | Continue |
+| `workbookAdmin` | `release.confirmTitle` | Check before releasing |
+| `workbookAdmin` | `release.people` | {count, plural, one {# person will receive it.} other {# people will receive it.}} |
+| `workbookAdmin` | `release.peopleHave` | {count, plural, one {# person in the cohort} other {# people in the cohort}} |
+| `workbookAdmin` | `release.reason` | Reason |
+| `workbookAdmin` | `release.reasonHelp` | Participants will read this reason. |
+| `workbookAdmin` | `release.reasonRunning` | This cohort has already started, so a reason is needed. |
+| `workbookAdmin` | `release.reasonChange` | Needed when required or optional changes. Participants will read this reason. |
+| `workbookAdmin` | `release.send` | Release |
+| `workbookAdmin` | `release.cancel` | Cancel |
+| `workbookAdmin` | `release.line` | Version {n}. {people, plural, one {# person} other {# people}}. |
+| `workbookAdmin` | `release.opensOn` | Opens {date} |
+| `workbookAdmin` | `release.openedOn` | Opened {date} |
+| `workbookAdmin` | `release.dueOn` | Due {date} |
+| `workbookAdmin` | `release.stoppedOn` | Stopped {date} |
+| `workbookAdmin` | `release.change` | Change this release |
+| `workbookAdmin` | `release.save` | Save changes |
+| `workbookAdmin` | `release.stop` | Stop |
+| `workbookAdmin` | `release.reopen` | Open again |
+| `workbookAdmin` | `release.use` | Use version {n} for this cohort |
+| `workbookAdmin` | `release.useIntro` | People who have not started will see the new version. |
+| `workbookAdmin` | `release.useNotStarted` | Not started: {count} |
+| `workbookAdmin` | `release.useStarted` | Started, they keep their version: {count} |
+| `workbookAdmin` | `release.useSubmitted` | Submitted, they keep their version: {count} |
+| `workbookAdmin` | `release.useNote` | People who are exempt count as not started. Completed people are in no count. |
+| `workbookAdmin` | `media.title` | Media |
+| `workbookAdmin` | `media.back` | Back to Workbook |
+| `workbookAdmin` | `media.intro` | Each video, file, text or link has a rights record. |
+| `workbookAdmin` | `media.empty` | No media yet |
+| `workbookAdmin` | `media.name` | Title |
+| `workbookAdmin` | `media.kind` | Kind |
+| `workbookAdmin` | `media.rights` | Rights |
+| `workbookAdmin` | `media.offlineColumn` | Offline on phones |
+| `workbookAdmin` | `media.usedBy` | {count, plural, one {Used by # version} other {Used by # versions}} |
+| `workbookAdmin` | `media.kindVideo` | Video |
+| `workbookAdmin` | `media.kindFile` | File |
+| `workbookAdmin` | `media.kindText` | Text |
+| `workbookAdmin` | `media.kindLink` | Link |
+| `workbookAdmin` | `media.pending` | Waiting for approval |
+| `workbookAdmin` | `media.approved` | Approved |
+| `workbookAdmin` | `media.withdrawnState` | Withdrawn |
+| `workbookAdmin` | `media.yes` | Allowed |
+| `workbookAdmin` | `media.no` | Not allowed |
+| `workbookAdmin` | `media.open` | Open record: {title} |
+| `workbookAdmin` | `media.add` | Add a rights record |
+| `workbookAdmin` | `media.video` | Video (for the kind Video) |
+| `workbookAdmin` | `media.file` | File (for the kind File) |
+| `workbookAdmin` | `media.none` | None |
+| `workbookAdmin` | `media.attribution` | Source and credit |
+| `workbookAdmin` | `media.licence` | Licence or permission |
+| `workbookAdmin` | `media.note` | Note on rights (staff only) |
+| `workbookAdmin` | `media.addButton` | Add record |
+| `workbookAdmin` | `media.approve` | Approve rights |
+| `workbookAdmin` | `media.allowOffline` | Allow keeping it on phones |
+| `workbookAdmin` | `media.stopOffline` | Do not allow keeping it on phones |
+| `workbookAdmin` | `media.language` | Language |
+| `workbookAdmin` | `media.captions` | Captions |
+| `workbookAdmin` | `media.captionsNow` | {count, plural, one {# line saved} other {# lines saved}} |
+| `workbookAdmin` | `media.captionsFile` | WebVTT file |
+| `workbookAdmin` | `media.captionsText` | Or paste the WebVTT text |
+| `workbookAdmin` | `media.removeCaptions` | Remove this language's captions |
+| `workbookAdmin` | `media.saveCaptions` | Save captions |
+| `workbookAdmin` | `media.chapters` | Chapters |
+| `workbookAdmin` | `media.chaptersHelp` | One chapter on each line: time, then the title. For example 1:30 The title. Add Hindi and Bhoti titles after a \| sign. |
+| `workbookAdmin` | `media.saveChapters` | Save chapters |
+| `workbookAdmin` | `media.transcript` | Transcript |
+| `workbookAdmin` | `media.saveTranscript` | Save transcript |
+| `workbookAdmin` | `media.withdraw` | Stop using this |
+| `workbookAdmin` | `media.withdrawHelp` | It is hidden everywhere at once. This cannot be undone. |
+| `workbookAdmin` | `media.withdrawnOn` | Withdrawn {date}. Reason: {reason} |
+| `workbookAdmin` | `progress.title` | Workbook progress |
+| `workbookAdmin` | `progress.back` | Back to Workbook |
+| `workbookAdmin` | `progress.intro` | One state for each person and activity. These figures are not mixed with monitoring and learning figures. |
+| `workbookAdmin` | `progress.cohort` | Cohort |
+| `workbookAdmin` | `progress.module` | Module |
+| `workbookAdmin` | `progress.district` | District |
+| `workbookAdmin` | `progress.zone` | Zone |
+| `workbookAdmin` | `progress.all` | All |
+| `workbookAdmin` | `progress.show` | Show |
+| `workbookAdmin` | `progress.reset` | Clear filters |
+| `workbookAdmin` | `progress.enrolments` | Enrolments |
+| `workbookAdmin` | `progress.people` | People |
+| `workbookAdmin` | `progress.withdrawn` | Withdrawn enrolments (not in the table) |
+| `workbookAdmin` | `progress.completedEnrolments` | Completed enrolments (in the table) |
+| `workbookAdmin` | `progress.table` | By activity |
+| `workbookAdmin` | `progress.empty` | Nothing released yet |
+| `workbookAdmin` | `progress.activity` | Activity |
+| `workbookAdmin` | `progress.assigned` | Assigned |
+| `workbookAdmin` | `progress.availableNow` | Available now |
+| `workbookAdmin` | `progress.submitted` | Submitted |
+| `workbookAdmin` | `progress.approved` | Approved |
+| `workbookAdmin` | `progress.completed` | Completed |
+| `workbookAdmin` | `progress.overdue` | Overdue |
+| `workbookAdmin` | `progress.of` | {n} of {of} |
+| `workbookAdmin` | `progress.total` | All activities |
+| `workbookAdmin` | `progress.modules` | Modules |
+| `workbookAdmin` | `progress.moduleDone` | {code} {title}: {completed} of {of} enrolments have completed every required activity |
+| `workbookAdmin` | `progress.list` | Each person |
+| `workbookAdmin` | `progress.showing` | The first {shown} of {total} rows are listed. The CSV has all of them. |
+| `workbookAdmin` | `progress.person` | Participant |
+| `workbookAdmin` | `progress.place` | District and zone |
+| `workbookAdmin` | `progress.status` | Enrolment |
+| `workbookAdmin` | `progress.stateColumn` | State |
+| `workbookAdmin` | `progress.work` | Submitted work |
+| `workbookAdmin` | `progress.view` | Open |
+| `workbookAdmin` | `progress.actions` | Exemption |
+| `workbookAdmin` | `progress.exempt` | Exempt |
+| `workbookAdmin` | `progress.exemptReason` | Reason |
+| `workbookAdmin` | `progress.removeExempt` | Remove exemption |
+| `workbookAdmin` | `progress.export` | Download CSV |
+| `workbookAdmin` | `progress.exportNote` | The file has names. Each download is recorded. |
+| `workbookAdmin` | `state.exempt` | Exempt |
+| `workbookAdmin` | `state.completed` | Completed |
+| `workbookAdmin` | `state.pending_review` | Pending review |
+| `workbookAdmin` | `state.changes_requested` | Changes requested |
+| `workbookAdmin` | `state.rejected` | Rejected |
+| `workbookAdmin` | `state.started` | Started |
+| `workbookAdmin` | `state.scheduled` | Scheduled for later |
+| `workbookAdmin` | `state.not_started` | Not started |
+| `workbookAdmin` | `styles.title` | Self-described styles |
+| `workbookAdmin` | `styles.note` | What people said about themselves. |
+| `workbookAdmin` | `styles.rules` | The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people. No names and no download. |
+| `workbookAdmin` | `styles.pick` | Choose a cohort above to see this. |
+| `workbookAdmin` | `styles.activity` | Activity |
+| `workbookAdmin` | `styles.noneToPick` | This cohort has no activity with answers to submit. |
+| `workbookAdmin` | `styles.no_release` | This cohort has no answers for that activity. |
+| `workbookAdmin` | `styles.no_due_date` | No summary: the activity has no due date for this cohort. |
+| `workbookAdmin` | `styles.not_yet` | Shown after the due date, {date}. |
+| `workbookAdmin` | `styles.due_changed` | Hidden: the due date was changed after it had passed. |
+| `workbookAdmin` | `styles.withdrawal` | Hidden: somebody has withdrawn since the due date, or their consent no longer stands. |
+| `workbookAdmin` | `styles.nothing` | Nothing to show: fewer than 5 answers. |
+| `workbookAdmin` | `styles.version` | Version {n} |
+| `workbookAdmin` | `styles.choice` | Choice |
+| `workbookAdmin` | `styles.people` | People |
+| `workbookAdmin` | `styles.few` | Fewer than 5 |
+| `workbookAdmin` | `styles.held` | Not shown |
+| `workbookAdmin` | `trainer.title` | Workbook for trainers |
+| `workbookAdmin` | `trainer.intro` | The published activities your cohorts have been given. No participant work is shown. |
+| `workbookAdmin` | `trainer.empty` | No activity has opened for your cohorts yet. |
+| `workbookAdmin` | `trainer.back` | Back to the list |
+| `workbookAdmin` | `answers.heading` | Answers |
+| `workbookAdmin` | `answers.none` | Not answered |
+| `workbookAdmin` | `answers.version` | These are the questions of the version that was answered. |
+| `workbookAdmin` | `participantNotice.added` | Added to your workbook: {title} |
+| `workbookAdmin` | `participantNotice.required` | Now required: {title} |
+| `workbookAdmin` | `participantNotice.optional` | Now optional: {title} |
+| `workbookAdmin` | `participantNotice.reason` | Reason: {reason} |
+| `workbookAdmin` | `problem.bad_id` | An id is not valid |
+| `workbookAdmin` | `problem.empty` | Something is empty |
+| `workbookAdmin` | `problem.unknown_key` | There is a field that is not known |
+| `workbookAdmin` | `problem.unknown_type` | There is a kind of item that is not known |
+| `workbookAdmin` | `problem.bad_schema` | The format number is wrong |
+| `workbookAdmin` | `problem.wrong_type` | A value has the wrong form |
+| `workbookAdmin` | `problem.missing` | Something needed is missing |
+| `workbookAdmin` | `problem.too_many` | There are too many parts or items |
+| `workbookAdmin` | `problem.duplicate_id` | The same id is used twice |
+| `workbookAdmin` | `problem.bad_show_if` | A condition points at something that is not there |
+| `workbookAdmin` | `problem.bad_max` | The highest number of choices is wrong |
+| `workbookAdmin` | `problem.out_of_range` | A number is out of range |
+| `workbookAdmin` | `problem.missing_en` | English text is missing |
+| `workbookAdmin` | `problem.empty_choice` | A question has no choices |
+| `workbookAdmin` | `problem.media_absent` | The media record is not there |
+| `workbookAdmin` | `problem.media_not_approved` | The media rights are not approved |
+| `workbookAdmin` | `problem.media_wrong_kind` | The media is of the wrong kind |
+| `workbookAdmin` | `problem.changed_question` | A question changed its kind or choices. Give it a new id. |
+| `workbookAdmin` | `problem.other` | There is a problem here |
+| (chrome) | `crumb.workbook` | Workbook |
+| (chrome) | `crumb.media` | Media |
+| (chrome) | `crumb.cohortWorkbook` | Workbook for trainers |
+| (chrome) | `confirm.workbookPublish.title` | Publish this version? |
+| (chrome) | `confirm.workbookPublish.body` | A published version can never be changed or removed. |
+| (chrome) | `confirm.workbookPublish.ok` | Publish |
+| (chrome) | `confirm.workbookStop.title` | Stop this activity for the cohort? |
+| (chrome) | `confirm.workbookStop.body` | Nothing more is saved or submitted. What people have stays theirs to read. |
+| (chrome) | `confirm.workbookStop.ok` | Stop |
+| (chrome) | `confirm.workbookReopen.title` | Open this activity again? |
+| (chrome) | `confirm.workbookReopen.body` | The cohort can save and submit again. |
+| (chrome) | `confirm.workbookReopen.ok` | Open again |
+| (chrome) | `confirm.workbookUse.title` | Give the cohort the newer version? |
+| (chrome) | `confirm.workbookUse.body` | People who have not started will see it. |
+| (chrome) | `confirm.workbookUse.ok` | Use it |
+| (chrome) | `confirm.workbookArchive.title` | Archive this? |
+| (chrome) | `confirm.workbookArchive.body` | No new changes or releases. Cohorts that have it go on. You can restore it. |
+| (chrome) | `confirm.workbookArchive.ok` | Archive |
+| (chrome) | `confirm.workbookRestore.title` | Restore this? |
+| (chrome) | `confirm.workbookRestore.body` | It can be changed and released again. |
+| (chrome) | `confirm.workbookRestore.ok` | Restore |
+| (chrome) | `confirm.workbookWithdraw.title` | Stop using this media? |
+| (chrome) | `confirm.workbookWithdraw.body` | It is hidden everywhere at once. This cannot be undone. |
+| (chrome) | `confirm.workbookWithdraw.ok` | Stop using it |
+| `admin` | `systemSettings.notifications.kinds.workbook.label` | Workbook |
+| `admin` | `systemSettings.notifications.kinds.workbook.hint` | Participants are told when an activity is added to a course that is running, or when it becomes required or optional |
+| `home` | `inbox.kind.workbook` | Workbook |
+| `home` | `inbox.entity.workbook_release` | Workbook |

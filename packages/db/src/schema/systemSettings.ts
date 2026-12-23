@@ -52,12 +52,13 @@ export const systemSettings = pgTable(
     // the bell hid, while the pairing page told the mentor the mentee "will be
     // told". Every kind the application writes belongs here unless there is a
     // stated reason it should be off. See _post/011, and _post/012 for
-    // `pairing.final_submitted`, added with its producer.
+    // `pairing.final_submitted`, added with its producer; `workbook` came with
+    // _post/030 in the same way.
     notificationsEnabled: jsonb("notifications_enabled")
       .$type<string[]>()
       .notNull()
       .default(
-        sql`'["helpdesk.ticket","cycle.assigned","cycle.complete","video.transcoded","meeting.scheduled","meeting.cancelled","pairing.final_submitted","approval"]'::jsonb`,
+        sql`'["helpdesk.ticket","cycle.assigned","cycle.complete","video.transcoded","meeting.scheduled","meeting.cancelled","pairing.final_submitted","approval","workbook"]'::jsonb`,
       ),
     backupRetentionDays: integer("backup_retention_days").notNull().default(14),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),

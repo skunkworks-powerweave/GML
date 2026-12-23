@@ -192,6 +192,7 @@
     "rowUnread": "{subject} (अपठित)",
     "rowUnreadMarkRead": "{subject} (अपठित, पढ़ा हुआ चिह्नित करें)",
     "entity": {
+      "workbook_release": "कार्यपुस्तिका",
       "cycle": "अवलोकन चक्र",
       "observation_cycle": "अवलोकन चक्र",
       "video": "वीडियो",
@@ -208,6 +209,7 @@
       "observation_signoff": "अवलोकन हस्ताक्षर"
     },
     "kind": {
+      "workbook": "कार्यपुस्तिका",
       "helpdeskTicket": "सहायता अनुरोध",
       "cycleAssigned": "चक्र सौंपा गया",
       "cycleComplete": "चक्र पूर्ण",

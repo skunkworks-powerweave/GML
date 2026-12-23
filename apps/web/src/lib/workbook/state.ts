@@ -55,6 +55,33 @@ export function stateOf(f: Facts): { state: ActivityStateName; done: boolean } {
   return is(f.started || f.attempt === "draft" ? "in_progress" : "not_started");
 }
 
+export type ReportState = "exempt" | "completed" | "pending_review" | "changes_requested" | "rejected" | "started" | "scheduled" | "not_started";
+
+export type ReportFacts = {
+  policy: string;
+  exemptAt: Date | null;
+  opened: boolean;
+  /** Progress or any attempt, a draft too. */
+  started: boolean;
+  confirmedAt: Date | null;
+  /** The latest attempt that was handed in; a newer draft does not count here. */
+  sent: { status: string; submittedAt: Date | null; decidedAt: Date | null } | null;
+};
+
+/**
+ * The state a report gives one person and activity (plan E7), in its order. Unlike
+ * `stateOf`, work sent back stays "changes requested" until something new is handed in.
+ */
+export function reportStateOf(f: ReportFacts): ReportState {
+  const done = f.policy === "confirm" ? Boolean(f.confirmedAt) : f.policy === "submit" ? Boolean(f.sent) : f.sent?.status === "approved";
+  const doneAt = f.policy === "confirm" ? f.confirmedAt : f.policy === "submit" ? f.sent?.submittedAt : f.sent?.decidedAt;
+  if (f.exemptAt && !(done && doneAt && doneAt <= f.exemptAt)) return "exempt";
+  if (done) return "completed";
+  if (f.policy === "approve" && f.sent) return f.sent.status === "submitted" ? "pending_review" : (f.sent.status as "changes_requested" | "rejected");
+  if (f.started) return "started";
+  return f.opened ? "not_started" : "scheduled";
+}
+
 function standing(r: WorkRow, def: Activity) {
   const latest = r.attempts.at(-1);
   const answers = (latest?.answers ?? {}) as Answers;

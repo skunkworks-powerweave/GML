@@ -52,6 +52,8 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "digest.weekly" },
   // Something waits on an approver, or an approver decided (lib/approvals).
   { key: "approval" },
+  // An ASCEND workbook changed for a cohort whose course is running (lib/workbook/release.ts).
+  { key: "workbook" },
 ] as const satisfies ReadonlyArray<{ key: string }>;
 
 export type NotificationKind = (typeof NOTIFICATION_CATEGORIES)[number]["key"];

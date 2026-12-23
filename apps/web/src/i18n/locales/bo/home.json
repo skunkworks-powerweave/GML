@@ -192,6 +192,7 @@
     "rowUnread": "{subject} (མ་ཀློག་པ།)",
     "rowUnreadMarkRead": "{subject} (མ་ཀློག་པ། ཀློག་ཟིན་པར་རྟགས་རྒྱག)",
     "entity": {
+      "workbook_release": "ལས་དེབ།",
       "cycle": "བལྟ་ཞིབ་སྐོར།",
       "observation_cycle": "བལྟ་ཞིབ་སྐོར།",
       "video": "བརྙན་ཕབ།",
@@ -208,6 +209,7 @@
       "observation_signoff": "བལྟ་ཞིབ་མིང་རྟགས།"
     },
     "kind": {
+      "workbook": "ལས་དེབ།",
       "helpdeskTicket": "རོགས་རམ་རེ་ཞུ།",
       "cycleAssigned": "བལྟ་ཞིབ་སྐོར་སྤྲོད་ཟིན།",
       "cycleComplete": "བལྟ་ཞིབ་སྐོར་ལེགས་གྲུབ།",

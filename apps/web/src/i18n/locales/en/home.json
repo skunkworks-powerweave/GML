@@ -192,6 +192,7 @@
     "rowUnread": "{subject} (unread)",
     "rowUnreadMarkRead": "{subject} (unread, mark read)",
     "entity": {
+      "workbook_release": "Workbook",
       "cycle": "Observation cycle",
       "observation_cycle": "Observation cycle",
       "video": "Video",
@@ -208,6 +209,7 @@
       "observation_signoff": "Observation sign-off"
     },
     "kind": {
+      "workbook": "Workbook",
       "helpdeskTicket": "Help request",
       "cycleAssigned": "Cycle assigned",
       "cycleComplete": "Cycle complete",

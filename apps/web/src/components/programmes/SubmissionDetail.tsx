@@ -10,11 +10,48 @@
 // cards' headings are h2 on the admin page and h3 under the request page's
 // own "The attempt" heading. Every text wraps a long word: the request page is
 // read on a phone.
-// Copy: admin submission.*.
+// A workbook attempt that was sent has answers instead of a text: each is
+// shown beside the question of the version that was answered. What is not sent
+// never arrives here (lib/programmes/submission.ts).
+// Copy: admin submission.*, workbookAdmin answers.*.
 
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
+import { contentText, TYPED } from "@/components/workbook/content";
 import type { SubmissionForReview } from "@/lib/programmes/submission";
+
+async function SubmittedAnswers({ version, answers }: { version: Activity; answers: Answers }) {
+  const t = await getTranslations("workbookAdmin");
+  const { say } = contentText(await getLocale(), version.reviewed);
+  return (
+    <>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("answers.version")}</p>
+      <dl data-answers style={{ margin: 0, display: "grid", gap: 10, fontSize: 13, overflowWrap: "anywhere" }}>
+        {visibleBlocks(version, answers).map((b) => {
+          if (b.type !== "choice" && b.type !== "longText") return null;
+          const v = answers[b.id];
+          return (
+            <div key={b.id}>
+              <dt style={{ fontWeight: 600 }}>{say(b.label)}</dt>
+              {Array.isArray(v) && v.length && b.type === "choice" ? (
+                v.map((id) => (
+                  <dd key={id} style={{ margin: 0 }}>
+                    {say(b.options.find((o) => o.id === id)?.label ?? { en: id })}
+                  </dd>
+                ))
+              ) : typeof v === "string" && v ? (
+                <dd style={TYPED}>{v}</dd>
+              ) : (
+                <dd style={{ margin: 0, color: "var(--ink-3)" }}>{t("answers.none")}</dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+    </>
+  );
+}
 
 export async function SubmissionDetail({
   submission: s,
@@ -39,7 +76,13 @@ export async function SubmissionDetail({
       ) : null}
       <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 8 }}>
         <H className="label">{t("submission.answer")}</H>
-        {s.body ? <p style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{s.body}</p> : <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("submission.noAnswer")}</p>}
+        {s.version && s.answers ? (
+          <SubmittedAnswers version={s.version} answers={s.answers} />
+        ) : s.body ? (
+          <p style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{s.body}</p>
+        ) : (
+          <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("submission.noAnswer")}</p>
+        )}
         {s.linkUrl ? (
           <p style={{ margin: 0, fontSize: 12, overflowWrap: "anywhere" }}>
             {t("submission.link")}{" "}

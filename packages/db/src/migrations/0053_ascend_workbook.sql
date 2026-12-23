@@ -166,6 +166,7 @@ CREATE TABLE "workbook_version_media" (
 	CONSTRAINT "workbook_version_media_pk" PRIMARY KEY("version_id","media_id")
 );
 --> statement-breakpoint
+ALTER TABLE "system_settings" ALTER COLUMN "notifications_enabled" SET DEFAULT '["helpdesk.ticket","cycle.assigned","cycle.complete","video.transcoded","meeting.scheduled","meeting.cancelled","pairing.final_submitted","approval","workbook"]'::jsonb;--> statement-breakpoint
 ALTER TABLE "assignment_submissions" ADD COLUMN "activity_version_id" uuid;--> statement-breakpoint
 ALTER TABLE "assignment_submissions" ADD COLUMN "answers" jsonb;--> statement-breakpoint
 ALTER TABLE "assignment_submissions" ADD COLUMN "revision" integer DEFAULT 0 NOT NULL;--> statement-breakpoint

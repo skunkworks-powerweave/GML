@@ -9330,7 +9330,7 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'[\"helpdesk.ticket\",\"cycle.assigned\",\"cycle.complete\",\"video.transcoded\",\"meeting.scheduled\",\"meeting.cancelled\",\"pairing.final_submitted\",\"approval\"]'::jsonb"
+          "default": "'[\"helpdesk.ticket\",\"cycle.assigned\",\"cycle.complete\",\"video.transcoded\",\"meeting.scheduled\",\"meeting.cancelled\",\"pairing.final_submitted\",\"approval\",\"workbook\"]'::jsonb"
         },
         "backup_retention_days": {
           "name": "backup_retention_days",

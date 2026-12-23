@@ -88,6 +88,15 @@ test("_post/014 turns on approval, once, unless every kind is off", { skip }, as
   });
 });
 
+// The ASCEND workbook: participants are told when their running course changes (lib/workbook/release.ts).
+test("_post/030 turns on workbook, once, unless every kind is off", { skip }, async () => {
+  await withClient(async (c) => {
+    const file = "030_ascend_workbook_guards.sql";
+    assert.deepEqual(await after(c, file, ["helpdesk.ticket", "approval"]), ["helpdesk.ticket", "approval", "workbook"], "added at the end, and a second run adds no duplicate");
+    assert.deepEqual(await after(c, file, []), [], "every kind switched off stays off");
+  });
+});
+
 test("the column default names every kind the application writes", { skip }, async () => {
   await withClient(async (c) => {
     const { rows } = await c.query(
@@ -95,7 +104,7 @@ test("the column default names every kind the application writes", { skip }, asy
         WHERE table_schema = 'public' AND table_name = 'system_settings' AND column_name = 'notifications_enabled'`,
     );
     const d = String(rows[0]!.d);
-    for (const kind of ["helpdesk.ticket", "cycle.assigned", "cycle.complete", "meeting.scheduled", "meeting.cancelled", "pairing.final_submitted", "approval"]) {
+    for (const kind of ["helpdesk.ticket", "cycle.assigned", "cycle.complete", "meeting.scheduled", "meeting.cancelled", "pairing.final_submitted", "approval", "workbook"]) {
       assert.ok(d.includes(`"${kind}"`), `${kind} is on by default: ${d}`);
     }
   });

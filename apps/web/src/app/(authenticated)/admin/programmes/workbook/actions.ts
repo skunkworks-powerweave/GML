@@ -1,0 +1,183 @@
+"use server";
+
+// The administrator's changes to the workbook, as plain form posts (spec 174): the result comes back as ?notice= or
+// ?error= on the page. The role is checked here and again inside every lib/workbook function, which also checks
+// each id. Where to go back to is built here from ids, never from a posted address.
+
+import { redirect } from "next/navigation";
+import { db } from "@gml/db";
+import { requireRole } from "@/lib/guards";
+import { isUuid } from "@/lib/ids";
+import { archiveActivity, archiveModule, type AdminResult } from "@/lib/workbook/curriculum";
+import { addMedia, approveMedia, setCaptions, setChapters, setOffline, setTranscript, withdrawMedia, type MediaLanguage } from "@/lib/workbook/media";
+import { filterQuery, progressFilter } from "@/lib/workbook/metrics";
+import { publishVersion } from "@/lib/workbook/publish";
+import { exempt, releaseActivity, removeExemption, reopenRelease, stopRelease, updateRelease, useVersion as giveVersion } from "@/lib/workbook/release";
+import { parseChapters } from "./chapters";
+
+const BASE = "/admin/programmes/workbook";
+
+const text = (fd: FormData, k: string) => (typeof fd.get(k) === "string" ? (fd.get(k) as string) : "");
+const flag = (v: string) => (v === "yes" ? true : v === "no" ? false : (v as unknown as boolean));
+
+async function admin() {
+  const session = await requireRole(["programme_admin", "super_admin"]);
+  return { id: session.user.id, role: session.user.role };
+}
+
+/** Back to `path`, which may carry its own query, saying what happened. */
+function back(path: string, result: AdminResult<object>, notice: string, hash = ""): never {
+  const url = new URL(path, "http://x");
+  if (result.ok) url.searchParams.set("notice", "changed" in result && result.changed === false ? "unchanged" : notice);
+  else {
+    url.searchParams.set("error", result.error);
+    if (result.mediaIds?.length) url.searchParams.set("media", result.mediaIds.join(","));
+  }
+  redirect(`${url.pathname}${url.search}${hash}`);
+}
+
+const activityPath = (fd: FormData) => {
+  const id = text(fd, "activityId");
+  return isUuid(id) ? `${BASE}/${id}` : BASE;
+};
+
+export async function archiveModuleAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const archived = text(fd, "archived") === "yes";
+  back(BASE, await archiveModule(db, actor, { moduleId: text(fd, "moduleId"), archived }), archived ? "archived" : "restored");
+}
+
+export async function archiveActivityAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const archived = text(fd, "archived") === "yes";
+  back(activityPath(fd), await archiveActivity(db, actor, { activityId: text(fd, "activityId"), archived }), archived ? "archived" : "restored");
+}
+
+export async function publishAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  back(activityPath(fd), await publishVersion(db, actor, { activityId: text(fd, "activityId"), note: text(fd, "note"), seen: text(fd, "seen") }), "published");
+}
+
+export async function releaseAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await releaseActivity(db, actor, {
+    activityId: text(fd, "activityId"),
+    versionId: text(fd, "versionId"),
+    cohortId: text(fd, "cohortId"),
+    required: flag(text(fd, "required")),
+    donePolicy: text(fd, "donePolicy"),
+    opensAt: text(fd, "opensAt") || null,
+    dueOn: text(fd, "dueOn") || null,
+    reason: text(fd, "reason"),
+  });
+  back(activityPath(fd), result, "released", "#releases");
+}
+
+export async function updateReleaseAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await updateRelease(db, actor, {
+    releaseId: text(fd, "releaseId"),
+    required: fd.has("required") ? flag(text(fd, "required")) : undefined,
+    donePolicy: text(fd, "donePolicy") || undefined,
+    opensAt: text(fd, "opensAt") || undefined,
+    dueOn: fd.has("dueOn") ? text(fd, "dueOn") || null : undefined,
+    reason: text(fd, "reason"),
+  });
+  back(activityPath(fd), result, "updated", "#releases");
+}
+
+export async function useVersionAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await giveVersion(db, actor, { releaseId: text(fd, "releaseId"), versionId: text(fd, "versionId"), apply: true });
+  back(activityPath(fd), result, "moved", "#releases");
+}
+
+export async function stopAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  back(activityPath(fd), await stopRelease(db, actor, { releaseId: text(fd, "releaseId") }), "stopped", "#releases");
+}
+
+export async function reopenAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  back(activityPath(fd), await reopenRelease(db, actor, { releaseId: text(fd, "releaseId") }), "reopened", "#releases");
+}
+
+/** The progress page with the filters it was posted from. */
+const progressPath = (fd: FormData) => {
+  const { filter } = progressFilter({ cohort: text(fd, "cohort"), module: text(fd, "module"), district: text(fd, "district"), zone: text(fd, "zone") });
+  const query = filterQuery(filter).toString();
+  return `${BASE}/progress${query ? `?${query}` : ""}`;
+};
+
+export async function exemptAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await exempt(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId"), reason: text(fd, "reason") });
+  back(progressPath(fd), result, "exempted", "#people");
+}
+
+export async function removeExemptionAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await removeExemption(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId"), reason: text(fd, "reason") });
+  back(progressPath(fd), result, "unexempted", "#people");
+}
+
+// ── media ───────────────────────────────────────────────────────────────────
+
+const mediaPath = (id: string) => (isUuid(id) ? `${BASE}/media?id=${id}` : `${BASE}/media`);
+const language = (fd: FormData) => text(fd, "language") as MediaLanguage;
+
+export async function addMediaAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const kind = text(fd, "kind");
+  const result = await addMedia(db, actor, {
+    kind,
+    title: text(fd, "title"),
+    attribution: text(fd, "attribution"),
+    licence: text(fd, "licence"),
+    rightsNote: text(fd, "rightsNote"),
+    ...(kind === "video" ? { videoSubmissionId: text(fd, "videoSubmissionId") } : {}),
+    ...(kind === "file" ? { fileId: text(fd, "fileId") } : {}),
+  });
+  back(mediaPath(result.ok ? result.mediaId : ""), result, "saved");
+}
+
+export async function approveMediaAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  back(mediaPath(mediaId), await approveMedia(db, actor, { mediaId, licence: text(fd, "licence"), attribution: text(fd, "attribution"), rightsNote: text(fd, "rightsNote") }), "saved");
+}
+
+export async function offlineAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  back(mediaPath(mediaId), await setOffline(db, actor, { mediaId, allowed: flag(text(fd, "allowed")) }), "saved");
+}
+
+export async function captionsAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  const file = fd.get("file");
+  const vtt = file instanceof File && file.size ? await file.text() : text(fd, "vtt");
+  // Removing is its own tick: an empty box must not take captions away.
+  const input = text(fd, "remove") === "yes" ? { cues: [] } : { vtt };
+  back(mediaPath(mediaId), await setCaptions(db, actor, { mediaId, language: language(fd), ...input }), "saved");
+}
+
+export async function chaptersAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  const chapters = parseChapters(text(fd, "chapters"));
+  back(mediaPath(mediaId), chapters ? await setChapters(db, actor, { mediaId, chapters }) : { ok: false, error: "bad_times" }, "saved");
+}
+
+export async function transcriptAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  back(mediaPath(mediaId), await setTranscript(db, actor, { mediaId, language: language(fd), text: text(fd, "text") }), "saved");
+}
+
+export async function withdrawMediaAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const mediaId = text(fd, "mediaId");
+  back(mediaPath(mediaId), await withdrawMedia(db, actor, { mediaId, reason: text(fd, "reason") }), "saved");
+}
