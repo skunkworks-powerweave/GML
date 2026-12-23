@@ -259,6 +259,8 @@
     "results": "परिणाम",
     "practice": "अभ्यास। कुछ भी सहेजा नहीं जाता।",
     "notTaken": "अभी नहीं दी",
+    "attemptsAllowed": "{count, plural, one {आपके पास # प्रयास है।} other {आपके पास कुल # प्रयास हैं।}}",
+    "timeLimit": "{minutes, plural, one {आपके पास # मिनट है। क्विज़ खोलते ही समय शुरू हो जाता है।} other {आपके पास # मिनट हैं। क्विज़ खोलते ही समय शुरू हो जाता है।}}",
     "passed": "{count, plural, one {# प्रयास} other {# प्रयास}}, उत्तीर्ण",
     "notPassed": "{count, plural, one {# प्रयास} other {# प्रयास}}, अभी उत्तीर्ण नहीं"
   }

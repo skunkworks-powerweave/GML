@@ -268,6 +268,20 @@ test("the list and the card on My programmes show only when there is an assessme
   await off(q);
 });
 
+test("the list says how long and how often before she opens a quiz, and offers no attempt she does not have", { skip }, async () => {
+  const q = await quiz({ values: { time_limit_seconds: 900, max_attempts: 1 } });
+  const who = await participant("limits");
+  const before = await html(await page(who, PROGRAMME));
+  assert.match(before, /You have 1 attempt\. You have 15 minutes\. The time starts when you open the quiz\./);
+  assert.ok(hrefs(before).includes(`/programmes/assessments/${q.slug}`));
+  await takeOnWeb(who, q, [1, 2]);
+  const after = await html(await page(who, PROGRAMME));
+  assert.ok(!after.includes("You have 15 minutes"));
+  assert.ok(!hrefs(after).includes(`/programmes/assessments/${q.slug}`));
+  assert.ok(hrefs(after).includes(`/programmes/assessments/${q.slug}/history`));
+  await off(q);
+});
+
 test("several right answers on the website: the runner is told, the result shows them all once the key may be seen", { skip }, async () => {
   const q = await quiz({ several: true });
   const who = await participant("several");

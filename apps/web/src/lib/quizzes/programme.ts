@@ -7,7 +7,7 @@ import { programmeEnrolments, programmes, quizSubmissions, quizzes } from "@gml/
 import { isOpenStatus, myEnrolmentIds } from "@/lib/workbook/access";
 import type { Db } from "@/lib/visibility";
 
-export type Assessment = { slug: string; title: string; programmeName: string; practice: boolean; canTake: boolean; attempts: number; passed: boolean };
+export type Assessment = { slug: string; title: string; programmeName: string; practice: boolean; canTake: boolean; attempts: number; passed: boolean; timeLimitSeconds: number | null; maxAttempts: number | null };
 
 export async function myAssessments(db: Db, userId: string): Promise<Assessment[]> {
   const mine = await db
@@ -25,6 +25,8 @@ export async function myAssessments(db: Db, userId: string): Promise<Assessment[
       programmeName: programmes.name,
       practice: quizzes.practice,
       active: quizzes.active,
+      timeLimitSeconds: quizzes.timeLimitSeconds,
+      maxAttempts: quizzes.maxAttempts,
       attempts: sql<number>`count(${quizSubmissions.id})::int`,
       passed: sql<boolean>`coalesce(bool_or(${quizSubmissions.passed}), false)`,
     })
@@ -35,6 +37,6 @@ export async function myAssessments(db: Db, userId: string): Promise<Assessment[
     .groupBy(quizzes.id, programmes.id)
     .orderBy(asc(programmes.name), asc(quizzes.title));
   return rows
-    .map(({ active, programmeId, ...r }) => ({ ...r, canTake: active && open.has(programmeId) }))
+    .map(({ active, programmeId, ...r }) => ({ ...r, canTake: active && open.has(programmeId) && (r.maxAttempts === null || r.attempts < r.maxAttempts) }))
     .filter((r) => r.canTake || r.attempts > 0);
 }

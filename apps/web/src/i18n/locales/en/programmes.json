@@ -259,6 +259,8 @@
     "results": "Results",
     "practice": "Practice. Nothing is saved.",
     "notTaken": "Not taken yet",
+    "attemptsAllowed": "{count, plural, one {You have # attempt.} other {You have # attempts in all.}}",
+    "timeLimit": "{minutes, plural, one {You have # minute. The time starts when you open the quiz.} other {You have # minutes. The time starts when you open the quiz.}}",
     "passed": "{count, plural, one {# attempt} other {# attempts}}, passed",
     "notPassed": "{count, plural, one {# attempt} other {# attempts}}, not passed yet"
   }

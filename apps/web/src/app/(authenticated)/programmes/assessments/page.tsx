@@ -43,6 +43,11 @@ export default async function AssessmentsPage() {
             <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>
               {q.programmeName} · {q.practice ? t("practice") : q.attempts === 0 ? t("notTaken") : t(q.passed ? "passed" : "notPassed", { count: q.attempts })}
             </p>
+            {q.canTake && (q.timeLimitSeconds !== null || q.maxAttempts !== null) ? (
+              <p style={{ margin: 0, fontSize: 13 }}>
+                {[q.maxAttempts !== null && t("attemptsAllowed", { count: q.maxAttempts }), q.timeLimitSeconds !== null && t("timeLimit", { minutes: Math.floor(q.timeLimitSeconds / 60) })].filter(Boolean).join(" ")}
+              </p>
+            ) : null}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {q.canTake ? (
                 <Link href={`/programmes/assessments/${q.slug}`} className="btn btn-primary" style={button}>

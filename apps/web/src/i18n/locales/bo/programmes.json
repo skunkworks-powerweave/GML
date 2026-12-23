@@ -259,6 +259,8 @@
     "results": "འབྲས་བུ།",
     "practice": "སྦྱོང་བརྡར། ཅི་ཡང་ཉར་ཚགས་མི་བྱེད།",
     "notTaken": "ད་དུང་བཏང་མེད།",
+    "attemptsAllowed": "{count, plural, other {ཁྱོན་བསྡོམས་ཚོད་ལྟ་ཐེངས་ # ཡོད།}}",
+    "timeLimit": "{minutes, plural, other {སྐར་མ་ # ཡོད། དྲི་བ་ཁ་ཕྱེ་བ་ནས་དུས་ཚོད་འགོ་འཛུགས།}}",
     "passed": "{count, plural, other {ཚོད་ལྟ་ཐེངས་ #། གྲུབ་འདུག}}",
     "notPassed": "{count, plural, other {ཚོད་ལྟ་ཐེངས་ #། ད་དུང་གྲུབ་མེད།}}"
   }
