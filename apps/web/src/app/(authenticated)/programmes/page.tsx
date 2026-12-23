@@ -216,7 +216,8 @@ export default async function ProgrammesPage() {
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <WorkbookCard userId={session.user.id} />
+        {/* Called, not rendered: this page has no component that waits inside it, and stays drawable in one go. */}
+        {await WorkbookCard({ userId: session.user.id })}
         {journey ? (
           <section data-tour="prog-journey" className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
             <h2 className="label">{t("journey.heading")}</h2>
