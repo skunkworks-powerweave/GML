@@ -69,14 +69,16 @@ export function QuestionForm({ quizId, initial }: { quizId: string; initial: Sav
   const faults = questions.length ? quizProblems(ANY_QUIZ, payload.questions) : [];
   const sentence = (p: Problem) => t(`problems.${p.code}`, { n: p.question ?? 0 });
 
-  const change = (i: number, next: Partial<Question>) => {
+  /** Every edit goes through here: "Saved" must not stand beside something that is not. */
+  const edit = (next: Question[]) => {
     setSaid(null);
-    setQuestions(questions.map((q, at) => (at === i ? { ...q, ...next } : q)));
+    setQuestions(next);
   };
+  const change = (i: number, next: Partial<Question>) => edit(questions.map((q, at) => (at === i ? { ...q, ...next } : q)));
   const changeOption = (i: number, j: number, next: Partial<Option>) => change(i, { options: questions[i]!.options.map((o, at) => (at === j ? { ...o, ...next } : o)) });
   const shift = (i: number, by: -1 | 1) => {
     const key = questions[i]!.key;
-    setQuestions(move(questions, i, by));
+    edit(move(questions, i, by));
     // Keep the keyboard on the question that moved.
     requestAnimationFrame(() => {
       const at = box.current?.querySelector(`[data-q="${key}"]`);
@@ -92,7 +94,8 @@ export function QuestionForm({ quizId, initial }: { quizId: string; initial: Sav
       const result = await saveQuizSchema(quizId, JSON.stringify(payload));
       if (!result.ok) return setSaid({ ok: false, message: result.message || result.error });
       setSaid({ ok: true, message: t("questionForm.saved", { count: result.questionCount }) });
-      router.refresh();
+      // Pending until the saved questions are here: they replace the ones on the screen.
+      start(() => router.refresh());
     });
   };
 
@@ -100,7 +103,7 @@ export function QuestionForm({ quizId, initial }: { quizId: string; initial: Sav
     <div ref={box} data-tour="quiz-questions" style={{ display: "grid", gap: 12, minWidth: 0 }}>
       <h2 style={{ fontSize: 15, margin: 0 }}>{t("questionForm.heading")}</h2>
       {questions.map((q, i) => (
-        <fieldset key={q.key} data-q={q.key} className="card" style={{ padding: 14, display: "grid", gap: 10, minWidth: 0, margin: 0 }}>
+        <fieldset key={q.key} data-q={q.key} disabled={pending} className="card" style={{ padding: 14, display: "grid", gap: 10, minWidth: 0, margin: 0 }}>
           <legend style={{ fontWeight: 600, fontSize: 14 }}>{t("questionForm.question", { n: i + 1 })}</legend>
           <label style={FIELD}>
             {t("questionForm.prompt")}
@@ -139,7 +142,7 @@ export function QuestionForm({ quizId, initial }: { quizId: string; initial: Sav
             <button type="button" className="btn btn-sm" style={CONTROL} data-move="1" disabled={i === questions.length - 1} aria-label={t("questionForm.downNamed", { n: i + 1 })} onClick={() => shift(i, 1)}>
               {t("questionForm.down")}
             </button>
-            <button type="button" className="btn btn-sm" style={{ ...CONTROL, marginLeft: "auto" }} aria-label={t("questionForm.removeQuestionNamed", { n: i + 1 })} onClick={() => setQuestions(questions.filter((x) => x.key !== q.key))}>
+            <button type="button" className="btn btn-sm" style={{ ...CONTROL, marginLeft: "auto" }} aria-label={t("questionForm.removeQuestionNamed", { n: i + 1 })} onClick={() => edit(questions.filter((x) => x.key !== q.key))}>
               {t("questionForm.removeQuestion")}
             </button>
           </div>
@@ -153,13 +156,13 @@ export function QuestionForm({ quizId, initial }: { quizId: string; initial: Sav
         </ul>
       ) : null}
       <div style={ROW}>
-        <button type="button" className="btn" style={CONTROL} onClick={() => setQuestions([...questions, { key: ++lastKey, id: null, prompt: "", options: [option(), option()], marks: 1, explanation: "" }])}>
+        <button type="button" className="btn" style={CONTROL} disabled={pending} onClick={() => edit([...questions, { key: ++lastKey, id: null, prompt: "", options: [option(), option()], marks: 1, explanation: "" }])}>
           {t("questionForm.addQuestion")}
         </button>
         <button type="button" className="btn btn-primary" style={CONTROL} disabled={!dirty || pending} onClick={save}>
           {pending ? t("questionForm.saving") : t("questionForm.save")}
         </button>
-        <button type="button" className="btn" style={CONTROL} disabled={!dirty || pending} onClick={() => setQuestions(fromQuestions(initial))}>
+        <button type="button" className="btn" style={CONTROL} disabled={!dirty || pending} onClick={() => edit(fromQuestions(initial))}>
           {t("questionForm.discard")}
         </button>
       </div>

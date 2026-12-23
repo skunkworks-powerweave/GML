@@ -79,6 +79,7 @@ test("an administrator writes, moves, approves and switches on a programme quiz 
   await page.keyboard.press("Enter");
   await expect(question(page, 0).getByRole("textbox", { name: F.prompt, exact: true })).toHaveValue("Which of these are fruits?");
   expect(await question(page, 0).evaluate((e) => e.contains(document.activeElement)), "the focus stays on the question that moved").toBe(true);
+  await expect(page.getByText("Saved: 2 questions.", { exact: true }), "the new order is not saved yet").toHaveCount(0);
   await button(page, F.save).click();
   await expect(page.getByText("Saved: 2 questions.", { exact: true })).toBeVisible();
   await page.reload();
