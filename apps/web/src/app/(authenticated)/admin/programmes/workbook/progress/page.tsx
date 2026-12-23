@@ -174,7 +174,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
           {summary.modules.length ? (
             <>
               <h3 style={{ margin: 0, fontSize: 14 }}>{t("progress.modules")}</h3>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
                 {summary.modules.map((m) => (
                   <li key={m.moduleId}>{t("progress.moduleDone", { code: m.code, title: contentText(locale).plain(m.title), completed: m.completed, of: m.of })}</li>
                 ))}

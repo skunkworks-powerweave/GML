@@ -42,7 +42,7 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
         {first.outcomes.length ? (
           <section className="card" style={{ padding: 14 }} data-tour="learn-outcomes">
             <h2 style={{ margin: 0, fontSize: 17 }}>{t("module.outcomes")}</h2>
-            <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18, listStyle: "disc" }}>
               {first.outcomes.map((o, i) => (
                 <li key={i}>{say(o)}</li>
               ))}

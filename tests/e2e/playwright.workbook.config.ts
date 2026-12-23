@@ -13,7 +13,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /09-workbook\.spec\.ts$/,
+  testMatch: /(09-workbook|10-workbook-whole)\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

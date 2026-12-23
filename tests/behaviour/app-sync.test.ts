@@ -491,6 +491,31 @@ test("text of another phone that she never saw is not handed in, whichever chang
 
 // ── order, and two phones ───────────────────────────────────────────────────
 
+test("a file added on the website is not handed in from a phone that did not list it", { skip }, async () => {
+  const def = definition();
+  def.parts[1]!.blocks.push({ id: "photo", type: "upload", label: { en: "Invented photo" } } as never);
+  const activity = await x.activity("submit");
+  const version = await x.version(activity, { definition: def });
+  const w: Workbook = { activity, version, cohort: x.cohort, policy: "submit", ...(await x.release(activity, version, "submit")) };
+  const me = await x.person("listed");
+  await x.consent(me);
+  const f = await onPhone(me);
+  const here = at(me, w);
+  f.type(here, "pick", ["yes"]);
+  f.type(here, "why", "With a photo");
+  await f.sync();
+  const file = await x.f.row("files", { bucket: "documents", object_key: `t/${randomUUID()}`, mime_type: "application/pdf", kind: "attachment", status: "stored" });
+  await pg.query(
+    `INSERT INTO assignment_submission_files (submission_id, file_id) SELECT id, $3 FROM assignment_submissions WHERE enrolment_id = $1 AND assignment_id = $2`,
+    [me.enrolment, w.assignment, file],
+  );
+  f.submit(here);
+  assert.deepEqual(results(await f.sync()), ["refused revision_conflict"]);
+  assert.equal((await attempts(me, w))[0]!.status, "draft");
+  f.submit(here, [file]);
+  assert.deepEqual(results(await f.sync()), ["accepted"]);
+});
+
 test("an older draft after a newer one: with its order it waits; without, both texts are kept", { skip }, async () => {
   const w = await x.workbook("submit");
   const me = await x.person("order");

@@ -39,6 +39,7 @@ import { definitionsOf, isOpenStatus, workbookAccess, type AttemptRow } from "./
 import { asAdmin, audit, ids, line, lockContent, NO_KEY_UPDATE, policyOf, refuse, sessionPhaseOf, type AdminRefused } from "./curriculum";
 import { AGAIN, keepCopy, releaseTurn, startedProgress, type Tx } from "./draft";
 import { refused, safely, type Refused } from "./errors";
+import { attemptFiles, takesFiles } from "./files";
 import { stateOf } from "./state";
 
 type More = { activityId?: string };
@@ -113,8 +114,7 @@ const definitionOf = async (tx: Tx, versionId: string) => (await definitionsOf(t
 /** `confirm` has nothing to hand answers or files in to; `submit` and `approve` need answers to hand in. */
 function fits(definition: Activity, policy: string, more: More = {}) {
   const asks = fieldsOf(definition).length > 0;
-  const takesFiles = definition.parts.some((p) => p.blocks.some((b) => b.type === "upload"));
-  if (policy === "confirm" && (asks || takesFiles)) refuse("has_questions", more);
+  if (policy === "confirm" && (asks || takesFiles(definition))) refuse("has_questions", more);
   if (policy !== "confirm" && !asks) refuse("no_questions", more);
 }
 
@@ -607,7 +607,10 @@ export function moveToNewVersion(
 
         // Work sent back stays in its attempt, so what does not fit is worked out from the version it was written on.
         const from = sentBack ? sentBack.activityVersionId! : a.version.id;
-        const { moved, left } = moveAnswers(from === a.version.id ? a.version.definition : await definitionOf(tx, from), await definitionOf(tx, to), answers);
+        const target = await definitionOf(tx, to);
+        // A version with no upload box has no place for the files on her draft: she takes them off first, so that none goes unseen.
+        if (a.version.id !== to && latest?.status === "draft" && !takesFiles(target) && (await attemptFiles(tx, latest.id)).length) return refused("has_files");
+        const { moved, left } = moveAnswers(from === a.version.id ? a.version.definition : await definitionOf(tx, from), target, answers);
         if (input.apply !== true || a.version.id === to) return { ...is, moved, left, applied: false };
         if (latest?.status === "draft") {
           // Only a draft is rewritten. Sent-back work keeps what does not fit when the next attempt starts (`createDraft`).

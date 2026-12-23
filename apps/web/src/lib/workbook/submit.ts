@@ -25,6 +25,7 @@ import type { Actor, Db } from "../visibility";
 import { definitionsOf, isOpenStatus, myEnrolmentIds, workbookAccess, type WorkbookAccess } from "./access";
 import { AGAIN, keepCopy, lockRelease, releaseTurn, same, type Tx } from "./draft";
 import { refused, safely, WorkbookFault, type WorkbookError } from "./errors";
+import { attemptFiles } from "./files";
 
 export type SubmitInput = {
   activityId: string;
@@ -41,6 +42,8 @@ export type SubmitInput = {
    * another device wrote, so the revision alone does not say that she saw it.
    */
   shown?: unknown;
+  /** The ids of the files listed on it, for the same reason: a file added or removed elsewhere changes the revision only. */
+  shownFiles?: unknown;
 };
 export type SubmitResult =
   | { ok: true; submissionId: string }
@@ -139,6 +142,9 @@ async function send(tx: Tx, actor: Actor, found: WorkbookAccess, input: SubmitIn
     if (!hers.ok || Object.keys(hers.answers).length !== keys.length || !keys.every((k) => same(hers.answers[k], result.answers[k]))) {
       return { ok: false, error: "revision_conflict", attempt: draft.attempt, revision: draft.revision };
     }
+  }
+  if (input.shownFiles !== undefined && !same(input.shownFiles, (await attemptFiles(tx, draft.id)).map((f) => f.id))) {
+    return { ok: false, error: "revision_conflict", attempt: draft.attempt, revision: draft.revision };
   }
 
   if (Object.keys(result.hidden).length) {

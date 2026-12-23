@@ -75,7 +75,8 @@
     "already_submitted": "You have already submitted this.",
     "version_unknown": "The activity was changed. Look again and try once more.",
     "revision_conflict": "Something changed in another place. Look again and try once more.",
-    "failed": "That did not work. Please try again."
+    "failed": "That did not work. Please try again.",
+    "has_files": "The new version has no place for your files. Remove them first, or keep this version."
   },
   "notes": {
     "title": "My notes",
@@ -187,7 +188,21 @@
     "matches": "That matches.",
     "noMatch": "That does not match.",
     "wordsHelp": "Tap a word to add it to your note.",
-    "wordAdded": "Added: {word}"
+    "wordAdded": "Added: {word}",
+    "addFile": "Add a photo or PDF",
+    "takePhoto": "Take a photo",
+    "fileHelp": "PDF, JPEG or PNG, up to 9 MB each, at most 10. This is optional.",
+    "removeFile": "Remove",
+    "removeFileNamed": "Remove {name}",
+    "unnamedFile": "File",
+    "changingFiles": "Saving your files…",
+    "fileTooLarge": "That file is too large. The limit is 9 MB.",
+    "fileType": "That file type is not accepted. Send a PDF, JPEG or PNG.",
+    "fileBroken": "The file looks incomplete. Please choose it again.",
+    "fileLocation": "This photo still says where it was taken, so it was not added. Turn off location in the camera and take it again.",
+    "fileTooMany": "You already have 10 files. Remove one first.",
+    "fileWait": "Too many tries. Please wait a few minutes.",
+    "fileFailed": "That did not work. Please try again."
   },
   "module": {
     "outcomes": "Learning outcomes",

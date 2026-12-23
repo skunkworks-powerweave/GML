@@ -15,14 +15,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { answerLines, checkAnswers, fieldsOf, isQuestion, labelText, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block } from "@gml/shared/workbook";
-import { finishAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
-import { classBlock, diagramBlock, fileBlock, imageBlock, linkBlock, practiceBlock, rowsBlock, SUMMARY, uploadBlock, wordLists, type Kit } from "./blocks";
+import { finishAction, removeUploadAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
+import { classBlock, diagramBlock, fileBlock, fileList, imageBlock, linkBlock, practiceBlock, rowsBlock, SUMMARY, uploadBlock, wordLists, type Kit, type Uploads } from "./blocks";
+import { MAX_FILE_BYTES, withoutLocation } from "./upload";
 import { contentText, TYPED } from "./content";
 import { newId } from "./saver";
 import { conflictBox, leftBox, stateLine, troubleBox, useSaver } from "./saving";
 import { WorkbookVideo } from "./WorkbookVideo";
 import type { Practice } from "@/lib/workbook/draft";
 import type { PlayerMedia } from "@/lib/workbook/media";
+import type { Upload } from "@/lib/workbook/files";
 
 export type PlayerMediaLine = { available: boolean; attribution: string | null; withdrawnOn?: string } & Partial<
   Pick<Extract<PlayerMedia, { available: true }>, "licence" | "videoSubmissionId" | "captions" | "chapters" | "transcript">
@@ -48,10 +50,29 @@ export type PlayerProps = {
   /** By media id. An id not here is treated as not available. */
   media: Record<string, PlayerMediaLine>;
   backHref: string;
+  /** The files of her latest attempt. Absent in a preview: nothing of files is offered. */
+  uploads?: Upload[];
 };
 
 const CHECK = "check";
 const BUTTON = { minHeight: 44 } as const;
+/** What a refusal of a file is called in words. */
+const FILE_ERRORS: Record<string, string> = {
+  too_large: "fileTooLarge",
+  unsupported: "fileType",
+  truncated: "fileBroken",
+  no_file: "fileBroken",
+  location: "fileLocation",
+  too_many: "fileTooMany",
+  rate_limited: "fileWait",
+  closed: "closed",
+  enrolment_closed: "closed",
+  already_submitted: "alreadySubmitted",
+  version_unknown: "versionChanged",
+  not_found: "gone",
+  signed_out: "signedOut",
+  unauthenticated: "signedOut",
+};
 const HINT = { margin: 0, fontSize: 13, color: "var(--ink-3)" } as const;
 const TICK = { display: "flex", gap: 10, alignItems: "center", minHeight: 44, padding: "6px 10px", border: "1px solid var(--line-2)", borderRadius: 6 } as const;
 const FIELD = { display: "grid", gap: 8 } as const;
@@ -118,6 +139,8 @@ export function Player(props: PlayerProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const [changingFiles, setChangingFiles] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   /** One key for one attempt: kept while the request is repeated without an answer, never carried to a new attempt. */
   const submitKey = useRef<{ key: string; attempt: number } | null>(null);
 
@@ -191,7 +214,7 @@ export function Player(props: PlayerProps) {
         return false;
       }
       if (submitKey.current?.attempt !== saver.attempt) submitKey.current = { key: newId(), attempt: saver.attempt };
-      const r = await submitAction({ activityId, enrolmentId, submitKey: submitKey.current.key, versionId, attempt: saver.attempt, baseRevision: saver.revision, shown: onScreen });
+      const r = await submitAction({ activityId, enrolmentId, submitKey: submitKey.current.key, versionId, attempt: saver.attempt, baseRevision: saver.revision, shown: onScreen, shownFiles: props.uploads?.map((f) => f.id) });
       submitKey.current = null;
       if (r.ok) return true;
       if (r.error === "revision_conflict" || r.error === "not_a_draft") {
@@ -218,6 +241,54 @@ export function Player(props: PlayerProps) {
       if (!r.ok) refusal(r.error);
       return r.ok;
     });
+  };
+
+  /**
+   * One change of her files at a time, and not while something is being sent. `work` answers with why not, or null.
+   * No ref: the block is drawn with these handlers. The server is what holds against a repeat.
+   */
+  const changeFiles = async (work: () => Promise<string | null>) => {
+    if (busy || changingFiles) return;
+    setChangingFiles(true);
+    setFileError(null);
+    try {
+      // Her text first: a file that starts a new attempt starts the page again.
+      await saver.flush();
+      const why = await work();
+      if (why) setFileError(why);
+      else {
+        // The change is a revision of her draft: learn it before she sends, and take the new list.
+        await saver.sync();
+        router.refresh();
+      }
+    } catch {
+      setFileError("fileFailed");
+    }
+    setChangingFiles(false);
+  };
+  const addFile = (file: File) =>
+    void changeFiles(async () => {
+      const photo = await withoutLocation(file).catch(() => null);
+      if (!photo) return "fileBroken";
+      if (photo.size > MAX_FILE_BYTES) return "fileTooLarge";
+      const body = new FormData();
+      for (const [name, value] of Object.entries({ purpose: "workbook", activityId, enrolmentId, versionId })) body.set(name, value);
+      body.set("file", photo, file.name);
+      const res = await fetch("/api/documents", { method: "POST", body });
+      if (res.ok) return null;
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      return FILE_ERRORS[error ?? ""] ?? "fileFailed";
+    });
+  const removeFile = (fileId: string) =>
+    void changeFiles(async () => {
+      const r = await removeUploadAction({ activityId, enrolmentId, fileId });
+      return r.ok ? null : (FILE_ERRORS[r.error] ?? "fileFailed");
+    });
+  const uploads: Uploads | undefined = props.uploads && {
+    files: props.uploads,
+    ...(answering ? { add: addFile, remove: removeFile } : {}),
+    busy: changingFiles,
+    error: fileError,
   };
 
   const unavailable = (id = "") => (
@@ -459,7 +530,7 @@ export function Player(props: PlayerProps) {
       case "link":
         return linkBlock(kit, b);
       case "upload":
-        return uploadBlock(kit, b);
+        return uploadBlock(kit, b, uploads);
     }
   };
 
@@ -488,6 +559,7 @@ export function Player(props: PlayerProps) {
 
   const checkView = () => {
     const lines = answerLines(shownBlocks, saver.values);
+    const upload = shownBlocks.find((b) => b.type === "upload");
     const hidden = [...fields.values()].filter((f) => !shownBlocks.some((b) => b.id === f.block) && (saver.values[f.key]?.length ?? 0) > 0);
     return (
       <section data-check className="card" style={{ padding: 14, ...FIELD }}>
@@ -514,6 +586,12 @@ export function Player(props: PlayerProps) {
               </div>
             );
           })}
+          {uploads && upload?.type === "upload" ? (
+            <div>
+              <dt style={{ fontWeight: 600 }}>{say(upload.label)}</dt>
+              <dd style={{ margin: 0 }}>{fileList(kit, uploads.files)}</dd>
+            </div>
+          ) : null}
         </dl>
         {hidden.length ? (
           <div style={FIELD}>
@@ -538,7 +616,7 @@ export function Player(props: PlayerProps) {
         ) : null}
         <p style={HINT}>{t(policy === "approve" ? "submitHelpReview" : "submitHelp")}</p>
         {problems.length ? problemBox(problems) : null}
-        <button type="button" className="btn btn-primary" style={{ ...BUTTON, justifySelf: "start" }} disabled={busy} onClick={submit}>
+        <button type="button" className="btn btn-primary" style={{ ...BUTTON, justifySelf: "start" }} disabled={busy || changingFiles} onClick={submit}>
           {busy ? t("submitting") : t("submit")}
         </button>
       </section>

@@ -137,7 +137,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
       return page(
         <section className="card card-hi" style={CARD}>
           <h2 style={H2}>{t("release.confirmTitle")}</h2>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
             <li>{facts.label}</li>
             <li>{t("styles.version", { n: version.versionNo })}</li>
             <li>{t(required ? "release.isRequired" : "release.isOptional")}</li>
@@ -187,7 +187,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
           {counts.ok ? (
             <>
               <p style={{ margin: 0 }}>{t("release.useIntro")}</p>
-              <ul style={{ margin: 0, paddingLeft: 18 }} data-counts={`${counts.notStarted},${counts.started},${counts.submitted}`}>
+              <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }} data-counts={`${counts.notStarted},${counts.started},${counts.submitted}`}>
                 <li>{t("release.useNotStarted", { count: counts.notStarted })}</li>
                 <li>{t("release.useStarted", { count: counts.started })}</li>
                 <li>{t("release.useSubmitted", { count: counts.submitted })}</li>
@@ -239,7 +239,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
               <h3 className="label" style={{ margin: 0 }}>
                 {t("activity.problems")}
               </h3>
-              <ul style={{ margin: 0, paddingLeft: 18, overflowWrap: "anywhere" }} data-problems={problems.problems.length}>
+              <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc", overflowWrap: "anywhere" }} data-problems={problems.problems.length}>
                 {problems.problems.map((p, i) => (
                   <li key={`${p.where}:${i}`}>
                     {atWhere(p.where)}: {t(`problem.${PROBLEMS.includes(p.code) ? p.code : "other"}`)}

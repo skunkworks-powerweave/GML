@@ -28,6 +28,7 @@ import { currentConsent } from "@/lib/mel/survey";
 import { myParticipant } from "@/lib/programmes/participant";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { activityHref, isOpenStatus, participantWork } from "@/lib/workbook/access";
+import { attemptFiles } from "@/lib/workbook/files";
 import { mediaForPlayer } from "@/lib/workbook/media";
 import { myNotes } from "@/lib/workbook/notes";
 import { moveToNewVersion } from "@/lib/workbook/release";
@@ -42,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** What Start and Move can come back with (actions.ts). */
-const ERRORS = ["not_found", "not_open", "closed", "enrolment_closed", "already_submitted", "version_unknown", "revision_conflict"];
+const ERRORS = ["not_found", "not_open", "closed", "enrolment_closed", "already_submitted", "version_unknown", "revision_conflict", "has_files"];
 
 type Props = {
   params: Promise<{ module: string; activity: string }>;
@@ -110,6 +111,10 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const newer = open && !notStarted && a.release.versionId !== a.version.id && !["done", "submitted", "waiting", "rejected"].includes(a.state);
   const preview = newer && sp.move === "1" ? await moveToNewVersion(db, userId, a.activity.id, { apply: false, enrolmentId }) : null;
   const notes = notStarted ? [] : await myNotes(db, userId, { activityId: a.activity.id, enrolmentId });
+  const latest = work.find((r) => r.activity.id === a.activity.id && r.enrolment.id === enrolmentId)?.attempts.at(-1);
+  const files = latest ? await attemptFiles(db, latest.id) : [];
+  // Why she cannot move to the new version, said beside the offer.
+  const stays = preview && !preview.ok && preview.error === "has_files" ? preview.error : null;
 
   const formFields = (
     <>
@@ -160,7 +165,7 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const labelList = (answers: Record<string, unknown>) => {
     const entries = Object.entries(answers);
     return entries.length ? (
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
+      <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
         {entries.map(([id, value]) => (
           <li key={id} style={TYPED}>
             {questions.has(id) ? say(questions.get(id)!) : [t("move.earlier"), typeof value === "string" ? value : ""].filter(Boolean).join(": ")}
@@ -189,13 +194,20 @@ export default async function ActivityPage({ params, searchParams }: Props) {
             return { id: f.key, label: labelText(f.labels), value, private: false };
           });
       });
-    return rows.length ? (
+    return rows.length || files.length ? (
       <dl className="card" style={{ ...CARD, margin: 0, justifyItems: "stretch" }}>
         {rows.map((r) => (
           <div key={r.id}>
             <dt style={{ fontWeight: 600 }}>{say(r.label)}</dt>
             <dd style={{ ...TYPED, margin: 0 }}>{r.value}</dd>
             {r.private ? <dd style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("client.private")}</dd> : null}
+          </div>
+        ))}
+        {files.map((f) => (
+          <div key={f.id}>
+            <a href={`/api/documents/${f.id}`} target="_blank" rel="noopener noreferrer" style={{ ...TAP, overflowWrap: "anywhere" }}>
+              {f.name ?? t("client.unnamedFile")}
+            </a>
           </div>
         ))}
       </dl>
@@ -264,6 +276,8 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         notes={notes.map((n) => ({ block: n.blockId, id: n.id, body: n.body, revision: n.revision }))}
         media={media}
         backHref="/programmes/learn"
+        // Work sent back keeps its files on that attempt; the next one starts without.
+        uploads={latest?.status === "changes_requested" ? [] : files}
       />
     );
   };
@@ -282,9 +296,9 @@ export default async function ActivityPage({ params, searchParams }: Props) {
             {t("page.english")}
           </p>
         ) : null}
-        {error ? (
+        {error ?? stays ? (
           <p role="alert" style={{ margin: 0, color: "var(--rust)" }}>
-            {t(`errors.${error}`)}
+            {t(`errors.${error ?? stays}`)}
           </p>
         ) : null}
         {banner ? <p style={{ margin: 0 }}>{banner}</p> : null}

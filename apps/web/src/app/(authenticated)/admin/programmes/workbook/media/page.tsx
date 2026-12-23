@@ -18,6 +18,7 @@ import { mediaList, mediaSources } from "@/lib/workbook/admin-view";
 import type { Chapter, Cue } from "@/lib/workbook/media";
 import { addMediaAction, approveMediaAction, captionsAction, chaptersAction, offlineAction, transcriptAction, withdrawMediaAction } from "../actions";
 import { chapterLines } from "../chapters";
+import { FileUpload } from "./file-upload";
 import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const BASE = "/admin/programmes/workbook";
+/** The refusals of /api/documents that have words of their own here. */
+const UPLOAD_ERRORS = ["forbidden", "invalid", "no_file", "too_large", "unsupported", "truncated", "location", "storage", "rate_limited", "failed"] as const;
 const KINDS = ["video", "file", "text", "link"] as const;
 const KIND_LABEL = { video: "media.kindVideo", file: "media.kindFile", text: "media.kindText", link: "media.kindLink" } as const;
 const STATE_LABEL = { pending: "media.pending", approved: "media.approved", withdrawn: "media.withdrawnState" } as const;
@@ -70,6 +73,12 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
         <h2 style={H2}>
           {media.title} <StatusChip tone={TONE[media.rightsStatus as keyof typeof TONE]}>{t(STATE_LABEL[media.rightsStatus as keyof typeof STATE_LABEL])}</StatusChip>
         </h2>
+        {media.kind === "file" && media.rightsStatus !== "withdrawn" ? (
+          // Before approving, she sees what she approves.
+          <a href={`/api/workbook/file/${media.id}`} target="_blank" rel="noopener noreferrer" style={TAP}>
+            {t("media.openFile")}
+          </a>
+        ) : null}
         {media.rightsStatus === "withdrawn" ? (
           <p style={{ margin: 0 }}>{t("media.withdrawnOn", { date: media.withdrawnAt!.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }), reason: media.withdrawnReason ?? "" })}</p>
         ) : (
@@ -95,7 +104,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
             {video ? (
               <>
                 <h3 style={{ margin: 0, fontSize: 14 }}>{t("media.captions")}</h3>
-                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
                   {LANGUAGES.map(([id, name]) => (
                     <li key={id}>
                       <span lang={id}>{name}</span>: {t("media.captionsNow", { count: captions[id]?.length ?? 0 })}
@@ -220,6 +229,19 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
             </table>
           </div>
         )}
+        <FileUpload
+          words={{
+            heading: t("media.upload"),
+            file: t("media.uploadFile"),
+            title: t("media.name"),
+            attribution: t("media.attribution"),
+            licence: t("media.licence"),
+            note: t("media.note"),
+            add: t("media.uploadButton"),
+            adding: t("media.uploading"),
+            errors: Object.fromEntries(UPLOAD_ERRORS.map((code) => [code, t(`media.uploadError.${code}`)])),
+          }}
+        />
         <form action={addMediaAction} className="card" style={{ ...CARD, ...ROW }} data-tour="workbook-add-media">
           <h2 style={{ ...H2, flexBasis: "100%" }}>{t("media.add")}</h2>
           <label style={FIELD}>

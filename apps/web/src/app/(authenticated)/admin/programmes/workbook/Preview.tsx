@@ -72,7 +72,7 @@ export async function Preview({
           <h3 className="label" style={{ margin: 0 }}>
             {t("activity.questions")}
           </h3>
-          <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 10, overflowWrap: "anywhere" }}>
+          <ol style={{ margin: 0, paddingLeft: 20, listStyle: "decimal", display: "grid", gap: 10, overflowWrap: "anywhere" }}>
             {questions.map((q) => (
               <li key={q.id}>
                 <div>{say(q.label)}</div>
@@ -81,7 +81,7 @@ export async function Preview({
                   {q.showIf ? ` · ${t("activity.conditional")}` : ""}
                 </div>
                 {q.type === "choice" || q.type === "rows" ? (
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
                     {(q.type === "choice" ? q.options : q.columns).map((o) => (
                       <li key={o.id}>{say(o.label)}</li>
                     ))}

@@ -63,9 +63,10 @@ export const change = z.discriminatedUnion("kind", [
   /**
    * `answers`: all her answers as the check page showed them. When the server would hand in anything else, because
    * another phone wrote in between or a change of hers was not accepted, it is refused with `revision_conflict`: show
-   * her what is there now and ask again. `base` is the draft as the phone last had it; with `dependsOn` it is left out.
+   * her what is there now and ask again. `files`: the ids of the files listed on it, in the order the server gave them;
+   * without it there were none, and a draft with a file from the website is refused the same way. `base` is the draft as the phone last had it; with `dependsOn` it is left out.
    */
-  z.object({ ...onActivity, kind: z.literal("submit"), answers, base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
+  z.object({ ...onActivity, kind: z.literal("submit"), answers, files: z.array(id).max(10).optional(), base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
 ]);
 export type Change = z.infer<typeof change>;
 

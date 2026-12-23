@@ -134,7 +134,7 @@ async function lockActivity(tx: Tx, a: WorkbookAccess): Promise<AttemptRow | nul
  * `write` is told is still true when it writes. A refusal is returned, not
  * thrown, so that a saved copy made on the way to it is kept.
  */
-async function inActivity<R>(
+export async function inActivity<R>(
   db: Db,
   userId: string,
   activityId: string,
@@ -157,13 +157,13 @@ async function inActivity<R>(
 }
 
 /** Why she cannot add to her work here, or null. */
-function closedTo(a: WorkbookAccess): WorkbookError | null {
+export function closedTo(a: WorkbookAccess): WorkbookError | null {
   if (a.mode === "work") return null;
   return isOpenStatus(a.enrolment.status) ? "closed" : "enrolment_closed";
 }
 
 /** Is this the version of her work? */
-const onVersion = (a: WorkbookAccess, versionId: unknown) => typeof versionId === "string" && versionId.toLowerCase() === a.version.id;
+export const onVersion = (a: WorkbookAccess, versionId: unknown) => typeof versionId === "string" && versionId.toLowerCase() === a.version.id;
 
 /** A published version of this activity that she says she was looking at, or null. */
 export async function writtenFor(tx: Tx, a: WorkbookAccess, versionId: unknown): Promise<{ id: string; definition: Activity } | null> {
@@ -251,7 +251,7 @@ const workOf = (attempt: AttemptRow | null, p: ProgressRow | undefined, answers 
 });
 
 /** What her next attempt starts from: the answers that were sent back. `left` is what a newer version has no place for. */
-async function seedOf(tx: Tx, a: WorkbookAccess, sentBack: AttemptRow | null): Promise<{ answers: Answers; left: Record<string, unknown> }> {
+export async function seedOf(tx: Tx, a: WorkbookAccess, sentBack: AttemptRow | null): Promise<{ answers: Answers; left: Record<string, unknown> }> {
   if (sentBack?.status !== "changes_requested") return { answers: {}, left: {} };
   const answers = (sentBack.answers ?? {}) as Answers;
   if (sentBack.activityVersionId === a.version.id) return { answers, left: {} };
@@ -261,7 +261,7 @@ async function seedOf(tx: Tx, a: WorkbookAccess, sentBack: AttemptRow | null): P
 }
 
 /** The one place an attempt at a workbook task is started. */
-async function createDraft(tx: Tx, userId: string, a: WorkbookAccess, previous: AttemptRow | null, answers: Answers, left: Record<string, unknown>) {
+export async function createDraft(tx: Tx, userId: string, a: WorkbookAccess, previous: AttemptRow | null, answers: Answers, left: Record<string, unknown>) {
   if (Object.keys(left).length) {
     await keepCopy(tx, userId, a, { kind: "answers", reason: "version_move", versionId: previous!.activityVersionId!, payload: left });
   }

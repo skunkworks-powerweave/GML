@@ -276,7 +276,7 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
-| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital") |
+| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing. Also an attempt's evidence (`entity_type` `assignment_submission`) and the picture or PDF of a workbook media record (`learning_media`, `GET /api/workbook/file/[mediaId]`) | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital"); for evidence and media `fileId` |
 | `consent.submitted` | A participant submitted the digital consent form (MEL M2) with her own login: a `consent_documents` row of source `digital`, status `received`, and its immutable evidence row, written in one transaction. No name, answer or typed text is recorded here: only ids and the form version. `entity_type` `consent_document`, `entity_id` the consent, `user_id` her login | `participantId`, `programmeId`, `instrument` (the form version, e.g. `ascend-consent-v2`), `contentSha256` (the hash of the exact text shown), `method` (`typed_acknowledgement`) |
 | `consent.verified` | A programme admin verified a received consent on `/admin/programmes/consent` | `participantId`, `from` (the status before) |
 | `consent.rejected` | A programme admin rejected a received consent, with a reason (stored on the consent as `review_note`) | `participantId`, `from`, `hasNote` |
@@ -427,7 +427,8 @@ For an assignment attempt (`entity_type` `assignment_submission`, spec 172 AS-12
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `assignment.submitted` | A participant submitted an attempt at a task that needs no review (a reflection); it is final at submitted. `entity_type` `assignment_submission`, `entity_id` the attempt, `user_id` the participant. Written in the same transaction | `review` (always false) |
-| `assignment.file_added` | A participant added a file to her own draft attempt through `POST /api/documents` (purpose `assignment`); stored in the private `documents` bucket and served only by `/api/documents/[id]` (a `document.viewed` row with `entity_type` `assignment_submission`). Written in the same transaction as the file | `fileId`, `type` (the sniffed type), `bytes` |
+| `assignment.file_added` | A participant added a file to her own draft attempt through `POST /api/documents` (purpose `assignment`, or `workbook` for a workbook activity with an upload box); stored in the private `documents` bucket and served only by `/api/documents/[id]` (a `document.viewed` row with `entity_type` `assignment_submission`). Written in the same transaction as the file | `fileId`, `type` (the sniffed type), `bytes` |
+| `assignment.file_removed` | A participant took a file off her own draft of a workbook attempt. Written in the same transaction | `fileId` |
 
 ## account_request.* — "Request an account" (`/request-account`, `/approvals`, `lib/approvals/account-requests.ts`)
 
@@ -562,7 +563,7 @@ reviewer's words, and a participant's own starting, saving, noting and moving wr
 | `workbook.activity_archived` / `workbook.activity_unarchived` | An activity is archived or restored (`workbook_activity`) | none |
 | `workbook.draft_saved` | A draft version is saved (`workbook_activity_version`) | `activityId`, `versionNo` |
 | `workbook.version_published` | A draft is published (`workbook_activity_version`) | `activityId`, `versionNo`, `media` (count) |
-| `workbook.media_added` | A rights record is added (`learning_media`) | `kind`, `videoSubmissionId` or `fileId` |
+| `workbook.media_added` | A rights record is added (`learning_media`) | `kind`, `videoSubmissionId` or `fileId`; for a picture or PDF uploaded on the media screen also `type` and `bytes` |
 | `workbook.media_rights_approved` | Rights are approved, or an approved record is changed (`learning_media`) | `kind`, `changed` (field names only) |
 | `workbook.media_offline_changed` | Keeping it on phones is allowed or stopped (`learning_media`) | `offlineAllowed` |
 | `workbook.media_withdrawn` | Use of an item is stopped (`learning_media`); the reason stays on the record | `kind` |

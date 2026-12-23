@@ -439,8 +439,10 @@ export class Saver {
 
   /** Read the server's current answers, without writing any. */
   async sync(): Promise<void> {
+    // A request already out may be answered from before what the caller wants to learn: that one first.
+    await this.queue;
     const { activityId, enrolmentId, versionId } = this.setup;
-    this.inflight ??= { kind: "answers", input: { activityId, enrolmentId, versionId, baseRevision: this.revision, answers: {}, base: {} } };
+    this.inflight ??= { kind: "answers", input: { activityId, enrolmentId, versionId, baseRevision: this.revision, answers: {}, base: {}, parts: [] } };
     await this.run(false);
   }
 

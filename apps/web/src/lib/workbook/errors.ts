@@ -18,7 +18,9 @@ export type WorkbookError =
   | "invalid_answers"
   | "version_unknown"
   | "too_large"
-  | "forbidden";
+  | "forbidden"
+  /** A newer version has no upload box for the files on her draft. */
+  | "has_files";
 
 export type Refused = { ok: false; error: WorkbookError };
 export const refused = (error: WorkbookError): Refused => ({ ok: false, error });

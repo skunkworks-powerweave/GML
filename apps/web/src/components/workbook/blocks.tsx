@@ -3,10 +3,11 @@
 // How the player draws the Phase 4 blocks (CONTRACT_PHASE4.md, WP 4.1b). Like saving.tsx these are functions, not
 // components, so that the player stays one component. Content is only ever text; nothing here is scored.
 
-import type { ReactNode } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import type { useTranslations } from "next-intl";
 import type { Block, Field, Text } from "@gml/shared/workbook";
 import { PdfViewer } from "@/components/pdf/PdfViewer";
+import type { Upload } from "@/lib/workbook/files";
 import { TAP, TYPED, type contentText } from "./content";
 import type { PlayerMediaLine } from "./Player";
 import { conflictBox } from "./saving";
@@ -48,7 +49,7 @@ export function classBlock({ t, say }: Kit, b: Of<"classActivity">) {
       <h3 style={H3}>{say(b.title)}</h3>
       {line(t("group"), b.group)}
       {line(t("materials"), b.materials)}
-      <ol style={{ margin: 0, paddingLeft: 20, ...STACK }}>
+      <ol style={{ margin: 0, paddingLeft: 20, listStyle: "decimal", ...STACK }}>
         {b.steps.map((s) => (
           <li key={s.id} style={TYPED}>
             {say(s.text)}
@@ -162,13 +163,87 @@ export function fileBlock({ t, say, plain, media, unavailable, open, toggle }: K
   );
 }
 
-/** Its buttons come with WP 4.1c. */
-export function uploadBlock({ t, say }: Kit, b: Of<"upload">) {
+/** What her two pickers offer. */
+const PHOTOS = "image/jpeg,image/png";
+const FILES = `${PHOTOS},application/pdf`;
+
+/** The files of her attempt, and what she may do with them. */
+export type Uploads = {
+  files: Upload[];
+  /** Both absent where she cannot change her files. */
+  add?: (file: File) => void;
+  remove?: (fileId: string) => void;
+  busy: boolean;
+  /** Why the last change of a file did not happen: a message key. */
+  error: string | null;
+};
+
+/** Each opens through /api/documents, which checks and records it. */
+export function fileList({ t }: Kit, files: Upload[], remove?: (fileId: string) => void, busy?: boolean) {
+  if (!files.length) return <p style={HINT}>{t("noFiles")}</p>;
+  return (
+    <ul style={{ ...STACK, margin: 0, paddingLeft: 18, listStyle: "disc" }}>
+      {files.map((f) => {
+        const name = f.name ?? t("unnamedFile");
+        return (
+          <li key={f.id} style={{ overflowWrap: "anywhere" }}>
+            <a href={`/api/documents/${f.id}`} target="_blank" rel="noopener noreferrer" style={TAP}>
+              {name}
+            </a>
+            {remove ? (
+              <button type="button" className="btn" style={{ ...BUTTON, marginInlineStart: 8 }} disabled={busy} aria-label={t("removeFileNamed", { name })} onClick={() => remove(f.id)}>
+                {t("removeFile")}
+              </button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A photo or a PDF of her work. Always optional; without `uploads` (the preview) there is nothing to add. */
+export function uploadBlock(kit: Kit, b: Of<"upload">, uploads?: Uploads) {
+  const { t, say } = kit;
+  // Two pickers: `capture` on the first would hide the file chooser.
+  const picker = (label: string, accept: string, capture?: "environment") => (
+    <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+      {label}
+      <input
+        type="file"
+        accept={accept}
+        capture={capture}
+        disabled={uploads?.busy}
+        style={{ ...BUTTON, maxWidth: "100%" }}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+          const file = e.target.files?.[0];
+          // The same file can be picked again after a refusal.
+          e.target.value = "";
+          if (file) uploads!.add!(file);
+        }}
+      />
+    </label>
+  );
   return (
     <section key={b.id} className="card" style={CARD}>
       <h3 style={H3}>{say(b.label)}</h3>
       {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
-      <p style={HINT}>{t("noFiles")}</p>
+      {fileList(kit, uploads?.files ?? [], uploads?.remove, uploads?.busy)}
+      {uploads?.add ? (
+        <>
+          {picker(t("addFile"), FILES)}
+          {picker(t("takePhoto"), PHOTOS, "environment")}
+          <p style={HINT}>{t("fileHelp")}</p>
+          <p role="status" style={HINT}>
+            {uploads.busy ? t("changingFiles") : ""}
+          </p>
+        </>
+      ) : null}
+      {uploads?.error ? (
+        <p role="alert" style={{ margin: 0, color: "var(--rust)" }}>
+          {t(uploads.error)}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -305,7 +380,7 @@ export function practiceBlock(
           return (
             <div key={item.id} style={STACK}>
               <p style={TYPED}>{say(item.prompt)}</p>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc" }}>
                 {item.options.map((o) => (
                   <li key={o.id}>{say(o.label)}</li>
                 ))}

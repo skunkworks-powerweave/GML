@@ -287,6 +287,13 @@ const EXPECTED: Row[] = [
     who: ANY,
     call: () => ({ url: "/api/documents" }),
   },
+  {
+    // Any signed-in role reaches it; who may see THIS picture or PDF is lib/workbook/files.ts. tests/behaviour/workbook-files.test.ts.
+    file: "api/workbook/file/[mediaId]/route.ts",
+    method: "GET",
+    who: ANY,
+    call: () => ({ url: `/api/workbook/file/${ID}`, params: { mediaId: ID } }),
+  },
 
   // ── /api/form-drafts: a draft belongs to the caller whatever the role ───────────
   {

@@ -15,6 +15,7 @@ import { auth } from "@/auth";
 import type { SignedOut } from "@/components/workbook/saver";
 import { getSessionOrRedirect } from "@/lib/guards";
 import { finishConfirm, openActivity, saveAnswers, type SaveInput, type SaveResult } from "@/lib/workbook/draft";
+import { removeUpload } from "@/lib/workbook/files";
 import { deleteNote, deleteSavedCopy, saveNote, type NoteInput, type NoteResult } from "@/lib/workbook/notes";
 import { moveToNewVersion } from "@/lib/workbook/release";
 import { submitWorkbookAttempt, type SubmitInput, type SubmitResult } from "@/lib/workbook/submit";
@@ -44,6 +45,11 @@ export async function finishAction(input: { activityId: string; versionId: strin
 export async function submitAction(input: SubmitInput): Promise<SubmitResult | SignedOut> {
   const who = await me();
   return who ? submitWorkbookAttempt(db, who, input) : SIGNED_OUT;
+}
+
+export async function removeUploadAction(input: { activityId: string; enrolmentId: string; fileId: string }) {
+  const who = await me();
+  return who ? removeUpload(db, who.id, input) : SIGNED_OUT;
 }
 
 export async function deleteNoteAction(input: { id: string; baseRevision: number }): Promise<NoteResult | SignedOut> {

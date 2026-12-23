@@ -144,7 +144,7 @@ async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined
       }
       if (!seen) return no("invalid_answers");
       const { activityId, enrolmentId, versionId } = c;
-      const r = await submitWorkbookAttempt(tx, actor, { activityId, enrolmentId, versionId, submitKey: c.id, attempt: seen.attempt, baseRevision: seen.revision, shown: c.answers });
+      const r = await submitWorkbookAttempt(tx, actor, { activityId, enrolmentId, versionId, submitKey: c.id, attempt: seen.attempt, baseRevision: seen.revision, shown: c.answers, shownFiles: c.files ?? [] });
       return r.ok ? { result: "accepted", attempt: seen.attempt } : no(r.error);
     }
   }

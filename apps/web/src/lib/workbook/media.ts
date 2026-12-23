@@ -13,11 +13,13 @@ import { BUCKETS } from "@gml/shared/storage/buckets";
 import { ADMIN_ROLES } from "@gml/shared/auth/roles";
 import { mediaIds, type Text } from "@gml/shared/workbook";
 import { toIstDate } from "@/admin/dates";
+import { documentRow, objectName, sniffUpload, type DocumentRefusal } from "@/lib/documents";
 import { isUuid } from "@/lib/ids";
 import { lessonVideoRow } from "@/lib/rtt/lesson-video";
-import type { Actor, Db } from "../visibility";
+import { storage } from "@/lib/video/storage";
+import { isAdmin, type Actor, type Db } from "../visibility";
 import type { WorkbookAccess } from "./access";
-import { asAdmin, audit, ids, label, line, refuse, sha256, UNSTORABLE } from "./curriculum";
+import { asAdmin, audit, ids, label, line, refuse, sha256, UNSTORABLE, type AdminResult } from "./curriculum";
 import type { Tx } from "./draft";
 
 export type Cue = { start: number; end: number; text: string };
@@ -129,6 +131,46 @@ export function addMedia(
     });
     return { mediaId: row.id };
   });
+}
+
+/**
+ * A picture or a PDF an administrator hands in: the stored file and its rights record, pending, in one step. The type is
+ * read from the bytes, and a photo that still says where it was taken is refused.
+ */
+export async function uploadMedia(
+  db: Db,
+  actor: Actor,
+  input: { bytes: Uint8Array; filename: string | null; title: string; attribution?: string; licence?: string; rightsNote?: string },
+): Promise<AdminResult<{ mediaId: string }> | { ok: false; error: DocumentRefusal | "location" | "storage" }> {
+  if (!isAdmin(actor)) return { ok: false, error: "forbidden" };
+  const sniffed = sniffUpload(input.bytes);
+  if ("refused" in sniffed) return { ok: false, error: sniffed.refused };
+  const key = `workbook/${objectName(sniffed.type)}`;
+  try {
+    await storage.put(BUCKETS.documents, key, input.bytes, sniffed.type);
+  } catch (err) {
+    console.error("[workbook] storage refused a media file", err);
+    return { ok: false, error: "storage" };
+  }
+  let kept = false;
+  try {
+    const result = await asAdmin(db, actor, async (tx) => {
+      const values = {
+        title: line(input.title, 200) ?? refuse("invalid"),
+        attribution: optional(input.attribution, 500),
+        licence: optional(input.licence, 200),
+        rightsNote: optional(input.rightsNote, 2000),
+      };
+      const [file] = await tx.insert(files).values(documentRow(key, sniffed.type, input.bytes, input.filename, actor.id)).returning({ id: files.id });
+      const [row] = await tx.insert(learningMedia).values({ kind: "file", fileId: file!.id, ...values }).returning({ id: learningMedia.id });
+      await audit(tx, actor, "media_added", "learning_media", row!.id, { kind: "file", fileId: file!.id, type: sniffed.type, bytes: input.bytes.byteLength });
+      return { mediaId: row!.id };
+    });
+    kept = result.ok;
+    return result;
+  } finally {
+    if (!kept) await storage.remove(BUCKETS.documents, [key]).catch(() => undefined);
+  }
 }
 
 export function approveMedia(db: Db, actor: Actor, input: { mediaId: string; licence: string; attribution: string; rightsNote?: string }) {

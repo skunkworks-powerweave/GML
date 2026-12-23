@@ -4,30 +4,16 @@
 // does not depend on their wording. All people and texts are invented; passwords are read from the stack's private
 // files and never printed.
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { tourForPath } from "../../apps/web/src/lib/tour/registry";
-import { expectNoHorizontalOverflow, outcomeOf, pressAndConfirm, signIn, signInWith } from "./support";
+import { expectNoHorizontalOverflow, outcomeOf, pressAndConfirm, signIn } from "./support";
+import { ADMIN, EN, faults, fresh, person, shot, signInAs, tabTo } from "./workbook-support";
 
 type Text = { en: string };
 type Block = { id: string; type: string; label?: Text; required?: boolean; options?: { id: string; label: Text }[]; showIf?: { block: string; is: string[] } };
 const file = JSON.parse(readFileSync(process.env.E2E_WORKBOOK!, "utf8")) as { code: string; definition: { title: Text; parts: { id: string; title: Text; blocks: Block[] }[] } };
-const EN = JSON.parse(readFileSync(resolve(__dirname, "../../apps/web/src/i18n/locales/en/workbook.json"), "utf8"));
-const ADMIN = JSON.parse(readFileSync(resolve(__dirname, "../../apps/web/src/i18n/locales/en/workbookAdmin.json"), "utf8"));
-const people = JSON.parse(readFileSync(process.env.E2E_ASCEND_ACCOUNTS!, "utf8")) as { key: string; email: string; password: string; name: string }[];
-const person = (key: string) => {
-  const a = people.find((p) => p.key === key);
-  if (!a) throw new Error(`no '${key}' in the stack's accounts file`);
-  return a;
-};
-const signInAs = (page: Page, key: string) => signInWith(page, person(key).email, person(key).password);
-
-const SHOTS = process.env.E2E_SHOTS ?? resolve(__dirname, "../../workspace/e2e-shots-workbook");
-const shot = async (page: Page, name: string) => {
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true });
-};
 
 const { parts } = file.definition;
 const blocks = parts.flatMap((p) => p.blocks);
@@ -57,38 +43,6 @@ const goToPart = async (page: Page, index: number) => {
   }
   throw new Error(`part ${index + 1} was not reached`);
 };
-const fresh = async (browser: Browser, viewport?: { width: number; height: number }) => (await browser.newContext(viewport ? { viewport } : {})).newPage();
-
-/** Presses Tab until the control has the focus: proof that it can be reached without a mouse. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let i = 0; i < 120; i++) {
-    if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  throw new Error("the control cannot be reached with the Tab key");
-}
-
-// The automated WCAG 2.2 AA rules of axe-core, as in 08-learning.spec.ts, on the content of the page.
-const AXE = resolve(__dirname, "../../node_modules/.pnpm/axe-core@4.11.4/node_modules/axe-core/axe.min.js");
-async function axe(page: Page): Promise<string[]> {
-  await page.addScriptTag({ path: AXE });
-  return page.evaluate(async () => {
-    const root = document.querySelector("#main-content") ?? document.body;
-    // @ts-expect-error axe is injected above
-    const r = await window.axe.run(root, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
-    return r.violations.map((v: any) => `${v.id}: ${v.nodes.map((n: any) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
-  });
-}
-
-/** What is wrong with a page at this width: accessibility rules, a page wider than the screen, words without a text. */
-async function faults(page: Page, name: string): Promise<string[]> {
-  const out = (await axe(page)).map((f) => `${name}: ${f}`);
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  if (wide > 1) out.push(`${name}: ${wide} pixels wider than the screen`);
-  const raw = /\b(?:workbook|workbookAdmin)\.[a-zA-Z.]+/.exec(await page.locator("#main-content").innerText());
-  if (raw) out.push(`${name}: no text for ${raw[0]}`);
-  return out;
-}
 
 test.describe.configure({ mode: "serial" });
 

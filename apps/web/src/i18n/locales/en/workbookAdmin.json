@@ -198,7 +198,24 @@
     "saveTranscript": "Save transcript",
     "withdraw": "Stop using this",
     "withdrawHelp": "It is hidden at once everywhere in the workbook. This cannot be undone. An RTT lesson that uses the same video still shows it.",
-    "withdrawnOn": "Withdrawn {date}. Reason: {reason}"
+    "withdrawnOn": "Withdrawn {date}. Reason: {reason}",
+    "upload": "Add a picture or PDF",
+    "uploadFile": "Picture (JPEG or PNG) or PDF, up to 9 MB",
+    "uploadButton": "Upload and add record",
+    "uploading": "Uploading…",
+    "openFile": "Open the file",
+    "uploadError": {
+      "forbidden": "Only programme administrators can do this.",
+      "invalid": "Give a title. Check the length of the other fields.",
+      "no_file": "Choose a file first.",
+      "too_large": "That file is too large. The limit is 9 MB.",
+      "unsupported": "That file type is not accepted. Send a PDF, JPEG or PNG.",
+      "truncated": "The file looks incomplete. Please choose it again.",
+      "location": "This photo still says where it was taken. Remove the location and try again.",
+      "storage": "The file could not be stored. Please try again in a moment.",
+      "rate_limited": "Too many tries. Please wait a few minutes.",
+      "failed": "The file could not be added. Please try again."
+    }
   },
   "progress": {
     "title": "Workbook progress",

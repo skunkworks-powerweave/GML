@@ -74,10 +74,10 @@ export class Phone {
   tick = (p: Place, ...parts: string[]) => this.add({ ...this.on(p), kind: "parts", parts });
   begin = (p: Place, part = "start") => this.add({ ...this.on(p), kind: "resume", resume: { part } });
   finish = (p: Place) => this.add({ ...this.on(p), kind: "finish" });
-  submit(p: Place) {
+  submit(p: Place, files?: string[]) {
     const dependsOn = this.lastAnswers(p);
     const { attempt, revision } = this.record(p)?.work ?? { attempt: 0, revision: 0 };
-    return this.add({ ...this.on(p), kind: "submit", answers: this.screen(p), ...(dependsOn ? { dependsOn } : { base: { attempt, revision } }) });
+    return this.add({ ...this.on(p), kind: "submit", answers: this.screen(p), ...(files ? { files } : {}), ...(dependsOn ? { dependsOn } : { base: { attempt, revision } }) });
   }
   note(p: Place, blockId: string, body: string) {
     const was = this.shownNote(p, blockId);
