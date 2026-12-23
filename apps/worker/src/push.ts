@@ -15,7 +15,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "@gml/db";
 import { enqueue } from "@gml/db/queue";
 import { APPROVAL_ITEM_TYPES, SYSTEM_SETTINGS_ID } from "@gml/db/schema";
-import { quietUntil } from "@gml/shared/api-contracts/app/devices";
+import { quietUntil } from "@gml/shared/workbook/quiet";
 import { log } from "./log.js";
 import { eligible, oneWorker, REMINDERS, type Reminder } from "./reminders.js";
 

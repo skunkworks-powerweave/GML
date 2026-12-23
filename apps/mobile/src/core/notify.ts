@@ -3,7 +3,7 @@
 // itself that work waits, and GML is told where to reach her, if this build can
 // be reached at all. A notification never says what the work is.
 
-import { quietUntil } from "@gml/shared/api-contracts/app/devices";
+import { quietUntil } from "@gml/shared/workbook/quiet";
 import type { Api } from "./api";
 import type { Store } from "./store";
 
