@@ -7,8 +7,8 @@
 //     change; trying again after `conflict` or `refused` is a new change with a new id. So a change that has been in a
 //     message is never edited or joined with a newer one, also when no answer came.
 //   - A message has at most 50 changes and 1 MB. Too large is a 413 with `too_large`: send fewer changes at a time.
-//   - When a change is refused, a submission that depends on it is dropped, and any other that does loses its
-//     `dependsOn`.
+//   - When a change is refused, a submission or a `copyResolve` that depends on it is dropped: her words are not in her
+//     work, and the saved copy may be all there is of them. Any other that depends on it loses its `dependsOn`.
 //   - Only a cursor of the last 60 days lets changes in. Without one a change is refused with `too_old`, and the answer
 //     is everything there is (`full`). Nobody can say then whether the change was carried out long ago. So compare: what
 //     is there already is dropped, and so is an answer that was only cleared; a submission is asked of her again; the
@@ -64,7 +64,8 @@ export const change = z.discriminatedUnion("kind", [
    * `answers`: all her answers as the check page showed them. When the server would hand in anything else, because
    * another phone wrote in between or a change of hers was not accepted, it is refused with `revision_conflict`: show
    * her what is there now and ask again. `files`: the ids of the files listed on it, in the order the server gave them;
-   * without it there were none, and a draft with a file from the website is refused the same way. `base` is the draft as the phone last had it; with `dependsOn` it is left out.
+   * without it there were none, and a draft with a file from the website is refused the same way. `base` is the draft
+   * as the phone last had it; with `dependsOn` it is left out.
    */
   z.object({ ...onActivity, kind: z.literal("submit"), answers, files: z.array(id).max(10).optional(), base: z.object({ attempt: revision, revision }).strict().optional() }).strict(),
 ]);

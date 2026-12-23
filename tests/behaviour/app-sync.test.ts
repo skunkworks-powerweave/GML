@@ -576,6 +576,14 @@ test("a saved copy she puts back stays when her work did not take it", { skip },
     await g.sync();
   }
   await f.sync();
+  // Her change is refused in one message, and the settling would only go with the next.
+  const refused = f.type(here, "why", "Precious");
+  refused.answers.unknown = "x";
+  f.settle(copy!, true, refused);
+  assert.deepEqual(results(await f.sync([refused])), ["refused invalid_answers"]);
+  await f.sync();
+  assert.deepEqual((await copies(me, w)).map((c) => c.payload), [{ why: "Precious" }]);
+
   f.settle(copy!, true, f.type(here, "why", "Precious"));
   assert.deepEqual(results(await f.sync()), ["accepted", "accepted"]);
   assert.equal((await attempts(me, w))[0]!.answers.why, "Precious");

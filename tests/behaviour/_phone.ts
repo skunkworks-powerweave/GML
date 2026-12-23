@@ -121,7 +121,7 @@ export class Phone {
   private giveUp(c: Change, error: string) {
     this.kept.push({ change: c, error });
     for (const next of this.outbox.filter((x) => x.dependsOn === c.id)) {
-      if (next.kind === "submit") {
+      if (next.kind === "submit" || next.kind === "copyResolve") {
         this.outbox = this.outbox.filter((x) => x !== next);
         this.giveUp(next, "depends_failed");
       } else delete next.dependsOn;
