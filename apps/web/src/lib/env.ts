@@ -119,6 +119,25 @@ function checkEmail(raw: string | undefined, varName: string): EnvCheck {
   return { present: true, value: trimmed, reason: "" };
 }
 
+/** The phone app's API (/api/app/v1) answers only when APP_API is exactly `on`; anything else is off. */
+export const appApiOn = () => process.env.APP_API === "on";
+
+const OFFLINE_DAYS = 14;
+/** How many days the phone may show what it holds without contact with the server: APP_OFFLINE_DAYS, 1 to 60. */
+export function appOfflineDays(): number {
+  const raw = process.env.APP_OFFLINE_DAYS ?? "";
+  return /^[1-9]\d?$/.test(raw) && Number(raw) <= 60 ? Number(raw) : OFFLINE_DAYS;
+}
+
+/** The app API's settings that are set and mean nothing. Values are shown: neither is a secret. */
+function appSettingProblems(): string[] {
+  const { APP_API: api, APP_OFFLINE_DAYS: days } = process.env;
+  return [
+    api && !appApiOn() ? `APP_API = ${JSON.stringify(api)} is not "on", so the app API is off` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+    days && String(appOfflineDays()) !== days ? `APP_OFFLINE_DAYS = ${JSON.stringify(days)} is not a whole number from 1 to 60, so ${OFFLINE_DAYS} is used` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+  ];
+}
+
 /**
  * Rejections this process has already logged.
  *
@@ -158,6 +177,7 @@ export function assertEnv(): EnvSummary {
       summary.whatsappNumber.reason,
       summary.helpdeskPhone.reason,
       summary.helpdeskEmail.reason,
+      ...appSettingProblems(),
     ].filter((r) => r.length > 0 && !reported.has(r));
     if (failures.length > 0) {
       for (const f of failures) reported.add(f);

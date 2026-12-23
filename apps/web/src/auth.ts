@@ -60,6 +60,8 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { sql } from "drizzle-orm";
 import { db } from "@gml/db";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -67,6 +69,7 @@ import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
 import { clientIpForRateLimit } from "@/lib/request-ip";
 import { mustChangePassword } from "@/lib/password-policy";
 import { effectiveRole } from "@/lib/training/access";
+import { isUuid } from "@/lib/ids";
 
 export type SessionUser = {
   id: string;
@@ -115,7 +118,11 @@ export async function auth(): Promise<Session | null> {
   } catch {
     return null;
   }
+  return accountSession(claims);
+}
 
+/** The account behind verified claims, as it stands now: one check for the website's cookie and the phone's token. */
+async function accountSession(claims: Record<string, unknown>): Promise<Session | null> {
   const id = typeof claims.sub === "string" ? claims.sub : null;
   const role = claims.user_role;
 
@@ -269,17 +276,21 @@ export type SignInError =
  * membership oracle for an organisation whose email addresses are guessable.
  * The other codes are safe because of WHEN they can occur (see
  * signInErrorCode).
+ *
+ * The session lands in this request's cookies, or in `client` for the phone
+ * app (signInForTokens): the limits and the account check are the same.
  */
 export async function signInWithPassword(
   email: string,
   password: string,
+  client?: SupabaseClient,
 ): Promise<{ error: SignInError | null; userId?: string; mustChangePassword?: boolean }> {
   const allowed = await signInAllowed(email);
   if (allowed === "unavailable") return { error: "unavailable" };
   if (allowed === "limited") return { error: "rate_limited" };
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const supabase = client ?? (await createSupabaseServerClient());
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: signInErrorCode(error) };
     await refundSignIn(allowed);
@@ -400,6 +411,103 @@ async function refundSignIn(charges: SignInCharges): Promise<void> {
     } catch (err) {
       console.error(`[auth] could not refund the ${c.bucket} sign-in count:`, err);
     }
+  }
+}
+
+// ── The phone app: the same login, carried as a bearer token (spec 174, F3) ───
+//
+// ONLY FOR /api/app/v1, and only behind lib/api-guards.ts: requireApiSession and
+// requireApiRole call bearerSession when, and only when, a route hands them its
+// request (tests/behaviour/app-api-source.test.ts). auth() above reads cookies
+// and nothing else, so a token opens no page and no other route.
+
+/** The provider without a cookie jar: nothing is read from this request's cookies or written to them. */
+function tokenClient(): SupabaseClient {
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  });
+}
+
+/** The provider could not say (out of reach, or busy), as against a refusal. */
+const noAnswer = (error: unknown) => ["unavailable", "rate_limited"].includes(signInErrorCode(error));
+
+/**
+ * The session behind an access token, or null. The same claims check and the
+ * same account check as auth(), and one more: the token's session must still
+ * exist at the provider. A browser that signs out loses its cookie; a phone's
+ * token is a copy that would go on working until it expires, after a sign-out,
+ * a lost phone or a password reset.
+ *
+ * "unavailable" when the provider or the database cannot say. The phone then
+ * keeps what it has and tries again; "signed out" would be wrong.
+ */
+export async function bearerSession(token: string): Promise<Session | "unavailable" | null> {
+  let claims: Record<string, unknown>;
+  try {
+    const { data, error } = await tokenClient().auth.getClaims(token);
+    if (error) return noAnswer(error) ? "unavailable" : null;
+    if (!data?.claims) return null;
+    claims = data.claims as unknown as Record<string, unknown>;
+  } catch {
+    return null; // not a token the library can read
+  }
+  if (!isUuid(claims.sub) || !isUuid(claims.session_id)) return null;
+  try {
+    const { rows } = await db.execute(sql`SELECT 1 FROM auth.sessions WHERE id = ${claims.session_id}::uuid AND user_id = ${claims.sub}::uuid`);
+    if (!rows.length) return null;
+  } catch {
+    return "unavailable";
+  }
+  return accountSession(claims);
+}
+
+type AppTokens = { accessToken: string; refreshToken: string; expiresIn: number };
+
+/** signInWithPassword with the tokens in hand instead of in cookies. The caller runs them through the guard, which also refuses a password that must be changed. */
+export async function signInForTokens(email: string, password: string): Promise<{ error: SignInError } | { error: null; tokens: AppTokens }> {
+  const client = tokenClient();
+  const { error } = await signInWithPassword(email, password, client);
+  if (error) return { error };
+  const { data } = await client.auth.getSession(); // in this client's memory: it came in the answer above
+  return data.session ? { error: null, tokens: tokensOf(data.session) } : { error: "unavailable" };
+}
+
+const tokensOf = (s: { access_token: string; refresh_token: string; expires_in: number }): AppTokens => ({
+  accessToken: s.access_token,
+  refreshToken: s.refresh_token,
+  expiresIn: s.expires_in,
+});
+
+/**
+ * New tokens for a refresh token. Counted per address in a bucket of its own, as
+ * a sign-in is and for the same reason: the provider sees this server as one
+ * client. A refresh that works is given back. The provider's hook and then the
+ * guard (the route runs the new token through it) check the account.
+ */
+export async function refreshTokens(refreshToken: string): Promise<{ error: Exclude<SignInError, "invalid_credentials"> | "unauthenticated" } | { error: null; tokens: AppTokens }> {
+  try {
+    const key = { bucket: "app-refresh:address", id: await clientIpForRateLimit() };
+    const counted = await rateLimit({ ...key, limit: SIGN_IN_PER_ADDRESS, windowMs: SIGN_IN_WINDOW_MS });
+    if (!counted.ok) return { error: "rate_limited" };
+    const { data, error } = await tokenClient().auth.refreshSession({ refresh_token: refreshToken });
+    if (error || !data.session) {
+      const code = error ? signInErrorCode(error) : "unavailable";
+      return { error: code === "invalid_credentials" ? "unauthenticated" : code };
+    }
+    await refundSignIn([{ ...key, windowStart: counted.windowStart }]);
+    return { error: null, tokens: tokensOf(data.session) };
+  } catch {
+    return { error: "unavailable" };
+  }
+}
+
+/** End the session of this access token at the provider, and no other. False when the provider did not answer. */
+export async function endBearerSession(token: string): Promise<boolean> {
+  try {
+    const { error } = await tokenClient().auth.admin.signOut(token, "local");
+    return !error || !noAnswer(error); // refused: it has no such session any more
+  } catch {
+    return false;
   }
 }
 

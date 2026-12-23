@@ -1,7 +1,8 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { auth, bearerSession } from "@/auth";
 import { hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { appApiOn } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import type { Session } from "@/auth";
 
@@ -19,10 +20,19 @@ import type { Session } from "@/auth";
  * endpoint. Any refactor of that helper silently opened both routes.
  *
  * Returns either `{ session }` or `{ response }`; callers return the response.
+ *
+ * `request` is for the routes of the phone app (/api/app/v1) ONLY: with it, the
+ * caller is whoever its bearer token names (appSession); without it, whoever
+ * the session cookie names. Never one in place of the other.
  */
 export async function requireApiRole(
   roles: readonly RoleName[],
+  request?: Request,
 ): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
+  if (request) {
+    const gate = await appSession(request);
+    return gate.session && !hasAnyRole(gate.session.user.role, roles) ? { response: appError("forbidden", 403) } : gate;
+  }
   const session = await auth();
   if (!session?.user?.id) {
     return {
@@ -35,16 +45,39 @@ export async function requireApiRole(
   return { session };
 }
 
-/** Session-only variant for endpoints open to any signed-in user. */
-export async function requireApiSession(): Promise<
-  { session: Session; response?: never } | { session?: never; response: NextResponse }
-> {
+/** Session-only variant for endpoints open to any signed-in user. `request`: as for requireApiRole. */
+export async function requireApiSession(
+  request?: Request,
+): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
+  if (request) return appSession(request);
   const session = await auth();
   if (!session?.user?.id) {
     return {
       response: NextResponse.json({ error: "unauthenticated" }, { status: 401 }),
     };
   }
+  return { session };
+}
+
+/** A refusal of an app route: a code, kept by nobody. Without the header a 404 may be cached. */
+export const appError = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "private, no-store" } });
+
+/** The app API is not there unless APP_API=on: the 404 to return, or null. The guard asks this first; a route that reads its body before the guard asks it itself. */
+export const appApiOff = () => (appApiOn() ? null : appError("not_found", 404));
+
+/** The access token of an app request, from its Authorization header and nowhere else. */
+export const bearerToken = (request: Request) => /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
+
+/** Who an app request comes from. No cookie is read, so another site's page cannot make a browser send one. */
+async function appSession(request: Request): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
+  const off = appApiOff();
+  if (off) return { response: off };
+  const token = bearerToken(request);
+  const session = token && (await bearerSession(token));
+  if (session === "unavailable") return { response: appError("unavailable", 503) };
+  if (!session) return { response: appError("unauthenticated", 401) };
+  // On the website this is the proxy's redirect to /settings; nothing redirects a phone.
+  if (session.user.mustChangePassword) return { response: appError("password_change_required", 403) };
   return { session };
 }
 

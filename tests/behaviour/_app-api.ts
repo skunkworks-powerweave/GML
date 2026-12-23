@@ -1,0 +1,162 @@
+// The phone app's API (/api/app/v1), driven as a phone drives it: the real
+// routes, guard and auth.ts, against ./_fake_gotrue.ts for Supabase Auth and the
+// test database for the rest.
+//
+// The people and the content come from _workbook-world.ts, which loads _ui.ts,
+// whose hook puts a stub in the place of auth.ts. Here auth.ts IS what is
+// tested, so the last hook registered (it is asked first) puts it back, and
+// with it the login action the app's sign-in is compared with.
+//
+// Every answer that `phone` gets is read by its contract in
+// packages/shared/src/api-contracts/app, so no test has to say so.
+
+import "./_workbook-world.js";
+import { closeAppDb, request, resetRequest, webRequire } from "./_auth-harness.ts";
+import { registerHooks } from "node:module";
+import { randomUUID } from "node:crypto";
+import type { Client } from "pg";
+import type { ZodTypeAny } from "zod";
+import { connect } from "./_harness.js";
+import { ensureAuthSessionsTable, fakeGoTrue } from "./_fake_gotrue.ts";
+import { appError } from "../../packages/shared/src/api-contracts/app/common.ts";
+import { sessionResponse, type SessionResponse } from "../../packages/shared/src/api-contracts/app/session.ts";
+import { bootstrapResponse, type BootstrapResponse } from "../../packages/shared/src/api-contracts/app/bootstrap.ts";
+import { versionResponse, type VersionResponse } from "../../packages/shared/src/api-contracts/app/versions.ts";
+import { downloadResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
+
+export { closeAppDb, request, resetRequest, webRequire };
+
+const REAL = /(?:^@|\/apps\/web\/src)(\/auth|\/app\/login\/actions)(?:\.ts)?$/;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const real = REAL.exec(specifier.replaceAll("\\", "/"))?.[1];
+    if (!real) return nextResolve(specifier, context);
+    // As a file beside it is resolved, so that it is compiled and loaded in the same way.
+    const beside = nextResolve("@/lib/ids", context);
+    return { ...beside, url: beside.url.replace("/lib/ids.ts", `${real}.ts`), shortCircuit: true };
+  },
+});
+
+type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+type Module = Partial<Record<"GET" | "POST" | "DELETE", Handler>>;
+const ROUTES = {
+  session: () => import("../../apps/web/src/app/api/app/v1/session/route.ts"),
+  bootstrap: () => import("../../apps/web/src/app/api/app/v1/bootstrap/route.ts"),
+  versions: () => import("../../apps/web/src/app/api/app/v1/versions/[id]/route.ts"),
+  media: () => import("../../apps/web/src/app/api/app/v1/media/[id]/download/route.ts"),
+} as unknown as Record<string, () => Promise<Module>>;
+const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse };
+
+export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
+export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
+
+/** An address of its own, so that no limit is shared with another test or an earlier run. */
+export const freshIp = () => {
+  const ip = `198.19.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+  used.add(ip);
+  return ip;
+};
+const used = new Set<string>();
+
+/** One request. `token` goes into the Authorization header; `cookies` are what a browser would send with it. */
+async function send<T>(
+  route: keyof typeof ROUTES,
+  method: "GET" | "POST" | "DELETE",
+  o: { id?: string; query?: string; token?: string | null; json?: unknown; headers?: Record<string, string>; ip?: string; cookies?: Record<string, string> } = {},
+): Promise<Answer<T>> {
+  resetRequest({ "x-real-ip": o.ip ?? freshIp() });
+  request.cookies = { ...o.cookies };
+  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route;
+  const headers = new Headers(o.headers);
+  if (o.token) headers.set("authorization", `Bearer ${o.token}`);
+  if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
+  if (o.json !== undefined) headers.set("content-type", "application/json");
+  const body = o.json === undefined ? undefined : typeof o.json === "string" ? o.json : JSON.stringify(o.json);
+  const req = new Request(`http://app.test/api/app/v1/${path}${o.query ?? ""}`, { method, headers, body });
+  const res = await (await ROUTES[route]!())[method]!(req, { params: Promise.resolve(o.id === undefined ? {} : { id: o.id }) });
+  const raw = await res.text();
+  if (request.cookieWrites.length || res.headers.has("set-cookie")) throw new Error(`${method} ${path} wrote a cookie`);
+  if (!raw) return { status: res.status, body: {} as T, raw, headers: res.headers };
+  const contract = res.ok ? CONTRACT[route]! : appError;
+  const parsed = contract.safeParse(JSON.parse(raw));
+  if (!parsed.success) throw new Error(`${method} ${path} (${res.status}) breaks its contract: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
+  return { status: res.status, error: res.ok ? undefined : (parsed.data as { error: string }).error, body: parsed.data as T, raw, headers: res.headers };
+}
+type Options = NonNullable<Parameters<typeof send>[2]>;
+
+export const phone = {
+  signIn: (email: string, password: string, o: Options = {}) => send<SessionResponse>("session", "POST", { json: { email, password }, ...o }),
+  refresh: (refreshToken: string, o: Options = {}) => send<SessionResponse>("session", "POST", { json: { refreshToken }, ...o }),
+  post: (json: unknown, o: Options = {}) => send<SessionResponse>("session", "POST", { json, ...o }),
+  signOut: (token: string | null, o: Options = {}) => send("session", "DELETE", { token, ...o }),
+  bootstrap: (token: string | null, o: Options = {}) => send<BootstrapResponse>("bootstrap", "GET", { token, ...o }),
+  version: (token: string | null, id: string, o: Options = {}) => send<VersionResponse>("versions", "GET", { token, id, ...o }),
+  download: (token: string | null, id: string, o: Options = {}) => send<{ url: string }>("media", "GET", { token, id, ...o }),
+};
+
+/** Every route with a token, for a table: the ids matter only once somebody is let in. */
+export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promise<Answer<unknown>>][] = [
+  ["GET bootstrap", (t, o) => phone.bootstrap(t, o)],
+  ["GET versions/{id}", (t, o) => phone.version(t, randomUUID(), o)],
+  ["GET media/{id}/download", (t, o) => phone.download(t, randomUUID(), o)],
+  ["DELETE session", (t, o) => phone.signOut(t, o)],
+];
+
+/** The provider and its database rows, with the token hook of _post/004, and the switch on. */
+export async function appProvider() {
+  const pg: Client = await connect();
+  await ensureAuthSessionsTable(pg);
+  const fake = await fakeGoTrue({
+    sessionTable: pg,
+    hook: async (id) => {
+      const { rows } = await pg.query("SELECT role, active, deleted_at, name FROM users WHERE id = $1", [id]);
+      const p = rows[0];
+      return p && p.active && !p.deleted_at ? { role: p.role, name: p.name } : { error: { http_code: 403, message: "This account is not active." } };
+    },
+  });
+  const restore = fake.install();
+  const was = process.env.APP_API;
+  process.env.APP_API = "on";
+  const known: string[] = [];
+
+  /** A login at the provider for a users row that exists. */
+  const account = async (userId: string, appMetadata: Record<string, unknown> = {}) => {
+    const { rows } = await pg.query("SELECT email FROM users WHERE id = $1", [userId]);
+    known.push(userId);
+    return fake.addUser({ id: userId, email: rows[0].email, password: `pw-${randomUUID()}`, appMetadata });
+  };
+  /** The same, signed in on a phone. */
+  const signedIn = async (userId: string): Promise<Tokens & { user: Awaited<ReturnType<typeof account>> }> => {
+    const user = await account(userId);
+    const r = await phone.signIn(user.email, user.password);
+    if (r.status !== 200) throw new Error(`sign-in answered ${r.status} ${r.error}`);
+    return { accessToken: r.body.accessToken, refreshToken: r.body.refreshToken, user };
+  };
+  const sessionIdOf = (accessToken: string) => (JSON.parse(Buffer.from(accessToken.split(".")[1]!, "base64url").toString()) as { session_id: string }).session_id;
+
+  const close = async () => {
+    await pg.query("DELETE FROM auth.sessions WHERE user_id = ANY($1::uuid[])", [known]);
+    await pg.query("DELETE FROM rate_limits WHERE key LIKE ANY($1::text[])", [[...[...used].flatMap((ip) => [`%:${ip}`, `%|${ip}`]), ...known.map((id) => `%:${id}`)]]);
+    if (was === undefined) delete process.env.APP_API;
+    else process.env.APP_API = was;
+    restore();
+    await fake.close();
+    await pg.end();
+  };
+  return { pg, fake, account, signedIn, sessionIdOf, close };
+}
+export type AppProvider = Awaited<ReturnType<typeof appProvider>>;
+
+/** Everything written to the console while `run` works. */
+export async function consoleOf(run: () => Promise<unknown>): Promise<string> {
+  const said: string[] = [];
+  const methods = ["log", "info", "warn", "error", "debug"] as const;
+  const was = methods.map((m) => console[m]);
+  for (const m of methods) console[m] = (...args: unknown[]) => void said.push(args.map((a) => (a instanceof Error ? `${a.stack} ${String(a.cause)}` : typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+  try {
+    await run();
+  } finally {
+    methods.forEach((m, i) => (console[m] = was[i]!));
+  }
+  return said.join("\n");
+}

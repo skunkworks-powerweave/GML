@@ -231,6 +231,19 @@ const EXPECTED: Row[] = [
   },
   ...stubs("api/admin/system-settings/route.ts", ["POST", "DELETE", "PATCH"], () => ({ url: "/api/admin/system-settings" })),
 
+  // ── /api/app/v1 (the phone app) ──────────────────────────────────────────────
+  // Switched off (APP_API is not set here), so not there for anybody. A session cookie opens none of them even when it is
+  // on: they take a bearer token only. Who may do what with one: tests/behaviour/app-api-access.test.ts.
+  ...(
+    [
+      ["session/route.ts", "POST", () => ({ url: "/api/app/v1/session", ...asJson({}) })],
+      ["session/route.ts", "DELETE", () => ({ url: "/api/app/v1/session" })],
+      ["bootstrap/route.ts", "GET", () => ({ url: "/api/app/v1/bootstrap" })],
+      ["versions/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/versions/${ID}`, params: { id: ID } })],
+      ["media/[id]/download/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/download`, params: { id: ID } })],
+    ] as [string, Method, () => Call][]
+  ).map(([file, method, call]): Row => ({ file: `api/app/v1/${file}`, method, who: [], call, signedOut: { status: 404 }, denied: { status: 404 } })),
+
   // ── /api/audit ───────────────────────────────────────────────────────────────
   {
     // A fire-and-forget beacon: a signed-out caller gets the same 204 as everyone, so a prober learns nothing, and
