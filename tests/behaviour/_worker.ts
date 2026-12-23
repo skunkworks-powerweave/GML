@@ -39,6 +39,7 @@ const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).
 /** Tables the worker writes outside `jobs`, shadowed so its sweeps touch nothing shared. */
 const SHADOWED = [
   "jobs", "files", "video_submissions", "transcode_jobs", "notifications", "rate_limits", "section_gate_grants",
+  "sync_mutations",
 ];
 
 export type WorkerProcess = {

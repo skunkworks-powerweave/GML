@@ -379,6 +379,13 @@
       "when": 1797970808307,
       "tag": "0053_ascend_workbook",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797994103208,
+      "tag": "0054_app_sync",
+      "breakpoints": true
     }
   ]
 }

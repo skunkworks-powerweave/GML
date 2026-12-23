@@ -23,6 +23,7 @@ import { sessionResponse, type SessionResponse } from "../../packages/shared/src
 import { bootstrapResponse, type BootstrapResponse } from "../../packages/shared/src/api-contracts/app/bootstrap.ts";
 import { versionResponse, type VersionResponse } from "../../packages/shared/src/api-contracts/app/versions.ts";
 import { downloadResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
+import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 
 export { closeAppDb, request, resetRequest, webRequire };
 
@@ -44,8 +45,10 @@ const ROUTES = {
   bootstrap: () => import("../../apps/web/src/app/api/app/v1/bootstrap/route.ts"),
   versions: () => import("../../apps/web/src/app/api/app/v1/versions/[id]/route.ts"),
   media: () => import("../../apps/web/src/app/api/app/v1/media/[id]/download/route.ts"),
+  sync: () => import("../../apps/web/src/app/api/app/v1/sync/route.ts"),
+  devices: () => import("../../apps/web/src/app/api/app/v1/devices/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
-const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse };
+const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, sync: syncResponse };
 
 export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
 export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
@@ -92,6 +95,9 @@ export const phone = {
   bootstrap: (token: string | null, o: Options = {}) => send<BootstrapResponse>("bootstrap", "GET", { token, ...o }),
   version: (token: string | null, id: string, o: Options = {}) => send<VersionResponse>("versions", "GET", { token, id, ...o }),
   download: (token: string | null, id: string, o: Options = {}) => send<{ url: string }>("media", "GET", { token, id, ...o }),
+  sync: (token: string | null, json: unknown, o: Options = {}) => send<SyncResponse>("sync", "POST", { token, json, ...o }),
+  device: (token: string | null, json: unknown, o: Options = {}) => send("devices", "POST", { token, json, ...o }),
+  deviceGone: (token: string | null, json: unknown, o: Options = {}) => send("devices", "DELETE", { token, json, ...o }),
 };
 
 /** Every route with a token, for a table: the ids matter only once somebody is let in. */
@@ -99,6 +105,9 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET bootstrap", (t, o) => phone.bootstrap(t, o)],
   ["GET versions/{id}", (t, o) => phone.version(t, randomUUID(), o)],
   ["GET media/{id}/download", (t, o) => phone.download(t, randomUUID(), o)],
+  ["POST sync", (t, o) => phone.sync(t, { deviceId: randomUUID(), sentAt: new Date().toISOString(), cursor: null, changes: [] }, o)],
+  ["POST devices", (t, o) => phone.device(t, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null }, o)],
+  ["DELETE devices", (t, o) => phone.deviceGone(t, { deviceId: randomUUID() }, o)],
   ["DELETE session", (t, o) => phone.signOut(t, o)],
 ];
 
@@ -136,6 +145,7 @@ export async function appProvider() {
 
   const close = async () => {
     await pg.query("DELETE FROM auth.sessions WHERE user_id = ANY($1::uuid[])", [known]);
+    for (const table of ["sync_mutations", "app_devices"]) await pg.query(`DELETE FROM ${table} WHERE user_id = ANY($1::uuid[])`, [known]);
     await pg.query("DELETE FROM rate_limits WHERE key LIKE ANY($1::text[])", [[...[...used].flatMap((ip) => [`%:${ip}`, `%|${ip}`]), ...known.map((id) => `%:${id}`)]]);
     if (was === undefined) delete process.env.APP_API;
     else process.env.APP_API = was;

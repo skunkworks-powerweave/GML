@@ -4,10 +4,14 @@
 import "server-only";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@gml/db";
-import { learningMedia, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
+import { cohorts, learningMedia, programmeEnrolments, programmes, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
+import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
 import { appError } from "@/lib/api-guards";
-import { modeOf, participantWork, type Mode } from "@/lib/workbook/access";
+import { appOfflineDays } from "@/lib/env";
+import { modeOf, myEnrolmentIds, participantWork, type Mode } from "@/lib/workbook/access";
 import { sha256 } from "@/lib/workbook/curriculum";
+import { myNotes } from "@/lib/workbook/notes";
+import { workbookHome } from "@/lib/workbook/state";
 import type { Db } from "@/lib/visibility";
 
 /** All reads of one answer see the database at one moment: a revision and the text it belongs to never come from two. */
@@ -69,3 +73,98 @@ export async function versionFacts(tx: Db, versionIds: string[]) {
     }),
   );
 }
+
+// ── what bootstrap and the sync both say ────────────────────────────────────
+
+const DAY_MS = 86_400_000;
+export const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
+/** Until then the phone may show what it holds without contact with the server. */
+export const offlineUntil = (now: Date) => new Date(now.getTime() + appOfflineDays() * DAY_MS).toISOString();
+
+type Module = NonNullable<BootstrapResponse["enrolments"][number]["workbook"]>["modules"][number];
+type Activity = Module["activities"][number];
+type Shown = Awaited<ReturnType<typeof shownWork>>[number];
+
+function workOf({ work: { attempts, progress } }: Shown): Activity["work"] {
+  const latest = attempts.at(-1);
+  return {
+    attempt: latest?.attempt ?? 0,
+    status: latest?.status ?? null,
+    revision: latest?.status === "draft" ? latest.revision : 0,
+    answers: (latest?.answers ?? {}) as NonNullable<Activity["work"]>["answers"],
+    submittedAt: iso(latest?.submittedAt),
+    feedback: attempts.findLast((a) => a.feedback)?.feedback ?? null,
+    progressRevision: progress?.revision ?? 0,
+    parts: (progress?.parts ?? []) as string[],
+    resume: (progress?.resume ?? {}) as NonNullable<Activity["work"]>["resume"],
+    startedAt: iso(progress?.startedAt),
+    doneAt: iso(progress?.doneAt),
+  };
+}
+
+/** Her enrolments with their modules, activities and her own work, and the media of what she may read. */
+export async function learningOf(tx: Db, userId: string): Promise<Pick<BootstrapResponse, "enrolments" | "media">> {
+  const enrolments = await tx
+    .select({ id: programmeEnrolments.id, programmeName: programmes.name, cohortLabel: cohorts.label, status: programmeEnrolments.status })
+    .from(programmeEnrolments)
+    .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
+    .innerJoin(cohorts, eq(cohorts.id, programmeEnrolments.cohortId))
+    .where(inArray(programmeEnrolments.id, myEnrolmentIds(userId)))
+    .orderBy(asc(programmeEnrolments.enrolledOn), asc(programmeEnrolments.id));
+  const home = await workbookHome(tx, userId);
+  const shown = await shownWork(tx, userId);
+  const facts = await versionFacts(tx, shown.map((s) => s.work.versionId));
+
+  const activityOf = (enrolmentId: string, a: (typeof home)["enrolments"][number]["modules"][number]["activities"][number]): Activity => {
+    const { activityId, versionId, title, reviewed, ...rest } = a;
+    const mine = shown.find((s) => s.work.enrolment.id === enrolmentId && s.work.activity.id === activityId);
+    const version = facts.get(versionId);
+    return {
+      ...rest,
+      id: activityId,
+      title,
+      reviewed,
+      donePolicy: a.donePolicy as Activity["donePolicy"],
+      sessionPhase: a.sessionPhase as Activity["sessionPhase"],
+      opensAt: iso(a.opensAt),
+      mode: mine?.mode ?? null,
+      // Not open yet: its title and its day only, as on the website.
+      version: mine && version ? { id: versionId, hash: version.hash(mine.mode), media: version.media.map((m) => m.id) } : null,
+      work: mine ? workOf(mine) : null,
+    };
+  };
+
+  const readable = new Set(shown.filter((s) => s.mode !== "own").map((s) => s.work.versionId));
+  const media = new Map([...facts].flatMap(([versionId, v]) => (readable.has(versionId) ? v.media.map((m) => [m.id, m] as const) : [])));
+
+  return {
+    enrolments: enrolments.map((e) => {
+      const workbook = home.enrolments.find((h) => h.enrolmentId === e.id);
+      return {
+        ...e,
+        workbook: workbook
+          ? {
+              current: workbook.current,
+              next: workbook.next,
+              added: workbook.added,
+              modules: workbook.modules.map(({ moduleId, activities, ...m }) => ({ ...m, id: moduleId, activities: activities.map((a) => activityOf(e.id, a)) })),
+            }
+          : null,
+      };
+    }),
+    // `download` is filled by WP 3.4, which makes the file.
+    media: [...media.values()].map((m) => ({ id: m.id, kind: m.kind, offlineAllowed: m.offlineAllowed, download: null })),
+  };
+}
+
+/** Her private notes: the author only. */
+export const notesOf = async (tx: Db, userId: string): Promise<BootstrapResponse["notes"]> =>
+  (await myNotes(tx, userId)).map((n) => ({
+    id: n.id,
+    enrolmentId: n.enrolmentId,
+    activityId: n.activityId,
+    blockId: n.blockId,
+    body: n.body,
+    revision: n.revision,
+    updatedAt: n.updatedAt.toISOString(),
+  }));

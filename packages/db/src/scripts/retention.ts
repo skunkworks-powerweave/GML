@@ -6,8 +6,11 @@
 //   section_gate_grants
 //                 grants that expired more than 24 hours ago are deleted (see
 //                 pruneExpiredGateGrants below).
+//   sync_mutations
+//                 changes a phone sent more than 60 days ago are forgotten (see
+//                 pruneSyncMutations below).
 //
-// The worker runs all three, once a day, from the job scheduleDailyWork() enqueues
+// The worker runs all four, once a day, from the job scheduleDailyWork() enqueues
 // (apps/worker/src/index.ts, the `deleteOldNotifications` arm of the job
 // switch; spec 107). The script is still directly runnable for ad-hoc IT use:
 //   pnpm --filter @gml/db retention
@@ -21,6 +24,7 @@ import { getDb, getPool } from "../client.js";
 import { notifications } from "../schema/notifications";
 import { rateLimits } from "../schema/rateLimits";
 import { sectionGateGrants } from "../schema/gates";
+import { syncMutations } from "../schema/app-sync";
 
 const RETAIN_DAYS = 90;
 
@@ -128,11 +132,37 @@ export async function pruneExpiredGateGrants(
   return rowCount;
 }
 
+/**
+ * How long a phone's change is remembered. The server takes a change only from a
+ * phone that read it within this time (api/app/v1/sync/route.ts), so a change
+ * that is no longer known here is never carried out a second time. Change both
+ * together, and never this one alone to fewer days.
+ */
+const SYNC_RETAIN_DAYS = 60;
+
+/**
+ * Forget the phone changes decided more than 60 days ago: which ones were
+ * decided and how, no text. Returns the number of rows deleted. By the database
+ * clock, which is also what a phone's cursor is made with. Same connection
+ * rules as pruneRateLimits().
+ */
+export async function pruneSyncMutations(
+  database: Pick<NodePgDatabase<Record<string, unknown>>, "delete"> = getDb(),
+): Promise<number> {
+  const result = await database
+    .delete(syncMutations)
+    .where(sql`${syncMutations.createdAt} < now() - make_interval(days => ${SYNC_RETAIN_DAYS})`);
+  const rowCount = result.rowCount ?? 0;
+  console.log(`[retention] deleted sync_mutations older than ${SYNC_RETAIN_DAYS} days: ${rowCount} rows`);
+  return rowCount;
+}
+
 export async function main(): Promise<void> {
   try {
     await deleteOldNotifications();
     await pruneRateLimits();
     await pruneExpiredGateGrants();
+    await pruneSyncMutations();
   } finally {
     // Both sweeps borrow the shared pool; without this the CLI lingers until
     // the pool's idle timeout instead of exiting.

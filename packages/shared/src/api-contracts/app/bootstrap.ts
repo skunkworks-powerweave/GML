@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { day, iso, reviewed, sha256, text } from "./common";
 
-const uuid = z.string().uuid();
+export const uuid = z.string().uuid();
 const answers = z.record(z.union([z.string(), z.array(z.string())]));
 
 /** Her work on one activity, with the revisions a later change has to name. */
@@ -20,13 +20,14 @@ const work = z
     feedback: z.string().nullable(),
     progressRevision: z.number().int(),
     parts: z.array(z.string()),
-    resume: z.object({ part: z.string().optional(), video: z.record(z.number()).optional() }).strict(),
+    /** The part she is in, seconds reached of each video, and her practice picks by block and item. */
+    resume: z.object({ part: z.string().optional(), video: z.record(z.number()).optional(), practice: z.record(z.record(z.string())).optional() }).strict(),
     startedAt: iso.nullable(),
     doneAt: iso.nullable(),
   })
   .strict();
 
-const activity = z
+export const activity = z
   .object({
     id: uuid,
     code: z.string(),
@@ -51,28 +52,46 @@ const activity = z
   .strict();
 
 const counts = z.object({ done: z.number().int(), required: z.number().int(), exempt: z.number().int() }).strict();
-const module = z
-  .object({ id: uuid, code: z.string(), title: text, reviewed, outcomes: z.array(text), counts: counts.nullable(), activities: z.array(activity) })
-  .strict();
+/** An enrolment with its modules; the sync names the activities by id only. */
+export const enrolmentWith = <T extends z.ZodTypeAny>(activities: T) => {
+  const module = z
+    .object({ id: uuid, code: z.string(), title: text, reviewed, outcomes: z.array(text), counts: counts.nullable(), activities: z.array(activities) })
+    .strict();
+  return z
+    .object({
+      id: uuid,
+      programmeName: z.string(),
+      cohortLabel: z.string(),
+      status: z.string(),
+      /** null: nothing of a workbook for this enrolment. */
+      workbook: z
+        .object({
+          /** False once withdrawn or "not completed": her own work only. */
+          current: z.boolean(),
+          /** The activity to go on with. */
+          next: uuid.nullable(),
+          added: z.array(z.object({ date: day, count: z.number().int() }).strict()),
+          modules: z.array(module),
+        })
+        .strict()
+        .nullable(),
+    })
+    .strict();
+};
 
-const enrolment = z
+/** Private: her own, never shown to anybody else. */
+export const note = z.object({ id: uuid, enrolmentId: uuid, activityId: uuid, blockId: z.string(), body: z.string(), revision: z.number().int(), updatedAt: iso }).strict();
+
+/**
+ * One of the media of the activities she may read. `offlineAllowed` false: nothing of it stays on the phone, so a copy
+ * already there is removed. `download` null: there is no file to fetch (yet).
+ */
+export const media = z
   .object({
     id: uuid,
-    programmeName: z.string(),
-    cohortLabel: z.string(),
-    status: z.string(),
-    /** null: nothing of a workbook for this enrolment. */
-    workbook: z
-      .object({
-        /** False once withdrawn or "not completed": her own work only. */
-        current: z.boolean(),
-        /** The activity to go on with. */
-        next: uuid.nullable(),
-        added: z.array(z.object({ date: day, count: z.number().int() }).strict()),
-        modules: z.array(module),
-      })
-      .strict()
-      .nullable(),
+    kind: z.string(),
+    offlineAllowed: z.boolean(),
+    download: z.object({ bytes: z.number().int().positive(), sha256 }).strict().nullable(),
   })
   .strict();
 
@@ -83,23 +102,9 @@ export const bootstrapResponse = z
     offlineUntil: iso,
     user: z.object({ id: uuid, name: z.string().nullable(), email: z.string().nullable(), role: z.string() }).strict(),
     participant: z.object({ fullName: z.string(), hindiName: z.string().nullable() }).strict().nullable(),
-    enrolments: z.array(enrolment),
-    /** Private: her own, never shown to anybody else. */
-    notes: z.array(z.object({ id: uuid, enrolmentId: uuid, activityId: uuid, blockId: z.string(), body: z.string(), revision: z.number().int(), updatedAt: iso }).strict()),
-    /**
-     * The media of the activities she may read. `offlineAllowed` false: nothing of it stays on the phone, so a copy
-     * already there is removed. `download` null: there is no file to fetch (yet).
-     */
-    media: z.array(
-      z
-        .object({
-          id: uuid,
-          kind: z.string(),
-          offlineAllowed: z.boolean(),
-          download: z.object({ bytes: z.number().int().positive(), sha256 }).strict().nullable(),
-        })
-        .strict(),
-    ),
+    enrolments: z.array(enrolmentWith(activity)),
+    notes: z.array(note),
+    media: z.array(media),
     sessions: z.array(
       z
         .object({

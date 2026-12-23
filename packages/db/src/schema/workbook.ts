@@ -134,6 +134,8 @@ export const learningMedia = pgTable(
     // One rights record per video or file, for ever: a withdrawn one cannot be approved again under a second record.
     videoSubmissionId: uuid("video_submission_id").unique().references(() => videoSubmissions.id, { onDelete: "restrict" }),
     fileId: uuid("file_id").unique().references(() => files.id, { onDelete: "restrict" }),
+    // Of a video: the file the phone app downloads (kind video_offline). The worker makes it; null until then.
+    offlineFileId: uuid("offline_file_id").unique().references(() => files.id, { onDelete: "restrict" }),
     title: varchar("title", { length: 200 }).notNull(),
     attribution: varchar("attribution", { length: 500 }),
     licence: varchar("licence", { length: 200 }),
@@ -153,6 +155,7 @@ export const learningMedia = pgTable(
     check("learning_media_source_check", sql`(${t.kind} = 'video') = (${t.videoSubmissionId} IS NOT NULL) AND (${t.kind} = 'file') = (${t.fileId} IS NOT NULL)`),
     check("learning_media_rights_check", sql`${t.rightsStatus} IN ('pending', 'approved', 'withdrawn')`),
     check("learning_media_withdrawn_check", sql`(${t.rightsStatus} = 'withdrawn') = (${t.withdrawnAt} IS NOT NULL) AND (${t.withdrawnAt} IS NULL) = (${t.withdrawnReason} IS NULL)`),
+    check("learning_media_offline_file_check", sql`${t.offlineFileId} IS NULL OR ${t.kind} = 'video'`),
     check("learning_media_offline_check", sql`NOT ${t.offlineAllowed} OR ${t.rightsStatus} = 'approved'`),
     check("learning_media_captions_check", sql`jsonb_typeof(${t.captions}) = 'object' AND jsonb_typeof(${t.transcript}) = 'object' AND jsonb_typeof(${t.chapters}) = 'array'`),
   ],

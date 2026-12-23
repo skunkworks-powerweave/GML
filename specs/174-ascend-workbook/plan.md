@@ -5,6 +5,7 @@
 | Activity definition, visible blocks, answer check, progress maths | `packages/shared/src/workbook/` |
 | Tables | `packages/db/src/schema/workbook.ts`, migration `0053_ascend_workbook.sql` |
 | Database rules | `_post/030_ascend_workbook_guards.sql` |
+| Phone sync tables and rules | `packages/db/src/schema/app-sync.ts`, `0054_app_sync.sql`, `_post/031_app_sync_guards.sql` |
 | Server logic | `apps/web/src/lib/workbook/` |
 | Participant pages | `apps/web/src/app/(authenticated)/programmes/learn/`, `programmes/notes/` |
 | Administrator pages | `apps/web/src/app/(authenticated)/admin/programmes/workbook/` |
@@ -17,4 +18,5 @@ editor, full offline, whole ASCEND app, RTT in the app, assessments, final check
 ## Database change in short
 Nine new tables and four columns on `assignment_submissions`. No existing function or trigger is replaced.
 Three existing tables gain one extra check on each write; ordinary rows leave it at the first line.
-To remove everything while no participant has work: `contracts/remove-0053.sql`.
+The phone's sync adds two tables, one column on `learning_media` and one more file kind.
+To remove everything while no participant has work: `contracts/remove-0054.sql`, then `contracts/remove-0053.sql`.

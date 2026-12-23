@@ -55,7 +55,7 @@ import {
   type QueueTx,
   type ReapedJob,
 } from "@gml/db/queue";
-import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits } from "@gml/db/scripts/retention";
+import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneSyncMutations } from "@gml/db/scripts/retention";
 import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
 import { repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
@@ -163,6 +163,9 @@ async function handle(job: ClaimedJob): Promise<void> {
       // removed an expired one unless the gate was rotated. Idempotent too.
       const g = await pruneExpiredGateGrants(undefined, db);
       log.info("retention: expired gate grants purged", { count: g });
+      // What phones sent more than 60 days ago: no phone may send it again.
+      const s = await pruneSyncMutations(db);
+      log.info("retention: old phone changes forgotten", { count: s });
       // Programme completion (spec 172, AP-J): what no write announces, such
       // as a required session's time passing. Last and in its own try, so a
       // failure here neither undoes nor retries the purges above: it is

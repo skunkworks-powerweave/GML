@@ -32,3 +32,4 @@ export * from "./assignments";
 export * from "./completion";
 export * from "./mel";
 export * from "./workbook";
+export * from "./app-sync";
