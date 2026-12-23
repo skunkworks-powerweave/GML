@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { checkAnswers, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block, type Question } from "@gml/shared/workbook";
+import { answerLines, checkAnswers, fieldsOf, isQuestion, labelText, MAX_ANSWER_CHARS, partsProgress, visibleParts, type Activity, type AnswerProblem, type Answers, type Block } from "@gml/shared/workbook";
 import { finishAction, submitAction } from "@/app/(authenticated)/programmes/learn/actions";
 import { contentText, TYPED } from "./content";
 import { newId } from "./saver";
@@ -48,7 +48,6 @@ export type PlayerProps = {
 };
 
 const CHECK = "check";
-const isQuestion = (b: Block): b is Question => b.type === "choice" || b.type === "longText";
 const BUTTON = { minHeight: 44 } as const;
 const HINT = { margin: 0, fontSize: 13, color: "var(--ink-3)" } as const;
 const TICK = { display: "flex", gap: 10, alignItems: "center", minHeight: 44, padding: "6px 10px", border: "1px solid var(--line-2)", borderRadius: 6 } as const;
@@ -60,11 +59,13 @@ export function Player(props: PlayerProps) {
   const router = useRouter();
   const { plain, say } = contentText(locale, definition.reviewed);
   const blocks = definition.parts.flatMap((p) => p.blocks);
+  /** Every question and table cell, by the key its answer has. */
+  const fields = new Map(fieldsOf(definition).map((f) => [f.key, f]));
   /** Answers can be typed: a confirm activity has nowhere to put one. */
   const answering = editAnswers && policy !== "confirm";
 
   const saver = useSaver(() => {
-    const fields = blocks.filter(isQuestion);
+    const keys = [...fields.keys()];
     const boxes = blocks.filter((b) => b.type === "note").map((b) => b.id);
     return {
       userId,
@@ -72,10 +73,10 @@ export function Player(props: PlayerProps) {
       enrolmentId,
       versionId,
       ...initial,
-      fields: fields.map((b) => b.id),
+      fields: keys,
       notes: boxes.map((block) => ({ block, body: "", revision: 0, ...props.notes.find((n) => n.block === block) })),
-      max: Object.fromEntries(fields.flatMap((b) => (b.type === "longText" && b.max ? [[b.id, b.max]] : []))),
-      locked: [...(answering ? [] : fields.map((b) => b.id)), ...(editNotes ? [] : boxes)],
+      max: Object.fromEntries([...fields.values()].flatMap((f) => (f.type === "text" ? [[f.key, f.max]] : []))),
+      locked: [...(answering ? [] : keys), ...(editNotes ? [] : boxes)],
     };
   });
 
@@ -126,15 +127,21 @@ export function Player(props: PlayerProps) {
     if ((await saver.savePlace()) || !saver.unsent().length) router.push(props.backHref);
   };
 
-  const whereIs = (block: string) => shown.find((p) => p.blocks.some((b) => b.id === block))?.part.id ?? steps[0]!;
-  const labelOf = (block: string) => {
-    const b = blocks.find((x) => x.id === block);
+  // `key` is a question, a table's cell, or a block.
+  const whereIs = (key: string) => {
+    const block = fields.get(key)?.block ?? key;
+    return shown.find((p) => p.blocks.some((b) => b.id === block))?.part.id ?? steps[0]!;
+  };
+  const labelOf = (key: string) => {
+    const field = fields.get(key);
+    if (field) return plain(labelText(field.labels));
+    const b = blocks.find((x) => x.id === key);
     return b && "label" in b ? plain(b.label) : "";
   };
-  const words = (block: string, v: string | string[] | undefined) => {
-    const b = blocks.find((x) => x.id === block);
+  const words = (key: string, v: string | string[] | undefined) => {
     if (!Array.isArray(v)) return v ?? "";
-    return v.map((id) => (b?.type === "choice" ? b.options.find((o) => o.id === id) : undefined)).map((o, i) => (o ? plain(o.label) : v[i])).join(", ");
+    const options = fields.get(key)?.options;
+    return v.map((id) => options?.find((o) => o.id === id)).map((o, i) => (o ? plain(o.label) : v[i])).join(", ");
   };
 
   /** One request at a time: a second press does nothing. */
@@ -379,6 +386,17 @@ export function Player(props: PlayerProps) {
           </div>
         );
       }
+      // Their screens are package 4.1b. Listed, so that a new type still has to be placed here.
+      case "shortText":
+      case "rows":
+      case "practice":
+      case "classActivity":
+      case "diagram":
+      case "image":
+      case "file":
+      case "link":
+      case "upload":
+        return null;
     }
   };
 
@@ -404,17 +422,18 @@ export function Player(props: PlayerProps) {
     );
 
   const checkView = () => {
-    const questions = shownBlocks.filter(isQuestion);
-    const hidden = blocks.filter(isQuestion).filter((q) => !shownBlocks.includes(q) && (saver.values[q.id]?.length ?? 0) > 0);
+    const lines = answerLines(shownBlocks, saver.values);
+    const hidden = [...fields.values()].filter((f) => !shownBlocks.some((b) => b.id === f.block) && (saver.values[f.key]?.length ?? 0) > 0);
     return (
       <section data-check className="card" style={{ padding: 14, ...FIELD }}>
         {current ? <h3 style={{ margin: 0, fontSize: 16 }}>{t("checkTitle")}</h3> : null}
         <dl style={{ margin: 0, ...FIELD }}>
-          {questions.map((q) => {
-            const answer = words(q.id, saver.values[q.id]);
+          {lines.map(({ key, block: q, labels }) => {
+            const answer = words(key, saver.values[key]);
+            const label = labelText(labels);
             return (
-              <div key={q.id}>
-                <dt style={{ fontWeight: 600 }}>{say(q.label)}</dt>
+              <div key={key}>
+                <dt style={{ fontWeight: 600 }}>{say(label)}</dt>
                 <dd style={{ ...TYPED, margin: 0 }}>
                   {answer.trim() ? (
                     answer
@@ -422,7 +441,7 @@ export function Player(props: PlayerProps) {
                     <>
                       {t("notAnswered")}{" "}
                       <button type="button" className="btn" style={BUTTON} onClick={() => go(whereIs(q.id), q.id)}>
-                        {t("answerIt", { question: plain(q.label) })}
+                        {t("answerIt", { question: plain(label) })}
                       </button>
                     </>
                   )}
@@ -434,10 +453,10 @@ export function Player(props: PlayerProps) {
         {hidden.length ? (
           <div style={FIELD}>
             <p style={{ margin: 0 }}>{t("hidden")}</p>
-            {hidden.map((q) => (
-              <p key={q.id} style={TYPED}>
-                <strong>{plain(q.label)}: </strong>
-                {words(q.id, saver.values[q.id])}
+            {hidden.map((f) => (
+              <p key={f.key} style={TYPED}>
+                <strong>{plain(labelText(f.labels))}: </strong>
+                {words(f.key, saver.values[f.key])}
               </p>
             ))}
           </div>

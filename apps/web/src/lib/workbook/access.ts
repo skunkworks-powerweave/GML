@@ -34,7 +34,7 @@ import {
   workbookReleases,
   workbookSavedCopies,
 } from "@gml/db/schema";
-import { parseActivity, type Activity } from "@gml/shared/workbook";
+import { isQuestion, parseActivity, type Activity } from "@gml/shared/workbook";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { isUuid } from "@/lib/ids";
 import { roleLiveToday } from "@/lib/training/access";
@@ -167,9 +167,9 @@ export async function definitionsOf(db: DbOrTx, versionIds: string[], opts: { sk
   return found;
 }
 
-const OWN_BLOCKS = ["choice", "longText", "note", "acknowledge"];
-/** The questions, ticks and note boxes only: what gives her own work its meaning, without the content. */
-const ownWorkOnly = (a: Activity): Activity => ({ ...a, parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => OWN_BLOCKS.includes(b.type)) })) });
+const OWN_BLOCKS = ["note", "acknowledge", "upload"];
+/** The questions, ticks, note boxes and the upload box only: what gives her own work its meaning, without the content. */
+const ownWorkOnly = (a: Activity): Activity => ({ ...a, parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => isQuestion(b) || OWN_BLOCKS.includes(b.type)) })) });
 
 /** A reading whose rights are not approved is given without its text; the block stays, so the page can say so. */
 async function hideLostReadings(db: DbOrTx, definitions: Activity[]) {

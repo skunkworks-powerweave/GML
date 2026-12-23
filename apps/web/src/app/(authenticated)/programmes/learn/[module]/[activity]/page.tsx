@@ -14,7 +14,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { auth } from "@/auth";
-import type { Text } from "@gml/shared/workbook";
+import { fieldsOf, labelText, type Text } from "@gml/shared/workbook";
 import { contentText, TAP, TYPED } from "@/components/workbook/content";
 import { STATE_TONE } from "@/components/workbook/ModuleSection";
 import { Player, type PlayerMediaLine } from "@/components/workbook/Player";
@@ -153,8 +153,9 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const mine = finished ? (await workbookHome(db, userId)).enrolments.find((e) => e.enrolmentId === enrolmentId) : undefined;
   const next = mine?.modules.flatMap((m) => m.activities.map((x) => ({ ...x, href: activityHref(m.code, x.code, enrolmentId) }))).find((x) => x.activityId === mine.next);
 
-  /** The labels of the questions, for the move preview. */
-  const questions = new Map(def.parts.flatMap((p) => p.blocks).flatMap((b): [string, Text][] => (b.type === "choice" || b.type === "longText" ? [[b.id, b.label]] : [])));
+  const fields = fieldsOf(def);
+  /** The labels of the questions and of a table's cells, for the move preview. */
+  const questions = new Map(fields.map((f): [string, Text] => [f.key, labelText(f.labels)]));
   /** A question of an earlier version may have no wording here: its text is shown, never its id. */
   const labelList = (answers: Record<string, unknown>) => {
     const entries = Object.entries(answers);
@@ -180,11 +181,13 @@ export default async function ActivityPage({ params, searchParams }: Props) {
           const note = notes.find((n) => n.blockId === b.id);
           return note?.body ? [{ id: b.id, label: b.label, value: note.body, private: true }] : [];
         }
-        if (b.type !== "choice" && b.type !== "longText") return [];
-        const v = a.answers[b.id];
-        if (v === undefined) return [];
-        const value = Array.isArray(v) ? v.map((id) => (b.type === "choice" ? b.options.find((o) => o.id === id) : undefined)).map((o, i) => (o ? plain(o.label) : v[i])).join(", ") : v;
-        return [{ id: b.id, label: b.label, value, private: false }];
+        return fields
+          .filter((f) => f.block === b.id && Object.hasOwn(a.answers, f.key))
+          .map((f) => {
+            const v = a.answers[f.key]!;
+            const value = Array.isArray(v) ? v.map((id) => f.options?.find((o) => o.id === id)).map((o, i) => (o ? plain(o.label) : v[i])).join(", ") : v;
+            return { id: f.key, label: labelText(f.labels), value, private: false };
+          });
       });
     return rows.length ? (
       <dl className="card" style={{ ...CARD, margin: 0, justifyItems: "stretch" }}>
@@ -211,8 +214,10 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         enrolmentId={enrolmentId}
         answers={a.answers}
         notes={Object.fromEntries(notes.map((n) => [n.blockId, n.body]))}
-        labels={Object.fromEntries(blocks.flatMap((b) => (b.type === "choice" || b.type === "longText" || b.type === "note" ? [[b.id, plain(b.label)]] : [])))}
-        options={Object.fromEntries(blocks.flatMap((b) => (b.type === "choice" ? [[b.id, Object.fromEntries(b.options.map((o) => [o.id, plain(o.label)]))]] : [])))}
+        labels={Object.fromEntries(
+          blocks.flatMap((b) => (b.type === "note" ? [[b.id, plain(b.label)]] : fields.filter((f) => f.block === b.id).map((f) => [f.key, plain(labelText(f.labels))]))),
+        )}
+        options={Object.fromEntries(fields.flatMap((f) => (f.options ? [[f.key, Object.fromEntries(f.options.map((o) => [o.id, plain(o.label)]))]] : [])))}
       />
     );
   };

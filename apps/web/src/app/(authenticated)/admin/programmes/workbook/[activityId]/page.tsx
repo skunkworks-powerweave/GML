@@ -10,6 +10,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
+import { isQuestion } from "@gml/shared/workbook";
 import { toIstDateTime } from "@/admin/dates";
 import { contentText, TAP, TYPED } from "@/components/workbook/content";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -79,7 +80,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
   const shown = newest?.parsed ?? null;
   const title = shown ? contentText(locale, shown.reviewed).say(shown.title) : activity.code;
   const href = `${BASE}/${activity.id}`;
-  const asks = Boolean(latest?.parsed?.parts.some((p) => p.blocks.some((b) => b.type === "choice" || b.type === "longText")));
+  const asks = Boolean(latest?.parsed?.parts.some((p) => p.blocks.some(isQuestion)));
   const policies = asks ? (["submit", "approve"] as const) : (["confirm"] as const);
   const hidden = <input type="hidden" name="activityId" value={activity.id} />;
   const submit = { minHeight: 44 } as const;

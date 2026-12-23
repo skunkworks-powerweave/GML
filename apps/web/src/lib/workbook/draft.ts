@@ -42,7 +42,9 @@ import { refused, safely, type Refused, type WorkbookError } from "./errors";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type ProgressRow = typeof workbookProgress.$inferSelect;
-export type Resume = { part?: string; video?: Record<string, number> };
+/** Practice picks, by block id and item id. Her own, never scored, and not an answer. */
+export type Practice = Record<string, Record<string, string>>;
+export type Resume = { part?: string; video?: Record<string, number>; practice?: Practice };
 /** Her work as the server holds it. `attempt` is the latest one's, `revision` the draft's; 0 when there is none. */
 export type Work = { attempt: number; revision: number; answers: Answers; parts: string[]; resume: Resume };
 export type SaveResult =
@@ -67,11 +69,13 @@ export type SaveInput = {
   base?: unknown;
   /** Passed parts and ticked blocks to add. */
   parts?: unknown;
-  /** { part?, video?: { mediaId: seconds } } */
+  /** { part?, video?: { mediaId: seconds }, practice?: { blockId: { itemId: optionId } } } */
   resume?: unknown;
 };
 
 const MAX_BYTES = 1048576;
+/** Well under the 65536 the database allows `parts` and `resume` together. */
+const MAX_PRACTICE_BYTES = 32768;
 
 /** What we locked is not what is there now (a new attempt, another cohort): start again. */
 export const AGAIN = Symbol("again");
@@ -307,31 +311,58 @@ async function bytesOf(tx: Tx, value: unknown): Promise<number> {
   return Number((rows[0] as { n: number }).n);
 }
 
+const isPicks = (v: unknown): v is Practice => isPlain(v) && Object.values(v).every((x) => isPlain(x) && Object.values(x).every((o) => typeof o === "string"));
+
+/** The picks that are of the definition: its practice blocks, their items and those items' options. */
+function practiceOf(def: Activity, picks: Practice): Practice {
+  return Object.fromEntries(
+    def.parts
+      .flatMap((p) => p.blocks)
+      .flatMap((b) => {
+        if (b.type !== "practice" || !Object.hasOwn(picks, b.id)) return [];
+        const made = picks[b.id]!;
+        const items = b.items.flatMap((i) => (Object.hasOwn(made, i.id) && i.options.some((o) => o.id === made[i.id]) ? [[i.id, made[i.id]!] as const] : []));
+        return items.length ? [[b.id, Object.fromEntries(items)] as const] : [];
+      }),
+  );
+}
+
 /** The request, checked against the version she works on. null: not something a page of ours would send. */
 function readResume(def: Activity, raw: unknown): Resume | null | undefined {
   if (raw === undefined) return undefined;
   if (!isPlain(raw) || (raw.part !== undefined && typeof raw.part !== "string") || (raw.video !== undefined && !isPlain(raw.video))) return null;
+  if (raw.practice !== undefined && !isPicks(raw.practice)) return null;
   const video = Object.entries((raw.video ?? {}) as Record<string, unknown>);
   if (video.some(([, s]) => typeof s !== "number" || !Number.isFinite(s) || s < 0)) return null;
   const media = new Set(mediaIds(def));
   return {
     part: def.parts.some((p) => p.id === raw.part) ? (raw.part as string) : undefined,
     video: Object.fromEntries(video.map(([id, at]) => [id.toLowerCase(), at]).filter(([id]) => media.has(id as string))) as Record<string, number>,
+    practice: raw.practice === undefined ? undefined : practiceOf(def, raw.practice as Practice),
   };
 }
 
-/** The part she is in is the latest one said; a video's position is the furthest reached (plan F8). */
-function mergeResume(was: Resume, now: Resume): Resume {
+/** The part she is in is the latest one said; a video's position is the furthest reached (plan F8); a practice pick is the last one made. */
+function mergeResume(def: Activity, was: Resume, now: Resume): Resume {
   const video = { ...was.video };
   for (const [id, seconds] of Object.entries(now.video ?? {})) video[id] = Math.max(video[id] ?? 0, seconds);
   const part = now.part ?? was.part;
-  return { ...(part ? { part } : {}), ...(Object.keys(video).length ? { video } : {}) };
+  // A page that says nothing of practice leaves the picks as they are.
+  let practice = was.practice;
+  if (now.practice) {
+    const all: Practice = { ...was.practice };
+    for (const [block, items] of Object.entries(now.practice)) all[block] = { ...(Object.hasOwn(all, block) ? all[block] : {}), ...items };
+    const next = practiceOf(def, all);
+    // Over the limit the new picks are left out; the rest of the save stands.
+    if (JSON.stringify(next).length <= MAX_PRACTICE_BYTES) practice = next;
+  }
+  return { ...(part ? { part } : {}), ...(Object.keys(video).length ? { video } : {}), ...(practice && Object.keys(practice).length ? { practice } : {}) };
 }
 
-async function writeProgress(tx: Tx, p: ProgressRow, add: string[], resume: Resume | undefined): Promise<ProgressRow> {
+async function writeProgress(tx: Tx, p: ProgressRow, add: string[], def: Activity, resume: Resume | undefined): Promise<ProgressRow> {
   const had = p.parts as string[];
   const parts = [...new Set([...had, ...add])];
-  const next = resume ? mergeResume(p.resume as Resume, resume) : (p.resume as Resume);
+  const next = resume ? mergeResume(def, p.resume as Resume, resume) : (p.resume as Resume);
   if (parts.length === had.length && canonicalJson(next) === canonicalJson(p.resume)) return p;
   const [row] = await tx
     .update(workbookProgress)
@@ -421,7 +452,7 @@ export function saveAnswers(db: Db, userId: string, input: SaveInput): Promise<S
 
       const ticks = mergeParts([], parts as string[], def);
       let progress: ProgressRow | undefined = had;
-      if (changed || ticks.length || resume) progress = await writeProgress(tx, await startedProgress(tx, a), ticks, resume);
+      if (changed || ticks.length || resume) progress = await writeProgress(tx, await startedProgress(tx, a), ticks, def, resume);
       await keep("draft_conflict", conflicts);
       let attempt = draft;
       if (changed) {

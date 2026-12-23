@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
+import { answerLines, labelText, visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
 import { contentText, TYPED } from "@/components/workbook/content";
 import type { SubmissionForReview } from "@/lib/programmes/submission";
 
@@ -32,12 +32,11 @@ async function SubmittedAnswers({ version, answers }: { version: Activity; answe
     <>
       <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("answers.version")}</p>
       <dl data-answers style={{ margin: 0, display: "grid", gap: 10, fontSize: 13, overflowWrap: "anywhere" }}>
-        {visibleBlocks(version, answers).map((b) => {
-          if (b.type !== "choice" && b.type !== "longText") return null;
-          const v = answers[b.id];
+        {answerLines(visibleBlocks(version, answers), answers).map(({ key, block: b, labels }) => {
+          const v = Object.hasOwn(answers, key) ? answers[key] : undefined;
           return (
-            <div key={b.id}>
-              <dt style={{ fontWeight: 600 }}>{say(b.label)}</dt>
+            <div key={key}>
+              <dt style={{ fontWeight: 600 }}>{say(labelText(labels))}</dt>
               {Array.isArray(v) && v.length && b.type === "choice" ? (
                 v.map((id) => (
                   <dd key={id} style={{ margin: 0 }}>

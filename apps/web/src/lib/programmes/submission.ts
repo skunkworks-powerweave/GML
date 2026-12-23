@@ -10,7 +10,7 @@
 
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers } from "@gml/db/schema";
-import type { Activity, Answers } from "@gml/shared/workbook";
+import { isQuestion, type Activity, type Answers } from "@gml/shared/workbook";
 import { currentConsent } from "../mel/survey";
 import type { Db } from "../visibility";
 import { definitionsOf } from "../workbook/access";
@@ -20,7 +20,7 @@ export type SubmissionForReview = NonNullable<Awaited<ReturnType<typeof submissi
 /** The questions of a definition only: an answer is read beside its question, and the content keeps its own access. */
 export const questionsOnly = (a: Activity): Activity => ({
   ...a,
-  parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => b.type === "choice" || b.type === "longText") })),
+  parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter(isQuestion) })),
 });
 
 /**

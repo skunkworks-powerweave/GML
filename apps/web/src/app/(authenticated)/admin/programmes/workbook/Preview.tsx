@@ -4,7 +4,7 @@
 
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import type { Activity } from "@gml/shared/workbook";
+import { isQuestion, type Activity } from "@gml/shared/workbook";
 import { contentText } from "@/components/workbook/content";
 import { Player, type PlayerMediaLine } from "@/components/workbook/Player";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
@@ -45,7 +45,7 @@ export async function Preview({
     parts: definition.parts.map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.type === "reading" && b.mediaId && !media[b.mediaId]?.available ? { ...b, sections: [] } : b)) })),
   };
   const { say } = contentText(locale, definition.reviewed);
-  const questions = definition.parts.flatMap((p) => p.blocks).filter((b) => b.type === "choice" || b.type === "longText");
+  const questions = definition.parts.flatMap((p) => p.blocks).filter(isQuestion);
   return (
     <div style={{ display: "grid", gap: 14, maxWidth: phone ? PHONE_WIDTH : 760, width: "100%" }} data-preview={phone ? "phone" : "desktop"}>
       <h3 style={{ margin: 0, fontFamily: "var(--serif)", fontSize: 20 }}>{say(definition.title)}</h3>

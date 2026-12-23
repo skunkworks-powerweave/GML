@@ -9,7 +9,7 @@
 import "server-only";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { cohorts, programmeEnrolments, workbookNotes, workbookSavedCopies } from "@gml/db/schema";
-import { ID_PATTERN, MAX_ANSWER_CHARS, type Activity, type Text } from "@gml/shared/workbook";
+import { fieldsOf, ID_PATTERN, labelText, MAX_ANSWER_CHARS, type Activity, type Text } from "@gml/shared/workbook";
 import { isUuid } from "@/lib/ids";
 import type { DbOrTx } from "../approvals/types";
 import type { Db } from "../visibility";
@@ -182,15 +182,19 @@ type Pick = { activityId?: string; enrolmentId?: string };
 const validPick = (userId: string, pick: Pick) =>
   isUuid(userId) && [pick.activityId, pick.enrolmentId].every((v) => v === undefined || isUuid(v));
 
-/** The labels of a question or note box and of its options, and the title of its activity, as the version it was written on had them. */
+/** The labels of a question, a table's cell or a note box and of its options, and the title of its activity, as the version it was written on had them. */
 async function wording(db: DbOrTx, versionIds: string[]) {
   const definitions = await definitionsOf(db, versionIds, { skipUnreadable: true });
   return (versionId: string) => {
     // Her words are listed even when their version cannot be read; only the wording is missing then.
     const d = definitions.get(versionId);
     const blocks = (d?.parts ?? []).flatMap((p) => p.blocks);
-    const labels = new Map(blocks.flatMap((b): [string, Text][] => ("label" in b ? [[b.id, b.label]] : [])));
-    const options = new Map(blocks.flatMap((b): [string, Record<string, Text>][] => (b.type === "choice" ? [[b.id, Object.fromEntries(b.options.map((o) => [o.id, o.label]))]] : [])));
+    const fields = d ? fieldsOf(d) : [];
+    const labels = new Map([
+      ...blocks.flatMap((b): [string, Text][] => ("label" in b ? [[b.id, b.label]] : [])),
+      ...fields.map((f): [string, Text] => [f.key, labelText(f.labels)]),
+    ]);
+    const options = new Map(fields.flatMap((f): [string, Record<string, Text>][] => (f.options ? [[f.key, Object.fromEntries(f.options.map((o) => [o.id, o.label]))]] : [])));
     return { activityTitle: d?.title, reviewed: d?.reviewed, labels, options };
   };
 }

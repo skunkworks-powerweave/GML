@@ -152,7 +152,7 @@ export function LeftOnDevice(props: {
   /** What the server has, so that the same text on the device is just dropped. */
   answers: Record<string, string | string[]>;
   notes: Record<string, string>;
-  /** Every question and note box, by block id. */
+  /** Every question, table cell and note box, by the key it is stored under. */
   labels: Record<string, string>;
   options: Record<string, Record<string, string>>;
 }) {
@@ -168,7 +168,7 @@ export function LeftOnDevice(props: {
     revision: 0,
     answers,
     parts: [],
-    fields: blocks.filter((b) => !(b in notes)),
+    fields: blocks.filter((b) => !Object.hasOwn(notes, b)),
     notes: Object.entries(notes).map(([block, body]) => ({ block, body, revision: 0 })),
     locked: blocks,
   }));

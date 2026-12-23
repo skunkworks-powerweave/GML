@@ -6,7 +6,7 @@
 
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { learningMedia, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
+import { files, learningMedia, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
 import { mediaIds, parseActivity, publishProblems, type Activity, type Block, type Problem } from "@gml/shared/workbook";
 import type { Actor, Db } from "../visibility";
 import { definitionsOf } from "./access";
@@ -14,8 +14,13 @@ import { asAdmin, audit, line, lockActivity, lockContent, newestVersion, refuse,
 import type { Tx } from "./draft";
 
 /** What an id stands for. Answers, ticks and notes are stored under ids, so one may not come to mean another thing. */
-const meaning = (b: Block) =>
-  b.type === "choice" ? `choice ${b.options.map((o) => o.id).sort().join(" ")}` : b.type === "longText" || b.type === "note" || b.type === "acknowledge" ? b.type : "content";
+const KEEPS = ["longText", "shortText", "note", "acknowledge", "practice", "upload"];
+const meaning = (b: Block) => {
+  if (b.type === "choice") return `choice ${b.options.map((o) => o.id).sort().join(" ")}`;
+  // A table's cells are stored by row and column: numbered rows are not named ones.
+  if (b.type === "rows") return b.rows ? "rows" : "slots";
+  return KEEPS.includes(b.type) ? b.type : "content";
+};
 const meanings = (a: Activity) =>
   a.parts.flatMap((p, i) => [
     { id: p.id, is: "part", where: `parts.${i}.id` },
@@ -36,11 +41,12 @@ async function check(tx: Tx, activityId: string, definition: unknown): Promise<{
   const media = mediaIds(parsed.activity);
   const records = media.length
     ? await tx
-        .select({ id: learningMedia.id, kind: learningMedia.kind, rights: learningMedia.rightsStatus })
+        .select({ id: learningMedia.id, kind: learningMedia.kind, rights: learningMedia.rightsStatus, mimeType: files.mimeType })
         .from(learningMedia)
+        .leftJoin(files, eq(files.id, learningMedia.fileId))
         .where(inArray(learningMedia.id, media))
         .orderBy(asc(learningMedia.id))
-        .for("share")
+        .for("share", { of: learningMedia })
     : [];
   const earlier = await tx
     .select({ id: workbookActivityVersions.id })

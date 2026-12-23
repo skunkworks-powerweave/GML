@@ -30,7 +30,7 @@ import {
   workbookProgress,
   workbookReleases,
 } from "@gml/db/schema";
-import { mediaIds, moveAnswers, textFor, type Activity, type Answers } from "@gml/shared/workbook";
+import { fieldsOf, mediaIds, moveAnswers, textFor, type Activity, type Answers } from "@gml/shared/workbook";
 import { istDayRange, keepStoredPrecision, parseAdminDate, toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
 import { notifyLocalized } from "@/lib/notify-localized";
@@ -110,10 +110,11 @@ async function publishedVersion(tx: Tx, activityId: string, versionId: string, m
 
 const definitionOf = async (tx: Tx, versionId: string) => (await definitionsOf(tx, [versionId])).get(versionId)!;
 
-/** `confirm` has nothing to hand answers in to; `submit` and `approve` need something to hand in. */
+/** `confirm` has nothing to hand answers or files in to; `submit` and `approve` need answers to hand in. */
 function fits(definition: Activity, policy: string, more: More = {}) {
-  const asks = definition.parts.some((p) => p.blocks.some((b) => b.type === "choice" || b.type === "longText"));
-  if (policy === "confirm" && asks) refuse("has_questions", more);
+  const asks = fieldsOf(definition).length > 0;
+  const takesFiles = definition.parts.some((p) => p.blocks.some((b) => b.type === "upload"));
+  if (policy === "confirm" && (asks || takesFiles)) refuse("has_questions", more);
   if (policy !== "confirm" && !asks) refuse("no_questions", more);
 }
 
