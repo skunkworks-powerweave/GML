@@ -124,16 +124,6 @@ export function Unsent({ app, open, of, all = !of }: { app: App; open: Open; of?
   );
 }
 
-export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_048_576).toFixed(1);
-
-export const whyFailed = (error: string): Key => (["no_space", "wifi", "network", "checksum", "not_ready"].includes(error) ? (`download.${error}` as Key) : "download.failed");
-
-export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId: string }) {
-  const { t } = app;
-  const { downloads } = open;
-  const info = open.account.store.media().find((m) => m.id === mediaId);
-  const state = downloads.state(mediaId);
-  const get = (title: Key) => <Button kind="primary" title={t(title)} onPress={() => void downloads.start(mediaId)} />;
 /** Opens a picture or PDF on a screen of its own; one that is kept here also without a network. */
 export function OpenFile({ app, from, id, title, type, kept = false }: { app: App; from: "media" | "documents"; id: string; title: string; type?: string; kept?: boolean }) {
   const router = useRouter();
@@ -146,6 +136,16 @@ export function OpenFile({ app, from, id, title, type, kept = false }: { app: Ap
   );
 }
 
+export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_048_576).toFixed(1);
+
+export const whyFailed = (error: string): Key => (["no_space", "wifi", "network", "checksum", "not_ready"].includes(error) ? (`download.${error}` as Key) : "download.failed");
+
+export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId: string }) {
+  const { t } = app;
+  const { downloads } = open;
+  const info = open.account.store.media().find((m) => m.id === mediaId);
+  const state = downloads.state(mediaId);
+  const get = (title: Key) => <Button kind="primary" title={t(title)} onPress={() => void downloads.start(mediaId)} />;
   const remove = <Button title={t("download.remove")} onPress={() => downloads.remove(mediaId)} />;
   const size = info?.download ? <P soft>{t("sync.size", { size: megabytes(info.download.bytes) })}</P> : null;
   if (state.is === "downloading")

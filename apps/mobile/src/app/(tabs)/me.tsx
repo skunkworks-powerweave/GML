@@ -71,9 +71,9 @@ export default function Me() {
         <Tick key={l} one title={LOCALE_NAMES[l]} on={locale === l} onPress={() => setLocale(l)} />
       ))}
       {locale !== "en" ? <P soft>{t("me.draft")}</P> : null}
+      <Button title={t("me.intro")} onPress={() => (store.set("intro", null), emit(), router.navigate("/"))} />
 
       {!asking ? (
-      <Button title={t("me.intro")} onPress={() => (store.set("intro", null), emit(), router.navigate("/"))} />
         <Button title={t("me.signOut")} disabled={busy} onPress={() => (unsent ? setAsking(true) : void out(false))} />
       ) : (
         <Banner>
