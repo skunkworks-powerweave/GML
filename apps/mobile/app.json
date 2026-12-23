@@ -10,6 +10,11 @@
     "android": {
       "package": "org.example.gmllearning",
       "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-front.png",
         "monochromeImage": "./assets/icon-front.png",
@@ -17,12 +22,16 @@
       }
     },
     "ios": {
-      "bundleIdentifier": "org.example.gmllearning"
+      "bundleIdentifier": "org.example.gmllearning",
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": false, "NSAllowsLocalNetworking": true }
+      }
     },
     "plugins": [
       "expo-router",
       ["expo-sqlite", { "useSQLCipher": true }],
-      "expo-secure-store",
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      "./plugins/nothing-to-copy.js",
       "expo-video",
       "expo-background-task",
       ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#ffffff" }],

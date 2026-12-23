@@ -2,6 +2,7 @@
 // app's own for each person; a PDF that is only read, in the app's cache; and the
 // system's picker for a photo or a PDF.
 
+import { Platform } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import type { Cache, Files } from "../core/downloads";
 import { MAX_FILE_BYTES, type Held, type Picked } from "../core/uploads";
@@ -86,7 +87,13 @@ export function heldOf(userId: string): Held {
 export async function pickEvidence(): Promise<Picked | "too_large" | null> {
   const r = await File.pickFileAsync({ mimeTypes: ["image/jpeg", "image/png", "application/pdf"] });
   if (r.canceled) return null;
-  // A photo can shrink when its notes are taken out; a file far over the limit is not read into memory at all.
-  if (r.result.size > 4 * MAX_FILE_BYTES) return "too_large";
-  return { name: r.result.name, bytes: await r.result.bytes() };
+  try {
+    // A photo can shrink when its notes are taken out; a file far over the limit is not read into memory at all.
+    if (r.result.size > 4 * MAX_FILE_BYTES) return "too_large";
+    return { name: r.result.name, bytes: await r.result.bytes() };
+  } finally {
+    // iOS hands over a copy of its own in this app's temporary folder, with the place in it. Android gives the file itself: never deleted.
+    const app = Paths.document.parentDirectory.name;
+    if (Platform.OS === "ios" && r.result.uri.includes(`/${app}/tmp/`) && r.result.exists) r.result.delete();
+  }
 }

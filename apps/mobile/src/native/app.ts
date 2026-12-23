@@ -14,12 +14,14 @@ import type { Spot } from "../core/store";
 import { attach, detach, discard, type AttachError } from "../core/uploads";
 import { serverUrl } from "../core/words";
 import { LOCALES, translator, type Locale } from "../i18n";
+import { leaveOutOfBackup } from "./backup";
 import { local } from "./db";
 import { filesOf, heldOf, pickEvidence } from "./files";
 import { fetchRange, net, network, onWifi, watchNetwork } from "./network";
 import { leave, noticesOf } from "./notify";
 import { secrets } from "./secrets";
 
+leaveOutOfBackup();
 const run = Crypto.randomUUID();
 export const moment = (): Moment => ({ wall: Date.now(), mono: performance.now(), run });
 

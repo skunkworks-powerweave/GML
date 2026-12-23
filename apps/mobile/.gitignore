@@ -1,6 +1,6 @@
 # Made by a build or by Expo; never committed.
 .expo/
-android/
-ios/
+/android/
+/ios/
 dist/
 expo-env.d.ts

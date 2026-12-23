@@ -68,7 +68,7 @@ after(async () => {
 /** One phone of the test's, and its network: `offline` sends nothing, `lose` does the work and drops the answer, `during` runs while an answer is on its way. */
 function handset() {
   const device = fakePhone();
-  const line = { offline: false, lose: false, asked: [] as string[], hold: null as Promise<void> | null, during: null as ((path: string) => Promise<void>) | null };
+  const line = { offline: false, lose: false, asked: [] as string[], hold: null as Promise<void> | null, during: null as ((path: string) => Promise<void>) | null, sent: [] as [user: string, body: string][] };
   let user = "";
   const files = new Map<string, Uint8Array>();
   /** A folder for each person, as in src/native/files.ts. */
@@ -90,6 +90,7 @@ function handset() {
     const [first, kind, id] = path.split("/");
     await p.pg.query("DELETE FROM rate_limits WHERE key LIKE $1", [`app-%:${user}`]);
     line.asked.push(`${init.method} ${path}`);
+    if (path !== "session") line.sent.push([user, Buffer.from(init.body ?? "").toString("latin1")]);
     const json = () => JSON.parse(init.body as string);
     /** The files routes take the bytes as they are sent. */
     const upload = async () => {
@@ -447,4 +448,9 @@ test(`two people share a phone and change over while an answer is on its way, ${
     assert.equal(store.taskShown(people[1 - i]!.spot), null, "the other one's task is not on her side of the phone");
   }
   assert.equal(h.files.size, 0);
+  const [a, b] = people as [(typeof people)[0], (typeof people)[0]];
+  for (const [me, other] of [[a, b], [b, a]] as const) {
+    assert.ok(h.line.sent.some(([who, body]) => who === me.user.id && body.includes(me.label)));
+    assert.deepEqual(h.line.sent.filter(([who, body]) => who === me.user.id && [other.label, other.spot.task, other.spot.enrolment, other.user.id].some((x) => body.includes(x))), [], `nothing of ${other.label} goes as ${me.label}`);
+  }
 });

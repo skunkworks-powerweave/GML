@@ -73,9 +73,12 @@ test("no step of the phone's database drops or empties what holds her work", () 
   for (const [i, step] of MIGRATIONS.entries()) assert.doesNotMatch(step, work, `step ${i + 1}`);
 });
 
-test("the phone's backups leave the app out, its database is encrypted, and the server's images leave the app out", () => {
-  const config = JSON.parse(read(join(APP, "app.json"))).expo as { android: { allowBackup?: boolean }; plugins: (string | [string, Record<string, unknown>])[] };
+test("the phone's backups and the move to a new phone leave the app out, its database is encrypted, and the server's images leave the app out", () => {
+  const config = JSON.parse(read(join(APP, "app.json"))).expo as { android: { allowBackup?: boolean }; ios: { infoPlist: unknown }; plugins: (string | [string, Record<string, unknown>])[] };
   assert.equal(config.android.allowBackup, false);
+  assert.ok(config.plugins.includes("./plugins/nothing-to-copy.js"));
+  assert.match(read(join(APP, "src/native/app.ts")), /^leaveOutOfBackup\(\);$/m);
+  assert.deepEqual(config.ios.infoPlist, { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true } }, "nothing without HTTPS outside the local network");
   const sqlite = config.plugins.find((p) => Array.isArray(p) && p[0] === "expo-sqlite") as [string, { useSQLCipher?: boolean }] | undefined;
   assert.equal(sqlite?.[1].useSQLCipher, true);
   assert.match(read(join(ROOT, ".dockerignore")), /^apps\/mobile$/m);

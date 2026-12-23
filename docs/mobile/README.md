@@ -80,6 +80,17 @@ Then, from the copy (elsewhere: from the repository):
 `app.json` (`org.example.gmllearning`) is a placeholder: the real one is chosen
 with the first release and cannot be changed later.
 
+`app.json` takes out three permissions that the template and `expo-file-system`
+add: reading and writing the phone's shared storage (the system's picker needs
+neither) and drawing over other apps. What
+the development client adds (a Bonjour service and the "local network" text on
+iOS) is taken out of every other build by `expo-dev-launcher` itself; look at the
+finished `Info.plist` and manifest all the same before the first release.
+
+An iPhone build needs a Mac with Xcode or a cloud build, and an Apple account.
+Neither exists. All that is written here about iOS was read in the packages'
+source and in Apple's pages, never seen.
+
 ## RTT
 
 A person in ASCEND and RTT chooses the programme at the top of *My learning*.
@@ -197,13 +208,19 @@ it. A lost phone takes with it whatever it had not yet sent.
 - One database and one folder of videos, pictures and RTT PDFs for each account. The database is encrypted
   (SQLCipher); its key is in the secure store. The app refuses to open it if
   SQLCipher is not in the build.
-- Android backups are off for the whole app. **iOS backup exclusion is not
-  done.**
+- Nothing of the app goes into a backup or is copied to a new phone, because
+  the key would stay behind and her work could not be opened there. Android:
+  `allowBackup` is off, and `plugins/nothing-to-copy.js` leaves everything out of
+  the copy from phone to phone too (Android 12 and later). iOS: the databases and
+  the files are marked at every start (`modules/leave-out-of-backup`, a few lines
+  of Swift). **That Swift was written without a Mac: it was never compiled and
+  never run.** Apple's pages do not say whether the mark also counts when a new
+  iPhone is set up directly from the old one. If the databases arrive without
+  their key, the app says that the saved work cannot be opened.
 - The app does not hide its picture in the list of recent apps, and does not
   prevent screenshots.
-- **On iOS the picker leaves its own copy of a photo, place and all, in the
-  app's temporary folder.** It has to be deleted after reading before iOS is
-  given to anybody.
+- On iOS the picker leaves its own copy of a photo, place and all, in the app's
+  temporary folder. The app deletes it after reading. Never run on an iPhone.
 - The offline period can be made longer by somebody who turns the clock back
   before every opening (`src/core/offline.ts`). Access ends at the next contact.
 - An answer to a practice question that was never sent goes with a sign-out. It
@@ -238,7 +255,10 @@ object goes, then the row is marked deleted.
 `GET /api/app/v1/media/{id}/play` answers with a playlist inside a `data:`
 address, so the player needs no token and no token goes to Storage. The links to
 the pieces of video are signed for a short time. Nothing is written to the
-phone.
+phone. Android's player reads such an address. Whether an iPhone's player does is
+not known: look at it on the first iPhone. If it does not, iOS needs one address
+on the server with a short ticket for this person and video, as for interactive
+modules; downloaded videos are not concerned.
 
 ## Checked in a virtual phone
 
@@ -255,7 +275,7 @@ A virtual phone takes only the `x86_64` build, a real one the `arm64-v8a` build.
 
 ## Not checked on a real device
 
-Everything that needs one: the Keystore of a real phone, backup exclusion,
+Everything that needs one: the Keystore of a real phone, moving to a new phone,
 background sync, an interrupted or resumed download on a mobile network, low
 storage, speed on an old phone, video playback and captions, the camera and the
 file picker, TalkBack and touch target sizes, and iOS.
