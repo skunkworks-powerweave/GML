@@ -123,7 +123,7 @@ test("administrator: releases the three activities with the other question types
   for (const file of [PRACTICE, TABLES, FILES]) {
     await page.goto("/admin/programmes/workbook");
     await page.getByRole("link", { name: new RegExp(`${file.code}\\b(?!C|P)`) }).first().click();
-    await pressAndConfirm(button(page, ADMIN.activity.publish));
+    await pressAndConfirm(button(page, ADMIN.client.publish));
     await expect(page.getByText(ADMIN.done.published, { exact: true })).toBeVisible();
     const release = page.locator("#releases");
     await release.locator('select[name="cohortId"]').selectOption({ label: COHORT });

@@ -90,12 +90,12 @@ test("administrator: previews at phone width, publishes, and releases to two coh
   await signIn(page, "progadmin");
   await page.goto("/admin/programmes/workbook");
   await page.getByRole("link", { name: new RegExp(file.code) }).click();
-  await expect(page.getByText(ADMIN.activity.noProblems)).toBeVisible();
+  await expect(page.getByText(ADMIN.client.noProblems)).toBeVisible();
   await page.getByRole("link", { name: ADMIN.activity.phone }).click();
   await expect(page.locator("[data-player]").first()).toBeVisible();
   await shot(page, "admin-preview-phone");
   await expect(page.locator("[data-tour='workbook-publish']")).toBeVisible();
-  await pressAndConfirm(page.getByRole("button", { name: ADMIN.activity.publish, exact: true }));
+  await pressAndConfirm(page.getByRole("button", { name: ADMIN.client.publish, exact: true }));
   await expect(page.getByText(ADMIN.done.published, { exact: true })).toBeVisible();
 
   for (const [cohort, policy] of [["ASCEND 0.2", "submit"], ["ASCEND 0.1", "approve"]] as const) {
