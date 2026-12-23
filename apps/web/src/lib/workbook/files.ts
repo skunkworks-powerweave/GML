@@ -12,7 +12,7 @@
 
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { assignmentSubmissionFiles, assignmentSubmissions, files, learningMedia, workbookReleases, workbookVersionMedia } from "@gml/db/schema";
 import type { Activity } from "@gml/shared/workbook";
 import { recordAuditTx } from "@/lib/audit";
@@ -225,7 +225,7 @@ async function shownTo(db: Db, userId: string, mediaId: string): Promise<boolean
 
 /**
  * The picture or PDF of a media record, for someone who may see it; anything else is 404. `keeping`: to keep it on a
- * phone, so only a picture whose record allows that.
+ * phone, so only one whose record allows that.
  */
 export async function openMediaFile(db: Db, actor: Actor, mediaId: string, { keeping = false } = {}): Promise<OpenResult> {
   if (!isUuid(mediaId)) return { status: 404 };
@@ -240,7 +240,7 @@ export async function openMediaFile(db: Db, actor: Actor, mediaId: string, { kee
         eq(files.status, "stored"),
         isNull(files.deletedAt),
         inArray(files.bucket, [BUCKETS.documents, BUCKETS.pdfs]),
-        keeping ? and(eq(learningMedia.offlineAllowed, true), like(files.mimeType, "image/%")) : undefined,
+        keeping ? and(eq(learningMedia.offlineAllowed, true), or(like(files.mimeType, "image/%"), eq(files.mimeType, "application/pdf"))) : undefined,
       ),
     );
   // Withdrawn is final for everybody; one waiting for approval is for the administrators, who approve it.

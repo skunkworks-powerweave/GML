@@ -644,17 +644,17 @@ test("the phone: a PDF that is online only is written to the cache alone; an ans
   const k = await kit();
   const h = await handset(await newTeacher());
   await h.contact();
-  assert.deepEqual(await readPdf(h.api, k.online.id, h.readCache, () => true), { uri: `file:///cache/${k.online.id}.pdf` });
+  assert.deepEqual(await readPdf(h.api, `rtt/readings/${k.online.id}/file`, h.readCache, () => true), { uri: `file:///cache/${k.online.id}.pdf` });
   assert.ok(h.cache.get(`${k.online.id}.pdf`)!.equals(PDF));
   assert.deepEqual([h.disk.size, h.store.files()], [0, []], "nothing among her files");
   assert.ok(!h.of(k.s).some((x) => x.itemId === k.online.id), "nor offered to keep");
 
   h.readCache.clear();
-  assert.deepEqual(await readPdf(h.api, k.online.id, h.readCache, () => false), { why: "later" });
-  assert.deepEqual(await readPdf(h.api, R.gone.id, h.readCache, () => true), { why: "gone" }, "withdrawn");
-  assert.deepEqual(await readPdf(h.api, R.far.id, h.readCache, () => true), { why: "gone" }, "not hers");
+  assert.deepEqual(await readPdf(h.api, `rtt/readings/${k.online.id}/file`, h.readCache, () => false), { why: "later" });
+  assert.deepEqual(await readPdf(h.api, `rtt/readings/${R.gone.id}/file`, h.readCache, () => true), { why: "gone" }, "withdrawn");
+  assert.deepEqual(await readPdf(h.api, `rtt/readings/${R.far.id}/file`, h.readCache, () => true), { why: "gone" }, "not hers");
   h.line.online = false;
-  assert.deepEqual(await readPdf(h.api, k.online.id, h.readCache, () => true), { why: "offline" });
+  assert.deepEqual(await readPdf(h.api, `rtt/readings/${k.online.id}/file`, h.readCache, () => true), { why: "offline" });
   assert.equal(h.cache.size, 0);
 });
 
@@ -711,7 +711,7 @@ test("the phone's screens: who and when over a PDF; no share, no other app, no p
   assert.equal(stamp({ name: "Invented Name", email: "a@example.invalid" }, new Date(2030, 0, 5), ["Jan"]), "Invented Name · 5 Jan 2030 · OBS-CONFIDENTIAL");
   assert.equal(stamp({ name: null, email: "a@example.invalid" }, new Date(2030, 0, 5), ["Jan"]), "a@example.invalid · 5 Jan 2030 · OBS-CONFIDENTIAL");
   const read = (f: string) => readFileSync(join(resolve(__dirname, "../../apps/mobile/src"), f), "utf8");
-  const reading = read("app/reading/[subject]/[reading].tsx");
+  const reading = read("ui/Pdf.tsx");
   assert.match(reading, /PdfRendererView/);
   assert.match(reading, /stamp\(/);
   assert.match(reading, /app\.lock/);

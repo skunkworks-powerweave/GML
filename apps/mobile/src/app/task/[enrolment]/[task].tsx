@@ -9,7 +9,7 @@ import type { AttachError } from "../../../core/uploads";
 import { taskStatus } from "../../../core/words";
 import { addFile, discardChange, emit, removeFile } from "../../../native/app";
 import { Banner, Button, Card, confirm, Field, H, P, Row, Screen } from "../../../ui/kit";
-import { Banners, refusedText, Unsent } from "../../../ui/parts";
+import { Banners, OpenFile, refusedText, Unsent } from "../../../ui/parts";
 import { dueText, stateKey } from "../../../ui/Tasks";
 import { useApp } from "../../../ui/useApp";
 
@@ -115,6 +115,7 @@ export default function TaskScreen() {
         return (
           <Card key={f.id}>
             <P>{f.pending ? t("upload.notSent", { name }) : name}</P>
+            {f.pending ? null : <OpenFile app={app} from="documents" id={f.id} title={name} type={f.type} />}
             {editable ? <Button title={t("upload.remove")} label={`${t("upload.remove")}: ${name}`} onPress={() => confirm(t("upload.removeConfirm"), t("upload.remove"), t("cancel"), () => removeFile(open, spot, f.id))} /> : null}
           </Card>
         );

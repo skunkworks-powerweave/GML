@@ -2,7 +2,7 @@
 // in lib/workbook/access.ts; here it is only gathered the way a phone keeps it.
 
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, like } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm";
 import { db } from "@gml/db";
 import { assignmentSubmissionFiles, cohorts, files, learningMedia, programmeEnrolments, programmes, workbookActivityVersions, workbookVersionMedia } from "@gml/db/schema";
 import type { BootstrapResponse } from "@gml/shared/api-contracts/app/bootstrap";
@@ -90,10 +90,10 @@ export const offlineCopies = (tx: Db, mediaIds: string[]) =>
     .where(and(inArray(learningMedia.id, mediaIds), eq(learningMedia.rightsStatus, "approved"), eq(learningMedia.offlineAllowed, true)));
 
 /**
- * The pictures a phone may keep of these media: the record says so, and the stored file is a picture with its size and
- * checksum. A PDF is opened on the website only.
+ * The pictures and PDFs a phone may keep of these media: the record says so, and the stored file has its size and
+ * checksum.
  */
-export const keptPictures = (tx: Db, mediaIds: string[]) =>
+export const keptFiles = (tx: Db, mediaIds: string[]) =>
   tx
     .select({ id: learningMedia.id, bytes: files.sizeBytes, sha256: files.checksumSha256 })
     .from(learningMedia)
@@ -104,7 +104,7 @@ export const keptPictures = (tx: Db, mediaIds: string[]) =>
         eq(files.status, "stored"),
         isNull(files.deletedAt),
         inArray(files.bucket, [BUCKETS.documents, BUCKETS.pdfs]),
-        like(files.mimeType, "image/%"),
+        or(like(files.mimeType, "image/%"), eq(files.mimeType, "application/pdf")),
         isNotNull(files.sizeBytes),
         isNotNull(files.checksumSha256),
       ),
@@ -213,7 +213,7 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
   const readable = new Set(shown.filter((s) => s.mode !== "own").map((s) => s.work.versionId));
   const media = new Map([...facts].flatMap(([versionId, v]) => (readable.has(versionId) ? v.media.map((m) => [m.id, m] as const) : [])));
   const ids = [...media.keys()];
-  const copies = new Map([...(await offlineCopies(tx, ids)), ...(await keptPictures(tx, ids))].map((c) => [c.id, { bytes: c.bytes!, sha256: c.sha256! }]));
+  const copies = new Map([...(await offlineCopies(tx, ids)), ...(await keptFiles(tx, ids))].map((c) => [c.id, { bytes: c.bytes!, sha256: c.sha256! }]));
 
   return {
     enrolments: enrolments.map((e) => {

@@ -13,7 +13,7 @@ import { besideCopy } from "../core/words";
 import { addFile, removeFile, type Open } from "../native/app";
 import { uriOf } from "../native/files";
 import { Button, Card, colors, confirm, Field, H, P, Row, Tick } from "./kit";
-import { Download } from "./parts";
+import { Download, OpenFile } from "./parts";
 import { Video } from "./Video";
 import type { App } from "./useApp";
 
@@ -337,6 +337,7 @@ function Uploads({ kit, block: b }: { kit: Kit; block: Of<"upload"> }) {
         return (
           <Card key={f.id}>
             <P>{f.pending ? t("upload.notSent", { name }) : name}</P>
+            {f.pending ? null : <OpenFile app={app} from="documents" id={f.id} title={name} type={f.type} />}
             {answering ? (
               <Button
                 title={t("upload.remove")}
@@ -534,12 +535,18 @@ export function BlockView({ kit, block: b, copies }: { kit: Kit; block: Block; c
     case "image":
       return <Picture kit={kit} block={b} />;
     case "file": {
-      // shortcut: the app has no PDF viewer, and a PDF is not handed to another app (plan R4); when F17 chooses one.
       const medium = kit.media.find((m) => m.id === b.mediaId);
       return (
         <Card>
           <H small>{say(b.title)}</H>
-          <P soft>{t(medium?.available ? "block.fileWebsite" : "activity.unavailable")}</P>
+          {medium?.available ? (
+            <>
+              <OpenFile app={app} from="media" id={b.mediaId} title={say(b.title)} kept={!app.lock && open.downloads.ready(b.mediaId) !== null} />
+              {medium.offlineAllowed ? <Download app={app} open={open} mediaId={b.mediaId} /> : null}
+            </>
+          ) : (
+            <P soft>{t("activity.unavailable")}</P>
+          )}
           {medium?.attribution ? <P soft>{medium.attribution}</P> : null}
         </Card>
       );

@@ -8,6 +8,7 @@ import { programmeShown, type Programme } from "../../core/rtt";
 import { onPhone, statusOf, when } from "../../core/words";
 import type { Key } from "../../i18n";
 import { emit } from "../../native/app";
+import { Intro } from "../../ui/Intro";
 import { Card, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
 import { RttHome } from "../../ui/RttHome";
@@ -23,6 +24,7 @@ export default function Learning() {
   useOpened(open, online, "rtt", (rtt) => rtt.refresh());
   if (!open) return null;
   const { store, engine } = open.account;
+  if (!store.setting("intro") && !app.lock) return <Intro app={app} open={open} />;
   const refresh = () => void open.runner.now();
   const records = new Map(store.activities().map((a) => [`${a.enrolmentId}/${a.id}`, a]));
   const enrolments = [...store.enrolments()].sort((a, b) => Number(b.workbook?.current ?? false) - Number(a.workbook?.current ?? false));

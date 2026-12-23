@@ -1,5 +1,5 @@
-// A video: played from the downloaded file; one that may not be kept is played
-// from the internet. Captions are drawn from the words the server sends; the
+// A video: played from the downloaded file, or from the internet while it is not
+// on the phone. Captions are drawn from the words the server sends; the
 // written text is there for who cannot watch.
 
 import { useState } from "react";
@@ -66,7 +66,7 @@ export function Video({ app, open, block, medium, place, reviewed, writable }: {
   const startAt = open.account.store.resume(place).video?.[block.mediaId] ?? 0;
   const cues = pick(shown.captions, app.locale);
   const written = pick(shown.transcript, app.locale);
-  const mayPlay = !file && !shown.offlineAllowed && !app.lock;
+  const mayPlay = !file && !app.lock;
   const source: VideoSource = file && !app.lock ? uriOf(open.account.user.id, file) : mayPlay && online.url ? { uri: online.url, contentType: "hls" } : null;
   const play = async () => {
     const n = online.n + 1;

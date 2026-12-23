@@ -1,4 +1,4 @@
-// Videos, pictures and RTT's PDFs kept on the phone (plan F6, F11). A video is fetched in
+// Videos, pictures and PDFs kept on the phone (plan F6, F11). A video is fetched in
 // pieces, so that stopping, going on and a new link after the old one has ended
 // are the same thing: ask for the bytes that are not there yet. A picture is
 // fetched whole with her token: a document is never given a link that works
@@ -34,7 +34,7 @@ export type State =
   | { is: "failed"; error: string };
 
 const part = (id: string) => `${id}.part`;
-/** The whole file of a video, of a picture and of a PDF; a medium that is gone may have any. */
+/** The whole file of a video, of a picture or PDF of the workbook, and of a PDF of RTT; a medium that is gone may have any. */
 const names = (id: string) => [`${id}.mp4`, `${id}.img`, `${id}.pdf`] as const;
 /** Where the server has it, and what the whole file is called. */
 const roads = (m: MediaInfo) => ({
@@ -337,19 +337,20 @@ export class Downloads {
 export type Cache = { write(name: string, bytes: Uint8Array): string; clear(): void };
 
 /**
- * A reading's PDF to read now, when it is not kept: fetched whole and written to the cache only. `open`: the screen that
- * asked is still there; an answer that comes after it has gone writes nothing. `gone`: not hers to read.
+ * A PDF to read now, when it is not kept: fetched whole and written to the cache only. `path`: where the server has it.
+ * `open`: the screen that asked is still there; an answer that comes after it has gone writes nothing. `gone`: not hers
+ * to read, or erased.
  */
-export async function readPdf(api: Pick<Api, "bytes">, readingId: string, cache: Cache, open: () => boolean): Promise<{ uri: string } | { why: "gone" | "offline" | "later" }> {
-  const r = await api.bytes(`rtt/readings/${readingId}/file`);
+export async function readPdf(api: Pick<Api, "bytes">, path: string, cache: Cache, open: () => boolean): Promise<{ uri: string } | { why: "gone" | "offline" | "later" }> {
+  const r = await api.bytes(path);
   if (!open()) return { why: "later" };
   if (r.status === 200) {
     try {
-      return { uri: cache.write(`${readingId}.pdf`, r.body as Uint8Array) };
+      return { uri: cache.write(`${/[0-9a-f-]{36}/.exec(path)?.[0] ?? "file"}.pdf`, r.body as Uint8Array) };
     } catch {
       return { why: "later" };
     }
   }
-  if (r.status === 404 || (r.status === 403 && ["withdrawn", "forbidden"].includes(errorOf(r.body) ?? ""))) return { why: "gone" };
+  if (r.status === 404 || r.status === 410 || (r.status === 403 && ["withdrawn", "forbidden"].includes(errorOf(r.body) ?? ""))) return { why: "gone" };
   return { why: r.status === 0 ? "offline" : "later" };
 }

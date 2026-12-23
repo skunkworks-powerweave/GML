@@ -432,7 +432,7 @@ test("a video to watch with a network, also one that may not be kept: every play
 
 // ── a picture to keep ──────────────────────────────────────────────────────
 
-test("a picture that may be kept is named with its size and checksum, and handed out to keep only then", { skip: needsDatabase() }, async () => {
+test("a picture or a PDF that may be kept is named with its size and checksum, and handed out to keep only then", { skip: needsDatabase() }, async () => {
   const bytes = Buffer.from("\x89PNG\r\n\x1a\n invented picture to keep", "latin1");
   const media = async (mime: string, values: Record<string, unknown> = {}) => {
     const key = `test/${x.t}/${randomUUID()}`;
@@ -441,7 +441,7 @@ test("a picture that may be kept is named with its size and checksum, and handed
     return x.media({ kind: "file", file_id: file, title: `Kept ${x.t}`, ...values });
   };
   const picture = await media("image/png");
-  const sheet = await media("application/pdf", { offline_allowed: true });
+  const sheet = await media("application/pdf");
   const withPicture = definition();
   withPicture.parts[0]!.blocks.push({ id: "picture", type: "image", mediaId: picture, alt: { en: "Invented picture" } } as never, { id: "sheet", type: "file", mediaId: sheet, title: { en: "Invented sheet" } } as never);
   const activity = await x.activity("submit");
@@ -458,14 +458,18 @@ test("a picture that may be kept is named with its size and checksum, and handed
     return r.status === 200 ? "200" : `${r.status} ${r.error}`;
   };
 
-  assert.deepEqual(await named(), { [picture]: null, [sheet]: null }, "not to be kept unless the record says so, and never a PDF");
-  assert.equal(await keep(picture), "404 not_found");
-  assert.equal((await phone.file(token, picture)).status, 200, "to look at with a network all the same");
+  assert.deepEqual(await named(), { [picture]: null, [sheet]: null }, "not to be kept unless the record says so");
+  for (const id of [picture, sheet]) {
+    assert.equal(await keep(id), "404 not_found");
+    assert.equal((await phone.file(token, id)).status, 200, "to look at with a network all the same");
+  }
 
   await pg.query("UPDATE learning_media SET offline_allowed = true, updated_at = clock_timestamp() WHERE id = $1", [picture]);
   assert.deepEqual(await named(), { [picture]: { bytes: bytes.length, sha256: sha(bytes) }, [sheet]: null });
-  assert.equal(await keep(picture), "200");
-  assert.equal(await keep(sheet), "404 not_found", "a PDF stays on the website");
+  assert.deepEqual([await keep(picture), await keep(sheet)], ["200", "404 not_found"]);
+  await pg.query("UPDATE learning_media SET offline_allowed = true, updated_at = clock_timestamp() WHERE id = $1", [sheet]);
+  assert.deepEqual((await named())[sheet], { bytes: bytes.length, sha256: sha(bytes) });
+  assert.equal(await keep(sheet), "200");
   assert.equal((await phone.download(token, picture)).error, "not_found", "the download link is for videos");
 
   await pg.query("UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented', offline_allowed = false, updated_at = clock_timestamp() WHERE id = $1", [picture]);

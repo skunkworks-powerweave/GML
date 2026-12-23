@@ -134,6 +134,18 @@ export function Download({ app, open, mediaId }: { app: App; open: Open; mediaId
   const info = open.account.store.media().find((m) => m.id === mediaId);
   const state = downloads.state(mediaId);
   const get = (title: Key) => <Button kind="primary" title={t(title)} onPress={() => void downloads.start(mediaId)} />;
+/** Opens a picture or PDF on a screen of its own; one that is kept here also without a network. */
+export function OpenFile({ app, from, id, title, type, kept = false }: { app: App; from: "media" | "documents"; id: string; title: string; type?: string; kept?: boolean }) {
+  const router = useRouter();
+  const can = app.online || kept;
+  return (
+    <>
+      <Button title={app.t("block.open", { title })} disabled={!can} onPress={() => router.push({ pathname: "/file/[from]/[id]", params: { from, id, title, type: type ?? "" } })} />
+      {can ? null : <P soft>{app.t("block.needsInternet")}</P>}
+    </>
+  );
+}
+
   const remove = <Button title={t("download.remove")} onPress={() => downloads.remove(mediaId)} />;
   const size = info?.download ? <P soft>{t("sync.size", { size: megabytes(info.download.bytes) })}</P> : null;
   if (state.is === "downloading")

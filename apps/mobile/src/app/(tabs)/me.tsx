@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import { when } from "../../core/words";
 import { LOCALE_NAMES, LOCALES } from "../../i18n";
-import { setLocale, signOut } from "../../native/app";
+import { emit, setLocale, signOut } from "../../native/app";
 import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
 import { NotifySwitch } from "../../ui/NotifySwitch";
 import { Banners } from "../../ui/parts";
@@ -49,6 +49,7 @@ export default function Me() {
         <>
           <Button title={t("me.sessions")} onPress={() => router.push("/sessions")} />
           <Button title={t("me.record")} onPress={() => router.push("/record")} />
+          <Button title={t("me.notes")} onPress={() => router.push("/notes")} />
         </>
       ) : null}
       <Button title={t("me.notifications")} onPress={() => router.push("/notifications")} />
@@ -72,6 +73,7 @@ export default function Me() {
       {locale !== "en" ? <P soft>{t("me.draft")}</P> : null}
 
       {!asking ? (
+      <Button title={t("me.intro")} onPress={() => (store.set("intro", null), emit(), router.navigate("/"))} />
         <Button title={t("me.signOut")} disabled={busy} onPress={() => (unsent ? setAsking(true) : void out(false))} />
       ) : (
         <Banner>

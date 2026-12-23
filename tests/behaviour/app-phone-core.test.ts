@@ -14,6 +14,7 @@ import { EDIT_DELAY_MS, Runner } from "../../apps/mobile/src/core/runner.ts";
 import { contact, locked, tick, until, type Moment } from "../../apps/mobile/src/core/offline.ts";
 import { migrate, MIGRATIONS, UpgradeError } from "../../apps/mobile/src/core/sql.ts";
 import { forKeeping, MAX_CHANGES, Store } from "../../apps/mobile/src/core/store.ts";
+import { myNotes } from "../../apps/mobile/src/core/notes.ts";
 import { changeFirst, may, moduleMedia, notReceived, onPhone, serverUrl, spaceByModule, start, statusOf, stepOf, when } from "../../apps/mobile/src/core/words.ts";
 import { SESSION_TYPES } from "../../packages/db/src/schema/rtt.ts";
 import { LOCALES, translator } from "../../apps/mobile/src/i18n/index.ts";
@@ -566,6 +567,24 @@ test("where the activity cannot be shown, what she wrote there and GML has not r
   assert.deepEqual(kinds(notReceived(s, P, false)), [["answers", "closed"]], "on the activity's own screen the rest is in its fields");
   assert.deepEqual(kinds(notReceived(s, P, true)), [["answers", "closed"], ["answers", null], ["note", null]]);
   assert.equal(notReceived(s, null, true).length, 4);
+});
+
+test("My notes: each note once, as it stands with what is still on its way, also of an activity that is not on the phone", () => {
+  const definition = { reviewed: [], parts: [{ id: "one", blocks: [{ id: "n", type: "note", label: { en: "Invented question" } }] }] };
+  const held = (id: string, blockId: string, body: string, over: object = {}) => ({ id, enrolmentId: "e1", activityId: "a1", blockId, body, revision: 1, updatedAt: "2026-12-23T00:00:00.000Z", ...over });
+  const { s } = store({ activities: [activity()], notes: [held("n1", "n", "old"), held("n2", "gone", "deleted here"), held("n3", "m", "of an earlier programme", { enrolmentId: "e0", activityId: "a0" })] as never });
+  s.putContent({ id: "v1", hash: "h1", definition, media: [] } as never);
+  s.note(P, "n", "changed here");
+  s.deleteNote(P, "gone");
+  s.note(P, "new", "written without internet");
+  assert.deepEqual(
+    myNotes(s).map((n) => [n.place.activity, n.title?.en, n.label?.en, n.body]),
+    [
+      ["a1", "Invented activity", "Invented question", "changed here"],
+      ["a1", "Invented activity", undefined, "written without internet"],
+      ["a0", undefined, undefined, "of an earlier programme"],
+    ],
+  );
 });
 
 test("the space her downloaded videos take is told for each module", () => {

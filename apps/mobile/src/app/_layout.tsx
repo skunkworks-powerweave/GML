@@ -22,6 +22,8 @@ export default function Layout() {
           <Stack.Screen name="sessions" options={{ title: t("me.sessions") }} />
           <Stack.Screen name="record" options={{ title: t("me.record") }} />
           <Stack.Screen name="notifications" options={{ title: t("me.notifications") }} />
+          <Stack.Screen name="notes" options={{ title: t("me.notes") }} />
+          <Stack.Screen name="file/[from]/[id]" options={{ title: "" }} />
           <Stack.Screen name="consent" options={{ title: "" }} />
           <Stack.Screen name="survey/[kind]" options={{ title: "" }} />
           <Stack.Screen name="reviews" options={{ title: t("me.reviews") }} />

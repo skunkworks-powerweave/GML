@@ -174,10 +174,6 @@ entitlement is off in `app.json` (`enableRemoteNotifications`) until then.
 ## What the app does not do yet
 
 - RTT: quizzes, teach-backs, mentorship and observation are on the website.
-- A PDF of the workbook (`file` block) opens on the website only: the viewer is
-  used for RTT readings, and a PDF is not handed to another app.
-- A workbook video that may be kept is not played from the internet: it is
-  downloaded first. An RTT lesson's video plays either way.
 - It has no camera button. A photo or PDF is chosen with the phone's own file
   picker, which offers the camera only where the system does.
 - A photo is not made smaller: one over 9 MB is not taken.
@@ -205,7 +201,7 @@ it. A lost phone takes with it whatever it had not yet sent.
 
 ## What the phone keeps
 
-- One database and one folder of videos, pictures and RTT PDFs for each account. The database is encrypted
+- One database and one folder of videos, pictures and PDFs for each account. The database is encrypted
   (SQLCipher); its key is in the secure store. The app refuses to open it if
   SQLCipher is not in the build.
 - Nothing of the app goes into a backup or is copied to a new phone, because
@@ -229,10 +225,11 @@ it. A lost phone takes with it whatever it had not yet sent.
   Upgrades of the database never drop or empty the tables that hold work.
 - Sign-out removes the account's data when everything has been received;
   otherwise the person chooses to keep it or delete it.
-- A video, a picture or an RTT PDF is kept only when its rights record allows it, and only
+- A video, a picture or a PDF is kept only when its rights record allows it, and only
   when the learner asks for it. It is checked against the server's size and
   checksum before it counts as downloaded. Any other picture is shown while
-  connected and is never written to the phone.
+  connected and is never written to the phone; any other PDF is in the app's
+  cache while its screen is open. A PDF is not handed to another app.
 - A whole module can be downloaded at once. The size of what is missing is shown
   first, the files come one after the other, and it can be stopped and gone on
   with. A full phone stops the downloads and never takes the 500 MB kept free

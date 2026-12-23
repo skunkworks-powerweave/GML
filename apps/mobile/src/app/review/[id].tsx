@@ -2,16 +2,15 @@
 // only: nothing of it, or of what she writes about it, stays on the phone.
 
 import { useState } from "react";
-import { Image } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import type { ReviewResponse } from "@gml/shared/api-contracts/app/ascend";
 import { checkCards, visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
 import { online as send } from "../../core/ascend";
 import { when } from "../../core/words";
 import type { Key } from "../../i18n";
-import { OnWebsite, word } from "../../ui/ascend";
+import { word } from "../../ui/ascend";
 import { Button, Card, confirm, Field, H, P, Screen } from "../../ui/kit";
-import { Banners } from "../../ui/parts";
+import { Banners, OpenFile } from "../../ui/parts";
 import { months, useApp, type App } from "../../ui/useApp";
 import { useOnline, whyNot } from "../../ui/useOnline";
 
@@ -51,8 +50,6 @@ export default function Review() {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Key | null>(null);
-  /** Pictures she asked to see, in memory only. */
-  const [pictures, setPictures] = useState<Record<string, string>>({});
   if (!open) return null;
 
   if (!body)
@@ -70,11 +67,6 @@ export default function Review() {
     setSaid("body" in r ? "review.decided" : r.error && REFUSED.includes(r.error) ? (`review.${r.error}` as Key) : whyNot(r.out));
     again();
   };
-  const show = async (file: string) => {
-    const uri = await open.account.api.picture(`documents/${file}`);
-    if (uri) setPictures((p) => ({ ...p, [file]: uri }));
-    else setSaid("block.pictureFailed");
-  };
 
   return (
     <Screen onRefresh={again}>
@@ -88,9 +80,7 @@ export default function Review() {
       {a.files.map((f) => (
         <Card key={f.id}>
           <P>{f.name ?? t("upload.unnamed")}</P>
-          {pictures[f.id] ? <Image source={{ uri: pictures[f.id] }} accessibilityLabel={f.name ?? t("upload.unnamed")} style={{ width: "100%", height: 280, resizeMode: "contain" }} /> : null}
-          {f.type?.startsWith("image/") ? <Button title={t("review.show")} disabled={!online} onPress={() => void show(f.id)} /> : <P soft>{t("block.fileWebsite")}</P>}
-          {!f.type?.startsWith("image/") ? <OnWebsite t={t} path={`/approvals/${body.id}`} /> : null}
+          <OpenFile app={app} from="documents" id={f.id} title={f.name ?? t("upload.unnamed")} type={f.type ?? undefined} />
         </Card>
       ))}
       {a.earlier.length ? <H small>{t("review.earlier")}</H> : null}
