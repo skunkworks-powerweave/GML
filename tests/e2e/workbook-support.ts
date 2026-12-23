@@ -40,7 +40,20 @@ async function axe(page: Page): Promise<string[]> {
     const root = document.querySelector("#main-content") ?? document.body;
     // @ts-expect-error axe is injected above
     const r = await window.axe.run(root, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
-    return r.violations.map((v: any) => `${v.id}: ${v.nodes.map((n: any) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
+    // At one scroll position the phone's fixed bars can cover half of a button. What counts is the button when it is in view.
+    const small = r.violations.find((v: any) => v.id === "target-size");
+    if (small) {
+      const still = [];
+      for (const n of small.nodes) {
+        const el = document.querySelector(n.target[0]);
+        el?.scrollIntoView({ block: "center" });
+        // @ts-expect-error axe is injected above
+        const again = await window.axe.run(root, { runOnly: { type: "rule", values: ["target-size"] } });
+        if (!el || again.violations.some((v: any) => v.nodes.some((m: any) => document.querySelector(m.target[0]) === el))) still.push(n);
+      }
+      small.nodes = still;
+    }
+    return r.violations.filter((v: any) => v.nodes.length).map((v: any) => `${v.id}: ${v.nodes.map((n: any) => n.target.join(" ")).slice(0, 3).join(" | ")}`);
   });
 }
 

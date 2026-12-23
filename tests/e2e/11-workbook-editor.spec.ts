@@ -44,6 +44,7 @@ test("a reflection is built by following the problems, by keyboard on a 360 pixe
   await add.locator('input[name="code"]').fill(MODULE);
   await add.locator('input[name="title"]').fill("Invented module");
   await button(page, ADMIN.home.addModule).click();
+  await expect(page.locator("h1")).toHaveText("Invented module");
   await newActivity(page, `${MODULE}.1`, "reflection");
   const found = await faults(page, "new activity 360");
   await shot(page, "editor-new-360");
