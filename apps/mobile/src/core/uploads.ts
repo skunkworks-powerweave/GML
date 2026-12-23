@@ -9,7 +9,7 @@ export const MAX_FILE_BYTES = 9 * 1024 * 1024;
 export const MAX_FILES = 10;
 
 /** Her files that are still to be sent, in the account's folder (src/native/files.ts). */
-export type Held = { write(name: string, bytes: Uint8Array): void; read(name: string): Promise<Uint8Array>; remove(name: string): void };
+export type Held = { write(name: string, bytes: Uint8Array): void; read(name: string): Promise<Uint8Array>; remove(name: string): void; names(): string[] };
 export const heldName = (fileId: string) => `up-${fileId}`;
 
 export type Prepared = { ok: true; bytes: Uint8Array; type: string } | { ok: false; error: "unsupported" | "truncated" | "too_large" };
@@ -138,6 +138,7 @@ export function attach(store: Store, held: Held, newId: () => string, p: Place, 
   try {
     held.write(heldName(fileId), made.bytes);
   } catch {
+    held.remove(heldName(fileId)); // half of it may be there
     return { ok: false, error: "storage" };
   }
   if (!store.addFile(p, { fileId, name: named(picked.name, made.type), type: made.type, size: made.bytes.length })) {
@@ -155,6 +156,11 @@ export function detach(store: Store, held: Held, p: Place, fileId: string): void
 /** She has seen a refused change and lets it go, with the bytes of a refused file. */
 export function discard(store: Store, held: Held, changeId: string): void {
   const step = store.kept().find((r) => r.change.id === changeId)?.change;
-  store.dismiss(changeId);
-  if (step?.kind === "file") held.remove(heldName(step.fileId));
+  if (store.dismiss(changeId) && step?.kind === "file") held.remove(heldName(step.fileId));
+}
+
+/** When her account is opened: a file the queue does not name goes. The app was killed between writing the one and the other. */
+export function sweep(store: Store, held: Held): void {
+  const named = new Set([...store.waiting(), ...store.kept()].flatMap((r) => (r.change.kind === "file" ? [heldName(r.change.fileId)] : [])));
+  for (const name of held.names()) if (name.startsWith(heldName("")) && !named.has(name)) held.remove(name);
 }

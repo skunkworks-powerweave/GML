@@ -51,6 +51,15 @@ const noUpload = (a: WorkbookAccess, versionId: unknown): WorkbookError | null =
 
 const remove = (key: string) => storage.remove(BUCKETS.documents, [key]).catch((err) => console.error("[workbook] an object could not be removed", { key }, err));
 
+/**
+ * After a write that did not say it was done. The connection may have broken just after the database had it, so the
+ * object goes only when no row names it; where that cannot be asked it stays.
+ */
+export async function removeUnnamed(db: DbOrTx, key: string): Promise<void> {
+  const named = await db.select({ id: files.id }).from(files).where(eq(files.objectKey, key)).then((rows) => rows.length > 0, () => true);
+  if (!named) await remove(key);
+}
+
 async function put(key: string, bytes: Uint8Array, type: string): Promise<boolean> {
   try {
     await storage.put(BUCKETS.documents, key, bytes, type);
@@ -162,8 +171,7 @@ export function addUpload(
       linked = result.added;
       return { ok: true, fileId: result.fileId, attempt: result.attempt, revision: result.revision };
     } finally {
-      // Nothing points at the object.
-      if (!linked) await remove(key);
+      if (!linked) await removeUnnamed(db, key);
     }
   });
 }

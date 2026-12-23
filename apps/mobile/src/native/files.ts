@@ -48,6 +48,7 @@ export function heldOf(userId: string): Held {
       f.write(bytes);
     },
     read: (name) => file(name).bytes(),
+    names: () => (folder.exists ? folder.list().map((f) => f.name) : []),
     remove(name) {
       const f = file(name);
       if (f.exists) f.delete();

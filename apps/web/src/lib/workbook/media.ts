@@ -21,6 +21,7 @@ import { isAdmin, type Actor, type Db } from "../visibility";
 import type { WorkbookAccess } from "./access";
 import { asAdmin, audit, ids, label, line, refuse, sha256, UNSTORABLE, type AdminResult } from "./curriculum";
 import type { Tx } from "./draft";
+import { removeUnnamed } from "./files";
 
 export type Cue = { start: number; end: number; text: string };
 export type Chapter = { start: number; title: Text };
@@ -169,7 +170,7 @@ export async function uploadMedia(
     kept = result.ok;
     return result;
   } finally {
-    if (!kept) await storage.remove(BUCKETS.documents, [key]).catch(() => undefined);
+    if (!kept) await removeUnnamed(db, key);
   }
 }
 

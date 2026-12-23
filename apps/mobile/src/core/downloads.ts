@@ -144,9 +144,10 @@ export class Downloads {
     try {
       for (;;) {
         const next = this.store.files().find((f) => waits(f) && !this.tried.has(f.mediaId));
-        if (!next || this.stopped) return;
+        if (!next) return;
         this.tried.add(next.mediaId);
         await this.start(next.mediaId);
+        if (this.stopped) return;
         // A full phone takes nothing more, also not what would still fit: the rest says so, and waits for her.
         if (this.store.file(next.mediaId)?.error === "no_space") {
           for (const f of this.store.files().filter(waits)) this.store.putFile({ ...f, error: "no_space" });

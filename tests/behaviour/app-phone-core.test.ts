@@ -82,9 +82,45 @@ test("her edit and its queue entry are kept together or not at all", () => {
   s.message(new Date(), 1); // her first words are on their way, so the next go into a change of their own
   broken = true;
   // Typing takes the queued submission back and adds that change: the second fails, so the first did not happen.
-  assert.throws(() => s.type(P, "why", "second"), /disk full/);
+  let told = 0;
+  s.subscribe(() => told++);
+  assert.equal(s.type(P, "why", "second"), null);
   assert.equal(s.shown(P, "why"), "first");
   assert.equal(s.submitState(P), "queued");
+  // And she is told, until the phone can keep things again.
+  assert.deepEqual([s.full, told], [true, 1]);
+  broken = false;
+  s.type(P, "why", "third");
+  assert.deepEqual([s.full, s.shown(P, "why")], [false, "third"]);
+});
+
+test("a full phone: reading goes on, nothing is sent that could not be marked, and she is told", async () => {
+  const { db, s } = store();
+  s.type(P, "why", "kept before the phone was full");
+  let full = true;
+  const sql = { ...db, exec: (q: string) => db.exec(q), all: db.all.bind(db), run: (q: string, ...v: never[]) => { if (full) throw new Error("database or disk is full"); db.run(q, ...v); } } as typeof db;
+  const stuck = new Store(sql, randomUUID);
+  assert.equal(locked(stuck.clock({ ...AT, wall: AT.wall + 60_000 })!), null, "the material is shown");
+  assert.equal(stuck.shown(P, "why"), "kept before the phone was full");
+  let asked = 0;
+  const e = new Engine(stuck, { call: async (_m: string, path: string, m: SyncRequest) => (path === "sync" ? (asked++, { status: 200, body: answered({ results: m.changes.map((c) => ({ id: c.id, result: "accepted" })) as never }) }) : { status: 404, body: null }) } as unknown as Api, () => AT);
+  assert.equal(await e.sync(), "storage");
+  assert.deepEqual([asked, e.failures, stuck.full, e.sending], [0, 1, true, false]);
+  full = false;
+  assert.equal(await e.sync(), "done");
+  assert.deepEqual([asked, e.failures, stuck.full], [1, 0, false]);
+});
+
+test("her words that lost are let go with the copy and with the note they belong to", () => {
+  const { s } = store({ copies: [copy({ payload: { why: "first" } })] });
+  s.type(P, "why", "first");
+  s.note(P, "own-note", "private words");
+  s.take(answered({ results: results(s, "conflict"), notes: [{ id: "n1", enrolmentId: "e1", activityId: "a1", blockId: "own-note", body: "the other phone's", revision: 2 }] as never }), AT);
+  assert.deepEqual(s.lost(P), [["why", "first"], ["own-note", "private words"]]);
+  s.settle(s.copies()[0]!);
+  assert.deepEqual(s.lost(P), [["own-note", "private words"]]);
+  s.deleteNote(P, "own-note");
+  assert.deepEqual(s.lost(P), []);
 });
 
 // ── the queue ─────────────────────────────────────────────────────────────
@@ -634,6 +670,25 @@ test("it syncs soon after she writes, and after a failure waits longer however m
   k.r.stop();
 });
 
+test("what may not be kept goes after every try, and a try that breaks is followed by another", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const settled = () => new Promise((r) => setImmediate(r));
+  let after = 0;
+  let done = 0;
+  const outcomes: Outcome[] = ["storage", "later", "done"];
+  const engine = { failures: 1, retryAfterMs: 0, sync: async () => outcomes.shift()! };
+  const r = new Runner(engine, { setting: () => undefined, set: () => {} }, () => true, () => after++, () => done++);
+  assert.equal(await r.now(), "storage");
+  assert.deepEqual([outcomes.length, after, done], [2, 1, 0]);
+  t.mock.timers.tick(BACKOFF_MS[0] * 1.2);
+  await settled();
+  assert.deepEqual([outcomes.length, after, done], [1, 2, 0]);
+  t.mock.timers.tick(BACKOFF_MS[0] * 1.2);
+  await settled();
+  assert.deepEqual([outcomes.length, after, done], [0, 3, 1]);
+  r.stop();
+});
+
 test("with no network nothing is tried; when she must sign in it stops until she does, and a switched-off account is remembered", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const k = runner(["locked"]);
@@ -873,6 +928,11 @@ test("rights ended, online only, not ready yet, a newer file, and leaving the ac
   out = downloads({ piece: () => (out.d.stop(), null) });
   await out.d.start("m1");
   assert.equal(out.disk.size, 0, "nothing is written after she left");
+
+  // Signed out while one of the queue is fetched: the database is closed, and it is not asked again.
+  const closed = downloads({ piece: () => (closed.d.stop(), (closed.s.file = () => assert.fail("database is closed")), null) });
+  closed.s.putFile({ mediaId: "m1", bytes: video.length, sha256: sha(video), done: false, paused: false, error: null });
+  await closed.d.resume();
 });
 
 // ── a whole module ────────────────────────────────────────────────────────

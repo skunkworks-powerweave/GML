@@ -3,9 +3,12 @@
 // measures. Its wall clock is not believed backwards: turned back, reading stops
 // until the next contact. What she wrote is never locked by this.
 //
-// shortcut: a clock turned back to just after the last contact, while the app
-// was closed all along, is not seen (it needs the time since the phone started,
-// which no allowed package gives). Add it if that matters.
+// shortcut: while the app is closed only the wall clock counts. Somebody who
+// turns it back to where it was before every opening is charged only for the
+// time the app is open, and can read for longer than allowed. Seeing that needs
+// the time since the phone started, which no allowed package gives. Add it if
+// that matters: the material is teaching material, and access ends at the next
+// contact all the same.
 
 /** `mono` counts from the start of this run of the app (`run` names it) and cannot be set. */
 export type Moment = { wall: number; mono: number; run: string };

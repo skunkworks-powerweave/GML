@@ -11,8 +11,8 @@ import type { Moment } from "./offline";
 import { MAX_CHANGES, type FileStep, type Place, type Store } from "./store";
 import { heldName, multipart, type Held } from "./uploads";
 
-/** done: the server answered. offline: it did not. later: it answered that it cannot now. */
-export type Outcome = "done" | "offline" | "later" | Blocked;
+/** done: the server answered. offline: it did not. later: it answered that it cannot now. storage: this phone could not keep something. */
+export type Outcome = "done" | "offline" | "later" | "storage" | Blocked;
 
 export const BACKOFF_MS = [5_000, 15_000, 60_000, 300_000, 1_800_000] as const;
 /** How long to wait after so many failures in a row, a little more or less each time. */
@@ -77,7 +77,14 @@ export class Engine {
         out = await this.exchange();
       } while (this.again && out === "done" && !this.stopped);
       return out;
-    })().finally(() => (this.running = null));
+    })()
+      // What the phone could not write down did not happen, so the next try begins where this one did.
+      .catch((): Outcome => {
+        this.sending = false;
+        this.failures++;
+        return "storage";
+      })
+      .finally(() => (this.running = null));
     return this.running;
   }
 

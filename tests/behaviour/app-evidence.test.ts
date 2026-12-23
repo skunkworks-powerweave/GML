@@ -133,6 +133,7 @@ function realPhone(userId: string) {
       return bytes;
     },
     remove: (name) => void kept.delete(name),
+    names: () => [...kept.keys()],
   };
   const lost: { path: string; skip: number }[] = [];
   const failing: { path: string; skip: number; status: number; error: string }[] = [];
@@ -499,6 +500,131 @@ test("the same photo added twice is one file, on the server and on the submissio
   clean(t.f);
 });
 
+test("the same photo again and the older one taken off, without a network: she keeps the one she sees", { skip }, async () => {
+  for (const submits of [true, false]) {
+    const t = await ready(`again-${submits}`);
+    const first = t.add();
+    assert.equal(await t.f.sync(), "done");
+    t.f.network(false);
+    t.add();
+    detach(t.f.store, t.f.held, t.here, first);
+    assert.equal(t.f.store.attached(t.here).length, 1);
+    if (submits) t.submit();
+    t.f.network(true);
+    assert.equal(await t.f.sync(), "done");
+    // The server knows both by their bytes, so the one that is left is the first one's row.
+    assert.deepEqual(await sent(t.me, t.w), [[1, submits ? "submitted" : "draft", [first]]]);
+    assert.deepEqual(t.f.store.attached(t.here).map((a) => [a.id, a.pending]), [[first, false]]);
+    clean(t.f);
+  }
+  // Both taken off: none is left.
+  const t = await ready("again-both");
+  const first = t.add();
+  assert.equal(await t.f.sync(), "done");
+  t.f.lose("files");
+  const second = t.add();
+  assert.equal(await t.f.sync(), "offline");
+  detach(t.f.store, t.f.held, t.here, first);
+  detach(t.f.store, t.f.held, t.here, second);
+  assert.equal(await t.f.sync(), "done");
+  assert.deepEqual(await sent(t.me, t.w), [[1, "draft", []]]);
+  clean(t.f);
+});
+
+test("a photo added after she asked to submit takes the submission back", { skip }, async () => {
+  const t = await ready("late-photo");
+  t.f.network(false);
+  assert.ok(t.submit());
+  const id = t.add();
+  assert.equal(t.f.store.submitState(t.here), null);
+  t.f.network(true);
+  assert.equal(await t.f.sync(), "done");
+  assert.deepEqual(await sent(t.me, t.w), [[1, "draft", [id]]]);
+  clean(t.f);
+});
+
+test("a submission is never text she did not see: the website changed another answer meanwhile", { skip }, async () => {
+  const { saveAnswers } = await import("../../apps/web/src/lib/workbook/draft.ts");
+  for (const withPhoto of [false, true]) {
+    const t = await ready(`unseen-${withPhoto}`);
+    const why = "Invented words from the website";
+    const saved = await saveAnswers(appDb(), t.me.user, { activityId: t.w.activity, enrolmentId: t.me.enrolment, versionId: t.w.version, baseRevision: 0, answers: { why }, base: { why: "Invented reason" } });
+    assert.ok(saved.ok);
+    t.f.store.type(t.here, "pick", ["yes"]);
+    if (withPhoto) t.add();
+    assert.ok(t.submit());
+    assert.equal(await t.f.sync(), "done");
+    const [a, ...more] = await attempts(t.me, t.w);
+    assert.deepEqual([a!.status, a!.answers.why, more], ["draft", why, []]);
+    assert.deepEqual(t.f.store.kept().map((r) => [r.change.kind, r.refused]), [["submit", "revision_conflict"]]);
+    // She sees both answers now, and what she sees is what goes.
+    assert.equal(t.f.store.screen(t.here).why, why);
+    assert.ok(t.submit());
+    assert.equal(await t.f.sync(), "done");
+    assert.deepEqual((await attempts(t.me, t.w)).map((x) => [x.status, x.answers.why, x.answers.pick, x.files.length]), [["submitted", why, ["yes"], withPhoto ? 1 : 0]]);
+    clean(t.f);
+  }
+});
+
+test("a photo for which the phone has no room leaves nothing behind, and neither does an app that was killed while taking one", { skip }, async () => {
+  const t = await ready("no-room");
+  t.f.network(false);
+  const full: Held = {
+    ...t.f.held,
+    write(name, bytes) {
+      t.f.held.write(name, bytes.subarray(0, 10));
+      throw new Error("disk full");
+    },
+  };
+  assert.deepEqual(attach(t.f.store, full, randomUUID, t.here, photo()), { ok: false, error: "storage" });
+  assert.equal(t.f.kept.size, 0);
+  const id = t.add();
+  t.f.held.write("up-nobody-names-this", new Uint8Array(3));
+  t.f.held.write("m1.mp4", new Uint8Array(3));
+  t.f.restart();
+  assert.ok(t.f.store);
+  assert.deepEqual([...t.f.kept.keys()].sort(), ["m1.mp4", `up-${id}`].sort());
+});
+
+test("the connection to the database breaks just after a photo was saved: the file is there for the next try, and for whoever opens it", { skip }, async () => {
+  const t = await ready("after-commit");
+  const { addUpload } = await import("../../apps/web/src/lib/workbook/files.ts");
+  const { uploadMedia } = await import("../../apps/web/src/lib/workbook/media.ts");
+  const web = appDb() as { transaction(...a: unknown[]): Promise<unknown> };
+  let after = true;
+  const breaking = new Proxy(web, {
+    get: (db, k) =>
+      k !== "transaction"
+        ? Reflect.get(db, k)
+        : async (...a: unknown[]) => {
+            if (after) await db.transaction(...a);
+            throw Object.assign(new Error("Connection terminated unexpectedly"), { code: "08006" });
+          },
+  }) as never;
+  const made = prepare(new Uint8Array(jpeg("after commit")));
+  assert.ok(made.ok);
+  const input = { activityId: t.w.activity, enrolmentId: t.me.enrolment, versionId: t.w.version, bytes: made.bytes, filename: "invented.jpg", fileId: randomUUID() };
+  await assert.rejects(addUpload(breaking, t.me.user, input));
+  const objectOf = async (id: string) => storage.get("documents", (await pg.query("SELECT object_key FROM files WHERE id = $1", [id])).rows[0].object_key);
+  assert.ok(await objectOf(input.fileId));
+  const again = await addUpload(web as never, t.me.user, input);
+  assert.ok(again.ok && again.fileId === input.fileId);
+  assert.ok(await objectOf(input.fileId));
+
+  const admin = { id: x.admin, role: "programme_admin" as const };
+  const title = `Invented picture ${randomUUID()}`;
+  await assert.rejects(uploadMedia(breaking, admin, { bytes: made.bytes, filename: "invented.jpg", title }));
+  const { rows } = await pg.query("SELECT file_id FROM learning_media WHERE title = $1", [title]);
+  assert.ok(await objectOf(rows[0].file_id));
+
+  // Broken before it: nothing names the object, and it goes.
+  after = false;
+  const objects = storage.keys("documents").length;
+  await assert.rejects(addUpload(breaking, t.me.user, { ...input, bytes: new Uint8Array(pdf("before commit")), fileId: randomUUID() }));
+  await assert.rejects(uploadMedia(breaking, admin, { bytes: made.bytes, filename: "invented.jpg", title: "Invented" }));
+  assert.equal(storage.keys("documents").length, objects);
+});
+
 test("an eleventh file is not taken", { skip }, async () => {
   const t = await ready("eleven");
   for (let n = 1; n <= 10; n++) t.add({ name: `invented ${n}.pdf`, bytes: new Uint8Array(pdf(n)) });
@@ -681,6 +807,14 @@ test(`files, ${ROUNDS} rounds (seed ${SEED}): two phones and the website; no tex
   let texts = 0;
   let photos = 0;
   let round = 0;
+  /** Each time she asked to submit: what her check page showed, by the change's id, which is the submission's key. */
+  const asked = new Map<string, { answers: Record<string, Value>; photos: number[] }>();
+  const submit = (store: ReturnType<typeof realPhone>["store"]) => {
+    const seen = { answers: store.screen(here), photos: store.attached(here).map((a) => numberOf.get(a.id)!).sort() };
+    const change = store.submit(here, seen.answers, store.attached(here).map((a) => a.id));
+    if (change) asked.set(change.id, seen);
+    return change;
+  };
   const words = (over: Value | undefined | null) => {
     if (typeof over === "string") replaced.add(over);
     const s = `text ${++texts}`;
@@ -732,7 +866,7 @@ test(`files, ${ROUNDS} rounds (seed ${SEED}): two phones and the website; no tex
       discard(store, f.held, step.id);
       count("let a refused file go");
     } else if (i < (late ? 96 : 81) && can.answering && store.screen(here).why && store.screen(here).pick) {
-      if (store.submit(here, store.screen(here), store.attached(here).map((a) => a.id))) count("asked to submit");
+      if (submit(store)) count("asked to submit");
     } else store.position(here, { part: d.one(["start", "think"]) });
   };
 
@@ -824,7 +958,7 @@ test(`files, ${ROUNDS} rounds (seed ${SEED}): two phones and the website; no tex
     const f = phones[0]!;
     if (!f.store.screen(here).why) f.store.type(here, "why", words(undefined));
     f.store.type(here, "pick", ["yes"]);
-    f.store.submit(here, f.store.screen(here), f.store.attached(here).map((a) => a.id));
+    submit(f.store);
     await settle();
   }
   await settle();
@@ -833,6 +967,10 @@ test(`files, ${ROUNDS} rounds (seed ${SEED}): two phones and the website; no tex
   const all = await attempts(me, w);
   assert.deepEqual(all.map((a) => [a.attempt, a.status]), [[1, "submitted"]]);
   const linked = (await pg.query("SELECT f.id, f.checksum_sha256 AS sha FROM assignment_submission_files l JOIN files f ON f.id = l.file_id JOIN assignment_submissions s ON s.id = l.submission_id WHERE s.enrolment_id = $1 AND f.deleted_at IS NULL", [me.enrolment])).rows as { id: string; sha: string }[];
+  // What went is what her check page showed when she asked for it. (A key not known here is the website's.)
+  const { submit_key: key } = (await pg.query("SELECT submit_key FROM assignment_submissions WHERE enrolment_id = $1 AND status = 'submitted'", [me.enrolment])).rows[0] as { submit_key: string };
+  const seen = asked.get(key);
+  if (seen) assert.deepEqual({ answers: all[0]!.answers, photos: all[0]!.files.map((id) => numberOf.get(id)!).sort() }, seen);
   const note = (await pg.query("SELECT body FROM workbook_notes WHERE enrolment_id = $1 AND activity_id = $2 AND deleted_at IS NULL", [me.enrolment, w.activity])).rows.map((r) => r.body as string);
   const copies = (await pg.query("SELECT id FROM workbook_saved_copies WHERE user_id = $1 AND resolved_at IS NULL ORDER BY id", [me.user])).rows.map((r) => r.id as string);
   for (const f of phones) {
@@ -865,7 +1003,7 @@ test(`files, ${ROUNDS} rounds (seed ${SEED}): two phones and the website; no tex
   // And no byte is left on a phone but of a file she is told about.
   for (const f of phones) assert.equal(f.kept.size, f.store.kept().filter((r) => r.change.kind === "file").length);
 
-  t.diagnostic(`${written.size} texts, ${added.size} photos, ${removed.size} taken off, ${linked.length} on the submission, ${refusedFiles.size} refused and kept; ${JSON.stringify(did)}`);
+  t.diagnostic(`${written.size} texts, ${added.size} photos, ${removed.size} taken off, ${linked.length} on the submission, ${refusedFiles.size} refused and kept; submitted ${seen ? "from a phone" : "on the website"}; ${JSON.stringify(did)}`);
   // It was a hostile network and a busy run: each of these happened, or the run proves less than it says.
   if (ROUNDS >= 200 && !process.env.EVIDENCE_SEED) {
     for (const what of ["sync lost", "sync answer lost", "files lost", "files answer lost", "files twice", "files not now", "removal answer lost", "added on a phone", "removed on a phone", "removed before it was there", "web file added", "web file removed", "all at once", "stop", "consent", "status", "asked to submit"])

@@ -10,7 +10,7 @@ import type { Moment } from "./offline";
 import { Rtt } from "./rtt";
 import { migrate, type Sql } from "./sql";
 import { Store } from "./store";
-import type { Held } from "./uploads";
+import { sweep, type Held } from "./uploads";
 
 export type Secrets = { get(name: string): string | null; set(name: string, value: string): void; delete(name: string): void };
 export type Local = {
@@ -56,6 +56,7 @@ export class Accounts {
     const tokens = { read: () => (left ? null : secrets.get(`rt.${user.id}`)), keep: (t: string) => void (left || secrets.set(`rt.${user.id}`, t)) };
     const api = new Api(base, net, tokens, access);
     const held = this.deps.held?.(user.id) ?? null;
+    if (held) sweep(store, held);
     const engine = new Engine(store, api, moment, changed, held);
     const rtt = new Rtt(db, api);
     const stops: (() => void)[] = [];

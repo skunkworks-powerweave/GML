@@ -86,6 +86,8 @@ export function forKeeping(v: VersionResponse, now: MediaInfo[]): VersionRespons
 export class Store {
   private listeners = new Set<() => void>();
   private writing = false;
+  /** The phone could not keep the last thing it was given: no room, or its storage failed. Every screen says so. */
+  full = false;
 
   constructor(
     private db: Sql,
@@ -100,14 +102,25 @@ export class Store {
   private write<T>(work: () => T): T {
     if (this.writing) return work();
     this.writing = true;
-    let out: T;
+    this.full = true; // until it has worked
     try {
-      out = transaction(this.db, work);
+      const out = transaction(this.db, work);
+      this.full = false;
+      return out;
     } finally {
       this.writing = false;
+      for (const listener of this.listeners) listener();
     }
-    for (const listener of this.listeners) listener();
-    return out;
+  }
+
+  /** What she does on a screen. When the phone cannot keep it nothing of it has happened: the screen shows what is there, and `full` why. */
+  private act<T>(work: () => T, otherwise: T): T {
+    if (this.writing) return work();
+    try {
+      return this.write(work);
+    } catch {
+      return otherwise;
+    }
   }
 
   // ── small things ─────────────────────────────────────────────────────────
@@ -116,8 +129,16 @@ export class Store {
     const row = this.db.all<{ v: string }>("SELECT v FROM meta WHERE k = ?", name)[0];
     return row && (JSON.parse(row.v) as T);
   }
+  /** Part of a write it fails with it. Alone it is a small thing (a choice, the clock): it must not stop her reading. */
   set(name: string, value: unknown): void {
-    this.db.run("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", name, JSON.stringify(value));
+    const alone = !this.writing;
+    try {
+      this.db.run("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", name, JSON.stringify(value));
+      if (alone) this.full = false;
+    } catch (err) {
+      if (!alone) throw err;
+      this.full = true;
+    }
   }
   /** Made once for this person on this phone. */
   deviceId(): string {
@@ -171,6 +192,12 @@ export class Store {
     const words: [string, Value][] = c.kind === "note" ? [[c.blockId, c.body]] : Object.entries(c.answers);
     const p = { enrolment: c.enrolmentId, activity: c.activityId };
     this.set(`lost:${key(p)}`, [...this.lost(p), ...words].slice(-50));
+  }
+  /** Her words do not stay longer than the copy or the note they are in. */
+  private forgetLost(p: Place, gone: (question: string, words: Value) => boolean): void {
+    const had = this.lost(p);
+    const left = had.filter(([question, words]) => !gone(question, words));
+    if (left.length < had.length) this.set(`lost:${key(p)}`, left);
   }
 
   // ── the queue ────────────────────────────────────────────────────────────
@@ -269,7 +296,7 @@ export class Store {
 
   /** Returns the change that now holds the text, or null when nothing changed. */
   type(p: Place, question: string, value: Value): Change | null {
-    return this.write(() => {
+    return this.act(() => {
       const version = this.versionFor(p);
       const next = typeof value === "string" ? storable(value) : value;
       const was = this.shown(p, question);
@@ -281,45 +308,46 @@ export class Store {
         return this.update(row, { ...row.change, answers: { [question]: next } });
       }
       return this.add({ ...this.on(p), kind: "answers", answers: { [question]: next }, base: was === undefined ? {} : { [question]: was }, dependsOn: row?.change.id }, p);
-    });
+    }, null);
   }
 
   note(p: Place, blockId: string, body: string): Change | null {
-    return this.write(() => {
+    return this.act(() => {
       const next = storable(body);
       const was = this.shownNote(p, blockId);
       if (!this.versionFor(p) || (was?.body ?? "") === next) return null;
       const row = was?.last as (Queued & { change: Of<"note"> }) | undefined;
       if (row && !row.sent && !this.dependedOn(row.change.id)) return this.update(row, { ...row.change, body: next });
       return this.add({ ...this.on(p), kind: "note", noteId: was?.id ?? this.newId(), blockId, body: next, base: was?.revision ?? 0, dependsOn: row?.change.id }, p);
-    });
+    }, null);
   }
 
   deleteNote(p: Place, blockId: string): void {
-    this.write(() => {
+    this.act(() => {
       const was = this.shownNote(p, blockId);
       if (!was) return;
+      this.forgetLost(p, (question) => question === blockId);
       const row = was.last as (Queued & { change: Of<"note"> }) | undefined;
       // Written on this phone and never sent: there is nothing to delete anywhere else.
       if (row && !row.sent && row.change.base === 0 && !row.change.dependsOn && !this.dependedOn(row.change.id)) return this.drop(row);
       this.add({ id: this.newId(), enrolmentId: p.enrolment, kind: "noteDelete", noteId: was.id, base: was.revision, dependsOn: row?.change.id }, p);
-    });
+    }, undefined);
   }
 
   tick(p: Place, ...ids: string[]): void {
-    this.write(() => {
+    this.act(() => {
       const had = this.done(p);
       const fresh = ids.filter((x) => !had.includes(x));
       if (!this.versionFor(p) || !fresh.length) return;
       const row = this.last("parts", p);
       if (row && !row.sent) this.update(row, { ...row.change, parts: [...row.change.parts, ...fresh] });
       else this.add({ ...this.on(p), kind: "parts", parts: fresh }, p);
-    });
+    }, undefined);
   }
 
   /** Where she is. The first one for an activity is how Start is told. */
   position(p: Place, resume: Resume): void {
-    this.write(() => {
+    this.act(() => {
       if (!this.versionFor(p)) return;
       const started = this.activity(p)?.work?.startedAt || this.waiting().some((r) => at(r.change, p));
       const now = this.resume(p);
@@ -327,20 +355,20 @@ export class Store {
       const row = this.last("resume", p);
       if (row && !row.sent) this.update(row, { ...row.change, resume: over(row.change.resume, resume) });
       else this.add({ ...this.on(p), kind: "resume", resume }, p);
-    });
+    }, undefined);
   }
 
   finish(p: Place): void {
-    this.write(() => {
+    this.act(() => {
       if (!this.versionFor(p) || this.last("finish", p)) return;
       for (const r of this.kept()) if (r.change.kind === "finish" && at(r.change, p)) this.drop(r);
       this.add({ ...this.on(p), kind: "finish" }, p);
-    });
+    }, undefined);
   }
 
   /** `answers`, `files`: her answers and the ids of her files as the check page showed them. The server sends nothing else. */
   submit(p: Place, answers: Record<string, Value>, files: string[] = []): Change | null {
-    return this.write(() => {
+    return this.act(() => {
       if (!this.versionFor(p) || this.submitState(p)) return null;
       for (const r of this.kept()) if (r.change.kind === "submit" && at(r.change, p)) this.drop(r);
       let dependsOn = this.last("answers", p)?.change.id;
@@ -356,7 +384,7 @@ export class Store {
         { ...this.on(p), kind: "submit", answers: shown, files, ...(dependsOn ? { dependsOn } : { base: { attempt: work?.attempt ?? 0, revision: work?.revision ?? 0 } }) },
         p,
       );
-    });
+    }, null);
   }
 
   // ── her files ────────────────────────────────────────────────────────────
@@ -374,17 +402,17 @@ export class Store {
 
   /** `fileId`: made on the phone, and the file's id from then on. */
   addFile(p: Place, file: { fileId: string; name: string; type: string; size: number }): boolean {
-    return this.write(() => {
+    return this.act(() => {
       if (!this.versionFor(p)) return false;
       this.unask(p);
       this.add({ ...this.on(p), ...file, id: file.fileId, kind: "file" as const }, p);
       return true;
-    });
+    }, false);
   }
 
   /** True: the phone needs the bytes no longer, because they were never sent or were refused. */
   removeFile(p: Place, fileId: string): boolean {
-    return this.write(() => {
+    return this.act(() => {
       const adding = this.rows().find((r) => r.change.kind === "file" && r.change.fileId === fileId);
       if (adding && (adding.refused || !adding.sent)) {
         this.drop(adding);
@@ -397,7 +425,7 @@ export class Store {
       this.unask(p);
       this.add({ ...this.on(p), kind: "fileRemove", fileId, name: had.name, type: had.type, size: had.size ?? 0 }, p);
       return false;
-    });
+    }, false);
   }
 
   /** Before the request: from now on the server may have it. False: she has taken it back meanwhile. */
@@ -422,9 +450,12 @@ export class Store {
       const id = fileId ?? c.fileId;
       this.drop(row);
       if (id !== c.fileId) {
+        // Two of hers are one there. It goes only when she took off both.
+        const removals = this.waiting().filter((r) => r.change.kind === "fileRemove");
+        const second = removals.filter((r) => (r.change as FileStep).fileId === c.fileId);
+        for (const r of second.length ? second : removals.filter((r) => (r.change as FileStep).fileId === id)) this.drop(r);
         for (const r of this.waiting()) {
           const other = r.change;
-          if (other.kind === "fileRemove" && other.fileId === c.fileId) this.drop(r);
           if (other.kind === "submit" && !r.sent && at(other, p)) this.update(r, { ...other, files: [...new Set((other.files ?? []).map((f) => (f === c.fileId ? id : f)))] });
         }
       }
@@ -464,13 +495,17 @@ export class Store {
   }
 
   /** `used`: the change that put the copy's words back into her work; it is settled only if that one is taken. */
-  settle(copy: Pick<Copy, "id" | "enrolmentId">, erase = false, used?: string): void {
-    this.write(() => void this.add({ id: this.newId(), enrolmentId: copy.enrolmentId, kind: "copyResolve", copyId: copy.id, erase, dependsOn: used }, null));
+  settle(copy: Copy, erase = false, used?: string): void {
+    this.act(() => {
+      const words = Object.entries(copy.kind === "note" ? { [copy.blockId ?? ""]: copy.payload.body } : copy.payload) as [string, Value][];
+      this.forgetLost({ enrolment: copy.enrolmentId, activity: copy.activityId }, (question, had) => words.some(([k, v]) => k === question && sameValue(v, had)));
+      this.add({ id: this.newId(), enrolmentId: copy.enrolmentId, kind: "copyResolve", copyId: copy.id, erase, dependsOn: used }, null);
+    }, undefined);
   }
 
   /** Put an earlier copy back: instead of what is there, or after it. */
   useCopy(copy: Copy, how: "instead" | "both"): void {
-    this.write(() => {
+    this.act(() => {
       const p = { enrolment: copy.enrolmentId, activity: copy.activityId };
       const joined = (now: unknown, old: string) => (how === "both" && typeof now === "string" && now ? `${now}\n\n${old}` : old);
       let used: string | undefined;
@@ -480,12 +515,12 @@ export class Store {
           used = this.type(p, question, typeof v === "string" ? joined(this.shown(p, question), v) : v)?.id ?? used;
         }
       this.settle(copy, false, used);
-    });
+    }, undefined);
   }
 
-  /** She has seen a refused change and no longer wants it kept. */
-  dismiss(changeId: string): void {
-    this.write(() => this.db.run("DELETE FROM outbox WHERE id = ? AND refused IS NOT NULL", changeId));
+  /** She has seen a refused change and no longer wants it kept. False: the phone could not write that down. */
+  dismiss(changeId: string): boolean {
+    return this.act(() => (this.db.run("DELETE FROM outbox WHERE id = ? AND refused IS NOT NULL", changeId), true), false);
   }
 
   // ── what goes over the network ───────────────────────────────────────────

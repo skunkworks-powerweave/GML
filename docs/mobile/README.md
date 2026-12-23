@@ -115,6 +115,8 @@ file the server refuses is kept and shown.
 
 It stays on the phone through an expired session, a deactivated login and an
 offline period that has run out, and goes at the next successful contact.
+When the phone is full it says so on every screen: what was just done is not
+kept, what is shown is, and reading goes on.
 Sign-out offers to keep it, encrypted and locked to that account, or to delete
 it. A lost phone takes with it whatever it had not yet sent.
 
@@ -125,6 +127,15 @@ it. A lost phone takes with it whatever it had not yet sent.
   SQLCipher is not in the build.
 - Android backups are off for the whole app. **iOS backup exclusion is not
   done.**
+- The app does not hide its picture in the list of recent apps, and does not
+  prevent screenshots.
+- **On iOS the picker leaves its own copy of a photo, place and all, in the
+  app's temporary folder.** It has to be deleted after reading before iOS is
+  given to anybody.
+- The offline period can be made longer by somebody who turns the clock back
+  before every opening (`src/core/offline.ts`). Access ends at the next contact.
+- An answer to a practice question that was never sent goes with a sign-out. It
+  is not her work and is never marked.
 - A change and its place in the send queue are written in one transaction.
   Upgrades of the database never drop or empty the tables that hold work.
 - Sign-out removes the account's data when everything has been received;

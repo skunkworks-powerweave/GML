@@ -18,6 +18,11 @@ export function Banners({ app }: { app: App }) {
   return (
     <>
       {!online ? <P soft live>{t("sync.offline")}</P> : null}
+      {open?.account.store.full ? (
+        <Banner>
+          <P>{t("error.full")}</P>
+        </Banner>
+      ) : null}
       {blocked === "signin" ? (
         <Banner>
           <P>{t("signIn.ended")}</P>

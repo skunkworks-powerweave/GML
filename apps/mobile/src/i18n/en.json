@@ -36,6 +36,7 @@
   "error.offline": "No answer from GML. Check your internet connection.",
   "error.unavailable": "GML cannot answer now. Try again later.",
   "error.password_change_required": "Change your password on the website first. Then sign in here.",
+  "error.full": "This phone could not keep what you just did. Free some space, then do it again. What you see here is kept.",
   "error.storage": "The work saved on this phone for this account could not be opened. It has not been removed.",
   "error.storageRemove": "Remove it from this phone",
   "error.storageConfirm": "Remove the saved work of this account from this phone for good? Work that never reached GML is lost.",

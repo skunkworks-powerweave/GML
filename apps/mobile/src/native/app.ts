@@ -67,8 +67,8 @@ export function open(): Open | null {
   if (!o) {
     const { store, api, engine, user } = account;
     const downloads = new Downloads(store, api, filesOf(user.id), fetchRange, onWifi, emit);
-    const runner = new Runner(engine, store, () => network.online, emit, () => {
-      downloads.reconcile();
+    const ran = () => (downloads.reconcile(), emit()); // also when a photo could not go: what the messages brought is there
+    const runner = new Runner(engine, store, () => network.online, ran, () => {
       void downloads.resume();
       void account.rtt.refresh().then(emit);
     });
