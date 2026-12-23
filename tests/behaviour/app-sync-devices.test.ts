@@ -54,6 +54,27 @@ test("a phone is registered, brought up to date, changes hands, and is ended", {
   assert.equal(said, "", "a token is never in the log");
 });
 
+test("her second phone gets the token the first one had, and only the phone she names is ended", { skip }, async () => {
+  const me = await x.person("twophones");
+  const token = (await p.signedIn(me.user)).accessToken;
+  const [first, second] = [randomUUID(), randomUUID()];
+  const register = (deviceId: string, pushToken: string) => phone.device(token, { deviceId, platform: "android", appVersion: "1.0.0", pushToken });
+  const now = async () => (await rows(me.user)).map((r) => [r.device, r.token, r.ended]);
+  await register(first, `move-${x.t}`);
+  await register(second, `move-${x.t}`);
+  assert.deepEqual(await now(), [[first, null, true], [second, `move-${x.t}`, false]]);
+  await register(first, `new-${x.t}`);
+  assert.equal((await phone.deviceGone(token, { deviceId: first })).status, 204);
+  assert.deepEqual(await now(), [[first, null, true], [second, `move-${x.t}`, false]]);
+});
+
+test("one person cannot register without end", { skip }, async () => {
+  const token = (await p.signedIn((await x.person("endless")).user)).accessToken;
+  const status = [];
+  for (let i = 0; i < 31; i++) status.push((await phone.device(token, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null })).status);
+  assert.deepEqual([new Set(status.slice(0, 30)), status[30]], [new Set([204]), 429]);
+});
+
 test("anything else is refused", { skip }, async () => {
   const token = (await p.signedIn((await x.person("refused")).user)).accessToken;
   const good = { deviceId: randomUUID(), platform: "ios", appVersion: "1.0.0", pushToken: null };

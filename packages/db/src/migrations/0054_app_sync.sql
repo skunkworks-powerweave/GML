@@ -20,6 +20,7 @@ CREATE TABLE "sync_mutations" (
 	"enrolment_id" uuid NOT NULL,
 	"record_id" uuid NOT NULL,
 	"kind" varchar(12) NOT NULL,
+	"digest" varchar(3) NOT NULL,
 	"result" varchar(8) NOT NULL,
 	"error" varchar(32),
 	"attempt" integer,
@@ -40,4 +41,4 @@ CREATE INDEX "sync_mutations_created_idx" ON "sync_mutations" USING btree ("crea
 ALTER TABLE "learning_media" ADD CONSTRAINT "learning_media_offline_file_id_files_id_fk" FOREIGN KEY ("offline_file_id") REFERENCES "public"."files"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "learning_media" ADD CONSTRAINT "learning_media_offline_file_id_unique" UNIQUE("offline_file_id");--> statement-breakpoint
 ALTER TABLE "files" ADD CONSTRAINT "files_kind_check" CHECK ("files"."kind" IN ('video_original','hls_master','hls_segment','poster','pdf','attachment','video_offline'));--> statement-breakpoint
-ALTER TABLE "learning_media" ADD CONSTRAINT "learning_media_offline_file_check" CHECK ("learning_media"."offline_file_id" IS NULL OR "learning_media"."kind" = 'video');
+ALTER TABLE "learning_media" ADD CONSTRAINT "learning_media_offline_file_check" CHECK ("learning_media"."offline_file_id" IS NULL OR ("learning_media"."kind" = 'video' AND "learning_media"."rights_status" <> 'withdrawn'));

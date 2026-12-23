@@ -5,7 +5,9 @@
 //     server decides a change once and says the same again. The answer to a request that was given up is thrown away.
 //   - A change without a result (or with `wait`) goes into every message until it has one. An id is used for one
 //     change; trying again after `conflict` or `refused` is a new change with a new id. So a change that has been in a
-//     message is never edited or joined with a newer one, also when no answer came.
+//     message is never edited or joined with a newer one, also when no answer came. An id that comes again with
+//     something else is refused with `id_used`; only `dependsOn` may be left out the second time.
+//   - After five seconds the server begins no further change and answers `wait` for the rest: send those at once.
 //   - A message has at most 50 changes and 1 MB. Too large is a 413 with `too_large`: send fewer changes at a time.
 //   - When a change is refused, a submission or a `copyResolve` that depends on it is dropped: her words are not in her
 //     work, and the saved copy may be all there is of them. Any other that depends on it loses its `dependsOn`.

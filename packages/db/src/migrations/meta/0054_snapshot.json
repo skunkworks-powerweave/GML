@@ -1,5 +1,5 @@
 {
-  "id": "52eec6e5-7010-4a5f-a7bd-cb4db0034272",
+  "id": "f22d9efb-bc16-48ff-86bf-4a4a18f4e550",
   "prevId": "90bae6cd-9c54-4128-bc40-8d41afa1147d",
   "version": "7",
   "dialect": "postgresql",
@@ -151,6 +151,12 @@
         "kind": {
           "name": "kind",
           "type": "varchar(12)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digest": {
+          "name": "digest",
+          "type": "varchar(3)",
           "primaryKey": false,
           "notNull": true
         },
@@ -13120,7 +13126,7 @@
         },
         "learning_media_offline_file_check": {
           "name": "learning_media_offline_file_check",
-          "value": "\"learning_media\".\"offline_file_id\" IS NULL OR \"learning_media\".\"kind\" = 'video'"
+          "value": "\"learning_media\".\"offline_file_id\" IS NULL OR (\"learning_media\".\"kind\" = 'video' AND \"learning_media\".\"rights_status\" <> 'withdrawn')"
         },
         "learning_media_offline_check": {
           "name": "learning_media_offline_check",

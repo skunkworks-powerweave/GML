@@ -13,8 +13,8 @@ test("the nightly job forgets phone changes older than 60 days, and keeps younge
   await withWorkerWorld(async (w) => {
     const row = async (ago: string) => {
       const [r] = await w.q<{ id: string }>(
-        `INSERT INTO ${w.schema}.sync_mutations (id, user_id, device_id, enrolment_id, record_id, kind, result, created_at)
-         VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'answers', 'accepted', now() - $1::interval) RETURNING id`,
+        `INSERT INTO ${w.schema}.sync_mutations (id, user_id, device_id, enrolment_id, record_id, kind, digest, result, created_at)
+         VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'answers', '000', 'accepted', now() - $1::interval) RETURNING id`,
         [ago],
       );
       return r!.id;

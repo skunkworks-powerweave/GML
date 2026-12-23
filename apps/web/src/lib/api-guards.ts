@@ -48,8 +48,9 @@ export async function requireApiRole(
 /** Session-only variant for endpoints open to any signed-in user. `request`: as for requireApiRole. */
 export async function requireApiSession(
   request?: Request,
+  allow?: "passwordDue",
 ): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
-  if (request) return appSession(request);
+  if (request) return appSession(request, allow);
   const session = await auth();
   if (!session?.user?.id) {
     return {
@@ -69,7 +70,7 @@ export const appApiOff = () => (appApiOn() ? null : appError("not_found", 404));
 export const bearerToken = (request: Request) => /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
 
 /** Who an app request comes from. No cookie is read, so another site's page cannot make a browser send one. */
-async function appSession(request: Request): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
+async function appSession(request: Request, allow?: "passwordDue"): Promise<{ session: Session; response?: never } | { session?: never; response: NextResponse }> {
   const off = appApiOff();
   if (off) return { response: off };
   const token = bearerToken(request);
@@ -77,7 +78,7 @@ async function appSession(request: Request): Promise<{ session: Session; respons
   if (session === "unavailable") return { response: appError("unavailable", 503) };
   if (!session) return { response: appError("unauthenticated", 401) };
   // On the website this is the proxy's redirect to /settings; nothing redirects a phone.
-  if (session.user.mustChangePassword) return { response: appError("password_change_required", 403) };
+  if (session.user.mustChangePassword && allow !== "passwordDue") return { response: appError("password_change_required", 403) };
   return { session };
 }
 

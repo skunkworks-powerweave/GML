@@ -135,10 +135,13 @@ test("a change of the account counts from the next request, on every route", { s
   assert.deepEqual(await three(token), OUTSIDE, "withdrawn, with nothing of her own");
 });
 
-test("a token that says the password must be changed opens nothing", { skip }, async () => {
+test("a token that says the password must be changed opens nothing, and can be given back", { skip }, async () => {
   const user = await p.account((await x.person("must")).user, { must_change_password: true });
   const { body } = await p.fake.deviceSignIn(user.email, user.password); // straight at the provider, past our route
-  for (const [route, call] of EVERY_ROUTE) assert.equal(said(await call(body.access_token as string)), refusal(403, "password_change_required"), route);
+  const token = body.access_token as string;
+  for (const [route, call] of EVERY_ROUTE.filter(([r]) => r !== "DELETE session")) assert.equal(said(await call(token)), refusal(403, "password_change_required"), route);
+  assert.equal((await phone.signOut(token)).status, 204);
+  assert.deepEqual(await p.fake.sessionsOf(user.id), []);
 });
 
 /** The cookies of a website sign-in. */

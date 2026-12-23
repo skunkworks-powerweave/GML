@@ -57,9 +57,9 @@ export async function POST(request: Request) {
   });
 }
 
-/** Ends this phone's session at the provider, and no other. */
+/** Ends this phone's session at the provider, and no other; also for somebody who has to change the password first. */
 export async function DELETE(request: Request) {
-  const gate = await requireApiSession(request);
+  const gate = await requireApiSession(request, "passwordDue");
   if (gate.response) return gate.response;
   if (!(await endBearerSession(bearerToken(request)!))) return appError("unavailable", 503);
   const { id } = gate.session.user;

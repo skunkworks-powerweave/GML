@@ -155,7 +155,8 @@ export const learningMedia = pgTable(
     check("learning_media_source_check", sql`(${t.kind} = 'video') = (${t.videoSubmissionId} IS NOT NULL) AND (${t.kind} = 'file') = (${t.fileId} IS NOT NULL)`),
     check("learning_media_rights_check", sql`${t.rightsStatus} IN ('pending', 'approved', 'withdrawn')`),
     check("learning_media_withdrawn_check", sql`(${t.rightsStatus} = 'withdrawn') = (${t.withdrawnAt} IS NOT NULL) AND (${t.withdrawnAt} IS NULL) = (${t.withdrawnReason} IS NULL)`),
-    check("learning_media_offline_file_check", sql`${t.offlineFileId} IS NULL OR ${t.kind} = 'video'`),
+    // Withdrawn, a record never changes again (_post/030), so it lets go of the file in that same step.
+    check("learning_media_offline_file_check", sql`${t.offlineFileId} IS NULL OR (${t.kind} = 'video' AND ${t.rightsStatus} <> 'withdrawn')`),
     check("learning_media_offline_check", sql`NOT ${t.offlineAllowed} OR ${t.rightsStatus} = 'approved'`),
     check("learning_media_captions_check", sql`jsonb_typeof(${t.captions}) = 'object' AND jsonb_typeof(${t.transcript}) = 'object' AND jsonb_typeof(${t.chapters}) = 'array'`),
   ],

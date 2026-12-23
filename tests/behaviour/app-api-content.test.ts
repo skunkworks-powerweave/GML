@@ -82,6 +82,18 @@ test("bootstrap: who she is, her work with its revisions, her notes, sessions an
   assert.deepEqual(b.media, [{ id: clip.id, kind: "video", offlineAllowed: true, download: null }]);
   assert.deepEqual(b.sessions.filter((s) => [session, off].includes(s.id)).map((s) => [s.id, s.type, s.link, s.status, s.mark]), [[session, "online", "https://example.test/room", "scheduled", null], [off, null, null, "cancelled", null]]);
   assert.deepEqual(b.tasks.map((k) => [k.id, k.workbook, k.latest?.status]).sort(), [[w.assignment, true, "draft"], [approve.assignment, true, "submitted"]].sort());
+
+  // A teacher who is also in ASCEND has tasks there that the phone has no enrolment for.
+  const code = x.t.replace(/\W/g, "").slice(-12);
+  const zone = await x.f.row("zones", { district_id: await x.f.row("districts", { name: `D ${x.t}`, code }), name: `Z ${x.t}` });
+  const teacher = await x.f.row("teachers", { school_id: await x.f.row("schools", { zone_id: zone, name: `S ${x.t}`, code }), full_name: `Both ${x.t}`, user_id: me.user });
+  const rtt = (await pg.query("SELECT e.id, e.cohort_id, e.programme_id FROM programme_enrolments e WHERE e.teacher_id = $1", [teacher])).rows[0];
+  assert.ok(rtt, "a teacher is enrolled in RTT by the database");
+  const other = await x.f.row("assignments", { programme_id: rtt.programme_id, cohort_id: rtt.cohort_id, title: `RTT task ${x.t}`, kind: "reflection" });
+  const { myTasks } = await import("../../apps/web/src/lib/programmes/assignments.ts");
+  assert.ok((await myTasks(drizzle(pg) as never, me.user)).some((e) => e.tasks.some((k) => k.assignmentId === other)), "the website lists it");
+  const both = await boot(await tokenOf(me));
+  assert.deepEqual([both.enrolments.map((e) => e.id), both.tasks.some((k) => k.id === other)], [[me.enrolment], false]);
 });
 
 test("bootstrap says what the website's own functions say", { skip }, async () => {

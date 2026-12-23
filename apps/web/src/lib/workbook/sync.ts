@@ -20,12 +20,13 @@
 // whole change is then tried again.
 
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql, TransactionRollbackError } from "drizzle-orm";
 import { assignments, auditLog, programmeEnrolments, syncMutations, workbookNotes, workbookReleases, workbookSavedCopies } from "@gml/db/schema";
 import { change, type Change, type ChangeResult } from "@gml/shared/api-contracts/app/sync";
 import { canonicalJson } from "@gml/shared/workbook";
 import type { Actor, Db } from "../visibility";
 import { accessList, myEnrolmentIds } from "./access";
+import { sha256 } from "./curriculum";
 import { finishConfirm, lockEnrolment, lockRelease, releaseTurn, saveAnswers, startedProgress } from "./draft";
 import { safely, WorkbookFault } from "./errors";
 import { deleteNote, deleteSavedCopy, resolveSavedCopy, saveNote } from "./notes";
@@ -44,6 +45,12 @@ const decisionOf = (r: Row): Decision => ({
   attempt: r.attempt ?? undefined,
   revision: r.revision ?? undefined,
 });
+
+/**
+ * What an id was used for. Without `dependsOn`, which a phone may drop when it sends the change again. Twelve bits:
+ * enough to notice a phone that uses an id twice, too few to find a deleted note by guessing.
+ */
+const digestOf = ({ dependsOn: _, ...c }: Change) => sha256(c).slice(0, 3);
 
 /** Another transaction was in the way: nothing of ours is stored, and it can be tried again. */
 const IN_THE_WAY = new Set(["40P01", "40001"]);
@@ -73,7 +80,9 @@ export async function applyChange(db: Db, actor: Actor, sent: { id: string }, op
 async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { deviceId, stale }: { deviceId: string; stale: boolean }): Promise<Decision> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`sync:${id}`}, 0))`);
   const [had] = await tx.select().from(syncMutations).where(eq(syncMutations.id, id));
-  if (had) return had.userId === actor.id ? decisionOf(had) : no("not_found");
+  if (had && had.userId !== actor.id) return no("not_found");
+  // With the first answer a phone would let go of words that never arrived.
+  if (had) return c && digestOf(c) === had.digest ? decisionOf(had) : no("id_used");
   if (stale) return no("too_old");
   if (!c) return no("invalid_answers");
   const [mine] = await tx
@@ -85,7 +94,7 @@ async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { devi
   // The one before it has not arrived: a later message brings both.
   if (c.dependsOn && !before) return { result: "wait" };
 
-  const { recordId, ...done } = await carryOut(tx, actor, c, before);
+  const { recordId, ...done } = await undoneWhenRefused(tx, (part) => carryOut(part, actor, c, before));
   const [row] = await tx
     .insert(syncMutations)
     .values({
@@ -95,10 +104,25 @@ async function decide(tx: Db, actor: Actor, id: string, c: Change | null, { devi
       enrolmentId: c.enrolmentId,
       recordId: recordId ?? ("noteId" in c ? c.noteId : "copyId" in c ? c.copyId : c.activityId),
       kind: c.kind,
+      digest: digestOf(c),
       ...(done as { result: Row["result"] }),
     })
     .returning();
   return decisionOf(row!);
+}
+
+/** Of a refused change nothing stays, so no activity is started by one. The phone keeps all of it. */
+async function undoneWhenRefused(tx: Db, run: (part: Db) => Promise<Decision>): Promise<Decision> {
+  let decision: Decision | undefined;
+  try {
+    await tx.transaction(async (part) => {
+      decision = await run(part as unknown as Db);
+      if (decision.result === "refused") part.rollback();
+    });
+  } catch (err) {
+    if (!decision || !(err instanceof TransactionRollbackError)) throw err;
+  }
+  return decision!;
 }
 
 async function carryOut(tx: Db, actor: Actor, c: Change, before: Row | undefined): Promise<Decision> {
@@ -184,8 +208,8 @@ async function lostText(tx: Db, userId: string, c: Extract<Change, { kind: "answ
 /**
  * A phone may have been without a network while the cohort got a newer version. When this is her first step here, the
  * activity is started on the version she had in front of her, as it would have been that day; from then on that is
- * the version of her work. Only a version this release had before counts, which the audit log says: a change of
- * version is written there with it (release.ts), and nothing is ever removed from it.
+ * the version of her work. Only a version this release had while it was open counts, which the audit log says: a
+ * change of version is written there with it (release.ts), and nothing is ever removed from it.
  */
 async function startOnEarlierVersion(tx: Db, userId: string, c: Extract<Change, { versionId: string }>) {
   const [had] = await tx
@@ -199,6 +223,7 @@ async function startOnEarlierVersion(tx: Db, userId: string, c: Extract<Change, 
         eq(auditLog.entityId, sql`${workbookReleases.id}::text`),
         eq(auditLog.action, "workbook.release_version_changed"),
         sql`${auditLog.metadata} ->> 'fromVersionId' = ${c.versionId}`,
+        gte(auditLog.createdAt, workbookReleases.opensAt),
       ),
     )
     .where(and(eq(programmeEnrolments.id, c.enrolmentId), sql`${workbookReleases.versionId} <> ${c.versionId}`))

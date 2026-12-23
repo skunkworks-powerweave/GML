@@ -315,11 +315,15 @@ test("withdrawal: final, with a reason; refused in old and new versions, on the 
       assert.equal(await statusOf(p), 409, "allowed; not transcoded");
     }
 
+    // The copy for phones, as the worker leaves it.
+    const copy = await x.f.row("files", { bucket: "videos-original", object_key: `test/${x.t}/copy.mp4`, mime_type: "video/mp4", kind: "video_offline", status: "stored", size_bytes: 1000, checksum_sha256: "a".repeat(64) });
+    await c.query("UPDATE learning_media SET offline_file_id = $2 WHERE id = $1", [id, copy]);
     for (const reason of ["", "  ", "r".repeat(241)]) assert.equal(said(await k.withdrawMedia(db, admin, { mediaId: id, reason })), "reason_required", reason);
     assert.deepEqual(await k.withdrawMedia(db, admin, { mediaId: id, reason: "Invented withdrawal" }), { ok: true, changed: true });
     assert.deepEqual(await k.withdrawMedia(db, admin, { mediaId: id, reason: "Invented again" }), { ok: true, changed: false });
     const row = await record(c, id);
     assert.deepEqual([row.rights, row.withdrawn, row.reason, row.offline], ["withdrawn", true, "Invented withdrawal", false]);
+    assert.deepEqual((await c.query("SELECT offline_file_id AS copy FROM learning_media WHERE id = $1", [id])).rows, [{ copy: null }], "so its file can be removed from storage");
     assert.equal((await auditOf(c, id)).filter((r) => r.action === "workbook.media_withdrawn").length, 1);
 
     for (const p of [old, fresh]) {

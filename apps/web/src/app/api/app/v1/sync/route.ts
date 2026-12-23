@@ -40,6 +40,25 @@ async function usable(cursor: Cursor | null): Promise<Cursor | null> {
   return (rows[0] as { fresh: boolean }).fresh ? cursor : null;
 }
 
+/** The phone waits ten seconds for its answer. After five no further change is begun: it sends the rest again. */
+const BUDGET_MS = 5_000;
+
+const turns = new Map<string, Promise<unknown>>();
+/** One message of a person at a time: many large ones at once would hold every connection of the pool. */
+async function inTurn<T>(userId: string, run: () => Promise<T>): Promise<T> {
+  const before = turns.get(userId);
+  const mine = (async () => {
+    await before?.catch(() => undefined);
+    return run();
+  })();
+  turns.set(userId, mine);
+  try {
+    return await mine;
+  } finally {
+    if (turns.get(userId) === mine) turns.delete(userId);
+  }
+}
+
 const pick = <T,>(from: Record<string, T>, keys: string[]) => Object.fromEntries(keys.flatMap((k) => (Object.hasOwn(from, k) ? [[k, from[k]!] as const] : [])));
 
 async function newsFor(tx: Db, userId: string, cursor: Cursor | null): Promise<Omit<SyncResponse, "results">> {
@@ -89,12 +108,17 @@ export async function POST(request: Request) {
   if (!asked.success) return appError("invalid_request", 400);
   const { deviceId, changes } = asked.data;
 
-  return answered("sync", async () => {
+  const answer = async () => {
+    const until = performance.now() + BUDGET_MS;
     const cursor = await usable(readCursor(userId, asked.data.cursor));
     const results: ChangeResult[] = [];
     // One after the other: a change may rest on the one before it.
-    for (const c of changes) results.push(await applyChange(db as Db, { id: userId, role }, c, { deviceId, stale: !cursor }));
+    for (const c of changes) {
+      const late = results.length > 0 && performance.now() > until;
+      results.push(late ? { id: c.id, result: "wait" } : await applyChange(db as Db, { id: userId, role }, c, { deviceId, stale: !cursor }));
+    }
     const body: SyncResponse = { ...(await snapshot((tx) => newsFor(tx, userId, cursor))), results };
     return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
-  });
+  };
+  return answered("sync", () => inTurn(userId, answer));
 }

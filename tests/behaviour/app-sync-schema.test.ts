@@ -64,7 +64,7 @@ test("a decided change: one row for its id for ever, a known kind and result, a 
   await inWorld("syncrow", async (x, c) => {
     const [a, b] = [await x.person("a"), await x.person("b")];
     const row = (values: Record<string, unknown> = {}) => ({
-      id: randomUUID(), user_id: a.user, device_id: randomUUID(), enrolment_id: a.enrolment, record_id: randomUUID(), kind: "answers", result: "accepted", attempt: 1, revision: 1, ...values,
+      id: randomUUID(), user_id: a.user, device_id: randomUUID(), enrolment_id: a.enrolment, record_id: randomUUID(), kind: "answers", digest: "a-9", result: "accepted", attempt: 1, revision: 1, ...values,
     });
     const first = row();
     await insert(c, "sync_mutations", first);
@@ -84,7 +84,8 @@ test("a decided change: one row for its id for ever, a known kind and result, a 
     assert.equal((await c.query("DELETE FROM sync_mutations WHERE id = $1", [first.id])).rowCount, 1);
 
     const { rows } = await c.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sync_mutations' AND data_type NOT IN ('uuid', 'integer', 'timestamp with time zone') ORDER BY 1");
-    assert.deepEqual(rows.map((r) => r.column_name), ["error", "kind", "result"], "no column that could hold what she wrote");
+    assert.deepEqual(rows.map((r) => r.column_name), ["digest", "error", "kind", "result"], "no column that could hold what she wrote");
+    await assert.rejects(insert(c, "sync_mutations", row({ digest: "abcd" })), /too long/, "nor enough of a digest to find it by guessing");
 
     const gone = await x.f.user("member", "gone");
     await insert(c, "sync_mutations", row({ user_id: gone }));
@@ -142,6 +143,11 @@ test("the file a video is downloaded as belongs to one video record, and is whol
     // A better one takes its place, and the record can do without again.
     await attach(first, await file());
     await attach(first, null);
+    // Withdrawn, the record can never change again: it has to let go of the file in that same step, or keeps it for ever.
+    await attach(first, await file());
+    const withdraw = (more: string) => c.query(`UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented', offline_allowed = false${more} WHERE id = $1`, [first]);
+    await assert.rejects(withdraw(""), violates("learning_media_offline_file_check"));
+    await withdraw(", offline_file_id = NULL");
     // The kinds a file could have before are still there.
     for (const kind of ["video_original", "hls_master", "hls_segment", "poster", "pdf", "attachment"]) await file({ kind });
     await assert.rejects(file({ kind: "video" }), violates("files_kind_check"));

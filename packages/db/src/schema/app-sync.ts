@@ -8,7 +8,7 @@
 //                    from a phone that last read the server before that.
 //   app_devices      the phones a person gets notifications on (Phase 6)
 //
-// No text of hers is here: ids, kinds, revisions and results only.
+// No text of hers is here: ids, kinds, revisions, results, and twelve bits that tell two changes apart.
 //
 // The rules that need a trigger are in _post/031.
 
@@ -28,6 +28,8 @@ export const syncMutations = pgTable(
     /** The activity, or for a note or a saved copy its own id. */
     recordId: uuid("record_id").notNull(),
     kind: varchar("kind", { length: 12 }).notNull(),
+    /** Of the change as it came (lib/workbook/sync.ts): an id that comes again with something else is noticed. */
+    digest: varchar("digest", { length: 3 }).notNull(),
     result: varchar("result", { length: 8 }).notNull(),
     /** A code. Never what the database or a person said. */
     error: varchar("error", { length: 32 }),

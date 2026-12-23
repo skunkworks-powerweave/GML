@@ -247,6 +247,64 @@ test("a change that arrives again gets its first answer, and does nothing: whate
   assert.equal(before[0]!.length, 1, "one attempt");
 });
 
+test("an id that comes again with something else is refused, whatever the first one was", { skip }, async () => {
+  const [w, other] = [await x.workbook("submit"), await x.workbook("submit")];
+  const me = await x.person("usedid");
+  const f = await onPhone(me);
+  const first = structuredClone(f.type(at(me, w), "why", "First words"));
+  assert.deepEqual(results(await f.sync()), ["accepted"]);
+  const { id } = first;
+  const note = { id, enrolmentId: me.enrolment, kind: "note", activityId: w.activity, versionId: w.version, noteId: randomUUID(), blockId: "own-note", body: "A note", base: 0 };
+  const again = [{ ...first, answers: { why: "Other words" } }, { ...first, activityId: other.activity, versionId: other.version }, note, { ...first, kind: "nothing" }];
+  for (const c of again) assert.deepEqual(results(await f.sync([c])), ["refused id_used"], JSON.stringify(c));
+  assert.deepEqual([(await attempts(me, w)).map((a) => a.answers.why), await attempts(me, other), await notes(me, w)], [["First words"], [], []]);
+  // The same change, only no longer resting on another: a phone may do that.
+  assert.deepEqual(results(await f.sync([{ ...first, dependsOn: randomUUID() }, first])), ["accepted", "accepted"]);
+});
+
+/** While `body` runs, storing one of `ids` takes `seconds`. */
+async function slowly(ids: string[], seconds: number, body: () => Promise<void>) {
+  const name = `test_slow_${x.t.replace(/\W/g, "_")}`;
+  await pg.query(`CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.id::text = ANY ('{${ids.join(",")}}'::text[]) THEN PERFORM pg_sleep(${seconds}); END IF; RETURN NEW; END $f$`);
+  await pg.query(`CREATE TRIGGER ${name} BEFORE INSERT ON sync_mutations FOR EACH ROW EXECUTE FUNCTION public.${name}()`);
+  try {
+    await body();
+  } finally {
+    await pg.query(`DROP TRIGGER ${name} ON sync_mutations`);
+    await pg.query(`DROP FUNCTION public.${name}()`);
+  }
+}
+
+test("a message that takes long is answered in time, and the rest waits for the next one", { skip }, async () => {
+  const [w, w2] = [await x.workbook("submit"), await x.workbook("submit")];
+  const me = await x.person("long");
+  const f = await onPhone(me);
+  const slow = f.type(at(me, w), "why", "Slow");
+  f.type(at(me, w), "pick", ["yes"]);
+  f.type(at(me, w2), "why", "Later");
+  await slowly([slow.id], 5.1, async () => assert.deepEqual(results(await f.sync()), ["accepted", "wait", "wait"]));
+  assert.deepEqual(results(await f.sync()), ["accepted", "accepted"]);
+});
+
+test("many messages of one person at once do not keep others from the database", { skip }, async () => {
+  const w = await x.workbook("submit");
+  const [me, she] = [await x.person("many"), await x.person("next")];
+  const [f, g] = [await onPhone(me), await onPhone(she)];
+  const mine = Array.from({ length: 25 }, () => f.begin(at(me, w)));
+  const order: string[] = [];
+  await slowly(mine.map((c) => c.id), 0.2, async () => {
+    const all = mine.map((c) => api.sync(f.token, f.message([c])).then((r) => void order.push(results(r.body)[0]!)));
+    await new Promise((r) => setTimeout(r, 200));
+    g.type(at(she, w), "why", "Meanwhile");
+    await g.sync();
+    order.push("she");
+    await Promise.all(all);
+  });
+  // The pool has ten connections. Without a turn for each person the other one waits behind fifteen of hers.
+  assert.ok(order.indexOf("she") < 10, order.join(" "));
+  assert.deepEqual(order.filter((o) => o !== "she"), Array(25).fill("accepted"));
+});
+
 test("the same new change ten times at once is carried out once", { skip }, async () => {
   const w = await x.workbook("submit");
   const me = await x.person("atonce");
@@ -259,9 +317,16 @@ test("the same new change ten times at once is carried out once", { skip }, asyn
   f.submit(here);
   const m = f.message();
   const got = await Promise.all(Array.from({ length: 10 }, () => api.sync(f.token, m)));
-  for (const r of got) assert.deepEqual(results(r.body), ["accepted", "accepted", "accepted", "accepted"]);
+  for (const r of got) assert.deepEqual([results(r.body), r.headers.get("cache-control")], [["accepted", "accepted", "accepted", "accepted"], "private, no-store"]);
   assert.deepEqual((await attempts(me, w)).map((a) => [a.attempt, a.status, a.revision, a.answers.why]), [[1, "submitted", 3, "Once"]]);
   assert.deepEqual([(await notes(me, w)).map((n) => n.revision), await copies(me, w)], [[1], []]);
+  // The route lets one person's messages in one by one. Two servers would not.
+  const { applyChange } = await import("../../apps/web/src/lib/workbook/sync.ts");
+  const { db } = await import("@gml/db");
+  const note = f.note(here, "own-note", "Twice");
+  const told = await Promise.all(Array.from({ length: 5 }, () => applyChange(db as never, { id: me.user, role: "member" }, note, { deviceId: f.deviceId, stale: false })));
+  assert.deepEqual(told.map((r) => [r.result, r.revision]), Array(5).fill(["accepted", 2]));
+  assert.deepEqual((await notes(me, w)).map((n) => n.revision), [2]);
 });
 
 test("the change and its row are stored together or not at all", { skip }, async () => {
@@ -768,6 +833,82 @@ test("any other version is not started: what she wrote is kept beside the one it
   assert.deepEqual(results(await f.sync()), ["conflict version_unknown", "conflict version_unknown"]);
   assert.deepEqual((await attempts(me, w)).map((a) => [a.answers.why, a.version]), [["On the website", never]]);
   assert.deepEqual((await copies(me, w)).slice(1).map((y) => [y.payload, y.version]), [[{ why: "On the older one" }, w.version], [{ body: "On the older one" }, w.version]]);
+});
+
+test("a version her cohort never had open is not started, and a refused step starts none", { skip }, async () => {
+  const { useVersion } = await releases();
+  const moved = async (release: string, to: string) => assert.equal((await useVersion(web(), admin(), { releaseId: release, versionId: to, apply: true })).ok, true);
+  const sends = async (who: Person, activity: string, versionId: string) => {
+    const f = await onPhone(who);
+    const c = { id: randomUUID(), enrolmentId: who.enrolment, activityId: activity, versionId, kind: "answers", answers: { why: "Mine" }, base: {} };
+    const said = results(await f.sync([c]));
+    return [said, (await pg.query("SELECT version_id FROM workbook_progress WHERE enrolment_id = $1 AND activity_id = $2", [who.enrolment, activity])).rows];
+  };
+  // Another cohort had it before; hers had the newer one from the start.
+  const activity = await x.activity("submit");
+  const [one, two] = [await x.version(activity), await x.version(activity)];
+  const theirs = await x.release(activity, one, "submit", { cohort: await x.newCohort("sync-two") });
+  await x.release(activity, two, "submit");
+  await moved(theirs.release, two);
+  assert.deepEqual(await sends(await x.person("othercohort"), activity, one), [["conflict version_unknown"], []]);
+  // Replaced before anybody could open it.
+  const early = await x.activity("submit");
+  const [draft, shown] = [await x.version(early), await x.version(early)];
+  const release = await x.release(early, draft, "submit", { opensAt: daysFromNow(2) });
+  await moved(release.release, shown);
+  await pg.query("UPDATE workbook_releases SET opens_at = now() WHERE id = $1", [release.release]);
+  assert.deepEqual(await sends(await x.person("notopen"), early, draft), [["conflict version_unknown"], []]);
+  // Nothing answered yet, so nothing is sent; and nothing has begun.
+  const w = await x.workbook("submit");
+  const me = await x.person("refusedstep");
+  await x.consent(me);
+  const f = await onPhone(me);
+  f.submit(at(me, w));
+  await moved(w.release, await x.version(w.activity));
+  assert.equal((await f.sync()).results[0]!.result, "refused");
+  assert.equal(await progress(me, w), undefined);
+});
+
+test("the phone lets go of words only for an open copy of hers, of this very question", { skip }, async () => {
+  const words = { why: "Same words" };
+  const other = await x.workbook("submit");
+  const cases: [string, string, (me: Person, w: Workbook) => Promise<unknown>][] = [
+    ["resolved", "refused", (me, w) => x.savedCopy(me, w, words, { resolved_at: new Date().toISOString() })],
+    ["whose", "refused", async (_, w) => x.savedCopy(await x.person("copywhose2"), w, words)],
+    ["note", "refused", (me, w) => x.savedCopy(me, w, words, { kind: "note", block_id: "own-note" })],
+    ["activity", "refused", (me) => x.savedCopy(me, other, words)],
+    ["none", "refused", async () => undefined],
+    ["open", "conflict", (me, w) => x.savedCopy(me, w, words)],
+  ];
+  for (const [name, expected, copy] of cases) {
+    const w = await x.workbook("submit");
+    const me = await x.person(`copy${name}`);
+    const f = await onPhone(me);
+    f.type(at(me, w), "why", "Before"); // the question has an answer, and not this one
+    await f.sync();
+    await copy(me, w);
+    await x.setStatus(me, "withdrawn");
+    f.type(at(me, w), "why", words.why);
+    assert.deepEqual(results(await f.sync()), [`${expected} enrolment_closed`], name);
+  }
+});
+
+test("a submission rests on a change of its own enrolment", { skip }, async () => {
+  const w = await x.workbook("submit");
+  const me = await x.person("ownenrolment");
+  await x.consent(me);
+  const f = await onPhone(me);
+  const here = at(me, w);
+  f.type(here, "pick", ["yes"]);
+  f.type(here, "why", "Mine");
+  await f.sync();
+  const { attempt, revision } = (await attempts(me, w))[0]!;
+  // As a change of her earlier enrolment would be, with the same numbers.
+  const before = randomUUID();
+  await pg.query(`INSERT INTO sync_mutations (id, user_id, device_id, enrolment_id, record_id, kind, digest, result, attempt, revision) VALUES ($1, $2, $3, $4, $5, 'answers', '000', 'accepted', $6, $7)`, [before, me.user, f.deviceId, randomUUID(), w.activity, attempt, revision]);
+  const { base: _, ...s } = f.submit(here) as Record<string, unknown> & { id: string };
+  assert.deepEqual(results(await f.sync([{ ...s, dependsOn: before }])), ["refused depends_failed"]);
+  assert.equal((await attempts(me, w))[0]!.status, "draft");
 });
 
 // ── sixty days ──────────────────────────────────────────────────────────────

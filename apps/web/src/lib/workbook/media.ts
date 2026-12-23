@@ -212,7 +212,7 @@ export function withdrawMedia(db: Db, actor: Actor, input: { mediaId: string; re
     const [was] = await tx.select().from(learningMedia).where(eq(learningMedia.id, input.mediaId)).for("update");
     if (!was) refuse("not_found");
     if (was.rightsStatus === "withdrawn") return { changed: false };
-    await write(tx, was.id, { rightsStatus: "withdrawn", withdrawnAt: new Date(), withdrawnReason: reason, offlineAllowed: false });
+    await write(tx, was.id, { rightsStatus: "withdrawn", withdrawnAt: new Date(), withdrawnReason: reason, offlineAllowed: false, offlineFileId: null });
     await audit(tx, actor, "media_withdrawn", "learning_media", was.id, { kind: was.kind });
     return { changed: true };
   });
