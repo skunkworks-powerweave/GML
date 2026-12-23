@@ -158,8 +158,6 @@ html[lang="bo"] body { font-size: 15.5px; line-height: 1.7; }
 
 button { font-family: inherit; cursor: pointer; }
 input, textarea, select { font-family: inherit; }
-/* A file field is as wide as its words, whatever the screen is. */
-input[type="file"] { max-width: 100%; }
 /* In the base layer, so a link's own text utility (text-white on a link styled
    as a button) wins: unlayered, this beat every Tailwind utility (WT-09). */
 @layer base {

@@ -69,7 +69,7 @@ export function FileUpload({ words }: { words: FileUploadWords }) {
       <h2 style={{ margin: 0, fontWeight: 600, fontSize: 15, flexBasis: "100%" }}>{words.heading}</h2>
       <label style={FIELD}>
         {words.file}
-        <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required style={CONTROL} />
+        <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required style={{ ...CONTROL, width: "100%" }} />
       </label>
       {text("title", words.title, 200, true)}
       {text("attribution", words.attribution, 500)}

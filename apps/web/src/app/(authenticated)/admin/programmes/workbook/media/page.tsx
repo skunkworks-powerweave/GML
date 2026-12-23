@@ -125,7 +125,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
                   </label>
                   <label style={FIELD}>
                     {t("media.captionsFile")}
-                    <input type="file" name="file" accept=".vtt,text/vtt" style={CONTROL} />
+                    <input type="file" name="file" accept=".vtt,text/vtt" style={{ ...CONTROL, width: "100%" }} />
                   </label>
                   <label style={{ ...FIELD, flex: "1 1 220px" }}>
                     {t("media.captionsText")}
