@@ -11,14 +11,14 @@ import { appProvider, closeAppDb, phone, type AppProvider } from "./_app-api.ts"
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { needsDatabase, connect } from "./_harness.js";
-import { workbookWorld, type Person } from "./_workbook-world.js";
+import { definition, workbookWorld, type Person } from "./_workbook-world.js";
 import { startFakeStorage, type FakeStorage } from "./_storage.js";
 import { waitFor, withWorkerWorld } from "./_worker.js";
 import { makeOfflineCopy, queueOfflineCopies } from "../../apps/worker/src/transcode.ts";
@@ -314,4 +314,41 @@ test("the phone's API: the link, size and checksum while it may be kept, and not
   await assert.rejects(pg.query(`${withdraw} WHERE id = $1`, [v.id]), { constraint: "learning_media_offline_file_check" }, "a withdrawn record names no file");
   await pg.query(`${withdraw}, offline_file_id = NULL WHERE id = $1`, [v.id]);
   assert.equal(await ask(), "403 withdrawn");
+});
+
+test("the picture of an activity for the phone: with her token, of her version only, each opening on record", { skip: needsDatabase() }, async () => {
+  const bytes = Buffer.from("\x89PNG\r\n\x1a\n invented picture", "latin1");
+  const key = `test/${x.t}/${randomUUID()}.png`;
+  storage.put("documents", key, bytes, "image/png");
+  const file = await x.f.row("files", { bucket: "documents", object_key: key, mime_type: "image/png", kind: "attachment", status: "stored" });
+  const picture = await x.media({ kind: "file", file_id: file, title: `Picture ${x.t}` });
+  const withPicture = definition();
+  withPicture.parts[0]!.blocks.push({ id: "picture", type: "image", mediaId: picture, alt: { en: "Invented picture" } } as never);
+  const activity = await x.activity("submit");
+  const version = await x.version(activity, { definition: withPicture, media: [picture] });
+  await x.release(activity, version, "submit");
+  const her = await x.person("picture");
+  const elsewhere = await x.person("picture-other", { cohortId: await x.newCohort("picture-other") });
+  const hers = (await p.signedIn(her.user)).accessToken;
+  const theirs = (await p.signedIn(elsewhere.user)).accessToken;
+
+  const { GET } = await import("../../apps/web/src/app/api/app/v1/media/[id]/file/route.ts");
+  const res = await GET(new Request(`http://app.test/api/app/v1/media/${picture}/file`, { headers: { authorization: `Bearer ${hers}` } }), { params: Promise.resolve({ id: picture }) });
+  assert.equal(res.status, 200);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
+  assert.deepEqual(["content-type", "cache-control", "x-content-type-options"].map((h) => res.headers.get(h)), ["image/png", "private, no-store", "nosniff"]);
+  const opened = () => pg.query<{ user_id: string }>("SELECT user_id FROM audit_log WHERE entity_id = $1 AND action = 'document.viewed'", [picture]);
+  assert.deepEqual((await opened()).rows.map((r) => r.user_id), [her.user]);
+
+  const said = async (token: string | null, id = picture) => {
+    const r = await phone.file(token, id);
+    return [r.status, r.error];
+  };
+  assert.deepEqual(await said(theirs), [404, "not_found"], "another cohort");
+  assert.deepEqual(await said(hers, randomUUID()), [404, "not_found"]);
+  assert.deepEqual(await said(hers, "not-an-id"), [404, "not_found"]);
+  assert.deepEqual(await said(null), [401, "unauthenticated"]);
+  await pg.query("UPDATE learning_media SET rights_status = 'withdrawn', withdrawn_at = now(), withdrawn_reason = 'Invented' WHERE id = $1", [picture]);
+  assert.deepEqual(await said(hers), [404, "not_found"], "withdrawn is final");
+  assert.deepEqual((await opened()).rows.length, 1, "a refusal is no opening");
 });

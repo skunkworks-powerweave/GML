@@ -436,3 +436,48 @@ test("a file added on the website after the last contact is listed before she ca
   const second = await attempt();
   assert.deepEqual([second.attempt, second.status], [2, "submitted"]);
 });
+
+test("practice picks are kept with her place: from one phone to the server and to the other, the last pick of each item stands, and they are no answer", { skip }, async () => {
+  const { pg } = p;
+  const me = await x.person("engine-practice");
+  await x.consent(me);
+  const activity = await x.activity("submit");
+  const withPractice = definition();
+  const options = [{ id: "aa", label: { en: "A" } }, { id: "bb", label: { en: "B" } }];
+  withPractice.parts[1]!.blocks.push({ id: "quiz", type: "practice", label: { en: "Invented practice" }, items: [{ id: "one", prompt: { en: "One?" }, options, correct: ["aa"] }, { id: "two", prompt: { en: "Two?" }, options }] } as never);
+  const version = await x.version(activity, { definition: withPractice });
+  const { assignment } = await x.release(activity, version, "submit");
+  const here = { enrolment: me.enrolment, activity };
+  const login = await p.account(me.user);
+  const phones = [realPhone(me.user), realPhone(me.user)];
+  for (const f of phones) {
+    f.road = async (token, m) => {
+      await pg.query("DELETE FROM rate_limits WHERE key = $1", [`app-sync:${me.user}`]);
+      const r = await api.sync(token, m);
+      return { status: r.status, text: async () => r.raw };
+    };
+    assert.deepEqual(await f.accounts.signIn(login.email, login.password), { ok: true });
+    assert.equal(await f.sync(), "done");
+  }
+  const [a, b] = phones as [(typeof phones)[0], (typeof phones)[0]];
+  const kept = async () => (await pg.query("SELECT resume->'practice' AS practice FROM workbook_progress WHERE enrolment_id = $1 AND activity_id = $2", [me.enrolment, activity])).rows[0]?.practice;
+
+  a.begin(here, "think");
+  a.store.position(here, { practice: { quiz: { one: "bb" } } });
+  assert.equal(await a.sync(), "done");
+  assert.deepEqual(await kept(), { quiz: { one: "bb" } });
+  assert.equal(await b.sync(), "done");
+  assert.deepEqual(b.store.resume(here).practice, { quiz: { one: "bb" } });
+  b.store.position(here, { practice: { quiz: { one: "aa", two: "bb" } } });
+  assert.equal(await b.sync(), "done");
+  assert.equal(await a.sync(), "done");
+  assert.deepEqual([await kept(), a.store.resume(here).practice, a.store.resume(here).part], [{ quiz: { one: "aa", two: "bb" } }, { quiz: { one: "aa", two: "bb" } }, "think"]);
+  assert.deepEqual([a.store.kept(), a.store.waiting(), b.store.waiting()], [[], [], []]);
+
+  a.type(here, "pick", ["yes"]);
+  a.type(here, "why", "Invented answer");
+  a.submit(here);
+  assert.equal(await a.sync(), "done");
+  const sent = (await pg.query("SELECT status, answers FROM assignment_submissions WHERE enrolment_id = $1 AND assignment_id = $2", [me.enrolment, assignment])).rows;
+  assert.deepEqual(sent, [{ status: "submitted", answers: { pick: ["yes"], why: "Invented answer" } }]);
+});

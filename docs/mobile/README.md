@@ -10,13 +10,16 @@ been checked is at the end.
 
 | Folder | What | Runs in Node tests |
 |---|---|---|
-| `src/core` | database, offline period, sync engine, downloads, accounts | yes |
+| `src/core` | database, offline period, sync engine, downloads, accounts, what each block shows | yes |
 | `src/native` | SQLite, secure store, files, network, background task | no |
 | `src/ui`, `src/app` | screens | no |
 
 Tests are in `tests/behaviour/`:
 
 - `app-phone-core.test.ts`, `app-mobile-source.test.ts`: no database.
+- `app-phone-blocks.test.ts`: no database. It also fills in and submits every
+  workbook definition in `ASC_CONTENT_DIR` (by default `content/workbook` beside
+  the repository), and is skipped where there is none.
 - `app-engine.test.ts`: the app's real engine against the real routes over a bad
   network. Needs a test database. `SYNC_ROUNDS` sets how many rounds.
 - `app-offline-copy.test.ts`: the worker's MP4 and the download route. Needs a
@@ -45,6 +48,15 @@ only `https`.
 No Expo account, no cloud build, nothing uploaded. Turn Expo's telemetry off.
 Keep the Android SDK and the Gradle home in folders of their own.
 
+**On Windows, build from a copy in a short folder, with a flat `node_modules`.**
+Windows allows 260 characters in a path, and with pnpm's usual layout the native
+part of the build goes past it. Copy `package.json`, `pnpm-lock.yaml`,
+`pnpm-workspace.yaml`, `apps` and `packages` there, and in that folder run
+
+    pnpm install --frozen-lockfile --config.node-linker=hoisted --filter "@gml/mobile..."
+
+Then, from the copy (elsewhere: from the repository):
+
     export EXPO_NO_TELEMETRY=1
     export ANDROID_HOME=<sdk folder> GRADLE_USER_HOME=<folder> ANDROID_USER_HOME=<folder>
     cd apps/mobile
@@ -55,6 +67,13 @@ Keep the Android SDK and the Gradle home in folders of their own.
 `android/` is made by `prebuild` and is not committed. The package name in
 `app.json` (`org.example.gmllearning`) is a placeholder: the real one is chosen
 with the first release and cannot be changed later.
+
+## What the app does not do yet
+
+- A PDF (`file` block) opens on the website only: the app has no viewer, and a
+  PDF is not handed to another app.
+- A picture is shown while connected and is never written to the phone.
+- Photos and files of her work are added on the website.
 
 ## What the phone keeps
 
@@ -83,4 +102,5 @@ the media record changes.
 Everything that needs one: the app starting, the Keystore, encryption on disk,
 backup exclusion, background sync, airplane mode, an interrupted or resumed
 download, low storage, video playback and captions, TalkBack and touch target
-sizes, cleartext HTTP to this computer, the Android build itself, and iOS.
+sizes, cleartext HTTP to this computer, and iOS. The Android build has not
+finished yet: its Java and Kotlin parts have built, the native part has not.

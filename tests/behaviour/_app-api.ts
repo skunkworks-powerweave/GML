@@ -45,6 +45,7 @@ const ROUTES = {
   bootstrap: () => import("../../apps/web/src/app/api/app/v1/bootstrap/route.ts"),
   versions: () => import("../../apps/web/src/app/api/app/v1/versions/[id]/route.ts"),
   media: () => import("../../apps/web/src/app/api/app/v1/media/[id]/download/route.ts"),
+  file: () => import("../../apps/web/src/app/api/app/v1/media/[id]/file/route.ts"),
   sync: () => import("../../apps/web/src/app/api/app/v1/sync/route.ts"),
   devices: () => import("../../apps/web/src/app/api/app/v1/devices/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
@@ -69,7 +70,7 @@ async function send<T>(
 ): Promise<Answer<T>> {
   resetRequest({ "x-real-ip": o.ip ?? freshIp() });
   request.cookies = { ...o.cookies };
-  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route;
+  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route;
   const headers = new Headers(o.headers);
   if (o.token) headers.set("authorization", `Bearer ${o.token}`);
   if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
@@ -79,7 +80,8 @@ async function send<T>(
   const res = await (await ROUTES[route]!())[method]!(req, { params: Promise.resolve(o.id === undefined ? {} : { id: o.id }) });
   const raw = await res.text();
   if (request.cookieWrites.length || res.headers.has("set-cookie")) throw new Error(`${method} ${path} wrote a cookie`);
-  if (!raw) return { status: res.status, body: {} as T, raw, headers: res.headers };
+  // A file is not an answer of the contract: only its refusals are.
+  if (!raw || (route === "file" && res.ok)) return { status: res.status, body: {} as T, raw, headers: res.headers };
   const contract = res.ok ? CONTRACT[route]! : appError;
   const parsed = contract.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error(`${method} ${path} (${res.status}) breaks its contract: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
@@ -95,6 +97,7 @@ export const phone = {
   bootstrap: (token: string | null, o: Options = {}) => send<BootstrapResponse>("bootstrap", "GET", { token, ...o }),
   version: (token: string | null, id: string, o: Options = {}) => send<VersionResponse>("versions", "GET", { token, id, ...o }),
   download: (token: string | null, id: string, o: Options = {}) => send<{ url: string }>("media", "GET", { token, id, ...o }),
+  file: (token: string | null, id: string, o: Options = {}) => send("file", "GET", { token, id, ...o }),
   sync: (token: string | null, json: unknown, o: Options = {}) => send<SyncResponse>("sync", "POST", { token, json, ...o }),
   device: (token: string | null, json: unknown, o: Options = {}) => send("devices", "POST", { token, json, ...o }),
   deviceGone: (token: string | null, json: unknown, o: Options = {}) => send("devices", "DELETE", { token, json, ...o }),
@@ -105,6 +108,7 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET bootstrap", (t, o) => phone.bootstrap(t, o)],
   ["GET versions/{id}", (t, o) => phone.version(t, randomUUID(), o)],
   ["GET media/{id}/download", (t, o) => phone.download(t, randomUUID(), o)],
+  ["GET media/{id}/file", (t, o) => phone.file(t, randomUUID(), o)],
   ["POST sync", (t, o) => phone.sync(t, { deviceId: randomUUID(), sentAt: new Date().toISOString(), cursor: null, changes: [] }, o)],
   ["POST devices", (t, o) => phone.device(t, { deviceId: randomUUID(), platform: "android", appVersion: "1.0.0", pushToken: null }, o)],
   ["DELETE devices", (t, o) => phone.deviceGone(t, { deviceId: randomUUID() }, o)],

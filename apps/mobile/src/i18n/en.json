@@ -177,5 +177,25 @@
   "signOut.confirm": "Delete the unsent items from this phone for good? GML does not have them and they cannot be brought back.",
   "signOut.confirmYes": "Delete for good",
   "signOut.notSent": "Not everything could be sent.",
-  "upgrade": "The work saved on this phone could not be updated. It has not been removed. Install the latest app, or contact your programme team."
+  "upgrade": "The work saved on this phone could not be updated. It has not been removed. Install the latest app, or contact your programme team.",
+
+  "block.online": "This picture is shown while you are connected to the internet.",
+  "block.pictureFailed": "The picture could not be loaded.",
+  "block.fileWebsite": "This file can be opened on the website only for now.",
+  "block.needsInternet": "Needs internet.",
+  "block.otherSite": "Opens another website: {host}",
+  "block.open": "Open {title}",
+  "block.group": "Group",
+  "block.materials": "Materials",
+  "block.roles": "Roles",
+  "block.minutes": "{count} min",
+  "block.rowNumber": "Row {number}",
+  "block.addRow": "Add a row",
+  "block.minRows": "Rows to fill in, at least: {count}",
+  "practice.help": "For practice only. There is no score. Your picks are not sent with your answers, and no GML screen, report or download shows them.",
+  "practice.check": "Check",
+  "practice.again": "Try again",
+  "practice.matches": "That matches.",
+  "practice.noMatch": "That does not match.",
+  "activity.problemRows": "{question}: rows to fill in, at least: {count}"
 }

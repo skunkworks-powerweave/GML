@@ -71,11 +71,12 @@ export function Tick({ title, on, onPress, disabled, one }: { title: string; on:
   );
 }
 
-export const Field = ({ label, hint, ...input }: TextInputProps & { label: string; hint?: string }) => (
+/** `spoken`: what a screen reader calls it, where the label alone does not say which one it is. */
+export const Field = ({ label, hint, spoken, ...input }: TextInputProps & { label: string; hint?: string; spoken?: string }) => (
   <View style={s.field}>
     <Text style={s.label}>{label}</Text>
     {hint ? <Text style={[s.p, s.soft]}>{hint}</Text> : null}
-    <TextInput {...input} accessibilityLabel={label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
+    <TextInput {...input} accessibilityLabel={spoken ?? label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
   </View>
 );
 

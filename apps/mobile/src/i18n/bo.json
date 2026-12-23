@@ -48,5 +48,19 @@
   "video.transcript": "ཡིག་བྲིས་ཚིག་ཡིག",
   "copy.both": "གཉིས་ཀ་ཉར།",
   "refused.already_submitted": "ཁྱེད་ཀྱིས་འདི་སྔོན་ནས་ཕུལ་ཟིན།",
-  "download.remove": "འདོར།"
+  "download.remove": "འདོར།",
+
+  "block.otherSite": "དྲ་ཚིགས་གཞན་ཞིག་ཁ་ཕྱེ། {host}",
+  "block.open": "{title} ཁ་ཕྱེ།",
+  "block.group": "ཚོགས་ཆུང་།",
+  "block.materials": "དགོས་མཁོའི་ཅ་དངོས།",
+  "block.roles": "ལས་འགན།",
+  "block.minutes": "སྐར་མ་ {count}",
+  "block.rowNumber": "ཕྲེང་ {number}",
+  "block.addRow": "ཕྲེང་གཅིག་སྣོན།",
+  "practice.help": "སྦྱོང་བརྡར་ཁོ་ནའི་ཆེད། སྐར་གྲངས་མེད། ཁྱེད་ཀྱི་གདམ་ག་ལན་དང་མཉམ་དུ་མི་གཏོང་། GML གྱི་བརྙན་ཡོལ་དང་སྙན་ཐོ། ཕབ་ལེན་གང་གིས་ཀྱང་མི་སྟོན།",
+  "practice.check": "ཞིབ་བཤེར།",
+  "practice.again": "ཡང་བསྐྱར་འབད།",
+  "practice.matches": "འདི་མཐུན་འདུག",
+  "practice.noMatch": "འདི་མཐུན་མི་འདུག"
 }

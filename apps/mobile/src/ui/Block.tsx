@@ -1,14 +1,15 @@
-// One block of an activity. The kinds of the first activity are drawn here; any
-// other shows its label and sends her to the website, and never stands in the
-// way of saving the rest.
+// One block of an activity, with the website's meaning
+// (apps/web/src/components/workbook). A kind from a newer server shows its label
+// and sends her to the website, and never stands in the way of saving the rest.
 
-import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, Linking, Pressable, Text as Glyph, View } from "react-native";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
 import { fieldsOf, MAX_ANSWER_CHARS, type Activity, type Block, type Text } from "@gml/shared/workbook";
+import { blockOfCopy, pickOf, siteOf, tableRows, verdict } from "../core/blocks";
 import type { Copy, Place, Value } from "../core/store";
 import type { Open } from "../native/app";
-import { Button, Card, Field, H, P, Row, Tick } from "./kit";
+import { Button, Card, colors, Field, H, P, Row, Tick } from "./kit";
 import { Video } from "./Video";
 import type { App } from "./useApp";
 
@@ -17,6 +18,8 @@ export type Kit = {
   open: Open;
   place: Place;
   definition: Activity;
+  /** Blocks of a kind this app does not know, with their label (core/blocks.ts). */
+  unknown: ReadonlyMap<string, Text | undefined>;
   media: VersionResponse["media"];
   answers: Record<string, Value>;
   /** May she work on it (tick), answer, and write her private note. */
@@ -52,15 +55,243 @@ export function Copies({ kit, copies }: { kit: Kit; copies: Copy[] }) {
   });
 }
 
+type Of<T extends Block["type"]> = Extract<Block, { type: T }>;
+/** What a block is drawn with, and her language of the content. */
+function tools(kit: Kit) {
+  const { app, open, definition } = kit;
+  return { t: app.t, store: open.account.store, say: (x: Text) => app.say(x, definition.reviewed) };
+}
+
+/** A table: each row a card. With one column the table's title once, then the row names. */
+function Rows({ kit, block: b, copies }: { kit: Kit; block: Of<"rows">; copies: Copy[] }) {
+  const { place, definition, answers, answering } = kit;
+  const { t, store, say } = tools(kit);
+  const [opened, setOpened] = useState(1);
+  const fields = fieldsOf(definition).filter((f) => f.block === b.id);
+  const held = new Set(copies.flatMap((c) => Object.keys(c.payload)));
+  const table = tableRows(b, fields, (key) => answers[key] !== undefined || held.has(key), answering, opened);
+  const one = b.columns.length === 1;
+  return (
+    <View style={{ gap: 8 }}>
+      <H small>{say(b.label)}</H>
+      {b.help ? <P soft>{say(b.help)}</P> : null}
+      {b.minRows ? <P soft>{t("block.minRows", { count: b.minRows })}</P> : null}
+      {answering ? <P soft>{t("activity.shared")}</P> : null}
+      {table.rows.map((row) => {
+        const name = row.name ? say(row.name) : t("block.rowNumber", { number: row.number! });
+        return (
+          <Card key={row.id}>
+            {one ? null : <H small>{name}</H>}
+            {row.cells.map((f) => {
+              const label = one ? name : say(f.labels[2]!);
+              const value = (answers[f.key] ?? "") as string;
+              return answering ? (
+                <Field key={f.key} label={label} spoken={one ? undefined : `${name}, ${label}`} value={value} onChangeText={(next) => store.type(place, f.key, next)} multiline maxLength={f.max} />
+              ) : (
+                <View key={f.key}>
+                  <P soft>{label}</P>
+                  <P>{value || t("activity.blank")}</P>
+                </View>
+              );
+            })}
+            <Copies kit={kit} copies={copies.filter((c) => row.cells.some((f) => f.key === Object.keys(c.payload)[0]))} />
+          </Card>
+        );
+      })}
+      {table.more ? <Button title={t("block.addRow")} label={`${t("block.addRow")}: ${say(b.label)}`} onPress={() => setOpened(table.more!)} /> : null}
+    </View>
+  );
+}
+
+/** Practice: her picks, "Check", and the result in words beside the item. No total and no score. */
+function Practice({ kit, block: b }: { kit: Kit; block: Of<"practice"> }) {
+  const { place, editing } = kit;
+  const { t, store, say } = tools(kit);
+  const [checked, setChecked] = useState<string[]>([]);
+  /** "Try again" takes the mark off the screen; her next pick replaces the kept one. */
+  const [cleared, setCleared] = useState<string[]>([]);
+  return (
+    <View style={{ gap: 8 }}>
+      <H small>{say(b.label)}</H>
+      {b.help ? <P soft>{say(b.help)}</P> : null}
+      {editing ? <P soft>{t("practice.help")}</P> : null}
+      {b.items.map((item) => {
+        const pick = !editing || cleared.includes(item.id) ? undefined : pickOf(store.resume(place), b.id, item.id);
+        const done = pick !== undefined && checked.includes(item.id);
+        const result = done ? verdict(item, pick) : null;
+        const not = (ids: string[]) => ids.filter((x) => x !== item.id);
+        return (
+          <Card key={item.id}>
+            <P>{say(item.prompt)}</P>
+            {item.options.map((o) =>
+              editing ? (
+                <Tick
+                  key={o.id}
+                  one
+                  title={say(o.label)}
+                  on={pick === o.id}
+                  onPress={() => {
+                    setChecked(not(checked));
+                    setCleared(not(cleared));
+                    store.position(place, { practice: { [b.id]: { [item.id]: o.id } } });
+                  }}
+                />
+              ) : (
+                <P key={o.id} soft>{`• ${say(o.label)}`}</P>
+              ),
+            )}
+            {editing && (item.correct || item.explanation) ? (
+              <Button
+                title={t(done ? "practice.again" : "practice.check")}
+                disabled={pick === undefined}
+                onPress={() => {
+                  setChecked(done ? not(checked) : [...checked, item.id]);
+                  if (done) setCleared([...cleared, item.id]);
+                }}
+              />
+            ) : null}
+            {result ? <P live>{t(`practice.${result}`)}</P> : null}
+            {(done || !editing) && item.explanation ? <P live>{say(item.explanation)}</P> : null}
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+function ClassActivity({ kit, block: b }: { kit: Kit; block: Of<"classActivity"> }) {
+  const { t, say } = tools(kit);
+  return (
+    <Card>
+      <H small>{say(b.title)}</H>
+      {b.group ? <P>{`${t("block.group")}: ${say(b.group)}`}</P> : null}
+      {b.materials ? <P>{`${t("block.materials")}: ${say(b.materials)}`}</P> : null}
+      {b.steps.map((step, i) => (
+        <P key={step.id}>{`${i + 1}. ${say(step.text)}${step.minutes ? ` (${t("block.minutes", { count: step.minutes })})` : ""}`}</P>
+      ))}
+      {b.roles?.length ? <H small>{t("block.roles")}</H> : null}
+      {b.roles?.map((role) => (
+        <View key={role.id}>
+          <P>{say(role.label)}</P>
+          <P soft>{say(role.text)}</P>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** Its boxes as text, level by level in reading order, then what they mean. */
+function Diagram({ kit, block: b }: { kit: Kit; block: Of<"diagram"> }) {
+  const { say } = tools(kit);
+  return (
+    <Card>
+      <H small>{say(b.title)}</H>
+      {b.levels.map((level, i) => (
+        <View key={i} style={{ gap: 4 }}>
+          {i ? (
+            <Glyph accessibilityElementsHidden importantForAccessibility="no" style={{ textAlign: "center", color: colors.soft }}>
+              ↓
+            </Glyph>
+          ) : null}
+          <Row>
+            {level.boxes.map((box, j) => (
+              <View key={j} style={{ flexGrow: 1, flexShrink: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 8 }}>
+                <P>{say(box)}</P>
+              </View>
+            ))}
+          </Row>
+        </View>
+      ))}
+      <P>{say(b.explanation)}</P>
+    </Card>
+  );
+}
+
+function LinkOut({ kit, block: b }: { kit: Kit; block: Of<"link"> }) {
+  const { t, say } = tools(kit);
+  const site = siteOf(b.url);
+  return (
+    <Card>
+      <H small>{say(b.title)}</H>
+      <P soft>{say(b.source)}</P>
+      {site ? (
+        <>
+          <P soft>{t("block.otherSite", { host: site })}</P>
+          <P soft>{t("block.needsInternet")}</P>
+          <Button title={t("block.open", { title: say(b.title) })} onPress={() => void Linking.openURL(b.url).catch(() => {})} />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** A picture, while she is connected: held in memory, never written to the phone. */
+function Picture({ kit, block: b }: { kit: Kit; block: Of<"image"> }) {
+  const { app, open, media } = kit;
+  const { t, say } = tools(kit);
+  const medium = media.find((m) => m.id === b.mediaId);
+  const wanted = app.online && Boolean(medium?.available);
+  /** undefined: not here yet; null: it did not come. */
+  const [uri, setUri] = useState<string | null>();
+  const [ratio, setRatio] = useState(4 / 3);
+  useEffect(() => {
+    let current = true;
+    if (wanted) void open.account.api.picture(`media/${b.mediaId}/file`).then((got) => current && setUri(got));
+    return () => {
+      current = false;
+    };
+  }, [wanted, b.mediaId]);
+  const alt = say(b.alt);
+  if (!medium?.available) {
+    return (
+      <View style={{ gap: 8 }}>
+        <P>{alt}</P>
+        <P soft>{t("activity.unavailable")}</P>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      {app.online && uri ? (
+        <Image
+          source={{ uri }}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={alt}
+          resizeMode="contain"
+          style={{ width: "100%", aspectRatio: ratio }}
+          onLoad={({ nativeEvent: { source } }) => source.height && setRatio(source.width / source.height)}
+        />
+      ) : (
+        <P>{alt}</P>
+      )}
+      {app.online && uri === null ? <P soft>{t("block.pictureFailed")}</P> : null}
+      <P soft>{t("block.online")}</P>
+      {b.caption ? <P>{say(b.caption)}</P> : null}
+      {medium.attribution ? <P soft>{medium.attribution}</P> : null}
+    </View>
+  );
+}
+
 export function BlockView({ kit, block: b, copies }: { kit: Kit; block: Block; copies: Copy[] }) {
   const { app, open, place, definition, answers } = kit;
   const { t } = app;
   const { store } = open.account;
   const say = (x: Text) => app.say(x, definition.reviewed);
   const [openCards, setOpenCards] = useState<string[]>([]);
-  const mine = copies.filter((c) => (c.kind === "note" ? c.blockId === b.id : Object.keys(c.payload)[0] === b.id));
+  const mine = copies.filter((c) => blockOfCopy(c, definition) === b.id);
   const after = <Copies kit={kit} copies={mine} />;
   const help = "help" in b && b.help ? <P soft>{say(b.help)}</P> : null;
+
+  if (kit.unknown.has(b.id)) {
+    const label = kit.unknown.get(b.id);
+    return (
+      <Card>
+        {label ? <H small>{say(label)}</H> : null}
+        <P soft>{t("activity.website")}</P>
+      </Card>
+    );
+  }
 
   switch (b.type) {
     case "text":
@@ -216,14 +447,31 @@ export function BlockView({ kit, block: b, copies }: { kit: Kit; block: Block; c
         </View>
       );
     }
-    default: {
-      const label = "label" in b ? say(b.label) : "title" in b ? say(b.title) : "alt" in b ? say(b.alt) : "";
+    case "rows":
+      return <Rows kit={kit} block={b} copies={mine} />;
+    case "practice":
+      return <Practice kit={kit} block={b} />;
+    case "classActivity":
+      return <ClassActivity kit={kit} block={b} />;
+    case "diagram":
+      return <Diagram kit={kit} block={b} />;
+    case "link":
+      return <LinkOut kit={kit} block={b} />;
+    case "image":
+      return <Picture kit={kit} block={b} />;
+    case "file": {
+      // shortcut: the app has no PDF viewer, and a PDF is not handed to another app (plan R4); when F17 chooses one.
+      const medium = kit.media.find((m) => m.id === b.mediaId);
       return (
         <Card>
-          {label ? <H small>{label}</H> : null}
-          <P soft>{t("activity.website")}</P>
+          <H small>{say(b.title)}</H>
+          <P soft>{t(medium?.available ? "block.fileWebsite" : "activity.unavailable")}</P>
+          {medium?.attribution ? <P soft>{medium.attribution}</P> : null}
         </Card>
       );
     }
+    default:
+      b satisfies never;
+      return null;
   }
 }

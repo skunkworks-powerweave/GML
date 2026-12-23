@@ -23,7 +23,8 @@ export type Enrolment = NonNullable<SyncResponse["enrolments"]>[number];
 export type Value = string | string[];
 /** One of her enrolments and an activity of it. */
 export type Place = { enrolment: string; activity: string };
-export type Resume = { part?: string; video?: Record<string, number> };
+/** `practice`: her picks, by block and item. Her own, never scored, and not an answer. */
+export type Resume = { part?: string; video?: Record<string, number>; practice?: Record<string, Record<string, string>> };
 export type Queued = { seq: number; change: Change; title: ActivityRecord["title"] | null; sent: boolean; refused: string | null };
 export type MediaFile = { mediaId: string; bytes: number; sha256: string; done: boolean; paused: boolean; error: string | null };
 
@@ -536,4 +537,13 @@ export class Store {
   }
 }
 
-const over = (under: Resume, top: Resume): Resume => ({ ...under, ...top, ...(under.video || top.video ? { video: { ...under.video, ...top.video } } : {}) });
+/** `top` over `under`: of a video and of a practice item the later one stands. */
+function over(under: Resume, top: Resume): Resume {
+  const out = { ...under, ...top };
+  if (under.video || top.video) out.video = { ...under.video, ...top.video };
+  if (under.practice || top.practice) {
+    out.practice = { ...under.practice };
+    for (const [block, picks] of Object.entries(top.practice ?? {})) out.practice[block] = { ...out.practice[block], ...picks };
+  }
+  return out;
+}

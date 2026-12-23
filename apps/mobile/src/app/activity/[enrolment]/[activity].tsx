@@ -5,8 +5,9 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { answerLines, checkAnswers, fieldsOf, isQuestion, labelText, partsProgress, visibleParts, type AnswerProblem } from "@gml/shared/workbook";
+import { checkAnswers, fieldsOf, isQuestion, labelText, partsProgress, visibleParts, type AnswerProblem } from "@gml/shared/workbook";
 import type { VersionResponse } from "@gml/shared/api-contracts/app/versions";
+import { blockOfCopy, checkCards, forPhone } from "../../../core/blocks";
 import { CHECK, changeFirst, isOf, may, start, statusOf, stepOf, when } from "../../../core/words";
 import { BlockView, Copies, type Kit } from "../../../ui/Block";
 import { Banner, Button, Card, confirm, H, P, Row, Screen } from "../../../ui/kit";
@@ -63,13 +64,13 @@ export default function ActivityScreen() {
     );
   }
 
-  const definition = content.definition;
+  const { definition, unknown } = forPhone(content.definition);
   const say = (x: Parameters<typeof app.say>[0]) => app.say(x, definition.reviewed);
   const answers = store.screen(place);
   const work = record.work;
   const waiting = store.waiting().filter((r) => isOf(r, place));
   const { queued, notStarted, editing, answering, noting } = may(store, place);
-  const kit: Kit = { app, open, place, definition, media: content.media, answers, editing, answering, noting };
+  const kit: Kit = { app, open, place, definition, unknown, media: content.media, answers, editing, answering, noting };
   const copies = store.copies().filter((c) => c.enrolmentId === place.enrolment && c.activityId === place.activity);
 
   const shown = visibleParts(definition, answers);
@@ -127,7 +128,15 @@ export default function ActivityScreen() {
 
   const status = statusOf(store, place, { online, sending: open.account.engine.sending, blocked: Boolean(open.runner.blocked) });
   const onCheck = answering && last;
-  const loose = copies.filter((c) => !blocks.some((b) => (c.kind === "note" ? c.blockId === b.id : Object.keys(c.payload)[0] === b.id)));
+  const loose = copies.filter((c) => !blocks.some((b) => b.id === blockOfCopy(c, definition)));
+  const problem = (p: AnswerProblem) => {
+    if (p.code === "empty") return t("activity.nothing");
+    const table = p.code === "required" ? blocks.find((b) => b.id === p.block && b.type === "rows") : undefined;
+    const rows = table?.type === "rows" ? table.minRows : undefined;
+    return rows
+      ? t("activity.problemRows", { question: labelOf(p.block), count: rows })
+      : t(p.code === "required" ? "activity.notAnswered" : "activity.checkAnswer", { question: labelOf(p.block) });
+  };
 
   return (
     <Screen key={at} onRefresh={() => void open.runner.now()}>
@@ -185,10 +194,18 @@ export default function ActivityScreen() {
           {onCheck ? (
             <View style={{ gap: 8 }}>
               <H>{t("activity.check")}</H>
-              {answerLines(blocks, answers).map((line) => (
-                <Card key={line.key}>
-                  <P soft>{say(labelText(line.labels))}</P>
-                  <P>{words(line.key) || t("activity.blank")}</P>
+              {checkCards(blocks, answers).map((card) => (
+                <Card key={card.key}>
+                  <P soft>{say(card.title)}</P>
+                  {card.lines.map((line) => {
+                    const row = line.name ? say(line.name) : line.number !== undefined ? t("block.rowNumber", { number: line.number }) : null;
+                    return (
+                      <View key={line.key}>
+                        {row ? <P soft>{row}</P> : null}
+                        <P>{words(line.key) || t("activity.blank")}</P>
+                      </View>
+                    );
+                  })}
                 </Card>
               ))}
               {files.length ? (
@@ -204,7 +221,7 @@ export default function ActivityScreen() {
                 <Banner>
                   <H small>{t("activity.problems")}</H>
                   {problems.map((p, i) => (
-                    <P key={i}>{p.code === "empty" ? t("activity.nothing") : t(p.code === "required" ? "activity.notAnswered" : "activity.checkAnswer", { question: labelOf(p.block) })}</P>
+                    <P key={i}>{problem(p)}</P>
                   ))}
                 </Banner>
               ) : null}

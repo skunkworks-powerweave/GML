@@ -241,6 +241,7 @@ const EXPECTED: Row[] = [
       ["bootstrap/route.ts", "GET", () => ({ url: "/api/app/v1/bootstrap" })],
       ["versions/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/versions/${ID}`, params: { id: ID } })],
       ["media/[id]/download/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/download`, params: { id: ID } })],
+      ["media/[id]/file/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/file`, params: { id: ID } })],
       ["sync/route.ts", "POST", () => ({ url: "/api/app/v1/sync", ...asJson({}) })],
       ["devices/route.ts", "POST", () => ({ url: "/api/app/v1/devices", ...asJson({}) })],
       ["devices/route.ts", "DELETE", () => ({ url: "/api/app/v1/devices", ...asJson({}) })],
