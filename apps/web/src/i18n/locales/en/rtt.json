@@ -366,6 +366,7 @@
   },
   "scorm": {
     "withdrawnTitle": "Learners cannot open it until it is re-activated at Admin → SCORM",
+    "reopen": "Open the lesson again from the app",
     "status": {
       "passed": "Passed",
       "completed": "Completed",
@@ -482,6 +483,8 @@
     "scormPlayer": {
       "unsaved": "Your progress is not saved yet. It will be sent again when you are back online, so keep this page open until then.",
       "finished": "You have finished this session. Your progress is recorded. <link>Back to the subject</link>",
+      "finishedInApp": "You have finished this session. Your progress is recorded. Close this window to go back to the app.",
+      "ended": "This lesson window has ended, so your newest progress is not saved. Close it and open the lesson again from the app.",
       "noscript": "This module needs JavaScript to run and to record your progress."
     }
   },

@@ -60,6 +60,8 @@ const SECRET_QUERY_PARAMS = {
   "hub.verify_token": "apps/web/src/app/api/webhooks/whatsapp/route.ts",
   code: "apps/web/src/app/auth/callback/route.ts",
   token_hash: "apps/web/src/app/auth/confirm/route.ts",
+  // WP 7.5: the one-time ticket with which the phone app's browser window opens a SCORM module.
+  ticket: "apps/web/src/app/api/scorm/open/route.ts",
 };
 
 /** The `{ ... }` body that follows `opener` in `src`, braces matched. */

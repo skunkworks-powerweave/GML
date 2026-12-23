@@ -31,6 +31,14 @@ const PUBLIC_BY_DESIGN = {
     "Docker HEALTHCHECK and the load balancer probe it with no session; the proxy matcher excludes it. Liveness/readiness only, per-check details are omitted in production.",
   "api/ping/route.ts":
     "Spec 003 contract sample: returns a static { pong, ts, spec } payload and reads no data.",
+  // WP 7.5, the browser window the phone app opens for a SCORM module: it has no website session, and takes none.
+  // Who may: lib/scorm/launch.ts; executed by tests/behaviour/scorm-app.test.ts and scorm-app-elsewhere.test.ts.
+  "api/scorm/open/route.ts":
+    "The one-time ticket in the address is the credential (60 seconds, used once, made for a signed-in phone); it is traded here for a cookie for one module.",
+  "api/scorm/app/[id]/content/[...path]/route.ts":
+    "launchViewer(): the window's own cookie, for this module only, with the account and the module checked again on every request; 401 otherwise.",
+  "api/scorm/app/[id]/attempts/route.ts":
+    "launchViewer(): the window's own cookie, for this module only, plus the same-origin check; 401 otherwise.",
   "api/webhooks/whatsapp/route.ts":
     "Meta's callback carries no cookies. GET answers the hub.verify_token handshake; POST refuses everything without a valid x-hub-signature-256 HMAC over the raw body (401, or 503 when unconfigured). The proxy matcher excludes it.",
   "auth/callback/route.ts":

@@ -10,6 +10,7 @@ import { word } from "../../ui/ascend";
 import { Button, Card, H, P, Screen } from "../../ui/kit";
 import { Banners } from "../../ui/parts";
 import { RttTick } from "../../ui/RttTick";
+import { ScormRow } from "../../ui/ScormRow";
 import { months, useApp, type App } from "../../ui/useApp";
 import { missing, useOpened } from "../../ui/useOpened";
 
@@ -83,10 +84,7 @@ export default function SubjectScreen() {
           ))}
           {subject.scorm.length ? <H small>{t("rtt.scorm")}</H> : null}
           {subject.scorm.map((x) => (
-            <Card key={x.id}>
-              <P>{x.title}</P>
-              <P soft>{t("rtt.onWebsite")}</P>
-            </Card>
+            <ScormRow key={x.id} app={app} open={open} subjectId={id} id={x.id} title={x.title} status={x.status} />
           ))}
           {subject.sessions.length ? <H small>{t("rtt.sessions")}</H> : null}
           {subject.sessions.map((s) => (

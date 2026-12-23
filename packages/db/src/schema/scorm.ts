@@ -105,6 +105,33 @@ export const scormAttempts = pgTable(
   ],
 );
 
+/**
+ * A module opened from the phone app (WP 7.5, lib/scorm/launch.ts): a one-time
+ * ticket, then the cookie of the browser window. Hashes only, never the values.
+ * The worker removes a row a day after it was made (scripts/retention.ts).
+ */
+export const scormLaunches = pgTable(
+  "scorm_launches",
+  {
+    ticketHash: text("ticket_hash").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    // The phone's sign-in at the provider (auth.sessions.id): the window lives only while it does.
+    authSessionId: uuid("auth_session_id").notNull(),
+    packageId: uuid("package_id").notNull().references(() => scormPackages.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    /** Of the ticket. */
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true, mode: "date" }),
+    sessionHash: text("session_hash").unique(),
+    sessionExpiresAt: timestamp("session_expires_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    check("scorm_launches_ticket_hash_check", sql`${t.ticketHash} ~ '^[0-9a-f]{64}$'`),
+    check("scorm_launches_session_hash_check", sql`${t.sessionHash} ~ '^[0-9a-f]{64}$'`),
+    check("scorm_launches_opened_check", sql`num_nonnulls(${t.openedAt}, ${t.sessionHash}, ${t.sessionExpiresAt}) IN (0, 3)`),
+  ],
+);
+
 export type ScormPackage = typeof scormPackages.$inferSelect;
 export type ScormPackageFile = typeof scormPackageFiles.$inferSelect;
 export type ScormAttempt = typeof scormAttempts.$inferSelect;

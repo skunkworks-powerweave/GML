@@ -34,18 +34,24 @@ export function ScormPlayer({
   src,
   title,
   backHref,
+  commitUrl = `/api/scorm/attempts/${packageId}`,
   init,
 }: {
   packageId: string;
   /** The launch file on the content route: same origin, so the SCO can reach window.parent.API. */
   src: string;
   title: string;
-  backHref: string;
+  /** The way back to the subject. Not given in the window the phone app opens: there is no website to go back to. */
+  backHref?: string;
+  /** Where results go; the app's window has a route of its own (app/scorm-app). */
+  commitUrl?: string;
   init: RuntimeInit;
 }) {
   const t = useTranslations("rtt.client.scormPlayer");
   const [unsaved, setUnsaved] = useState(false);
   const [finished, setFinished] = useState(false);
+  // The app's window only: its cookie has ended, and nothing sent from here will be taken again.
+  const [ended, setEnded] = useState(false);
 
   const attach = useCallback(
     (frame: HTMLIFrameElement | null) => {
@@ -66,13 +72,14 @@ export function ScormPlayer({
           }
         };
         try {
-          fetch(`/api/scorm/attempts/${packageId}`, {
+          fetch(commitUrl, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(payload),
             credentials: "same-origin",
             keepalive: true,
           }).then((res) => {
+            if (!backHref) setEnded(res.status === 401);
             if (!res.ok) return lost();
             lastOk = Math.max(lastOk, mine);
             if (failed && failed.seq <= mine) {
@@ -116,21 +123,22 @@ export function ScormPlayer({
         if (win.API === runtime.api) delete win.API;
       };
     },
-    [packageId, src, init],
+    [commitUrl, backHref, src, init],
   );
 
   return (
     <div data-tour="activity-player" style={{ display: "grid", gap: 10 }}>
       {unsaved ? (
         <div role="status" className="card" style={{ padding: "8px 12px", fontSize: 13, borderColor: "var(--rust)" }}>
-          {t("unsaved")}
+          {t(ended ? "ended" : "unsaved")}
         </div>
       ) : null}
-      {finished ? (
+      {/* In the app's window "close this window" must not be said over unsent results: closing would lose them. */}
+      {finished && (backHref || !unsaved) ? (
         <div role="status" className="card" style={{ padding: "8px 12px", fontSize: 13 }}>
           {/* The link is a full navigation, not a client transition: the
               module is done and the next page should start clean. */}
-          {t.rich("finished", { link: (chunks) => <a href={backHref}>{chunks}</a> })}
+          {backHref ? t.rich("finished", { link: (chunks) => <a href={backHref}>{chunks}</a> }) : t("finishedInApp")}
         </div>
       ) : null}
       <iframe

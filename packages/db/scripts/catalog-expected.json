@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 57,
+  "numberedApplied": 58,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -117,6 +117,7 @@
     "rubric_criteria",
     "schools",
     "scorm_attempts",
+    "scorm_launches",
     "scorm_package_files",
     "scorm_packages",
     "section_gate_grants",

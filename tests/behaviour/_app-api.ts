@@ -25,6 +25,7 @@ import { versionResponse, type VersionResponse } from "../../packages/shared/src
 import { downloadResponse, playResponse } from "../../packages/shared/src/api-contracts/app/media.ts";
 import { syncResponse, type SyncResponse } from "../../packages/shared/src/api-contracts/app/sync.ts";
 import { rttHomeResponse, rttLessonResponse, rttSubjectResponse } from "../../packages/shared/src/api-contracts/app/rtt.ts";
+import { scormTicketResponse, type ScormTicketResponse } from "../../packages/shared/src/api-contracts/app/scorm.ts";
 import {
   consentResponse, consentSent, decisionResponse, notificationsMarked, notificationsResponse, progressResponse, reviewResponse, reviewsResponse, surveyResponse, surveySaved,
 } from "../../packages/shared/src/api-contracts/app/ascend.ts";
@@ -61,8 +62,9 @@ const ROUTES = {
   rtt: () => import("../../apps/web/src/app/api/app/v1/rtt/route.ts"),
   rttSubject: () => import("../../apps/web/src/app/api/app/v1/rtt/subjects/[id]/route.ts"),
   rttLesson: () => import("../../apps/web/src/app/api/app/v1/rtt/lessons/[id]/route.ts"),
+  scormTicket: () => import("../../apps/web/src/app/api/app/v1/scorm/[id]/ticket/route.ts"),
 } as unknown as Record<string, () => Promise<Module>>;
-const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse, rtt: rttHomeResponse, rttSubject: rttSubjectResponse, rttLesson: rttLessonResponse };
+const CONTRACT: Record<string, ZodTypeAny> = { session: sessionResponse, bootstrap: bootstrapResponse, versions: versionResponse, media: downloadResponse, play: playResponse, sync: syncResponse, rtt: rttHomeResponse, rttSubject: rttSubjectResponse, rttLesson: rttLessonResponse, scormTicket: scormTicketResponse };
 
 export type Answer<T = Record<string, unknown>> = { status: number; error?: string; body: T; raw: string; headers: Headers };
 export type Tokens = Pick<SessionResponse, "accessToken" | "refreshToken">;
@@ -83,7 +85,7 @@ async function send<T>(
 ): Promise<Answer<T>> {
   resetRequest({ "x-real-ip": o.ip ?? freshIp() });
   request.cookies = { ...o.cookies };
-  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route === "rttSubject" ? `rtt/subjects/${o.id}` : route === "rttLesson" ? `rtt/lessons/${o.id}` : route;
+  const path = route === "versions" ? `versions/${o.id}` : route === "media" ? `media/${o.id}/download` : route === "file" ? `media/${o.id}/file` : route === "play" ? `media/${o.id}/play` : route === "rttSubject" ? `rtt/subjects/${o.id}` : route === "rttLesson" ? `rtt/lessons/${o.id}` : route === "scormTicket" ? `scorm/${o.id}/ticket` : route;
   const headers = new Headers(o.headers);
   if (o.token) headers.set("authorization", `Bearer ${o.token}`);
   if (o.cookies) headers.set("cookie", Object.entries(o.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
@@ -118,6 +120,7 @@ export const phone = {
   rtt: (token: string | null, o: Options = {}) => send("rtt", "GET", { token, ...o }),
   rttSubject: (token: string | null, id: string, o: Options = {}) => send("rttSubject", "GET", { token, id, ...o }),
   rttLesson: (token: string | null, id: string, o: Options = {}) => send("rttLesson", "GET", { token, id, ...o }),
+  scormTicket: (token: string | null, id: string, o: Options = {}) => send<ScormTicketResponse>("scormTicket", "POST", { token, id, ...o }),
 };
 
 // The routes of the ASCEND screens, by method and path after /api/app/v1. Documents answer with a file.
@@ -194,6 +197,7 @@ export const EVERY_ROUTE: [string, (token: string | null, o?: Options) => Promis
   ["GET quizzes/{slug}/result/{submissionId}", (t, o) => send("quizzes/none/result/none", "GET", { token: t, ...o })],
   ["GET rtt", (t, o) => phone.rtt(t, o)],
   ["GET rtt/subjects/{id}", (t, o) => phone.rttSubject(t, randomUUID(), o)],
+  ["POST scorm/{id}/ticket", (t, o) => phone.scormTicket(t, randomUUID(), o)],
   ["GET rtt/lessons/{id}", (t, o) => phone.rttLesson(t, randomUUID(), o)],
   ...SCREEN_PATHS.map(([method, name, path]): [string, (token: string | null) => Promise<Answer<unknown>>] => [`${method} ${name}`, (token) => screen(method, path, { token, json: method === "POST" ? {} : undefined })]),
 ];

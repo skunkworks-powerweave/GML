@@ -21,58 +21,18 @@
 // to exist.
 
 import { NextResponse } from "next/server";
-import { db } from "@gml/db";
 import { auth } from "@/auth";
-import { buildScormContentCsp } from "@/lib/csp";
-import { isSecureOrigin } from "@/lib/supabase/cookies";
-import { scormContentType } from "@/lib/scorm/files";
-import { servableFile } from "@/lib/scorm/store";
-import { openScormObject, singleRange } from "@/lib/scorm/storage";
+import { refuseServiceWorker, serveScormFile } from "@/lib/scorm/serve";
 
 export const dynamic = "force-dynamic";
 
-const notFound = () => NextResponse.json({ error: "not_found" }, { status: 404 });
-
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; path: string[] }> }) {
-  // A service worker registered from package content would outlive the
-  // package and intercept this path on every later launch, for every
-  // package. Browsers mark the fetch of a service-worker script with this
-  // header (Service Workers spec, "Service-Worker: script").
-  if (req.headers.get("service-worker")) {
-    return NextResponse.json({ error: "service_workers_not_allowed" }, { status: 403 });
-  }
+  const refused = refuseServiceWorker(req);
+  if (refused) return refused;
 
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 
   const { id, path } = await params;
-  const rel = path.join("/");
-  const contentType = scormContentType(rel);
-  if (!contentType) return notFound();
-
-  const file = await servableFile(db, { id: session.user.id, role: session.user.role }, id, rel);
-  if (!file) return notFound();
-
-  const upstream = await openScormObject(file.objectKey, singleRange(req.headers.get("range")));
-  if (!upstream) return NextResponse.json({ error: "object_unavailable" }, { status: 502 });
-
-  const headers = new Headers({
-    "Content-Type": contentType,
-    "Content-Security-Policy": buildScormContentCsp(isSecureOrigin(process.env.APP_URL, req.headers.get("x-forwarded-proto"))),
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy":
-      "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
-    "Cross-Origin-Resource-Policy": "same-origin",
-    // A package's files never change under its id (a new upload is a new
-    // package), and on a 2G link a relaunch should not refetch them. Private:
-    // the response is per-viewer, so no shared cache may keep it.
-    "Cache-Control": "private, max-age=86400",
-    "Accept-Ranges": "bytes",
-  });
-  for (const name of ["content-length", "content-range"]) {
-    const value = upstream.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  return new NextResponse(upstream.body, { status: upstream.status, headers });
+  return serveScormFile(req, { id: session.user.id, role: session.user.role }, id, path);
 }

@@ -9,8 +9,11 @@
 //   sync_mutations
 //                 changes a phone sent more than 60 days ago are forgotten (see
 //                 pruneSyncMutations below).
+//   scorm_launches
+//                 openings of a module from a phone, a day old, are removed (see
+//                 pruneScormLaunches below).
 //
-// The worker runs all four, once a day, from the job scheduleDailyWork() enqueues
+// The worker runs all five, once a day, from the job scheduleDailyWork() enqueues
 // (apps/worker/src/index.ts, the `deleteOldNotifications` arm of the job
 // switch; spec 107). The script is still directly runnable for ad-hoc IT use:
 //   pnpm --filter @gml/db retention
@@ -25,6 +28,7 @@ import { notifications } from "../schema/notifications";
 import { rateLimits } from "../schema/rateLimits";
 import { sectionGateGrants } from "../schema/gates";
 import { syncMutations } from "../schema/app-sync";
+import { scormLaunches } from "../schema/scorm";
 
 const RETAIN_DAYS = 90;
 
@@ -157,12 +161,27 @@ export async function pruneSyncMutations(
   return rowCount;
 }
 
+/**
+ * A module opened from the phone (lib/scorm/launch.ts): the ticket lives 60
+ * seconds and the window 4 hours, so a row a day old opens nothing. Only hashes
+ * are in it. Same connection rules as pruneRateLimits().
+ */
+export async function pruneScormLaunches(
+  database: Pick<NodePgDatabase<Record<string, unknown>>, "delete"> = getDb(),
+): Promise<number> {
+  const result = await database.delete(scormLaunches).where(sql`${scormLaunches.createdAt} < now() - interval '1 day'`);
+  const rowCount = result.rowCount ?? 0;
+  console.log(`[retention] deleted scorm_launches older than a day: ${rowCount} rows`);
+  return rowCount;
+}
+
 export async function main(): Promise<void> {
   try {
     await deleteOldNotifications();
     await pruneRateLimits();
     await pruneExpiredGateGrants();
     await pruneSyncMutations();
+    await pruneScormLaunches();
   } finally {
     // Both sweeps borrow the shared pool; without this the CLI lingers until
     // the pool's idle timeout instead of exiting.

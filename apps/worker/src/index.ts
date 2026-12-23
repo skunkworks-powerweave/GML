@@ -55,7 +55,7 @@ import {
   type QueueTx,
   type ReapedJob,
 } from "@gml/db/queue";
-import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneSyncMutations } from "@gml/db/scripts/retention";
+import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneScormLaunches, pruneSyncMutations } from "@gml/db/scripts/retention";
 import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
 import { makeOfflineCopy, queueOfflineCopies, removeUnnamedCopies, repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
@@ -172,6 +172,9 @@ async function handle(job: ClaimedJob, now: Date): Promise<Date | void> {
       // What phones sent more than 60 days ago: no phone may send it again.
       const s = await pruneSyncMutations(db);
       log.info("retention: old phone changes forgotten", { count: s });
+      // Modules opened from a phone, a day old: hashes of tickets and cookies that open nothing any more.
+      const l = await pruneScormLaunches(db);
+      log.info("retention: old lesson openings removed", { count: l });
       // Programme completion (spec 172, AP-J): what no write announces, such
       // as a required session's time passing. Last and in its own try, so a
       // failure here neither undoes nor retries the purges above: it is

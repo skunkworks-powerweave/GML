@@ -278,6 +278,7 @@ const EXPECTED: Row[] = [
       ["reviews/[id]/decision/route.ts", "POST", () => ({ url: `/api/app/v1/reviews/${ID}/decision`, params: { id: ID }, ...asJson({}) })],
       ["documents/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/documents/${ID}`, params: { id: ID } })],
       ["progress/route.ts", "GET", () => ({ url: "/api/app/v1/progress" })],
+      ["scorm/[id]/ticket/route.ts", "POST", () => ({ url: `/api/app/v1/scorm/${ID}/ticket`, params: { id: ID } })],
     ] as [string, Method, () => Call][]
   ).map(([file, method, call]): Row => ({ file: `api/app/v1/${file}`, method, who: [], call, signedOut: { status: 404 }, denied: { status: 404 } })),
 
@@ -401,6 +402,31 @@ const EXPECTED: Row[] = [
     who: "public",
     answers: { status: 307, location: /\/login\?error=link_invalid$/ },
     call: () => ({ url: "/auth/confirm" }),
+  },
+
+  // The window the phone app opens for a SCORM module (WP 7.5): no website session is asked for or accepted. The
+  // ticket or the window's own cookie is the credential (tests/behaviour/scorm-app.test.ts).
+  {
+    file: "api/scorm/open/route.ts",
+    method: "GET",
+    who: "public",
+    answers: { status: 410 }, // no ticket
+    call: () => ({ url: "/api/scorm/open" }),
+  },
+  ...stubs("api/scorm/open/route.ts", ["HEAD"], () => ({ url: "/api/scorm/open" })),
+  {
+    file: "api/scorm/app/[id]/content/[...path]/route.ts",
+    method: "GET",
+    who: "public",
+    answers: { status: 401, json: { error: "unauthenticated" } },
+    call: () => ({ url: `/api/scorm/app/${ID}/content/index.html`, params: { id: ID, path: ["index.html"] } }),
+  },
+  {
+    file: "api/scorm/app/[id]/attempts/route.ts",
+    method: "POST",
+    who: "public",
+    answers: { status: 401, json: { error: "unauthenticated" } },
+    call: () => ({ url: `/api/scorm/app/${ID}/attempts`, params: { id: ID }, ...asJson({}) }),
   },
 
   // ── /api/helpdesk, /api/notifications, /api/user-prefs: the caller's own, whatever the role ──
