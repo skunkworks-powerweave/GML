@@ -47,7 +47,7 @@ const PARTICIPANT = [
   {
     title: "Your reviewer asks for changes",
     reach: "**My learning**: the activity says **Changes requested**. You also get a notification.",
-    do: ["Open the activity and read **Words from your reviewer**.", "Press **Revise**. Your earlier answers are already there.", "Change them and submit again."],
+    do: ["Open the activity and read **Words from your reviewer**.", "Press **Revise**. Your earlier answers are already there. A photo or PDF is not: add it again if it belongs to this attempt too.", "Change them and submit again."],
     see: ["The state is **Waiting for review** again. When it is approved, it says **Done**."],
   },
   {
