@@ -301,14 +301,13 @@ Development build, with the JavaScript of `adc3b43d`:
 - signing out with unsent work kept locked, another person on the same phone (no trace of the first), the first one back;
 - a download cut and the app ended in its second piece: it went on from that piece;
 - withdrawn while words were waiting: refused with the reason, the words still there to copy;
+- an invented interactive module: its window inside the app, an answer, the window closed, the result on the server and in the subject; opened a second time; the button off in airplane mode;
 - the reminder, the phone's clock set back, the app installed over itself with unsent work, a closed app woken by Android.
 
 Release build of `adc3b43d` (signed with a throw-away key): starts without the
 development tools, says when no server answers, is not debuggable, allows no
 unencrypted traffic, and asks for no shared storage and no drawing over other
 apps. It has not talked to a server: a release build takes only `https`.
-
-*Open lesson* of an interactive module was not opened in it: see below.
 
 A virtual phone takes only the `x86_64` build, a real one the `arm64-v8a` build.
 
@@ -319,7 +318,8 @@ background sync, an interrupted or resumed download on a mobile network, low
 storage, speed on an old phone, video playback and captions, the camera and the
 file picker, TalkBack and touch target sizes, and iOS.
 
-Interactive modules were opened on no phone at all, real or virtual. Open:
-whether the window inside the app opens and a module runs in it, whether its
-results arrive when she closes the window or the app goes to the background,
-and whether iOS and Android keep the window's cookie while she is away.
+Interactive modules: a real package of the usual tools, whether results arrive
+when the app goes to the background in the middle, whether iOS and Android keep
+the window's cookie while she is away. The first time, Chrome shows its own terms
+before the module. Who takes more than 60 seconds there finds the page that asks
+to press *Open lesson* again.
