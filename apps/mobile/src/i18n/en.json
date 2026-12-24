@@ -91,6 +91,7 @@
   "upload.unnamed": "File",
   "upload.add": "Add a photo or PDF",
   "upload.limits": "JPEG, PNG or PDF, at most 9 MB each and 10 files. Where a photo was taken is removed before it is kept.",
+  "upload.again": "Files of an earlier attempt stay with that attempt. Add a file again if it belongs to this one too.",
   "upload.notSent": "{name} (not sent yet)",
   "upload.remove": "Remove file",
   "upload.removeConfirm": "Remove this file from your answer?",

@@ -123,6 +123,7 @@ export default function TaskScreen() {
       {editable ? (
         <>
           <P soft>{t("upload.limits")}</P>
+          {store.again(spot) ? <P soft>{t("upload.again")}</P> : null}
           <Button title={t("upload.add")} disabled={busy} onPress={() => void attach()} />
           {failed ? <P bad live>{t(`upload.${failed}`)}</P> : null}
           <Button kind="primary" title={t("tasks.send")} disabled={choose || shown.sending !== null || !(body.trim() || linkUrl.trim() || files.length)} onPress={send} />

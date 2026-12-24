@@ -735,6 +735,7 @@ test("her activity page lists her files while she works, in what she sent and af
     await c.query(`UPDATE workbook_progress SET resume = '{"part":"think"}'::jsonb, revision = revision + 1 WHERE enrolment_id = $1 AND activity_id = $2`, [her.enrolment, w.activity]);
     const working = await page();
     assert.ok(working.includes(link) && working.includes('type="file"'));
+    assert.ok(!working.includes("Files of an earlier attempt"), "nothing to say on her first attempt");
 
     // Beside the offer of a version with no upload box, why her answers cannot move yet.
     const without = await x.version(w.activity, { definition: definition() });
@@ -761,6 +762,8 @@ test("her activity page lists her files while she works, in what she sent and af
     const { openActivity } = await import("../../apps/web/src/lib/workbook/draft.ts");
     assert.ok((await openActivity(db as never, her.user, w.activity, { versionId: w.version, enrolmentId: her.enrolment })).ok);
     assert.deepEqual((await attempts(c, her, w)).map((a) => a.files), [[file], []]);
+    const second = await page();
+    assert.ok(second.includes("Files of an earlier attempt stay with that attempt") && !second.includes(link), "and she is told so");
   }));
 
 // ── in the browser ──────────────────────────────────────────────────────────

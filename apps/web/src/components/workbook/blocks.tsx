@@ -173,6 +173,8 @@ export type Uploads = {
   /** Both absent where she cannot change her files. */
   add?: (file: File) => void;
   remove?: (fileId: string) => void;
+  /** This is not her first attempt: the files of the earlier one are not here. */
+  again?: boolean;
   busy: boolean;
   /** Why the last change of a file did not happen: a message key. */
   error: string | null;
@@ -234,6 +236,7 @@ export function uploadBlock(kit: Kit, b: Of<"upload">, uploads?: Uploads) {
           {picker(t("addFile"), FILES)}
           {picker(t("takePhoto"), PHOTOS, "environment")}
           <p style={HINT}>{t("fileHelp")}</p>
+          {uploads.again ? <p style={HINT}>{t("filesAgain")}</p> : null}
           <p role="status" style={HINT}>
             {uploads.busy ? t("changingFiles") : ""}
           </p>

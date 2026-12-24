@@ -192,6 +192,7 @@
     "addFile": "Add a photo or PDF",
     "takePhoto": "Take a photo",
     "fileHelp": "PDF, JPEG or PNG, up to 9 MB each, at most 10. This is optional.",
+    "filesAgain": "Files of an earlier attempt stay with that attempt. Add a file again if it belongs to this one too.",
     "removeFile": "Remove",
     "removeFileNamed": "Remove {name}",
     "unnamedFile": "File",

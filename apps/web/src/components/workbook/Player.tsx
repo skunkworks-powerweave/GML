@@ -287,6 +287,7 @@ export function Player(props: PlayerProps) {
   const uploads: Uploads | undefined = props.uploads && {
     files: props.uploads,
     ...(answering ? { add: addFile, remove: removeFile } : {}),
+    again: saver.attempt > 1,
     busy: changingFiles,
     error: fileError,
   };

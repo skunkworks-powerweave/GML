@@ -600,6 +600,12 @@ export class Store {
     return [...all.values()];
   }
 
+  /** She works on a new attempt after one that was sent back: the files stay with the earlier one. */
+  again(p: Spot): boolean {
+    const last = "task" in p ? this.task(p)?.latest : this.activity(p)?.work;
+    return Boolean(last && (last.attempt > 1 || last.status === "changes_requested"));
+  }
+
   /** `fileId`: made on the phone, and the file's id from then on. */
   addFile(p: Spot, file: { fileId: string; name: string; type: string; size: number }): boolean {
     return this.act(() => {

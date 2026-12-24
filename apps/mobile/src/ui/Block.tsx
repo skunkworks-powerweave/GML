@@ -351,6 +351,7 @@ function Uploads({ kit, block: b }: { kit: Kit; block: Of<"upload"> }) {
       {answering ? (
         <>
           <P soft>{t("upload.limits")}</P>
+          {store.again(place) ? <P soft>{t("upload.again")}</P> : null}
           <Button title={t("upload.add")} disabled={busy} onPress={() => void add()} />
           {failed ? <P bad live>{t(`upload.${failed}`)}</P> : null}
         </>

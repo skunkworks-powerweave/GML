@@ -554,6 +554,12 @@ test("work sent back is submitted again only after an answer has changed", () =>
   assert.equal(changeFirst(store({ activities: [activity({ state: "ready" })] }).s, P), false);
 });
 
+test("on a new attempt she is told that the files of the earlier one stay there", () => {
+  const again = (attempt: number, status: "draft" | "changes_requested") => store({ activities: [activity({ work: work({ attempt, status }) })] }).s.again(P);
+  assert.deepEqual([again(1, "draft"), again(1, "changes_requested"), again(2, "draft")], [false, true, true]);
+  assert.equal(store({ activities: [activity()] }).s.again(P), false, "nothing begun");
+});
+
 test("where the activity cannot be shown, what she wrote there and GML has not received stays readable", () => {
   const { s } = store({ activities: [activity(), activity({ id: "a2" })] });
   const other = { enrolment: "e1", activity: "a2" };
