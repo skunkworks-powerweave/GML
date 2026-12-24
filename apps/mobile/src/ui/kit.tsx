@@ -1,8 +1,9 @@
 // The few pieces every screen is made of. Targets are at least 48 high; nothing
 // is said by colour alone.
 
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
 import { Alert, Keyboard, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { snapshot, subscribe } from "../native/app";
 
 export const colors = { ink: "#1b1f24", soft: "#44505c", line: "#8a94a0", card: "#f3f5f7", accent: "#0a4f96", onAccent: "#ffffff", warnInk: "#6b3a00", warn: "#fff1d6", bad: "#8f1515" };
 
@@ -88,18 +89,20 @@ export function Tick({ title, on, onPress, disabled, one }: { title: string; on:
 /** `spoken`: what a screen reader calls it, where the label alone does not say which one it is. */
 export function Field(props: TextInputProps & { label: string; hint?: string; spoken?: string }) {
   const { label, hint, spoken, value, onChangeText, ...input } = props;
-  // The screen is drawn again a moment after a letter is kept. In that moment `value` is still the old one, and the box
-  // would be set back to it: letters typed just then were lost. New props mean the screen has been drawn: `value` counts.
-  const [typed, setTyped] = useState<{ text: string; props: object } | null>(null);
+  // The screens hear of a kept letter a moment later (native/app.ts, emit). A screen drawn before that, as a table does
+  // itself, still has the old `value`; set back to it, the box lost letters. From then on `value` counts, also when the
+  // phone could not keep the letter.
+  const told = useSyncExternalStore(subscribe, snapshot);
+  const [typed, setTyped] = useState<{ text: string; told: number } | null>(null);
   const change = (text: string) => {
-    setTyped({ text, props });
+    setTyped({ text, told: snapshot() });
     onChangeText?.(text);
   };
   return (
     <View style={s.field}>
       <Text style={s.label}>{label}</Text>
       {hint ? <Text style={[s.p, s.soft]}>{hint}</Text> : null}
-      <TextInput {...input} value={typed?.props === props ? typed.text : value} onChangeText={change} accessibilityLabel={spoken ?? label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
+      <TextInput {...input} value={typed?.told === told ? typed.text : value} onChangeText={change} accessibilityLabel={spoken ?? label} accessibilityHint={hint} style={[s.input, input.multiline && s.multiline]} />
     </View>
   );
 }
