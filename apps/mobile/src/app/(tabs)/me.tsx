@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { when } from "../../core/words";
 import { LOCALE_NAMES, LOCALES } from "../../i18n";
 import { emit, setLocale, signOut } from "../../native/app";
+import { StaffWork } from "../../ui/ascend";
 import { Banner, Button, confirm, H, P, Screen, Tick } from "../../ui/kit";
 import { NotifySwitch } from "../../ui/NotifySwitch";
 import { Banners, Unsent } from "../../ui/parts";
@@ -65,8 +66,7 @@ export default function Me() {
           ))}
         </>
       ) : null}
-      {kept?.reviewer ? <Button title={t("me.reviews")} onPress={() => router.push("/reviews")} /> : null}
-      {["programme_admin", "super_admin"].includes(user.role) ? <Button title={t("me.progress")} onPress={() => router.push("/progress")} /> : null}
+      <StaffWork t={t} open={open} />
 
       <H small>{t("me.language")}</H>
       {LOCALES.map((l) => (

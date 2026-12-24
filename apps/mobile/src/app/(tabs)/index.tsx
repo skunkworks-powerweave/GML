@@ -8,6 +8,7 @@ import { programmeShown, type Programme } from "../../core/rtt";
 import { onPhone, statusOf, when } from "../../core/words";
 import type { Key } from "../../i18n";
 import { emit } from "../../native/app";
+import { StaffWork } from "../../ui/ascend";
 import { Intro } from "../../ui/Intro";
 import { Card, H, P, Screen, Tick } from "../../ui/kit";
 import { Banners, Unsent } from "../../ui/parts";
@@ -54,7 +55,10 @@ export default function Learning() {
       ) : programme === "rtt" ? (
         <RttHome app={app} open={open} />
       ) : !records.size ? (
-        <P>{t(store.lastContact() ? "learning.empty" : "learning.first")}</P>
+        <>
+          <P>{t(store.lastContact() ? "learning.empty" : "learning.first")}</P>
+          <StaffWork t={t} open={open} />
+        </>
       ) : (
         enrolments.map((e) =>
           e.workbook ? (
