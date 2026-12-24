@@ -290,12 +290,23 @@ modules; downloaded videos are not concerned.
 
 ## Checked in a virtual phone
 
-Android 13 on this computer, development build of `02a3ea52`, invented people, 23
-December 2026: the app builds, installs and starts; sign-in; the database file
-cannot be read without its key; an answer written in airplane mode is still there
-after the app is ended by force, and reaches the server once when the internet is
-back; every tab and the screens under *Me*; an RTT subject and lesson; Hindi,
-Bhoti and text at 200 %.
+Android 13 on this computer, invented people, 23 and 24 December 2026.
+
+Development build, with the JavaScript of `adc3b43d`:
+
+- sign-in; the database file cannot be read without its key; Hindi, Bhoti and text at 200 %; every tab and the screens under *Me*;
+- an answer, an activity with a table and a photo, and a task with a photo, all written and sent in airplane mode with the app ended in between: each reached the server once, the photos without a place;
+- changes asked for by a trainer on the phone, a second attempt, an RTT quiz, a PDF and a video without internet;
+- the same answer changed on two devices: both texts shown, "keep both" joined them;
+- signing out with unsent work kept locked, another person on the same phone (no trace of the first), the first one back;
+- a download cut and the app ended in its second piece: it went on from that piece;
+- withdrawn while words were waiting: refused with the reason, the words still there to copy;
+- the reminder, the phone's clock set back, the app installed over itself with unsent work, a closed app woken by Android.
+
+Release build of `adc3b43d` (signed with a throw-away key): starts without the
+development tools, says when no server answers, is not debuggable, allows no
+unencrypted traffic, and asks for no shared storage and no drawing over other
+apps. It has not talked to a server: a release build takes only `https`.
 
 *Open lesson* of an interactive module was not opened in it: see below.
 
