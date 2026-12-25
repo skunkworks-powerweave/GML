@@ -1,9 +1,10 @@
-// Browser journeys of ASCEND cycle 1 on their own local stack (see 16-cycle1.spec.ts for the settings).
+// Browser journeys of ASCEND cycle 1 on their own local stack (see 16-cycle1.spec.ts for the settings), and the older
+// RTT journeys 01, 02 and 08 on a throwaway copy of it. E2E_PHONE=1 runs the chosen files on a 412px screen instead.
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /16-cycle1\.spec\.ts$/,
+  testMatch: /(0[128]-[^/]*|1[678]-cycle1[^/]*)\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -21,4 +22,5 @@ export default defineConfig({
     actionTimeout: 20_000,
     navigationTimeout: 60_000,
   },
+  projects: [process.env.E2E_PHONE ? { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" } } : { name: "desktop" }],
 });
