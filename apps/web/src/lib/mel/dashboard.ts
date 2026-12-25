@@ -20,7 +20,12 @@
 //     analysed. A participant who did not answer is MISSING, never zero: an
 //     average is over those who answered, shown with how many that is;
 //   - an average is shown only from MIN_CELL submitted responses, so that no one
-//     person's answers can be read out of it; below that the page says so.
+//     person's answers can be read out of it; below that the page says so. It is
+//     also hidden when one of its parts has 1 to MIN_CELL - 1 people, or two
+//     figures could be subtracted to find them. The parts are the cohorts, and in
+//     each cohort those who answered both, only the baseline or only the endline.
+//     Averages are for all cohorts or one whole cohort; any other filter gives
+//     counts only (Cycle 1, plan 13.4).
 //     The CSV export is the per-response file for those authorised, with the
 //     participant's name beside her reference number (never phone, email or signature);
 //   - a baseline-to-endline comparison pairs the SAME enrolment's two submitted
@@ -229,30 +234,33 @@ export function countRows(rows: readonly TrackingRow[]): Counts {
 }
 
 /** One submitted answer, with whose response it belongs to. */
-export type AnswerRow = { enrolmentId: string; kind: SurveyKind; version: string; question: string; value: number };
+export type AnswerRow = { enrolmentId: string; cohortId: string; kind: SurveyKind; version: string; question: string; value: number };
 
 /** The submitted answers of the filtered enrolments, without those of a participant who has no received or verified consent. */
 export async function submittedAnswers(db: Db, f: MelFilter): Promise<AnswerRow[]> {
   const rows = (await db.execute(sql`
     WITH base AS (${base(f)})
-    SELECT r.enrolment_id, r.kind, i.version, a.question_id, a.value
+    SELECT r.enrolment_id, base.cohort_id, r.kind, i.version, a.question_id, a.value
     FROM base
     JOIN ascend_survey_responses r ON r.enrolment_id = base.enrolment_id AND r.status = 'submitted'
     JOIN mel_instruments i ON i.id = r.instrument_id
     JOIN ascend_survey_answers a ON a.response_id = r.id
     WHERE base.consent IN ('received', 'verified')
     ORDER BY r.enrolment_id, r.kind, a.question_id`)).rows as Raw[];
-  return rows.map((r) => ({ enrolmentId: r.enrolment_id as string, kind: r.kind as SurveyKind, version: r.version as string, question: r.question_id as string, value: Number(r.value) }));
+  return rows.map((r) => ({ enrolmentId: r.enrolment_id as string, cohortId: r.cohort_id as string, kind: r.kind as SurveyKind, version: r.version as string, question: r.question_id as string, value: Number(r.value) }));
 }
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 export type Means = { overall: number | null; sections: Record<string, number | null>; questions: Record<string, number | null> };
+/** Why an average is not given: another filter than the cohort, too few people, or a small part among them. */
+export type Withheld = "filter" | "few" | "part";
 export type KindSummary = {
   /** Submitted responses on the current version. */
   respondents: number;
-  /** False below MIN_CELL: the means are null then. */
+  /** False when withheld: the means are null then. */
   shown: boolean;
+  withheld: Withheld | null;
   means: Means;
   /** Submitted responses on any other instrument version (not averaged with these). */
   otherVersion: number;
@@ -261,6 +269,7 @@ export type Matched = {
   /** Enrolments with a submitted baseline AND a submitted endline, on the same version. */
   pairs: number;
   shown: boolean;
+  withheld: Withheld | null;
   baseline: Means;
   endline: Means;
 };
@@ -279,13 +288,29 @@ function meansOf(values: ReadonlyMap<string, number>[]): Means {
 }
 const empty = (): Means => ({ overall: null, sections: Object.fromEntries(SECTIONS.map((s) => [s.id, null])), questions: Object.fromEntries(QUESTION_IDS.map((q) => [q, null])) });
 
-/** Pure: the averages and the matched comparison of `answers`. A response with fewer than 15 answers cannot be submitted, so none is partial. */
-export function analyse(answers: readonly AnswerRow[]): Analysis {
+/** True when the filter keeps whole cohorts, the only views that get averages. */
+export const wholeCohorts = (f: MelFilter) => !(f.districtId || f.zoneId || f.consent || f.baseline || f.endline);
+
+/** Why the average of these people is not given, or null. `parts`: for each person, the part she belongs to. */
+function withheld(parts: readonly string[], filtered: boolean): Withheld | null {
+  if (filtered) return "filter";
+  if (parts.length < MIN_CELL) return "few";
+  const sizes = new Map<string, number>();
+  for (const p of parts) sizes.set(p, (sizes.get(p) ?? 0) + 1);
+  return [...sizes.values()].some((n) => n < MIN_CELL) ? "part" : null;
+}
+
+/**
+ * Pure: the averages and the matched comparison of `answers`, as `filter` chose
+ * them. A response with fewer than 15 answers cannot be submitted, so none is partial.
+ */
+export function analyse(answers: readonly AnswerRow[], filter?: MelFilter): Analysis {
+  const filtered = filter ? !wholeCohorts(filter) : false;
   // response key -> question -> value
-  const responses = new Map<string, { enrolmentId: string; kind: SurveyKind; version: string; values: Map<string, number> }>();
+  const responses = new Map<string, { enrolmentId: string; cohortId: string; kind: SurveyKind; version: string; values: Map<string, number> }>();
   for (const a of answers) {
     const key = `${a.enrolmentId}:${a.kind}`;
-    const r = responses.get(key) ?? { enrolmentId: a.enrolmentId, kind: a.kind, version: a.version, values: new Map() };
+    const r = responses.get(key) ?? { enrolmentId: a.enrolmentId, cohortId: a.cohortId, kind: a.kind, version: a.version, values: new Map() };
     r.values.set(a.question, a.value);
     responses.set(key, r);
   }
@@ -293,8 +318,12 @@ export function analyse(answers: readonly AnswerRow[]): Analysis {
     SURVEY_KINDS.map((kind) => {
       const mine = [...responses.values()].filter((r) => r.kind === kind);
       const current = mine.filter((r) => r.version === QUESTIONNAIRE_VERSION);
-      const shown = current.length >= MIN_CELL;
-      const k: KindSummary = { respondents: current.length, shown, means: shown ? meansOf(current.map((r) => r.values)) : empty(), otherVersion: mine.length - current.length };
+      const other = kind === "baseline" ? "endline" : "baseline";
+      const why = withheld(
+        current.map((r) => `${r.cohortId}:${responses.get(`${r.enrolmentId}:${other}`)?.version === QUESTIONNAIRE_VERSION}`),
+        filtered,
+      );
+      const k: KindSummary = { respondents: current.length, shown: !why, withheld: why, means: why ? empty() : meansOf(current.map((r) => r.values)), otherVersion: mine.length - current.length };
       return [kind, k];
     }),
   ) as Record<SurveyKind, KindSummary>;
@@ -303,10 +332,10 @@ export function analyse(answers: readonly AnswerRow[]): Analysis {
     .filter((r) => r.kind === "baseline")
     .flatMap((b) => {
       const e = responses.get(`${b.enrolmentId}:endline`);
-      return e && e.version === b.version && b.version === QUESTIONNAIRE_VERSION ? [{ b: b.values, e: e.values }] : [];
+      return e && e.version === b.version && b.version === QUESTIONNAIRE_VERSION ? [{ cohortId: b.cohortId, b: b.values, e: e.values }] : [];
     });
-  const shown = pairs.length >= MIN_CELL;
-  const matched: Matched = { pairs: pairs.length, shown, baseline: shown ? meansOf(pairs.map((p) => p.b)) : empty(), endline: shown ? meansOf(pairs.map((p) => p.e)) : empty() };
+  const why = withheld(pairs.map((p) => p.cohortId), filtered);
+  const matched: Matched = { pairs: pairs.length, shown: !why, withheld: why, baseline: why ? empty() : meansOf(pairs.map((p) => p.b)), endline: why ? empty() : meansOf(pairs.map((p) => p.e)) };
   return { summary, matched, version: QUESTIONNAIRE_VERSION };
 }
 

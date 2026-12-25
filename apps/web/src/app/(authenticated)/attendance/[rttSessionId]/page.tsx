@@ -27,7 +27,7 @@ import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } fro
 import { placeLabel } from "@/lib/rtt/scope";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 import type { VisibleParticipant } from "@/lib/programmes/visibility";
-import { cohortRoster, cohortSession, maxMinutes, takesMinutes } from "@/lib/training/attendance";
+import { cohortRoster, cohortSession, maxMinutes, REASON_LIMIT, takesMinutes } from "@/lib/training/attendance";
 import { SheetForm, SheetInput } from "./sheet-form";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +62,7 @@ export default async function AttendanceSessionPage({
   const except = actor.user.id;
   const sp = await searchParams;
   const t = await getTranslations("rtt");
+  const tt = await getTranslations("training");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
 
   // An RTT session, whose subject's place decides the roster, or a cohort's,
@@ -171,6 +172,18 @@ export default async function AttendanceSessionPage({
                     />
                   </label>
                 ) : null}
+                {cohort?.ascend && r.status ? (
+                  <label style={{ display: "grid", gap: 4, fontSize: 12, color: "var(--ink-2)", maxWidth: 420 }}>
+                    {tt("correction.label")}
+                    <SheetInput
+                      type="text"
+                      name={`reason:${r.key}`}
+                      maxLength={REASON_LIMIT}
+                      autoComplete="off"
+                      style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--line-2)", borderRadius: 8, background: "var(--card-hi)", fontSize: 13 }}
+                    />
+                  </label>
+                ) : null}
                 {stamp(r)}
               </fieldset>
             ) : (
@@ -226,6 +239,12 @@ export default async function AttendanceSessionPage({
             style={{ margin: 0, padding: "8px 12px", background: "var(--lichen-soft)", color: "var(--lichen)", borderRadius: "var(--r-2)", fontSize: 12 }}
           >
             {t("marking.saved", { count: saved })}
+          </p>
+        ) : null}
+
+        {canEdit && cohort?.ascend ? (
+          <p role="note" style={{ margin: 0, fontSize: 12, color: "var(--ink-2)" }}>
+            {tt("correction.note")}
           </p>
         ) : null}
 

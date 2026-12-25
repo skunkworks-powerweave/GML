@@ -1,5 +1,6 @@
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { attendanceStatusEnum, rttAttendance } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, attendanceStatusEnum, rttAttendance, rttSessions } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
 
 // RTT-content attendance (training cohort attendance per RTT session × teacher).
@@ -15,6 +16,10 @@ import type { AdminEntity } from "../types";
 // that can. Every grid or CSV write commits with its audit row
 // (auditInTransaction). The status choices are the enum's own, "late" included
 // (migration 0043), so a stored value is never missing from the form.
+//
+// Except at an ASCEND session (Cycle 1, plan 13.2): there a mark is changed only
+// on its sheet, which keeps the reason, so this table neither changes nor
+// deletes one, nor moves another mark onto such a session.
 export const rttAttendanceEntity: AdminEntity = {
   slug: "rtt-attendance",
   table: rttAttendance,
@@ -37,4 +42,13 @@ export const rttAttendanceEntity: AdminEntity = {
   // /attendance does.
   writeStamp: ({ userId }) => ({ markedByUserId: userId, markedAt: new Date() }),
   describeRow: (r) => `rtt-attendance:${r.rttSessionId}/${r.teacherId}`,
+  guardMutation: async (_op, before, next, db) => {
+    const sessions = [before, next].flatMap((r) => (typeof r?.rttSessionId === "string" ? [r.rttSessionId] : []));
+    const [ascend] = await db
+      .select({ id: rttSessions.id })
+      .from(rttSessions)
+      .where(and(inArray(rttSessions.id, sessions), eq(rttSessions.programmeId, ASCEND_PROGRAMME_ID)))
+      .limit(1);
+    return ascend ? { key: "guard.ascendAttendanceOnSheet" } : null;
+  },
 };

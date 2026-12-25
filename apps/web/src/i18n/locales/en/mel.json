@@ -269,11 +269,13 @@
       "pairs": "{count} participants submitted both, on the same version. Only they are compared.",
       "pairsNone": "No participant has submitted both yet.",
       "change": "Change",
-      "none": "No submitted questionnaire yet."
+      "none": "No submitted questionnaire yet.",
+      "filtered": "Averages are shown only for all cohorts together or for one whole cohort. Clear the other filters to see them.",
+      "smallPart": "Averages are not shown: a group inside these figures has fewer than {min} people (a cohort, or those who answered only one of the two questionnaires). One figure taken from another would show their answers."
     },
     "export": {
       "heading": "Download",
-      "responses": "Submitted answers (CSV)",
+      "responses": "Submitted answers (CSV): names, restricted",
       "tracking": "Participant progress (CSV)",
       "note": "Each file covers the filters above. It carries a reference number and the participant's name, never a phone number, email, signature or document. Each download is recorded in the audit log."
     }

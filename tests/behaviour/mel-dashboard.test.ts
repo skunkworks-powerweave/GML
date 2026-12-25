@@ -56,19 +56,24 @@ test("analyse: averages over those who answered, missing is never zero, nothing 
   const answers = [
     ...five.flatMap((e) => rowsOf(e, "baseline", 3)),
     ...five.flatMap((e) => rowsOf(e, "endline", 4).map((r) => (r.question === "Q1" ? { ...r, value: 5 } : r))),
-    ...rowsOf("f", "endline", 1), // an endline with no baseline: missing, not a zero baseline
+    // Five endlines with no baseline (missing, not a zero baseline): five, so that no part of the endlines is small.
+    ...["f", "f2", "f3", "f4", "f5"].flatMap((e) => rowsOf(e, "endline", 1)),
   ];
   const a = analyse(answers);
   assert.equal(a.summary.baseline.respondents, 5);
   assert.equal(a.summary.baseline.means.overall, 3);
-  assert.equal(a.summary.endline.respondents, 6);
+  assert.equal(a.summary.endline.respondents, 10);
   assert.equal(a.matched.pairs, 5, "f has no baseline: not paired");
   assert.equal(a.matched.baseline.overall, 3, "her missing baseline did not pull the baseline down to zero");
   assert.equal(a.matched.endline.questions.Q1, 5);
   assert.equal(a.matched.endline.questions.Q2, 4);
   assert.ok(Math.abs(a.matched.endline.overall! - (14 * 4 + 5) / 15) < 1e-9, "the matched endline is over the paired participants only, not f's 1s");
-  assert.ok(Math.abs(a.summary.endline.means.overall! - (5 * ((14 * 4 + 5) / 15) + 1) / 6) < 1e-9, "the endline average is over all six who answered");
+  assert.ok(Math.abs(a.summary.endline.means.overall! - (5 * ((14 * 4 + 5) / 15) + 5) / 10) < 1e-9, "the endline average is over all ten who answered");
   assert.equal(a.matched.baseline.sections.A, 3);
+
+  // With f alone on the endline only, the endline average would be one subtraction from her answers (plan 13.4).
+  const alone = analyse(answers.filter((r) => !/^f[2-5]$/.test(r.enrolmentId)));
+  assert.deepEqual([alone.summary.baseline.withheld, alone.summary.endline.withheld, alone.matched.withheld], [null, "part", null]);
 
   // A response on another version is counted apart and never averaged, nor paired.
   const mixed = analyse([...answers, ...rowsOf("g", "baseline", 1, "ascend-confidence-v0"), ...rowsOf("g", "endline", 1, "ascend-confidence-v0")]);
@@ -165,7 +170,8 @@ test("the dashboard reads: states, counts, filters, and who is left out of the a
       // The averages, narrowed to our cohort: baselines 3, 3, 3, 3 and four's 5.
       const ours = d.analyse((await d.submittedAnswers(appDb(), { ...mineOnly, cohortId: x.cohort })));
       assert.equal(ours.summary.baseline.respondents, 5);
-      assert.ok(Math.abs(ours.summary.baseline.means.overall! - 17 / 5) < 1e-9, "3 + 3 + 3 + 3 + 5 over five");
+      // Four is the only one who answered the baseline and not the endline: no average of these five (plan 13.4).
+      assert.deepEqual([ours.summary.baseline.withheld, ours.summary.baseline.means.overall], ["part", null]);
       assert.equal(ours.summary.endline.respondents, 4);
       assert.equal(ours.summary.endline.shown, false, "four is under the minimum");
       assert.equal(ours.summary.endline.means.overall, null);
@@ -221,9 +227,10 @@ test("the page: administrators only; counts, list, availability and averages as 
         assert.ok(tr.every((tg) => attr(tg, "data-consent") === "received" && attr(tg, "data-baseline") === "submitted"));
         assert.deepEqual(tr.map((tg) => attr(tg, "data-endline")).sort(), ["not_started", "submitted", "submitted", "submitted", "submitted", "submitted"]);
         assert.ok(out.includes(`/admin/programmes/participants/${people[0]!.participant}`));
-        // Averages: six baselines (3 x 5 and a 5) show; five endlines show (the minimum); five pairs.
-        assert.ok(/data-kind-results="baseline" data-shown="true"/.test(out) && /data-kind-results="endline" data-shown="true"/.test(out));
-        assert.ok(out.includes("3.33"), "the baseline average, (5 x 3 + 5) / 6, to two places");
+        // Averages: one of the six answered only the baseline, so their average is hidden (plan 13.4); five endlines
+        // and five pairs have no small part.
+        assert.ok(/data-kind-results="baseline" data-shown="false"/.test(out) && /data-kind-results="endline" data-shown="true"/.test(out));
+        assert.ok(!out.includes("3.33"), "not the baseline average of all six, (5 x 3 + 5) / 6");
         assert.ok(/data-matched[^>]*data-shown="true"/.test(out));
         // Availability: one form per cohort and kind, both closed, posting to the action.
         const forms = openingTags(out, "form").filter((tg) => attr(tg, "data-window")?.startsWith(x.cohort));

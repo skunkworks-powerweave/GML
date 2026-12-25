@@ -7,7 +7,9 @@
 // Everything is lib/mel/dashboard.ts's, so the page, the CSV and the tests count
 // the same way. There is no score, pass mark or ranking: averages are the
 // participants' own 1 to 5 answers, shown with how many answered, and "missing"
-// is never zero. Averages appear only from MIN_CELL submitted responses.
+// is never zero. Averages appear only from MIN_CELL submitted responses, for
+// all cohorts or one whole cohort, and never where a subtraction would show a
+// group under MIN_CELL.
 // Filters and the availability form are plain GET and POST forms: they work
 // with no JavaScript on a slow link.
 
@@ -20,7 +22,7 @@ import { ASCEND_PROGRAMME_ID, cohorts } from "@gml/db/schema";
 import { SECTIONS, SURVEY_KINDS } from "@gml/shared/mel/questionnaire";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
-import { CONSENT_STATES, LIST_LIMIT, MIN_CELL, SURVEY_STATES, analyse, countRows, filterQuery, melFilter, submittedAnswers, trackingRows, type Means } from "@/lib/mel/dashboard";
+import { CONSENT_STATES, LIST_LIMIT, MIN_CELL, SURVEY_STATES, analyse, countRows, filterQuery, melFilter, submittedAnswers, trackingRows, wholeCohorts, type Means, type Withheld } from "@/lib/mel/dashboard";
 import { listWindows } from "@/lib/mel/windows";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { placeOptions } from "@/lib/rtt/scope";
@@ -55,7 +57,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
     listWindows(db),
   ]);
   const counts = countRows(rows);
-  const result = analyse(answers);
+  const result = analyse(answers, filter);
   const query = filterQuery(filter).toString();
   const exportHref = (set: "responses" | "tracking") => `/api/admin/programmes/mel/export?set=${set}${query ? `&${query}` : ""}`;
   const when = (d: Date | null) => (d ? d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE }) : "—");
@@ -66,6 +68,9 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
   const card = { padding: 14, display: "grid", gap: 10 } as const;
   const h2 = { fontWeight: 600, fontSize: 15 } as const;
   const note = { margin: 0, fontSize: 12, color: "var(--ink-3)" } as const;
+  // The filter's own reason is said once, above the results.
+  const hidden = (why: Withheld | null) =>
+    why === "few" || why === "part" ? <p style={{ margin: 0, fontSize: 13 }}>{t(why === "few" ? "dashboard.results.notShown" : "dashboard.results.smallPart", { min: MIN_CELL })}</p> : null;
 
   const sectionRows = (m: Means) => SECTIONS.map((s) => ({ id: s.id, title: s.title, mean: m.sections[s.id] ?? null }));
 
@@ -289,6 +294,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           <h2 style={h2}>{t("dashboard.results.heading")}</h2>
           <p style={note}>{t("dashboard.results.note", { min: MIN_CELL })}</p>
           <p style={note}>{t("dashboard.results.population")}</p>
+          {wholeCohorts(filter) ? null : <p role="status" style={{ margin: 0, fontSize: 13 }}>{t("dashboard.results.filtered")}</p>}
           {SURVEY_KINDS.every((k) => result.summary[k].respondents === 0 && result.summary[k].otherVersion === 0) ? (
             <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.results.none")}</p>
           ) : (
@@ -326,7 +332,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
                       </table>
                     </div>
                   ) : (
-                    <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.results.notShown", { min: MIN_CELL })}</p>
+                    hidden(s.withheld)
                   )}
                 </div>
               );
@@ -340,7 +346,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
             ) : (
               <p style={note}>{t("dashboard.results.pairs", { count: result.matched.pairs })}</p>
             )}
-            {result.matched.pairs > 0 && !result.matched.shown ? <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.results.notShown", { min: MIN_CELL })}</p> : null}
+            {result.matched.pairs > 0 ? hidden(result.matched.withheld) : null}
             {result.matched.shown ? (
               <div style={{ overflowX: "auto" }}>
                 <table className="t">
