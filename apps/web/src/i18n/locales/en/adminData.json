@@ -1200,7 +1200,8 @@
     "resourceFileKey": "A reading's PDF cannot be used here: upload the file again as a resource.",
     "quizPracticeRtt": "a practice quiz cannot belong to an RTT subject",
     "quizProgrammeFixed": "the programme cannot change once the quiz has been approved or has results",
-    "quizProgrammeTracking": "choose a tracked programme; RTT quizzes belong to an RTT subject"
+    "quizProgrammeTracking": "choose a tracked programme; RTT quizzes belong to an RTT subject",
+    "staffReviewsCohort": "Choose a cohort: for ASCEND, \"Reviews submissions\" is given for one cohort at a time."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."

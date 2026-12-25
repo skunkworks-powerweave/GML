@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { certifications, cohorts, programmes, programmeStaff, STAFF_ENGAGEMENTS, STAFF_ROLES_IN_PROGRAMME } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, certifications, cohorts, programmes, programmeStaff, STAFF_ENGAGEMENTS, STAFF_ROLES_IN_PROGRAMME } from "@gml/db/schema";
 import { toIstDate } from "../dates";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
@@ -22,7 +22,8 @@ import { touches } from "../rules";
 // A trainer or an indigenous trainer may also REVIEW SUBMISSIONS (reviewsSubmissions):
 // she reviews the assignment attempts of the role's programme, or of its cohort
 // when one is set. No other role may (programme_staff_reviews_check, said in
-// words here).
+// words here). For ASCEND the tick needs a named cohort (cycle 1): a role
+// without one opens no work (lib/programmes/review.ts).
 //
 // A role is REVOKED, never deleted (spec 172 PLAN L-3): a deleted row counts as
 // never held, so the login would stay open as an empty member. REVOKING is not a
@@ -48,6 +49,10 @@ async function staffRules(
 
   if (row.reviewsSubmissions === true && touches(["staffRole", "reviewsSubmissions"], row, before) && !REVIEWER_ROLES.includes(String(staffRole))) {
     problems.reviewsSubmissions = { key: "validation.staffReviewsRole" };
+  }
+
+  if (row.reviewsSubmissions === true && !cohortId && String(programmeId).toLowerCase() === ASCEND_PROGRAMME_ID && touches(["programmeId", "cohortId", "reviewsSubmissions"], row, before)) {
+    problems.cohortId = { key: "validation.staffReviewsCohort" };
   }
 
   if (typeof programmeId === "string" && typeof cohortId === "string" && touches(["programmeId", "cohortId"], row, before)) {

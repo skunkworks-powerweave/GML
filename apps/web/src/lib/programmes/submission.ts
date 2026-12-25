@@ -6,11 +6,14 @@
 // the participant's name is its only personal field -- no school, phone or
 // e-mail. Who may read it is the caller's check.
 //
+// A block private in the version answered OR in the one her cohort has today is
+// private: its answer is left out here, so it reaches no page, payload or app.
+//
 // db is a parameter so the behaviour suite runs this directly.
 
 import { and, asc, eq, sql } from "drizzle-orm";
-import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers } from "@gml/db/schema";
-import { isQuestion, type Activity, type Answers } from "@gml/shared/workbook";
+import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers, workbookReleases } from "@gml/db/schema";
+import { fieldsOf, isQuestion, visibleBlocks, type Activity, type Answers, type Block } from "@gml/shared/workbook";
 import { currentConsent } from "../mel/survey";
 import type { Db } from "../visibility";
 import { definitionsOf } from "../workbook/access";
@@ -23,10 +26,35 @@ export const questionsOnly = (a: Activity): Activity => ({
   parts: a.parts.map((p) => ({ ...p, blocks: p.blocks.filter(isQuestion) })),
 });
 
+const blocksOf = (a: Activity) => a.parts.flatMap((p) => p.blocks);
+/** A block that takes something from her that a reviewer may read: a question, or the upload box. */
+const takes = (b: Block) => isQuestion(b) || b.type === "upload";
+
+/**
+ * What anybody but its author may read of work answered on `answered` while her cohort has `released`: the questions
+ * and the answers to those she was shown, nothing else of the content. A note box in either version makes its block
+ * private. `readable` false (all of it is private): there is nothing to review, only to acknowledge.
+ */
+export function forReader(answered: Activity, released: Activity, answers: Answers) {
+  const secret = new Set([...blocksOf(answered), ...blocksOf(released)].filter((b) => b.type === "note").map((b) => b.id));
+  const open = (b: Block) => takes(b) && !secret.has(b.id);
+  const shown = new Set(blocksOf(released).some(open) ? visibleBlocks(answered, answers).filter(open).map((b) => b.id) : []);
+  const only = (keep: (b: Block) => boolean): Activity => ({ ...answered, parts: answered.parts.map((p) => ({ ...p, blocks: p.blocks.filter(keep) })) });
+  const keys = new Set(fieldsOf(only((b) => shown.has(b.id) && isQuestion(b))).map((f) => f.key));
+  return {
+    // A question she was not shown stays, for the page to leave out by the same rule -- unless what decided it is
+    // private and is not sent: then it is settled here, and the condition goes with it.
+    version: only((b) => shown.size > 0 && isQuestion(b) && open(b) && (shown.has(b.id) || !secret.has(b.showIf?.block ?? ""))),
+    answers: Object.fromEntries(Object.entries(answers).filter(([k]) => keys.has(k))) as Answers,
+    privateParts: secret.size > 0,
+    readable: shown.size > 0,
+  };
+}
+
 /**
  * The attempt `id` with its files and its earlier attempts, oldest first; null when there is none, and for a workbook
- * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`,
- * or `withheld` when her consent no longer stands: what she sent is kept, and shown to nobody but her.
+ * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`
+ * (`forReader`), or `withheld` when her consent no longer stands: what she sent is kept, and shown to nobody but her.
  */
 export async function submissionForReview(db: Db, id: string) {
   const [s] = await db
@@ -68,8 +96,16 @@ export async function submissionForReview(db: Db, id: string) {
       .orderBy(asc(assignmentSubmissions.attempt)),
   ]);
   const { versionId, answers, participantId, ...attempt } = s;
-  const withheld = Boolean(versionId) && !(participantId && (await currentConsent(db, participantId, false)));
-  if (withheld) return { ...attempt, withheld, version: null, answers: null, evidence: [], earlier };
-  const version = versionId ? questionsOnly((await definitionsOf(db, [versionId])).get(versionId)!) : null;
-  return { ...attempt, withheld, version, answers: version ? (answers as Answers) : null, evidence, earlier };
+  const plain = { ...attempt, activityId: null as string | null, version: null as Activity | null, answers: null as Answers | null, privateParts: false, readable: true };
+  if (!versionId) return { ...plain, withheld: false, evidence, earlier };
+  const [release] = await db
+    .select({ activityId: workbookReleases.activityId, versionId: workbookReleases.versionId })
+    .from(workbookReleases)
+    .where(eq(workbookReleases.assignmentId, s.assignmentId));
+  const activityId = release!.activityId;
+  const withheld = !(participantId && (await currentConsent(db, participantId, false)));
+  if (withheld) return { ...plain, activityId, withheld, evidence: [], earlier };
+  const definitions = await definitionsOf(db, [versionId, release!.versionId]);
+  const read = forReader(definitions.get(versionId)!, definitions.get(release!.versionId)!, answers as Answers);
+  return { ...plain, ...read, activityId, withheld, evidence: read.readable ? evidence : [], earlier };
 }

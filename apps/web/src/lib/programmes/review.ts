@@ -15,16 +15,19 @@
 //
 // The queue, the request page, the decision, the badge, the evidence route and
 // the notifications all derive from the one predicate below (reviewable).
+// ASCEND (cycle 1) is narrower: a role without a named cohort opens nothing,
+// and a participant who left the programme is seen by no trainer any more.
 // No "server-only": db is a parameter so the behaviour suite runs this directly.
 
-import { and, eq, exists, inArray, isNull, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
-import { ascendParticipants, assignmentSubmissions, programmeEnrolments, programmeStaff, teachers, users } from "@gml/db/schema";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, notInArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { ascendParticipants, ASCEND_PROGRAMME_ID, assignmentSubmissions, programmeEnrolments, programmeStaff, teachers, users } from "@gml/db/schema";
 import type { DbOrTx } from "../approvals/types";
 import { roleLiveToday } from "../training/access";
 
 /** Live trainer / indigenous-trainer roles of `reviewer` (a user id, or a users column) that review submissions. */
-const reviewerRole = (reviewer: string | AnyColumn) =>
+export const reviewerRole = (reviewer: string | AnyColumn) =>
   and(
+    or(ne(programmeStaff.programmeId, ASCEND_PROGRAMME_ID), isNotNull(programmeStaff.cohortId)),
     eq(programmeStaff.userId, reviewer),
     eq(programmeStaff.reviewsSubmissions, true),
     inArray(programmeStaff.staffRole, ["trainer", "indigenous_trainer"]),
@@ -42,6 +45,7 @@ function reviewable(db: DbOrTx, reviewer: string | AnyColumn, extra?: SQL) {
     .where(
       and(
         ne(assignmentSubmissions.status, "draft"),
+        or(ne(programmeEnrolments.programmeId, ASCEND_PROGRAMME_ID), notInArray(programmeEnrolments.status, ["withdrawn", "not_completed"])),
         sql`coalesce(${ascendParticipants.userId}, ${teachers.userId}) IS DISTINCT FROM ${reviewer}`,
         sql`${assignmentSubmissions.submittedByUserId} IS DISTINCT FROM ${reviewer}`,
         // shortcut: a correlated EXISTS per attempt; fine at thousands of attempts. Index

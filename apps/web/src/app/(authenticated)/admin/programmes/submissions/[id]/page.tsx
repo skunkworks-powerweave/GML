@@ -3,7 +3,9 @@
 // (served and audited by /api/documents), and the earlier attempts with their
 // feedback (components/programmes/SubmissionDetail.tsx, which a reviewing
 // trainer's /approvals/[id] renders too). The decision itself is taken on
-// /approvals/[id], linked from here while the attempt waits. Programme admins
+// /approvals/[id], linked from here while the attempt waits. A workbook attempt
+// that needs no approval is marked as reviewed (or acknowledged) here, as a
+// trainer does it (lib/workbook/review.ts), in either district. Programme admins
 // and super admins only.
 
 import type { Metadata } from "next";
@@ -19,6 +21,8 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { submissionForReview } from "@/lib/programmes/submission";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { SubmissionDetail } from "@/components/programmes/SubmissionDetail";
+import { ReviewBox, ReviewNotice, type ReviewQuery } from "@/components/workbook/ReviewBox";
+import { reviewWork } from "@/lib/workbook/review";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("admin"))("submission.metaTitle") };
 }
 
-export default async function SubmissionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(["programme_admin", "super_admin"]);
+export default async function SubmissionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<ReviewQuery> }) {
+  const session = await requireRole(["programme_admin", "super_admin"]);
   const id = uuidOrNotFound((await params).id);
   const t = await getTranslations("admin");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
@@ -42,6 +46,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       .limit(1),
   ]);
   if (!s) notFound();
+  const work = s.activityId ? await reviewWork(db as never, { id: session!.user.id }, s.enrolmentId, s.activityId) : null;
 
   return (
     <div>
@@ -61,7 +66,9 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
             <Link href={`/approvals/${pending.id}`} className="btn btn-primary btn-sm">{t("submission.decide")}</Link>
           </p>
         ) : null}
+        <ReviewNotice query={(await searchParams) ?? {}} />
         <SubmissionDetail submission={s} earlierHref="/admin/programmes/submissions" />
+        {work?.submissionId === s.id ? <ReviewBox work={work} from="admin" /> : null}
       </div>
     </div>
   );

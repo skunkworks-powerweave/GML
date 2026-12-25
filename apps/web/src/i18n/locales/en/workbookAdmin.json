@@ -316,7 +316,10 @@
     "added": "Added to your workbook: {title}",
     "required": "Now required: {title}",
     "optional": "Now optional: {title}",
-    "reason": "Reason: {reason}"
+    "reason": "Reason: {reason}",
+    "reviewed": "Your work has been reviewed: {title}",
+    "seen": "Your trainer has seen that you finished: {title}",
+    "open": "Open the task in your workbook to see it."
   },
   "module": {
     "about": "Title and outcomes",
@@ -570,5 +573,50 @@
     "bad_option": "Something points at a choice that is not there",
     "other": "There is a problem here",
     "upload_only": "A photo or file is the only thing asked for, so this cannot be released. Add a written answer or a question."
+  },
+  "review": {
+    "metaList": "Review",
+    "metaWork": "Review one task",
+    "title": "Review",
+    "intro": "Your cohort's tasks. A review is not a mark and changes nothing in anybody's progress.",
+    "cohorts": "Your cohorts",
+    "task": "Task",
+    "allTasks": "All tasks",
+    "fresh": "Not looked at yet",
+    "show": "Show",
+    "state": "State",
+    "noTasks": "This cohort has no open task yet.",
+    "nothing": "Nothing to show.",
+    "back": "Back to the list",
+    "privateParts": "This task also has private parts. Only the participant can read them.",
+    "allPrivate": "The written parts of this task are private. Only the participant can read them.",
+    "nothingSent": "Nothing has been sent.",
+    "nothingWritten": "This task has nothing written to read.",
+    "noConsent": "No consent stands for this person, so nothing can be recorded.",
+    "comment": "Comment for the participant (optional)",
+    "markReviewed": "Mark as reviewed",
+    "acknowledge": "Acknowledge",
+    "second": "This cannot be changed later. Save?",
+    "save": "Save",
+    "saved": "Saved",
+    "reviewedOn": "Reviewed on {date}",
+    "acknowledgedOn": "Acknowledged on {date}",
+    "words": "Words from the reviewer",
+    "word": {
+      "notSubmitted": "Not submitted",
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "done": "Done",
+      "acknowledged": "Acknowledged",
+      "exempt": "Exempt"
+    },
+    "errors": {
+      "not_found": "This was not saved. You may no longer have access.",
+      "not_ready": "There is nothing to review yet.",
+      "no_consent": "No consent stands for this person, so nothing was saved.",
+      "no_comment": "A comment cannot be added to this. Nothing was saved.",
+      "too_long": "The comment is too long. Use 2000 characters at most.",
+      "already_reviewed": "This has already been reviewed. Only the first one is kept."
+    }
   }
 }

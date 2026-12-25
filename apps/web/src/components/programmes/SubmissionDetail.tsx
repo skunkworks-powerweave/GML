@@ -11,14 +11,16 @@
 // own "The attempt" heading. Every text wraps a long word: the request page is
 // read on a phone.
 // A workbook attempt that was sent has answers instead of a text: each is
-// shown beside the question of the version that was answered. What is not sent
-// never arrives here (lib/programmes/submission.ts).
-// Copy: admin submission.*, workbookAdmin answers.*.
+// shown beside the question of the version that was answered. What is not sent,
+// and what is private, never arrives here (lib/programmes/submission.ts).
+// Showing somebody's answers, text or files is recorded once per opening.
+// Copy: admin submission.*, workbookAdmin answers.* and review.*.
 
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { checkCards, visibleBlocks, type Activity, type Answers } from "@gml/shared/workbook";
 import { contentText, TYPED } from "@/components/workbook/content";
+import { recordAuditDedup } from "@/lib/audit";
 import type { SubmissionForReview } from "@/lib/programmes/submission";
 
 async function Withheld() {
@@ -73,6 +75,17 @@ export async function SubmissionDetail({
 }) {
   const t = await getTranslations("admin");
   const H = headingLevel === 3 ? "h3" : "h2";
+  // Who read whose attempt, never a word of it.
+  if (!s.withheld && (s.body || s.linkUrl || s.evidence.length || (s.answers && s.readable)))
+    await recordAuditDedup({
+      action: "assignment.answers_read",
+      entityType: "assignment_submission",
+      entityId: s.id,
+      metadata: { enrolmentId: s.enrolmentId },
+      dedupKey: `answers:${s.id}`,
+      // shortcut: a second opening within a minute is not a second row (a page drawn twice is one opening).
+      ttlSeconds: 60,
+    });
   return (
     <>
       {s.instructions ? (
@@ -86,12 +99,15 @@ export async function SubmissionDetail({
         {s.withheld ? (
           <Withheld />
         ) : s.version && s.answers ? (
-          <SubmittedAnswers version={s.version} answers={s.answers} />
+          s.readable ? <SubmittedAnswers version={s.version} answers={s.answers} /> : null
         ) : s.body ? (
           <p style={{ margin: 0, fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{s.body}</p>
         ) : (
           <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("submission.noAnswer")}</p>
         )}
+        {!s.readable || s.privateParts ? (
+          <p data-private style={{ margin: 0, fontSize: 13 }}>{(await getTranslations("workbookAdmin"))(s.readable ? "review.privateParts" : "review.allPrivate")}</p>
+        ) : null}
         {s.linkUrl ? (
           <p style={{ margin: 0, fontSize: 12, overflowWrap: "anywhere" }}>
             {t("submission.link")}{" "}

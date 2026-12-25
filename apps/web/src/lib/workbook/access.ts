@@ -69,7 +69,7 @@ export async function enrolmentStatuses(db: DbOrTx, userId: string): Promise<str
 }
 
 /** An activity counts as opened once its opening has passed and it was not stopped before that. */
-const everOpened = sql<boolean>`(${workbookReleases.opensAt} <= now() AND (${workbookReleases.stoppedAt} IS NULL OR ${workbookReleases.stoppedAt} > ${workbookReleases.opensAt}))`;
+export const everOpened = sql<boolean>`(${workbookReleases.opensAt} <= now() AND (${workbookReleases.stoppedAt} IS NULL OR ${workbookReleases.stoppedAt} > ${workbookReleases.opensAt}))`;
 
 export type AttemptRow = typeof assignmentSubmissions.$inferSelect;
 
