@@ -60,7 +60,7 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
         )}
         <form method="get" data-tour="review-filters" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end" }}>
           <input type="hidden" name="cohort" value={wanted} />
-          <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 220px", minWidth: 0 }}>
+          <label style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 4, fontSize: 13, flex: "1 1 220px", minWidth: 0 }}>
             {t("task")}
             <select name="task" defaultValue={task ?? ""} style={{ minHeight: 44, maxWidth: "100%" }}>
               <option value="">{t("allTasks")}</option>
@@ -70,7 +70,7 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
             </select>
           </label>
           <label style={{ ...TAP, gap: 8, fontSize: 13 }}>
-            <input type="checkbox" name="new" value="1" defaultChecked={fresh} style={{ width: 20, height: 20 }} />
+            <input type="checkbox" name="new" value="1" defaultChecked={fresh} style={{ width: 24, height: 24 }} />
             {t("fresh")}
           </label>
           <button type="submit" className="btn" style={{ minHeight: 44 }}>{t("show")}</button>
