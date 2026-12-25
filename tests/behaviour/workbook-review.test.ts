@@ -119,7 +119,7 @@ const words = async (who: Actor, cohort: string) => {
 
 const reviews = async (c: Client, p: Person) =>
   (await c.query(`SELECT activity_id, kind, submission_id, comment, reviewer_user_id FROM workbook_reviews WHERE enrolment_id = $1 ORDER BY created_at`, [p.enrolment])).rows;
-const notices = async (c: Client, p: Person) => (await c.query(`SELECT kind, subject, body, entity_type, entity_id FROM notifications WHERE user_id = $1 ORDER BY created_at`, [p.user])).rows;
+const notices = async (c: Client, p: Person) => (await c.query(`SELECT id, kind, subject, body, entity_type, entity_id FROM notifications WHERE user_id = $1 ORDER BY created_at`, [p.user])).rows;
 const reads = async (c: Client, submission: string) =>
   (await c.query(`SELECT user_id, entity_type, metadata FROM audit_log WHERE action = 'assignment.answers_read' AND entity_id = $1 ORDER BY created_at`, [submission])).rows;
 
@@ -536,7 +536,15 @@ test("the participant sees date and words, or that the trainer has seen it, and 
     assert.doesNotMatch(await activityOf(other, w), /Reviewed on|zq-comment/);
 
     const got = await notices(c, her);
-    assert.deepEqual(got.map((n) => [n.kind, n.entity_type, n.entity_id]), [["workbook", "workbook_release", w.release], ["workbook", "workbook_release", tick.release]]);
+    assert.deepEqual(got.map((n) => [n.kind, n.entity_type]), [["workbook", "workbook_review"], ["workbook", "workbook_review"]]);
+    // Each notice opens the task that was reviewed.
+    const { GET: open } = await import("../../apps/web/src/app/api/notifications/[id]/open/route.ts");
+    signIn(member(her));
+    for (const [i, b] of [w, tick].entries()) {
+      const { module, activity } = await codes(b);
+      const res = await open(new Request("http://app.test/"), { params: Promise.resolve({ id: got[i].id }) });
+      assert.equal(new URL(res.headers.get("location")!).pathname, `/programmes/learn/${module}/${activity}`);
+    }
     assert.doesNotMatch(JSON.stringify(got), /zq-comment|Approved/);
     assert.match(got[0].subject, /reviewed/);
   }));

@@ -115,7 +115,7 @@
   "activity.chooseMany": "Choose one or more.",
   "activity.chooseUpTo": "Choose up to {max}.",
   "activity.private": "Only you can see this. GML staff have no screen, report or download that shows it.",
-  "activity.shared": "GML can read this after you submit. Until then, no GML screen, report or download shows it.",
+  "activity.shared": "Your trainer and the programme team can read this after you submit. Until then, no GML screen, report or download shows it.",
   "activity.demo": "DEMO, not approved content",
   "activity.note": "Your private note",
 

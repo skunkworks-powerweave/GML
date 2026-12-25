@@ -332,8 +332,8 @@ export async function recordReview(
         {
           userId: s.userId,
           kind: "workbook",
-          entityType: "workbook_release",
-          entityId: s.release.id,
+          entityType: "workbook_review",
+          entityId: made.id,
           // Never the comment's words: they are read on the task, where access is asked again.
           text: (t, intl) => ({
             subject: t(cell.readable ? "participantNotice.reviewed" : "participantNotice.seen", { title: textFor(def.title, intl.slice(0, 2), def.reviewed).text }),

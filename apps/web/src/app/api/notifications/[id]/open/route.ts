@@ -16,17 +16,31 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@gml/db";
-import { notifications, quizzes } from "@gml/db/schema";
+import { notifications, quizzes, workbookActivities, workbookModules, workbookReviews } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { isUuid } from "@/lib/ids";
 import { quizAddress } from "@/lib/quizzes/address";
 import { publicUrl } from "@/lib/safe-redirect";
+import { activityHref } from "@/lib/workbook/access";
 import { hrefForEntity } from "@/app/(authenticated)/inbox/links";
 
 export const dynamic = "force-dynamic";
 
-/** A quiz's pages are under its slug, not its id, and a programme quiz's under /programmes/assessments. */
+/**
+ * A quiz's pages are under its slug, not its id, and a programme quiz's under /programmes/assessments. A review opens
+ * the task it is about, where access is asked again.
+ */
 async function hrefFor(entityType: string | null, entityId: string | null): Promise<string | null> {
+  if (entityType === "workbook_review" && entityId && isUuid(entityId)) {
+    const [task] = await db
+      .select({ module: workbookModules.code, activity: workbookActivities.code, enrolmentId: workbookReviews.enrolmentId })
+      .from(workbookReviews)
+      .innerJoin(workbookActivities, eq(workbookActivities.id, workbookReviews.activityId))
+      .innerJoin(workbookModules, eq(workbookModules.id, workbookActivities.moduleId))
+      .where(eq(workbookReviews.id, entityId))
+      .limit(1);
+    if (task) return activityHref(task.module, task.activity, task.enrolmentId);
+  }
   if (entityType !== "quiz") return hrefForEntity(entityType, entityId);
   if (!entityId || !isUuid(entityId)) return null;
   const [quiz] = await db.select({ slug: quizzes.slug, programmeId: quizzes.programmeId }).from(quizzes).where(eq(quizzes.id, entityId)).limit(1);
