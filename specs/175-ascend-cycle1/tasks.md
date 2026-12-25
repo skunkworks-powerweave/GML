@@ -6,6 +6,6 @@
 - [x] Trainer review and acknowledgement
 - [x] Labels and readers
 - [ ] Paper completion, totals, averages, attendance reasons, quiz report
-- [ ] Photo and profile, switched off
+- [x] Photo and profile, switched off
 - [ ] Guides, tours, three languages
 - [ ] Independent review, full checks, upgrade and way back at the final commit

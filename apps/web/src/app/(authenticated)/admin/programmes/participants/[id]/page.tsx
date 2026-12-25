@@ -31,12 +31,15 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { signInCodeOf } from "@/lib/ascend/sign-in-codes";
 import { recordAudit } from "@/lib/audit";
+import { photoOn } from "@/lib/documents";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { currentConsent } from "@/lib/mel/survey";
 import { completionStatus } from "@/lib/programmes/completion";
 import { consents } from "@/lib/programmes/progress";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { linkLoginAction } from "./actions";
+import { removePhotoAction } from "./photo-actions";
 import { SignInCode } from "./SignInCode";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +84,7 @@ export default async function AscendParticipantPage({
   const t = await getTranslations("admin");
   const tl = await getTranslations("adminData");
   const tc = await getTranslations("programmes.client.signInCode");
+  const tp = await getTranslations("programmes.staffPhoto");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
 
@@ -89,6 +93,7 @@ export default async function AscendParticipantPage({
       userId: ascendParticipants.userId,
       username: ascendParticipants.accessId,
       fullName: ascendParticipants.fullName,
+      photoFileId: ascendParticipants.photoFileId,
       hindiName: ascendParticipants.hindiName,
       phone: ascendParticipants.phone,
       institutionKind: ascendParticipants.institutionKind,
@@ -202,6 +207,8 @@ export default async function AscendParticipantPage({
   const consentIn = (programmeId: string) => consentOf.get(`${id}:${programmeId}`)?.state ?? "none";
   // An upload is offered where there is no valid form: none, or a rejected one.
   const uploadable = enrolled.filter((e) => ["none", "rejected"].includes(consentIn(e.id)));
+  // Her photo, while photos are switched on and her consent stands: the rule of the address that serves it (lib/documents.ts).
+  const photo = p.photoFileId && photoOn() && (await currentConsent(db, id, false)) ? `/api/documents/${p.photoFileId}` : null;
   // The code that opens her login: which kind this administrator may give now, and how the last one stands.
   const signIn = p.userId ? await signInCodeOf(id) : null;
   const may = signIn?.may === "renewal" && me.role !== "super_admin" ? null : (signIn?.may ?? null);
@@ -226,6 +233,15 @@ export default async function AscendParticipantPage({
 
         <section data-tour="participant-profile" className="card" data-section="profile" style={{ padding: 14 }}>
           <h2 className="label">{t("ascendParticipant.profile")}</h2>
+          {photo ? (
+            <form action={removePhotoAction} data-photo style={{ marginTop: 8, display: "grid", gap: 8, justifyItems: "start" }}>
+              {/* Behind a sign-in: next/image would keep a copy of it. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo} alt={tp("alt", { name: p.fullName })} width={120} style={{ height: "auto", borderRadius: "var(--r-2)" }} />
+              <input type="hidden" name="participantId" value={id} />
+              <SubmitButton className="btn btn-sm">{tp("remove")}</SubmitButton>
+            </form>
+          ) : null}
           <dl style={{ margin: "8px 0 0" }}>
             <Row label={tCol("phone")}>{p.phone ? <span className="mono" style={{ fontSize: 12 }}>{p.phone}</span> : null}</Row>
             <Row label={tCol("institutionKind")}>{tl(`entities.ascend-participants.enum.institutionKind.${p.institutionKind}`)}</Row>

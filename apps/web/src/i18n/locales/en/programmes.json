@@ -175,6 +175,7 @@
     "fields": {
       "name": "Name",
       "hindiName": "Name in Hindi",
+      "username": "Username",
       "phone": "Phone",
       "institution": "Where you work",
       "zone": "Zone",
@@ -278,6 +279,33 @@
       "given": "Write this down now, for this person only. It is shown only once.",
       "code": "Code",
       "until": "Works until {date}"
+    },
+    "photo": {
+      "title": "Add your photo, if you like",
+      "yours": "Your photo",
+      "notice": "Only you and the programme team can see it. You can remove it at any time. A backup may keep a removed photo for some time.",
+      "alt": "Your photo",
+      "preview": "This is how your photo will look",
+      "move": "Move the picture with your finger, or use the three sliders.",
+      "zoom": "Size",
+      "x": "Left and right",
+      "y": "Up and down",
+      "take": "Take photo",
+      "choose": "Choose photo",
+      "save": "Save photo",
+      "saving": "Saving",
+      "cancel": "Cancel",
+      "remove": "Remove photo",
+      "later": "Later",
+      "never": "No, thank you",
+      "saved": "Your photo is saved.",
+      "removed": "Your photo is removed.",
+      "error": {
+        "not_a_photo": "This file cannot be used. Choose another photo.",
+        "too_large": "This photo is too large. Choose another one.",
+        "too_many": "You have changed your photo many times. Try again in an hour.",
+        "storage": "This did not work. Try again in a moment."
+      }
     }
   },
   "workbookCard": {
@@ -303,5 +331,9 @@
     "timeLimit": "{minutes, plural, one {You have # minute. The time starts when you open the quiz.} other {You have # minutes. The time starts when you open the quiz.}}",
     "passed": "{count, plural, one {# attempt} other {# attempts}}, passed",
     "notPassed": "{count, plural, one {# attempt} other {# attempts}}, not passed yet"
+  },
+  "staffPhoto": {
+    "alt": "Photo of {name}",
+    "remove": "Remove this photo"
   }
 }

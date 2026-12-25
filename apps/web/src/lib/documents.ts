@@ -12,6 +12,8 @@
 //              attempt staff see them only once it is sent and while her
 //              consent stands (spec 174). Anyone else gets the same answer as
 //              for a document that does not exist.
+//              A participant's photo (spec 175, lib/ascend/photo.ts) is seen by
+//              her and, while her consent stands, the admins.
 //   what       the type is SNIFFED from the bytes (PDF, JPEG, PNG) and stored
 //              as sniffed; a body cut short by the proxy's 10 MiB buffer is
 //              caught by each format's end marker. An HTML page renamed .pdf
@@ -31,6 +33,7 @@ import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
 import { notWithdrawnSince } from "@/lib/mel/consent-rule";
 import { currentConsent } from "@/lib/mel/survey";
+import { openEnrolment } from "@/lib/programmes/participant";
 import { mayReviewSubmission } from "@/lib/programmes/review";
 import { BUCKETS, storage } from "@/lib/video/storage";
 
@@ -261,7 +264,13 @@ export type OpenResult =
 
 type Resolved = { entityType: string; entityId: string; key: string; type: string; erased: boolean; name: string; metadata: Record<string, unknown> };
 
-/** What `fileId` is -- a consent form or an attempt's evidence -- if `actor` may see it. */
+/** Photos of participants are off until GML has approved the notice (spec 175). */
+export const photoOn = () => process.env.ASCEND_PHOTO === "on";
+/** A photo is taken in only while the participant takes part and the consent stands. It may be removed at any time. */
+export const mayAddPhoto = async (participantId: string) =>
+  photoOn() && Boolean(await openEnrolment(db, participantId)) && Boolean(await currentConsent(db, participantId, false));
+
+/** What `fileId` is -- a consent form, an attempt's evidence or a participant's photo -- if `actor` may see it. */
 async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved | null> {
   const [consent] = await db
     .select({
@@ -305,7 +314,8 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
     .innerJoin(programmeEnrolments, eq(programmeEnrolments.id, assignmentSubmissions.enrolmentId))
     .where(and(eq(assignmentSubmissionFiles.fileId, fileId), eq(files.bucket, BUCKETS.documents), isNull(files.deletedAt)))
     .limit(1);
-  if (!evidence || !(await maySeeEvidence(actor, evidence))) return null;
+  if (!evidence) return photoOn() ? resolvePhoto(actor, fileId) : null;
+  if (!(await maySeeEvidence(actor, evidence))) return null;
   return {
     entityType: "assignment_submission",
     entityId: evidence.submissionId,
@@ -315,6 +325,19 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
     name: "evidence",
     metadata: { fileId },
   };
+}
+
+/** The photo a participant has now: hers, and the admins' while her consent stands. One she replaced or removed is nobody's. */
+async function resolvePhoto(actor: Actor, fileId: string): Promise<Resolved | null> {
+  const [p] = await db
+    .select({ id: ascendParticipants.id, userId: ascendParticipants.userId, active: ascendParticipants.active, key: files.objectKey, type: files.mimeType })
+    .from(ascendParticipants)
+    .innerJoin(files, eq(files.id, ascendParticipants.photoFileId))
+    .where(eq(ascendParticipants.photoFileId, fileId));
+  if (!p) return null;
+  const mine = p.userId === actor.id && p.active;
+  if (!mine && !(hasAnyRole(actor.role, ADMIN_ROLES) && (await currentConsent(db, p.id, false)))) return null;
+  return { entityType: "ascend_participant", entityId: p.id, key: p.key, type: p.type, erased: false, name: "photo", metadata: { fileId } };
 }
 
 /**
@@ -329,8 +352,8 @@ async function maySeeEvidence(actor: Actor, e: { submissionId: string; status: s
 }
 
 /**
- * Serve the document `fileId` to `actor`, or say why not. A consent form or
- * an attempt's evidence; anything else, and anything `actor` may not see, is
+ * Serve the document `fileId` to `actor`, or say why not. A consent form, an
+ * attempt's evidence or a participant's photo; anything else, and anything `actor` may not see, is
  * 404. An erased consent, or one whose original was deleted after retention,
  * is 410 to those who could see it.
  */

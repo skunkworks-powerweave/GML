@@ -29,6 +29,8 @@ export async function myParticipant(db: Db, userId: string) {
       id: ascendParticipants.id,
       fullName: ascendParticipants.fullName,
       hindiName: ascendParticipants.hindiName,
+      username: ascendParticipants.accessId,
+      photoFileId: ascendParticipants.photoFileId,
       phone: ascendParticipants.phone,
       institutionKind: ascendParticipants.institutionKind,
       school: schools.name,

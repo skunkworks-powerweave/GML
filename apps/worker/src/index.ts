@@ -62,6 +62,7 @@ import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
 import type { WhatsAppFetchPayload, WhatsAppReplyPayload } from "@gml/shared/whatsapp/fetch-job";
 import { log } from "./log.js";
+import { letGoEndedPhotos, removeUnusedPhotos } from "./photos.js";
 import { writeReminders } from "./reminders.js";
 import { queuePushes, sendPush, type PushJob } from "./push.js";
 
@@ -438,6 +439,13 @@ async function housekeeping(): Promise<void> {
       if (removed > 0) log.info("removed copies that no record names", { count: removed });
     } catch (err) {
       log.error("could not remove old copies for phones", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const ended = await letGoEndedPhotos();
+      const removed = await removeUnusedPhotos();
+      if (ended + removed > 0) log.info("removed photos of participants", { ended, removed });
+    } catch (err) {
+      log.error("could not remove photos of participants", { err: boundedError(String(err), 500) });
     }
     const pruned = await pruneFinished(db);
     if (pruned > 0) log.info("pruned finished jobs", { count: pruned });

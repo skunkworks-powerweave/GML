@@ -81,7 +81,7 @@ import type { TranscodeJobInput } from "./index.js";
  * listing -- is aborted when the signal is: a shutdown must not wait on a
  * Storage that has stopped answering (see transcode480p).
  */
-function supabase(signal?: AbortSignal) {
+export function supabase(signal?: AbortSignal) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) {
