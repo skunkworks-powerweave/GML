@@ -194,6 +194,8 @@ services:
       CONSENT_ORIGINAL_DELETION: ${CONSENT_ORIGINAL_DELETION:-}
       # `on` lets trainers read the published ASCEND activities of their own cohorts. Off unless set.
       WORKBOOK_TRAINER_ACCESS: ${WORKBOOK_TRAINER_ACCESS:-off}
+      # `on` shows the optional photo of an ASCEND participant (.env.example). Off until GML approves the notice.
+      ASCEND_PHOTO: ${ASCEND_PHOTO:-off}
       TZ: ${TZ:-Asia/Kolkata}
       # POSTGRES CONNECTIONS, BUDGETED. The session pooler admits as many
       # clients as its pool size -- 15 by default -- and every open connection
@@ -278,6 +280,8 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:-}
+      # `enabled` deletes a participant's photo 90 days after the participation ended (.env.example). Off unless set.
+      ASCEND_PHOTO_RETENTION: ${ASCEND_PHOTO_RETENTION:-}
       # Its share of the pooler budget -- see DB_POOL_MAX on app.
       DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-4}
       TZ: ${TZ:-Asia/Kolkata}
