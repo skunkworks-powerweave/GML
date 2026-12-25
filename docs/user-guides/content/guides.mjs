@@ -77,10 +77,10 @@ function gettingIn(k, seen) {
       "Open the **address you were sent**. Use an up-to-date Chrome, Edge or Safari.",
       "The test site is reached through **ngrok**, a free connection service. On your first visit ngrok shows its own warning page: **You are about to visit**, then the address. This is expected for every free ngrok site. Check that the address is the one you were sent, then press **Visit Site**.",
       "A page titled **Golden Mile Learning: testing site** asks for your **Access code**. Type the code you were given and press **Continue**. Your browser remembers it for 7 days.",
-      "The **Sign in** page opens. Type the **e-mail** and **password** of your test account, then press **Sign in**.",
+      "The **Sign in** page opens. Type the **username or e-mail** and the **password** of your test account, then press **Sign in**.",
     ]) +
     k.tip("Keep your access code, account and section password to yourself. Do not forward them.") +
-    k.shots([["q-login", "The sign-in page: 1 Email, 2 Password, 3 Sign in."]]) +
+    k.shots([["q-login", "The sign-in page: 1 Username or e-mail, 2 Password, 3 Sign in."]]) +
     `<h3>Your first visit</h3>` +
     k.p("A card says **Welcome to Golden Mile Learning!** Press **Start my tour** for a short walk round your own screen, or **Maybe later**. In a tour, **Next** and **Back** move, **Skip tour** closes it, and so does the Escape key.") +
     k.shots([["q-welcome", "The welcome card: 1 Start my tour, 2 Maybe later."]])
@@ -125,7 +125,7 @@ function trouble(k) {
     ["If this happens", "What to do"],
     [
       ["**That code was not accepted**", "Check the access code and type it again. Ten wrong tries from one connection pause it for 15 minutes."],
-      ["**Incorrect email or password**", "Check both. Your test account may differ from a colleague's."],
+      ["**Incorrect username or password**, or **Incorrect email or password**", "Check both. Your test account may differ from a colleague's."],
       ["**Too many sign-in attempts**", "Ten tries for one account in 15 minutes. Wait 15 minutes."],
       ["A section password is refused", "**5 wrong passwords in 15 minutes lock that section for your account.** Wait 15 minutes. Once it opens, it stays open for 8 hours."],
       ["The site does not open at all", "The site is only up while the computer that hosts it is switched on and connected. Try again later, then tell the person who invited you."],

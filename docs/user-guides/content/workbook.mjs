@@ -109,7 +109,7 @@ const ADMIN = [
     reach: "**Workbook** > **Progress**.",
     do: ["Choose a cohort, and if you like a module, district or zone. Press **Show**.", "Read **By activity**, then **Each person**.", "Press **Download CSV** for a file with names. Each download is recorded."],
     see: ["Every person has exactly one state for each activity, so the figures add up to **Assigned**.", "Several submissions of one person count once. People who completed the programme stay in the table; withdrawn people are counted beside it."],
-    shots: [["w-a-progress", "Workbook progress: 1 choose a cohort, 2 the figures of each activity."]],
+    shots: [["w-a-progress", "Workbook progress: 1 choose a cohort, 2 the numbers of the cohort."]],
   },
   {
     title: "Read and review submitted work",

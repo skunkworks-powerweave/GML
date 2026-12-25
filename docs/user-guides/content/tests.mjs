@@ -42,7 +42,7 @@ export const TESTS = [
     tests: "That a test account signs in and lands on its own Home.",
     improved: "A welcome card now offers a short guided tour at the first sign-in.",
     expected: "You are signed in and see your own name.",
-    shots: [["q-login", "The sign-in page: 1 Email, 2 Password, 3 Sign in."]],
+    shots: [["q-login", "The sign-in page: 1 Username or e-mail, 2 Password, 3 Sign in."]],
   },
   {
     id: "1.02", title: "Home page", role: "Teacher", page: "Home",
