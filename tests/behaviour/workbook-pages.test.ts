@@ -453,6 +453,17 @@ test("after handing in: Submission received with the date, and the next activity
     assert.ok(hrefs(h).includes(`/programmes/learn/${next.module}/${next.activity}?enrolment=${me.enrolment}`), "a way to the next activity");
     assert.match(text(h), /Next activity Invented second/);
 
+    // Only a private box can still be written, so a task without one is no longer "Saved".
+    const plain = three();
+    plain.parts = plain.parts.map((p) => ({ ...p, blocks: p.blocks.filter((b) => b.type !== "note") }));
+    const bare = await released(x, "submit", plain);
+    await x.start(me, bare);
+    await x.submit(me, await x.draft(me, bare, FILLED));
+    assert.match(await tree(as(me), at), /"editNotes":true/);
+    const read = await tree(as(me), await codes(c, bare));
+    assert.match(read, /"editAnswers":false/);
+    assert.match(read, /"editNotes":false/);
+
     const done = text(html(await activityOf(as(me), await codes(c, tap))));
     assert.match(done, /You marked this as done on .*\d{4}/);
     assert.doesNotMatch(done, /Submission received/, "nothing was handed in");

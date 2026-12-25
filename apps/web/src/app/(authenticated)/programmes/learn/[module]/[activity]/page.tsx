@@ -109,7 +109,8 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const revise = open && a.state === "changes_requested";
   // Exempted, or seen on paper: she may still do it digitally.
   const editAnswers = open && (a.state === "in_progress" || a.state === "ready" || ((a.state === "exempt" || Boolean(a.paperOn)) && !a.submittedAt));
-  const editNotes = open && !notStarted;
+  // After sending only a private box can still be written; without one the page is only read.
+  const editNotes = open && !notStarted && (editAnswers || def.parts.some((p) => p.blocks.some((b) => b.type === "note")));
   const error = sp.error === undefined ? null : typeof sp.error === "string" && ERRORS.includes(sp.error) ? sp.error : "failed";
   const english = locale !== "en" && !(def.reviewed as string[] | undefined)?.includes(locale);
   const newer = open && !notStarted && a.release.versionId !== a.version.id && !["done", "submitted", "waiting", "rejected"].includes(a.state);
