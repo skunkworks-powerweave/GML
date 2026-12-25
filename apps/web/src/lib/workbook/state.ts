@@ -9,7 +9,7 @@ import { checkAnswers, partsProgress, readyToFinish, type Activity, type Answers
 import { toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
 import type { Db } from "../visibility";
-import { accessList, activityHref, definitionsOf, isOpenStatus, modeOf, participantWork, type WorkRow } from "./access";
+import { accessList, activityHref, byPlace, definitionsOf, isOpenStatus, modeOf, participantWork, type WorkRow } from "./access";
 import { withLastPart, type Resume } from "./draft";
 import { paperDone } from "./paper";
 
@@ -166,8 +166,6 @@ export type HomeEnrolment = {
 };
 
 const ACTIONABLE: ActivityStateName[] = ["changes_requested", "ready", "in_progress", "not_started"];
-/** Codes in reading order: 1.2 before 1.10. */
-const byCode = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
 /** The day each release joined a cohort whose workbook was already showing. */
 function additions(rows: WorkRow[]) {
@@ -197,10 +195,7 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
       Number(isOpenStatus(b.enrolment.status)) - Number(isOpenStatus(a.enrolment.status)) ||
       b.enrolment.enrolledOn.localeCompare(a.enrolment.enrolledOn) ||
       a.enrolment.id.localeCompare(b.enrolment.id) ||
-      a.module.position - b.module.position ||
-      byCode(a.module.code, b.module.code) ||
-      a.release.position - b.release.position ||
-      byCode(a.activity.code, b.activity.code),
+      byPlace(a, b),
   );
 
   const enrolments: HomeEnrolment[] = [];

@@ -22,7 +22,7 @@ import {
 import type { Answers } from "@gml/shared/workbook";
 import { ownAttempt, ownEnrolmentWhere } from "../assignments";
 import type { Db } from "../visibility";
-import { activityHref, definitionsOf, modeOf, participantWork } from "../workbook/access";
+import { activityHref, byPlace, definitionsOf, modeOf, participantWork } from "../workbook/access";
 import { paperDone } from "../workbook/paper";
 import { questionsOnly } from "./submission";
 
@@ -110,7 +110,8 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
     rows.some((r) => r.release)
       ? (await participantWork(db, userId))
           .filter((w) => w.everOpened && modeOf(w))
-          .map((w) => [`${w.enrolment.id}:${w.release.assignmentId}`, { href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) && !paperDone(w.progress) }])
+          .sort(byPlace)
+          .map((w, place) => [`${w.enrolment.id}:${w.release.assignmentId}`, { place, href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) && !paperDone(w.progress) }])
       : [],
   );
 
@@ -136,6 +137,9 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
     });
     out.set(r.enrolmentId, section);
   }
+  // By due date, as read; workbook tasks of one date in the order of the workbook, after the others.
+  const placeOf = (e: EnrolmentTasks, k: EnrolmentTasks["tasks"][number]) => opened.get(`${e.enrolmentId}:${k.assignmentId}`)?.place ?? -1;
+  for (const e of out.values()) e.tasks.sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") || placeOf(e, a) - placeOf(e, b));
   return [...out.values()];
 }
 

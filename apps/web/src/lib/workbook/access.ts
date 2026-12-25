@@ -138,6 +138,12 @@ export async function participantWork(db: DbOrTx, userId: string, pick: { activi
 }
 export type WorkRow = Awaited<ReturnType<typeof participantWork>>[number];
 
+/** Codes in reading order: 1.2 before 1.10. */
+const byCode = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+/** The order of the workbook: module, then activity. participantWork() itself has none. */
+export const byPlace = (a: WorkRow, b: WorkRow) =>
+  a.module.position - b.module.position || byCode(a.module.code, b.module.code) || a.release.position - b.release.position || byCode(a.activity.code, b.activity.code);
+
 export function modeOf(r: WorkRow): Mode | null {
   const left = Boolean(r.progress?.startedAt) || r.attempts.length > 0 || r.hasPrivate;
   const { status } = r.enrolment;

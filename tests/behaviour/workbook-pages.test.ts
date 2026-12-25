@@ -435,6 +435,14 @@ test("the module page has the outcomes and the session groups; the home stays on
     // Each line names its phase (cycle 1, P2); the home still has no heading for a phase.
     assert.doesNotMatch(list, />(Before|In|After) the session</);
     assert.match(flat, /Invented after.*Invented loose.*Invented before/);
+    // Home and the task list keep that order: not by title, and a due date comes first.
+    const { myTasks } = await import("../../apps/web/src/lib/programmes/assignments.ts");
+    for (const [i, title] of ["C", "B", "A"].entries()) await c.query(`UPDATE assignments SET title = $2 WHERE id = $1`, [made[i]!.assignment, title]);
+    const listed = async () => (await myTasks(appDb(), me.user)).flatMap((e) => e.tasks).map((k) => k.title).join("");
+    assert.equal(await listed(), "CBA");
+    const dated = await released(x, "submit", titled("Invented dated"), { dueOn: "2027-01-05" });
+    await c.query(`UPDATE assignments SET title = 'D' WHERE id = $1`, [dated.assignment]);
+    assert.equal(await listed(), "DCBA");
   }));
 
 test("after handing in: Submission received with the date, and the next activity", { skip }, () =>
