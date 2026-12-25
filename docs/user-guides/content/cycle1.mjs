@@ -103,7 +103,7 @@ export const ADMIN_PEOPLE = [
     reach: "**Programmes**, the cohort, then the person.",
     do: ["Make sure that you speak to the right person: face to face, or by calling the number that was checked.", "Press **Give a one-time code**.", "Give the username and the code to this person only, and say that the code works for 72 hours."],
     see: ["The code is on your screen once. It is in no list, no download and no record.", "If it went to the wrong person, press **Cancel the code**."],
-    warn: "Never send a code to a group, and never write codes into a table.",
+    warn: "Never send a code to a group, and never write codes into a table. After 300 wrong codes from one hall the code page stops there for up to 15 minutes, so let people sign in for the first time before the training day. If it happens: use mobile data, or wait.",
     shots: [["c-a-code", "The person's page: 1 give a code."]],
   },
   {
@@ -128,7 +128,7 @@ export const ADMIN_PEOPLE = [
     title: "Confirm work that was done on paper",
     reach: "**Workbook** > **Progress** > **Numbers**, then **Paper work** beside the name of the person.",
     do: ["Look at the finished work on paper.", "Under **Tasks finished on paper** tick the tasks, tick **I have seen the finished work on paper**, and press **Confirm**."],
-    see: ["The task shows **Done on paper**, with your name and the day. It counts as done, and apart from work that was sent here.", "**Take back** asks for a reason and opens the task again."],
+    see: ["The task shows **Done on paper**, with your name and the day. It counts as done, and apart from work that was sent here.", "**Take back** asks for a reason and opens the task again. Do not write the name of another person there."],
     warn: "This is not an exemption. **Exempt** means that the person does not have to do the task at all.",
     shots: [["c-a-paper", "Paper work of one person: 1 the tasks, 2 I have seen it, 3 confirm."]],
   },
@@ -144,7 +144,7 @@ export const ADMIN_PEOPLE = [
   {
     title: "Correct an attendance mark",
     reach: "The attendance sheet of the ASCEND session.",
-    do: ["Change the mark. Under **Why is this mark being changed?** write the reason.", "Save."],
+    do: ["Change the mark. Under **Why is this mark being changed?** write the reason, without the name of anybody and without details of an illness.", "Save."],
     see: ["The old mark, the new mark, your name and the reason are kept.", "An excused absence is shown apart. There is no percentage until GML has decided how it counts."],
     warn: "In the data table an ASCEND mark can no longer be changed or deleted. RTT sessions work as before.",
   },
