@@ -89,10 +89,10 @@ after(async () => {
  * named after auth-js's storage key. The access token lives 30 s -- inside
  * auth-js's refresh margin -- so the browser's next getSession() refreshes.
  */
-async function browserHoldingASession(): Promise<void> {
+async function browserHoldingASession(ttl = 30): Promise<void> {
   const password = `pw-${randomUUID()}`;
   const u = fake.addUser({ email: `browser-${randomUUID()}@example.test`, password });
-  fake.setAccessTokenTtl(30);
+  fake.setAccessTokenTtl(ttl);
   const signedIn = await fake.deviceSignIn(u.email, password);
   assert.equal(signedIn.status, 200);
   const key = `sb-${new URL(fake.url).hostname.split(".")[0]}-auth-token`;
@@ -144,6 +144,33 @@ test("on a plain-http page (local development) the browser writes it without Sec
     }
   } finally {
     location.protocol = "https:";
+    fake.setAccessTokenTtl(900);
+  }
+});
+
+test("a busy sign-in service: the browser keeps its session, and the next request of the upload gets a pass", async () => {
+  const { RENEWAL } = await import("../../apps/web/src/lib/supabase/renewal.ts");
+  RENEWAL.waitsMs = [5, 5];
+  const { accessToken } = await browserModule();
+  const config = { url: fake.url, anonKey: ANON_KEY };
+  // 429 is what auth-js took for the end of the session. The last answer stays.
+  const refuse = (...answers: number[]) =>
+    fake.setFault((r) => {
+      if (r.query.get("grant_type") !== "refresh_token") return null;
+      const status = answers.length > 1 ? answers.shift()! : answers[0]!;
+      return status === 200 ? null : { status };
+    });
+  try {
+    await browserHoldingASession(-10);
+    const before = new Map(jar);
+    refuse(429);
+    assert.equal(await accessToken(config), null, "no pass is made up");
+    assert.deepEqual(jar, before, "the session cookie is neither removed nor changed");
+    refuse(429, 0, 200);
+    assert.ok(await accessToken(config), "auth-js would remember the refusal for a minute");
+    assert.notDeepEqual(jar, before, "the renewed session is written");
+  } finally {
+    fake.setFault(null);
     fake.setAccessTokenTtl(900);
   }
 });

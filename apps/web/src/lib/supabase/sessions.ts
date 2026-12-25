@@ -1,4 +1,4 @@
-// Ending another user's sessions, by user id.
+// Ending another user's sessions, by user id, and asking whether one still stands.
 //
 // WHY NOT auth.admin.signOut(). Its signature is signOut(JWT, scope): the first
 // argument is sent to POST /logout as the bearer token, so it can only end the
@@ -18,14 +18,26 @@
 // against the local stack with \dp, and data changes in the auth schema remain
 // permitted on hosted projects.
 //
-// What it cannot do is recall an access token already issued: that is verified
-// locally and lives until it expires. auth() closes that window for the
-// administrative roles by confirming them against public.users (see auth.ts);
-// README-deploy §2.2 bounds it for everyone else.
+// An access token already issued is verified locally and would go on until it
+// expires. sessionStands() closes that window: auth(), the proxy and the phone's
+// bearerSession() ask it on every request (spec 175), so a row deleted here stops
+// the next one.
 
 import "server-only";
+import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { db } from "@gml/db";
+import { isUuid } from "@/lib/ids";
+
+/**
+ * Does the session of these verified claims (`session_id`, `sub`) still exist? One primary-key read, and one per render
+ * (cache). Throws when it cannot be read: the caller refuses, and says "try again" rather than "signed out" where it can.
+ */
+export const sessionStands = cache(async (sessionId: unknown, userId: unknown): Promise<boolean> => {
+  if (!isUuid(sessionId) || !isUuid(userId)) return false;
+  const { rows } = await db.execute(sql`SELECT 1 FROM auth.sessions WHERE id = ${sessionId}::uuid AND user_id = ${userId}::uuid`);
+  return rows.length > 0;
+});
 
 export type RevokeResult = { ok: true; ended: number } | { ok: false; error: string };
 

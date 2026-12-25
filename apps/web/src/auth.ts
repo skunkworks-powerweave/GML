@@ -26,10 +26,9 @@
 //
 // `getClaims()` verifies the access token's signature LOCALLY against the
 // project's JWKS (this project signs ES256; the key set is fetched once and
-// cached), so reading a session costs no network call and no database query --
-// the same performance the old JWT had. The exceptions are an administrative
-// role claim, which is confirmed against public.users, and a teacher or mentor,
-// whose own record must not be deactivated (see auth()).
+// cached), so reading a session costs no network call. The database is asked on
+// every request what the token cannot say: whether its session still stands and
+// what the account may do now (see auth() and accountSession()).
 //
 // The claims themselves are minted by `public.custom_access_token_hook`
 // (packages/db/src/migrations/_post/004). GoTrue calls it on sign-in AND on
@@ -59,17 +58,19 @@
 
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { sql } from "drizzle-orm";
 import { db } from "@gml/db";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isSessionCookie } from "@/lib/supabase/cookies";
+import { RENEWAL, renewal, renewed } from "@/lib/supabase/renewal";
+import { sessionStands } from "@/lib/supabase/sessions";
 import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
 import { clientIpForRateLimit } from "@/lib/request-ip";
 import { mustChangePassword } from "@/lib/password-policy";
 import { effectiveRole } from "@/lib/training/access";
-import { isUuid } from "@/lib/ids";
 
 export type SessionUser = {
   id: string;
@@ -100,6 +101,19 @@ function orNull(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
 }
 
+/** The verified claims of this request's cookie, renewed if its pass has run out; null without a session. */
+async function cookieClaims(): Promise<Record<string, unknown> | null> {
+  try {
+    const { value } = await renewed(async (r) => {
+      const { data, error } = await (await createSupabaseServerClient(r)).auth.getClaims();
+      return error ? null : ((data?.claims ?? null) as Record<string, unknown> | null);
+    });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The current session, or null.
  *
@@ -107,18 +121,19 @@ function orNull(v: unknown): string | null {
  * visitor all produce the same `null`, because every caller already treats null
  * as "not signed in" and redirects. Turning an outage into an unhandled
  * exception inside a layout would render a stack trace instead of /login.
+ * (While the sign-in service is only busy, the proxy has answered before.)
+ *
+ * The token is honoured until it expires, up to an hour, and nothing can recall
+ * one already issued. So its session is looked up as well (spec 175): one that
+ * was ended -- a lost phone, a reset password, "sign out everywhere else" --
+ * opens nothing from the next request on, and one that cannot be looked up is
+ * not accepted.
  */
 export async function auth(): Promise<Session | null> {
-  let claims: Record<string, unknown> | null = null;
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.auth.getClaims();
-    if (error || !data?.claims) return null;
-    claims = data.claims as unknown as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-  return accountSession(claims);
+  const claims = await cookieClaims();
+  if (!claims) return null;
+  const [stands, session] = await Promise.all([sessionStands(claims.session_id, claims.sub).catch(() => false), accountSession(claims)]);
+  return stands ? session : null;
 }
 
 /** The account behind verified claims, as it stands now: one check for the website's cookie and the phone's token. */
@@ -134,9 +149,8 @@ async function accountSession(claims: Record<string, unknown>): Promise<Session 
 
   // THE TOKEN SAYS WHO; THE DATABASE SAYS WHAT THEY MAY STILL DO.
   //
-  // The token is verified locally and is honoured until it expires (up to an
-  // hour), and nothing can recall one already issued -- ending a user's
-  // sessions only stops the NEXT mint. So the account is read on every request,
+  // The token's role is the one stored when it was minted, up to an hour ago.
+  // So the account is read on every request,
   // for every role (spec 172, F1-04): a deactivated or re-roled mentor,
   // observer or teacher used to keep their old access for that long, as a
   // demoted super_admin once did. actorStatus answers null for a missing,
@@ -205,15 +219,9 @@ const EMAILED_LINK_METHODS: ReadonlySet<unknown> = new Set(["recovery", "otp", "
  * request one of those at will.
  */
 export async function recoverySessionState(): Promise<"recovery" | "expired" | "not_recovery" | "signed_out"> {
-  let amr: unknown;
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.auth.getClaims();
-    if (error || !data?.claims) return "signed_out";
-    amr = (data.claims as unknown as Record<string, unknown>).amr;
-  } catch {
-    return "signed_out";
-  }
+  const claims = await cookieClaims();
+  if (!claims) return "signed_out";
+  const amr = claims.amr;
   const entry = Array.isArray(amr)
     ? (amr as Array<{ method?: unknown; timestamp?: unknown }>).find((a) => EMAILED_LINK_METHODS.has(a?.method))
     : undefined;
@@ -422,8 +430,9 @@ async function refundSignIn(charges: SignInCharges): Promise<void> {
 // and nothing else, so a token opens no page and no other route.
 
 /** The provider without a cookie jar: nothing is read from this request's cookies or written to them. */
-function tokenClient(): SupabaseClient {
+function tokenClient(r = renewal()): SupabaseClient {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    global: { fetch: r.fetch },
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
 }
@@ -432,11 +441,8 @@ function tokenClient(): SupabaseClient {
 const noAnswer = (error: unknown) => ["unavailable", "rate_limited"].includes(signInErrorCode(error));
 
 /**
- * The session behind an access token, or null. The same claims check and the
- * same account check as auth(), and one more: the token's session must still
- * exist at the provider. A browser that signs out loses its cookie; a phone's
- * token is a copy that would go on working until it expires, after a sign-out,
- * a lost phone or a password reset.
+ * The session behind an access token, or null: the same three checks as auth()
+ * (claims, the token's session, the account).
  *
  * "unavailable" when the provider or the database cannot say. The phone then
  * keeps what it has and tries again; "signed out" would be wrong.
@@ -451,10 +457,8 @@ export async function bearerSession(token: string): Promise<Session | "unavailab
   } catch {
     return null; // not a token the library can read
   }
-  if (!isUuid(claims.sub) || !isUuid(claims.session_id)) return null;
   try {
-    const { rows } = await db.execute(sql`SELECT 1 FROM auth.sessions WHERE id = ${claims.session_id}::uuid AND user_id = ${claims.sub}::uuid`);
-    if (!rows.length) return null;
+    if (!(await sessionStands(claims.session_id, claims.sub))) return null;
   } catch {
     return "unavailable";
   }
@@ -489,7 +493,7 @@ export async function refreshTokens(refreshToken: string): Promise<{ error: Excl
     const key = { bucket: "app-refresh:address", id: await clientIpForRateLimit() };
     const counted = await rateLimit({ ...key, limit: SIGN_IN_PER_ADDRESS, windowMs: SIGN_IN_WINDOW_MS });
     if (!counted.ok) return { error: "rate_limited" };
-    const { data, error } = await tokenClient().auth.refreshSession({ refresh_token: refreshToken });
+    const { data, error } = await tokenClient(renewal([0, ...RENEWAL.waitsMs])).auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) {
       const code = error ? signInErrorCode(error) : "unavailable";
       return { error: code === "invalid_credentials" ? "unauthenticated" : code };
@@ -543,8 +547,11 @@ export async function signOut(opts?: { redirectTo?: string }): Promise<never> {
     const supabase = await createSupabaseServerClient();
     await supabase.auth.signOut({ scope: "local" });
   } catch {
-    // Even if the network call fails, the cookies are cleared by the client's
-    // own storage adapter, and the redirect below still takes the user out.
+    // The cookies go below, and the redirect still takes the user out.
   }
+  // Whatever the service answered: a busy one keeps the cookie (lib/supabase/
+  // renewal.ts), and the next person at a shared computer must not be her.
+  const jar = await cookies();
+  for (const { name } of jar.getAll()) if (isSessionCookie(name)) jar.delete(name);
   redirect(opts?.redirectTo ?? "/login");
 }

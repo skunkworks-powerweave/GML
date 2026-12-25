@@ -16,6 +16,11 @@
 // 2. COARSE ROLE ROUTING, so an unauthorised user gets /forbidden instead of a
 //    half-rendered page.
 //
+//    A session that was ended, and one that cannot be renewed because the
+//    sign-in service is busy, are decided here too (spec 175). The first goes to
+//    /login; the second gets "try again" with 503 (lib/supabase/busy.ts), because
+//    /login would tell her that she was signed out.
+//
 // SM-1 REMINDER (Spec 163). Changes here must not bypass the audit log. The
 // auditing is wired through the API handlers -- see the recordAudit calls in
 // apps/web/src/app/api/**. Any new branch added below that short-circuits a
@@ -57,7 +62,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { LEGACY_ROLES, hasAnyRole, isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { buildCsp } from "@/lib/csp";
-import { boundSessionCookie, isSecureOrigin, sessionCookieOptions } from "@/lib/supabase/cookies";
+import { boundSessionCookie, isSecureOrigin, isSessionCookie, sessionCookieOptions } from "@/lib/supabase/cookies";
+import { busyAnswer } from "@/lib/supabase/busy";
+import { renewed } from "@/lib/supabase/renewal";
+import { sessionStands } from "@/lib/supabase/sessions";
 import { mustChangePassword } from "@/lib/password-policy";
 import { actorStatus } from "@/auth";
 
@@ -247,45 +255,59 @@ export default async function proxy(request: NextRequest) {
   // layouts reads the same env, every protected page fails closed there too.
   if (!url || !key) return response;
 
-  // The refreshed session is written with the same attributes sign-in used
-  // (Secure behind https, bounded Max-Age); see lib/supabase/cookies.ts.
-  const supabase = createServerClient(url, key, {
-    cookieOptions: sessionCookieOptions(secure),
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll: (toSet) => {
-        for (const { name, value } of toSet) request.cookies.set(name, value);
-        response = nextWithCsp();
-        for (const { name, value, options } of toSet) {
-          response.cookies.set(name, value, boundSessionCookie(options, secure));
-        }
-      },
-    },
-  });
+  const { nextUrl } = request;
+  const policy = matchPolicy(nextUrl.pathname);
+  const busy = () => carryCookies(response, busyAnswer(request));
 
   // Verifies the JWT signature locally against the project's JWKS (this project
   // signs ES256, so there is no network hop) and rotates the token when it is
   // near expiry. Calling it is what makes job 1 happen; the claims are a bonus.
-  let role: unknown;
-  let userId: unknown;
-  let signedIn = false;
-  let mustChange = false;
-  try {
-    const { data, error } = await supabase.auth.getClaims();
-    if (!error && data?.claims) {
-      signedIn = true;
-      const claims = data.claims as unknown as Record<string, unknown>;
-      role = claims.user_role;
-      userId = claims.sub;
-      mustChange = mustChangePassword(claims.app_metadata);
+  // Only what is for signed-in people waits for a busy service.
+  const forSignedIn = !!policy || nextUrl.pathname === "/" || (nextUrl.pathname.startsWith("/api/") && nextUrl.pathname !== "/api/ping");
+  const session = await renewed(async (r) => {
+    // The refreshed session is written with the same attributes sign-in used
+    // (Secure behind https, bounded Max-Age); see lib/supabase/cookies.ts.
+    const supabase = createServerClient(url, key, {
+      global: { fetch: r.fetch },
+      cookieOptions: sessionCookieOptions(secure),
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (toSet) => {
+          if (r.busy) return;
+          for (const { name, value } of toSet) request.cookies.set(name, value);
+          response = nextWithCsp();
+          for (const { name, value, options } of toSet) {
+            response.cookies.set(name, value, boundSessionCookie(options, secure));
+          }
+        },
+      },
+    });
+    try {
+      const { data, error } = await supabase.auth.getClaims();
+      return error ? null : ((data?.claims ?? null) as Record<string, unknown> | null);
+    } catch {
+      return null; // Treated as signed-out: fail closed.
     }
-  } catch {
-    // Treated as signed-out: fail closed.
+  }, forSignedIn);
+  if (session.busy && forSignedIn) return busy();
+  if (session.busy) {
+    // A public page, as for a visitor: without the cookie the page itself does not try again. Her browser keeps it.
+    for (const { name } of request.cookies.getAll()) if (isSessionCookie(name)) request.cookies.delete(name);
+    return nextWithCsp();
   }
-
-  const { nextUrl } = request;
-  const policy = matchPolicy(nextUrl.pathname);
   if (!policy) return response;
+
+  const claims = session.value;
+  const role = claims?.user_role;
+  const userId = claims?.sub;
+  const mustChange = mustChangePassword(claims?.app_metadata);
+  // Many pages leave this to the proxy, and moving between pages does not run a layout's auth() again.
+  let signedIn = false;
+  try {
+    signedIn = !!claims && (await sessionStands(claims.session_id, userId));
+  } catch {
+    return busy(); // not known: neither let in nor signed out
+  }
 
   // A Server Action (a form sent from a page that was already open) carries
   // Next-Action, and must not be refused the way a page view is. Rewritten to

@@ -347,6 +347,11 @@
         "rate_limited": "Too many requests have come from this network. Wait a while and try again.",
         "unavailable": "Requests cannot be sent right now. Try again in a few minutes."
       }
+    },
+    "busy": {
+      "title": "Many people are using the LMS right now",
+      "body": "Please wait a moment. This page tries again by itself.",
+      "again": "Try again now"
     }
   },
   "password": {
