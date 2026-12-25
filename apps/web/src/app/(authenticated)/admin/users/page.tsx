@@ -9,10 +9,10 @@
 // mentors whose `user_id` is null. That list is the actual onboarding backlog,
 // and without it the roster and the account list drift apart silently.
 
-import { desc, eq, isNull, and } from "drizzle-orm";
+import { desc, eq, isNotNull, isNull, and } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { users, teachers, mentors } from "@gml/db/schema";
+import { ascendParticipants, users, teachers, mentors } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { auth } from "@/auth";
 import { recordAudit } from "@/lib/audit";
@@ -79,6 +79,11 @@ export default async function AdminUsersPage() {
     ? await Promise.all([membershipSummaries(db, rows.map((r) => r.id)), assignableCohorts(db), unlinkedProfiles(db)])
     : [null, [], []];
 
+  // A programme admin is told which logins only a Super Admin opens (spec 175, D2); the actions decide.
+  const ascendLogins = new Set(
+    showMembership ? [] : (await db.select({ userId: ascendParticipants.userId }).from(ascendParticipants).where(isNotNull(ascendParticipants.userId))).map((p) => p.userId),
+  );
+
   const activeCount = rows.filter((r) => r.active && !r.deletedAt).length;
 
   return (
@@ -128,6 +133,7 @@ export default async function AdminUsersPage() {
               roleLabel={t.has(`client.roles.${u.role}`) ? t(`client.roles.${u.role}`) : u.role}
               actorRole={actorRole}
               isSelf={u.id === actorId}
+              ascendLogin={ascendLogins.has(u.id)}
             >
               {summaries && summaries.get(u.id) && (ASCEND_LOGIN_ROLES.includes(u.role as RoleName) || summaries.get(u.id)!.ascend) ? (
                 <MembershipPanel

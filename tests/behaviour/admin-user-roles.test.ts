@@ -71,8 +71,8 @@ test("every entity that declares userRoles refuses another role's account and a 
     const t = tag("ur-rule");
     const f = fixture(c, t);
     try {
-      const admin = await f.user("programme_admin", "pa");
-      // The administrator is the writer (entityRowProblems requires one).
+      // The writer (entityRowProblems requires one): a super admin, the only one who links a login to a participant (spec 175, D2).
+      const admin = await f.user("super_admin", "sa");
       const rowProblems = (entity: Parameters<typeof entityRowProblems>[0], row: Record<string, unknown>, before?: Record<string, unknown>) =>
         entityRowProblems(entity, row, before, undefined, undefined, admin);
       const deleted = new Map<string, string>();
@@ -121,21 +121,22 @@ test("the grid refuses an administrator's login on an ASCEND participant, on cre
     const t = tag("ur-grid");
     const f = fixture(c, t);
     try {
-      const padmin = await f.user("programme_admin", "pa");
-      const other = await f.user("super_admin", "sa");
+      // Only a super admin links a login to a participant (spec 175, D2); ascend-super-admin-ways.test.ts has the refusals.
+      const sadmin = await f.user("super_admin", "sa");
+      const other = await f.user("programme_admin", "pa");
       const member = await f.user("member", "leader");
       const gone = await f.user("teacher", "gone");
       await c.query(`UPDATE users SET deleted_at = now() WHERE id = $1`, [gone]);
       f.defer(`DELETE FROM ascend_participants WHERE full_name LIKE $1`, [`% ${t}`]);
       const people = async () =>
         (await c.query(`SELECT full_name, user_id FROM ascend_participants WHERE full_name LIKE $1 ORDER BY full_name`, [`% ${t}`])).rows;
-      as(padmin, "programme_admin");
+      as(sadmin, "super_admin");
       const base = { institutionKind: "na" };
 
       // Her own login (the review's path A), and another administrator's.
       for (const locale of ["en", "hi", "bo"] as const) {
         request.locale = locale;
-        const mine = await create("ascend-participants", { ...base, fullName: `Own ${t}`, userId: padmin });
+        const mine = await create("ascend-participants", { ...base, fullName: `Own ${t}`, userId: sadmin });
         assert.equal(mine.ok, false, `${locale}: ${JSON.stringify(mine)}`);
         const nouns = ["member", "teacher"].map((r) => bundle(locale).adminData.references.roleNoun[r] as string);
         assert.ok(nouns.every((n) => mine.fieldErrors?.userId?.includes(n)), `${locale}: names the roles it is for: ${mine.fieldErrors?.userId}`);
@@ -157,7 +158,7 @@ test("the grid refuses an administrator's login on an ASCEND participant, on cre
 
       // Editing it to point at an administrator is refused (the review's path A, on edit) and nothing changes.
       const edit = { ...base, fullName: `Leader ${t}` };
-      const swapped = await update("ascend-participants", id, { ...edit, userId: padmin });
+      const swapped = await update("ascend-participants", id, { ...edit, userId: sadmin });
       assert.match(swapped.fieldErrors?.userId ?? "", /must be an account whose role is member or teacher/, JSON.stringify(swapped));
       assert.equal((await people())[0].user_id, member);
 
@@ -180,16 +181,16 @@ test("a CSV that names a login by id is held to the same roles, and one that nam
     const t = tag("ur-csv");
     const f = fixture(c, t);
     try {
-      const padmin = await f.user("programme_admin", "pa");
+      const sadmin = await f.user("super_admin", "sa");
       const member = await f.user("member", "leader");
       const teacher = await f.user("teacher", "head");
       const email = async (id: string) => (await c.query(`SELECT email FROM users WHERE id = $1`, [id])).rows[0].email as string;
       f.defer(`DELETE FROM ascend_participants WHERE full_name LIKE $1`, [`% ${t}`]);
-      as(padmin, "programme_admin");
+      as(sadmin, "super_admin");
       const file = [
         "fullName,institutionKind,userId",
-        `Byid ${t},na,${padmin}`,
-        `Byname ${t},na,${await email(padmin)}`,
+        `Byid ${t},na,${sadmin}`,
+        `Byname ${t},na,${await email(sadmin)}`,
         `Member ${t},na,${member}`,
         `Teacher ${t},na,${await email(teacher)}`,
       ].join("\n");
@@ -218,11 +219,11 @@ test("the other entities keep working: a mentor's login must be a mentor's, a te
     const t = tag("ur-oth");
     const f = fixture(c, t);
     try {
-      const padmin = await f.user("programme_admin", "pa");
+      const sadmin = await f.user("super_admin", "sa");
       const mentorLogin = await f.user("mentor", "m");
       const teacherLogin = await f.user("teacher", "tl");
       f.defer(`DELETE FROM mentors WHERE name LIKE $1`, [`% ${t}`]);
-      as(padmin, "programme_admin");
+      as(sadmin, "super_admin");
       const wrong = await create("mentors", { name: `Wrong ${t}`, active: "true", userId: teacherLogin });
       assert.match(wrong.fieldErrors?.userId ?? "", /must be an account whose role is mentor/, JSON.stringify(wrong));
       const right = await create("mentors", { name: `Right ${t}`, active: "true", userId: mentorLogin });

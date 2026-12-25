@@ -46,7 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const DONE = new Set(["linked"]);
-const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed"]);
+const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed", "super_admin_only"]);
 
 const labelText: React.CSSProperties = { fontSize: 11, color: "var(--ink-2)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em" };
 const field: React.CSSProperties = {
@@ -147,7 +147,7 @@ export default async function AscendParticipantPage({
       .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
       .where(eq(programmeEnrolments.ascendParticipantId, id))
       .orderBy(desc(programmeEnrolments.enrolledOn), asc(programmes.name)),
-    p.userId
+    p.userId || me.role !== "super_admin"
       ? []
       : db
           .select({ id: users.id, name: users.name, email: users.email })
@@ -276,7 +276,9 @@ export default async function AscendParticipantPage({
           ) : (
             <>
               <p style={{ margin: 0, fontSize: 13 }}>{t("ascendParticipant.login.none")}</p>
-              {logins.length ? (
+              {me.role !== "super_admin" ? (
+                <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.error.super_admin_only")}</p>
+              ) : logins.length ? (
                 <form action={linkLoginAction} style={{ display: "grid", gap: 8 }}>
                   <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.login.help")}</p>
                   <input type="hidden" name="participantId" value={id} />

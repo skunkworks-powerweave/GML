@@ -12,7 +12,9 @@
 //     NUL (U+0000), which a Postgres text cannot hold, refuses its own line by
 //     its column, and never the file;
 //   - matching is by e-mail, else by name and phone, never by a name alone; a
-//     conflict is refused, never guessed; a stored profile, an existing
+//     conflict is refused, never guessed; what could be another person is held
+//     until its identity was proved (ascend-list-check.test.ts: the check, the
+//     fingerprint, who may apply, releasing a row); a stored profile, an existing
 //     login's role, an inactive profile and a withdrawn enrolment are never
 //     changed; a new login is an active `member` with must_change_password;
 //   - the report, its summary and the audit count as enrolled every row that
@@ -29,8 +31,7 @@
 //   - a row is all or nothing: a failure after its login was made removes the
 //     login again, and the report says so;
 //   - the generated password appears in no report, audit row, log line or
-//     table: nobody can sign in with it until an admin sets a first password
-//     on Users, and then the holder must change it;
+//     table: nobody can sign in with it;
 //   - only administrators reach the page and the action.
 
 import { test, before, after } from "node:test";
@@ -40,7 +41,8 @@ import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { React, request, resetRequest, form, outcome, closeAppDb, renderSync, webRequire } from "./_auth-harness.ts";
 import { needsDatabase, DATABASE_URL, tag } from "./_harness.js";
-import { fakeGoTrue, ensureAuthSessionsTable, withRowFault, type FakeGoTrue } from "./_fake_gotrue.ts";
+import { authUsersTable, fakeGoTrue, ensureAuthSessionsTable, withRowFault, type FakeGoTrue } from "./_fake_gotrue.ts";
+import type { OnboardingResult } from "../../apps/web/src/lib/programmes/onboarding.ts";
 import { loadMessages } from "../../apps/web/src/i18n/config.ts";
 
 const skip = needsDatabase();
@@ -54,6 +56,7 @@ const HEADER = "fullName,email,phone,institutionKind,school,institutionName,desi
 let pg: Client;
 let fake: FakeGoTrue;
 let restoreEnv: () => void;
+let dropAuthUsers: () => Promise<void>;
 const tags: string[] = [];
 const IP = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
 /** The administrator who uploads, with a login she can sign in with. */
@@ -66,13 +69,16 @@ const msg = (locale: Locale, path: string, values: Record<string, string | numbe
   return Object.entries(values).reduce((s, [k, x]) => s.replace(`{${k}}`, String(x)), v as string);
 };
 const phone = () => `9${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
-const csvOf = (rows: string[][], header = HEADER) => [header, ...rows.map((r) => r.join(","))].join("\n");
+/** Every row says that the identity was verified. */
+const csvOf = (rows: string[][], header = HEADER) => [`${header},identityVerified`, ...rows.map((r) => [...r, "yes"].join(","))].join("\n");
 
 before(async () => {
   if (skip) return;
   pg = new Client({ connectionString: DATABASE_URL });
   await pg.connect();
   await ensureAuthSessionsTable(pg);
+  dropAuthUsers = await authUsersTable();
+  await pg.query("ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb");
   fake = await fakeGoTrue({
     sessionTable: pg,
     hook: async (id) => {
@@ -84,13 +90,15 @@ before(async () => {
   restoreEnv = fake.install();
   const t = tag("onb-admin");
   tags.push(t);
-  admin = { id: randomUUID(), role: "programme_admin", email: `padmin.${t}@example.test`, password: `pw-${randomUUID()}` };
-  await pg.query("INSERT INTO users (id, email, name, role, active) VALUES ($1, $2, 'Onboarding Admin', 'programme_admin', true)", [admin.id, admin.email]);
+  admin = { id: randomUUID(), role: "super_admin", email: `padmin.${t}@example.test`, password: `pw-${randomUUID()}` };
+  await pg.query("INSERT INTO users (id, email, name, role, active) VALUES ($1, $2, 'Onboarding Admin', 'super_admin', true)", [admin.id, admin.email]);
   fake.addUser({ id: admin.id, email: admin.email, password: admin.password });
 });
 
 after(async () => {
   if (skip) return;
+  // The database keeps a participant who has a username (_post/033): this connection may clean up all the same.
+  await pg.query("SET session_replication_role = replica");
   for (const t of tags.reverse()) {
     const like = `%${t}%`;
     await pg.query("DELETE FROM programme_enrolments WHERE cohort_id IN (SELECT id FROM cohorts WHERE label LIKE $1)", [like]);
@@ -106,6 +114,7 @@ after(async () => {
   }
   restoreEnv();
   await fake.close();
+  await dropAuthUsers();
   await pg.end();
   await closeAppDb();
 });
@@ -146,12 +155,39 @@ async function deps() {
   return { db, admin: supabaseAdmin() };
 }
 
-/** onboardParticipants as `actor` (the admin by default), in `locale`. */
-async function onboard(cohortId: string, csv: string, opts: { locale?: Locale; actor?: { id: string; role: string } } = {}) {
-  const { onboardParticipants } = await lib();
+type Opts = { locale?: Locale; actor?: { id: string; role: string } };
+
+async function check(cohortId: string, csv: string, opts: Opts = {}) {
+  const { checkOnboardingFile } = await lib();
   resetRequest({ "x-real-ip": IP });
   request.locale = opts.locale ?? "en";
-  return onboardParticipants(await deps(), opts.actor ?? admin, { cohortId, csv });
+  return checkOnboardingFile(await deps(), opts.actor ?? admin, { cohortId, csv });
+}
+
+/**
+ * A list as a super admin (or `actor`) takes it all the way: checked, applied with every existing login and paper row
+ * ticked, and then each held row released after proof. The report is one: what each row ended as. `first` is the report
+ * of the list without the releases.
+ */
+async function onboard(cohortId: string, csv: string, opts: Opts = {}): Promise<OnboardingResult & { first: OnboardingResult }> {
+  const { onboardParticipants } = await lib();
+  const actor = opts.actor ?? admin;
+  const checked = await check(cohortId, csv, opts);
+  const confirmed = checked.rows.filter((r) => r.state === "existing" || r.state === "paper").map((r) => r.key);
+  const first = await onboardParticipants(await deps(), actor, { cohortId, csv, fingerprint: checked.fingerprint ?? "", confirmed });
+  const rows = new Map(first.rows.map((r) => [r.line, r]));
+  const counts = { ...first.counts };
+  if (!first.error) {
+    for (const held of checked.rows.filter((r) => r.state === "held")) {
+      const { fingerprint } = await check(cohortId, csv, opts);
+      const one = await onboardParticipants(await deps(), actor, { cohortId, csv, fingerprint: fingerprint ?? "", release: { key: held.key, proof: "document", seen: true, reason: "Seen in person by GML" } });
+      assert.equal(one.error, null, `releasing line ${held.line}`);
+      rows.set(held.line, one.rows[0]!);
+      counts.waiting -= 1;
+      for (const k of Object.keys(counts) as (keyof typeof counts)[]) counts[k] += one.counts[k];
+    }
+  }
+  return { ok: first.ok && counts.error === 0, error: first.error, rows: [...rows.values()].sort((x, y) => x.line - y.line), counts, first };
 }
 
 const byLine = (rows: Array<{ line: number }>) => new Map(rows.map((r) => [r.line, r as Record<string, unknown>]));
@@ -191,15 +227,14 @@ function renderPage(element: unknown): string {
 // ── the file ─────────────────────────────────────────────────────────────────
 
 test("the sample on the page parses with no errors", { skip }, async () => {
-  const { checkOnboardingFile, ONBOARDING_SAMPLE } = await lib();
-  resetRequest();
-  const r = await checkOnboardingFile(await deps(), admin, ONBOARDING_SAMPLE);
-  assert.deepEqual(r, { error: null, valid: 2, errors: [] });
+  const { ONBOARDING_SAMPLE } = await lib();
+  const w = await world("onb-sample");
+  const r = await check(w.cohort, ONBOARDING_SAMPLE);
+  assert.deepEqual([r.error, r.rows.map((x) => x.state)], [null, ["new", "paper"]]);
 });
 
 test("each refused line is said in the admin's language, by the grid's own rules", { skip }, async () => {
   const w = await world("onb-lines");
-  const { checkOnboardingFile } = await lib();
   const csv = csvOf([
     ["", w.email("noname"), phone(), "na", "", "", ""],
     [`Nobody ${w.t}`, "", "", "na", "", "", ""],
@@ -210,13 +245,12 @@ test("each refused line is said in the admin's language, by the grid's own rules
   ]);
   const seen: Record<string, string[]> = {};
   for (const locale of ["en", "hi", "bo"] as const) {
-    resetRequest();
-    request.locale = locale;
-    const r = await checkOnboardingFile(await deps(), admin, csv);
+    const r = await check(w.cohort, csv, { locale });
     assert.equal(r.error, null);
-    assert.equal(r.valid, 1, `${locale}: only the last line is valid (its school is named, and fills in the rest)`);
-    const lines = byLine(r.errors);
-    assert.deepEqual([...lines.keys()], [2, 3, 4, 5, 6], JSON.stringify(r.errors));
+    assert.equal(r.counts.new, 1, `${locale}: only the last line is valid (its school is named, and fills in the rest)`);
+    const errors = r.rows.filter((x) => x.state === "refused").map((x) => ({ ...x, message: x.why.join(" ") }));
+    const lines = byLine(errors);
+    assert.deepEqual([...lines.keys()], [2, 3, 4, 5, 6], JSON.stringify(errors));
     assert.match(String(lines.get(2)!.message), /^fullName/, "a missing name names its column");
     assert.equal(lines.get(3)!.message, msg(locale, "admin.onboarding.error.emailOrPhone"));
     assert.equal(lines.get(4)!.message, msg(locale, "admin.onboarding.error.emailInvalid"));
@@ -224,7 +258,7 @@ test("each refused line is said in the admin's language, by the grid's own rules
     assert.match(String(lines.get(6)!.message), /^designation/);
     const script = { en: /[A-Za-z]{3}/, hi: /[ऀ-ॿ]/, bo: /[ༀ-࿿]/ }[locale];
     for (const l of [2, 3, 4, 5, 6]) assert.match(String(lines.get(l)!.message), script, `${locale}: line ${l} is in ${locale}`);
-    seen[locale] = r.errors.map((e) => String(e.message));
+    seen[locale] = errors.map((e) => e.message);
   }
   assert.notDeepEqual(seen.en, seen.hi);
   assert.notDeepEqual(seen.en, seen.bo);
@@ -232,7 +266,6 @@ test("each refused line is said in the admin's language, by the grid's own rules
 
 test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses only its own line, by its column; the other lines are applied", { skip }, async () => {
   const w = await world("onb-nul");
-  const { checkOnboardingFile } = await lib();
   const good = `Padma Lhamo ${w.t}`;
   const ph = phone();
   // Each of these once reached Postgres: the name in its match, the place in
@@ -248,18 +281,15 @@ test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses 
   const refused = (locale: Locale) =>
     (["fullName", "school", "email", "designation"] as const).map((column, n) => [[2, 4, 5, 6][n], msg(locale, "admin.onboarding.error.nulCharacter", { column })]);
   // Her name alone, beside a good line.
-  resetRequest();
-  request.locale = "en";
-  const nameOnly = await checkOnboardingFile(await deps(), admin, csvOf(lines.slice(0, 2)));
-  assert.deepEqual([nameOnly.error, nameOnly.valid, nameOnly.errors.map((e) => [e.line, e.message])], [null, 1, refused("en").slice(0, 1)], "a name holding a NUL");
+  const said = (c: Awaited<ReturnType<typeof check>>) => c.rows.filter((x) => x.state === "refused").map((x) => [x.line, x.why.join(" ")]);
+  const nameOnly = await check(w.cohort, csvOf(lines.slice(0, 2)));
+  assert.deepEqual([nameOnly.error, nameOnly.counts.paper, said(nameOnly)], [null, 1, refused("en").slice(0, 1)], "a name holding a NUL");
   const csv = csvOf(lines);
   for (const locale of ["en", "hi", "bo"] as const) {
-    resetRequest();
-    request.locale = locale;
-    const r = await checkOnboardingFile(await deps(), admin, csv);
+    const r = await check(w.cohort, csv, { locale });
     assert.equal(r.error, null);
-    assert.equal(r.valid, 1, `${locale}: the good line is still valid`);
-    assert.deepEqual(r.errors.map((e) => [e.line, e.message]), refused(locale), `${locale}: each line with a NUL, by its column`);
+    assert.equal(r.counts.paper, 1, `${locale}: the good line is still valid`);
+    assert.deepEqual(said(r), refused(locale), `${locale}: each line with a NUL, by its column`);
   }
   const creates = authCreates().length;
   const r = await onboard(w.cohort, csv);
@@ -268,7 +298,7 @@ test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses 
     r.rows.map((x) => [x.line, x.outcome === "error" ? x.message : x.outcome]),
     [...refused("en"), [3, "created_profile"]].sort((a, b) => Number(a[0]) - Number(b[0])),
   );
-  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 1, unchanged: 0, error: 4 });
+  assert.deepEqual(r.counts, { created_login: 0, created_profile: 1, linked: 0, enrolled: 1, unchanged: 0, waiting: 0, error: 4 });
   assert.equal(authCreates().length, creates, "no login was made");
   const { rows } = await pg.query("SELECT full_name FROM ascend_participants WHERE full_name LIKE $1 OR phone = $2", [`%${w.t}%`, `+91${ph}`]);
   assert.deepEqual(rows, [{ full_name: good }], "the good line's profile, and no other");
@@ -276,20 +306,18 @@ test("a cell holding a NUL (U+0000), which a Postgres text cannot hold, refuses 
 });
 
 test("a file of one column, or with a column that has no name, is refused in the admin's language", { skip }, async () => {
-  const { checkOnboardingFile } = await lib();
+  const w = await world("onb-col");
   for (const locale of ["en", "hi", "bo"] as const) {
-    resetRequest();
-    request.locale = locale;
     // Papa cannot tell the delimiter of a file with one column; the grid's import says so from the bundle.
-    const one = await checkOnboardingFile(await deps(), admin, "fullName\nPema\nDolma\n");
-    assert.deepEqual(one, {
-      error: null,
-      valid: 0,
-      errors: [{ line: 1, fullName: "", email: null, outcome: "error", enrolled: false, message: msg(locale, "adminData.import.parse.UndetectableDelimiter", { delimiter: "','" }) }],
-    });
+    const one = await check(w.cohort, "fullName\nPema\nDolma\n", { locale });
+    assert.deepEqual([one.error, one.fingerprint, one.rows], [
+      null,
+      null,
+      [{ key: "", line: 1, fullName: "", email: null, state: "refused", why: [msg(locale, "adminData.import.parse.UndetectableDelimiter", { delimiter: "','" })] }],
+    ]);
     // A trailing comma, or a blank column a spreadsheet kept: named by its place, since it has no name.
-    const unnamed = await checkOnboardingFile(await deps(), admin, csvOf([["Pema", "", phone(), "na", ""]], "fullName,email,phone,institutionKind,"));
-    assert.deepEqual(unnamed, { error: msg(locale, "admin.onboarding.error.unnamedColumn", { position: "5" }), valid: 0, errors: [] });
+    const unnamed = await check(w.cohort, csvOf([["Pema", "", phone(), "na", ""]], "fullName,email,phone,institutionKind,"), { locale });
+    assert.deepEqual([unnamed.error, unnamed.rows], [msg(locale, "admin.onboarding.error.unnamedColumn", { position: "5" }), []]);
   }
 });
 
@@ -360,7 +388,6 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
       [`Sonam ${w.t}`, w.email("linked"), ph[4]!, "na", "", "", ""], // 11
       [`Kunzes ${w.t}`, w.email("kunzes"), "", "na", "", "", ""], // 12
       [`Diskit ${w.t}`, w.email("diskit"), ph[5]!, "na", "", "", ""], // 13
-      [`Someone Else ${w.t}`, w.email("dolma"), "", "na", "", "", ""], // 14
     ]),
   );
   const lines = byLine(r.rows);
@@ -376,9 +403,8 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
     9: "error",
     10: "error",
     11: "error",
-    12: "error",
+    12: "created_login",
     13: "error",
-    14: "error",
   }, JSON.stringify(r.rows, null, 1));
   const said = (line: number, key: string, values?: Record<string, string>) => assert.equal(lines.get(line)!.message, msg("en", `admin.onboarding.error.${key}`, values), `line ${line}`);
   said(6, "loginOtherKind");
@@ -387,11 +413,15 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
   said(9, "loginInactive");
   said(10, "profileInactive");
   said(11, "emailBelongsToOther");
-  said(12, "ambiguousName");
   said(13, "profileHasOtherLogin");
-  said(14, "repeatsLine", { line: "2" });
+  // Held until released: her stored profile (4), and a name that a stored profile has (12), who is another person here.
+  assert.deepEqual(r.first.rows.filter((x) => x.outcome === "waiting").map((x) => [x.line, x.message]), [
+    [4, msg("en", "admin.onboarding.error.profileKnown")],
+    [12, msg("en", "admin.onboarding.error.nameStored")],
+  ]);
+  assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name = $1", [`Kunzes ${w.t}`]), 2);
   // Each applied line enrolled her, whatever else it did.
-  assert.deepEqual(r.counts, { created_login: 2, created_profile: 1, linked: 1, enrolled: 4, unchanged: 0, error: 9 });
+  assert.deepEqual(r.counts, { created_login: 3, created_profile: 1, linked: 1, enrolled: 5, unchanged: 0, waiting: 0, error: 7 });
   assert.equal(r.ok, false);
 
   // A new person with an e-mail: an active member login, marked for a password change, confirmed, linked, enrolled.
@@ -401,7 +431,7 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
   const made = fake.users.get(dolma.id)!;
   assert.equal(made.appMetadata.must_change_password, true);
   const sent = authCreates().slice(creates);
-  assert.deepEqual(sent.map((s) => s.body.email).sort(), [dolmaEmail, w.email("yangchen")].sort(), "an Auth call only for the two new logins");
+  assert.deepEqual(sent.map((s) => s.body.email).sort(), [dolmaEmail, w.email("yangchen"), w.email("kunzes")].sort(), "an Auth call only for the three new logins");
   assert.ok(sent.every((s) => s.body.email_confirm === true));
   const { rows: [dolmaProfile] } = await pg.query(
     "SELECT p.user_id, p.school_id, p.zone_id IS NOT NULL AS placed, e.status, e.source, e.status_changed_by_user_id FROM ascend_participants p JOIN programme_enrolments e ON e.ascend_participant_id = p.id AND e.cohort_id = $2 WHERE p.full_name = $1",
@@ -423,10 +453,10 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
   // Refused rows wrote nothing: the inactive profile stays inactive, no profile for the refused logins.
   const { rows: [rigzin] } = await pg.query("SELECT active FROM ascend_participants WHERE id = $1", [inactiveProfile]);
   assert.equal(rigzin.active, false);
-  for (const name of ["Mentor", "Admin", "Inactive", "Deleted", "Someone Else"]) {
+  for (const name of ["Mentor", "Admin", "Inactive", "Deleted"]) {
     assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name = $1", [`${name} ${w.t}`]), 0, name);
   }
-  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 4);
+  assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 5);
 
   // Audited: a row per applied line, admin.user.create with its documented keys, one summary.
   const { rows: audit } = await pg.query(
@@ -434,14 +464,17 @@ test("matching: by e-mail, else by name and phone; conflicts and other kinds of 
     [w.cohort, dolma.id],
   );
   const rowAudit = audit.filter((a) => a.action === "ascend_onboarding.row");
-  assert.equal(rowAudit.length, 4);
+  assert.equal(rowAudit.length, 5);
   assert.ok(audit.every((a) => a.user_id === admin.id));
   const line2 = rowAudit.find((a) => a.metadata.line === 2)!;
-  assert.deepEqual(line2.metadata, { line: 2, cohortId: w.cohort, profile: "created", login: "created", enrolment: "created" });
+  assert.match(line2.metadata.row, /^[0-9a-f]{16}$/);
+  assert.deepEqual({ ...line2.metadata, row: "" }, { row: "", line: 2, cohortId: w.cohort, state: "new", profile: "created", login: "created", enrolment: "created" });
   assert.deepEqual(rowAudit.find((a) => a.metadata.line === 4)!.metadata.profile, "matched");
   assert.deepEqual(rowAudit.find((a) => a.metadata.line === 5)!.metadata.login, "linked");
   assert.deepEqual(audit.find((a) => a.action === "admin.user.create")!.metadata, { email: dolmaEmail, role: "member", linkKind: null });
-  assert.deepEqual(audit.find((a) => a.action === "ascend_onboarding.bulk_import")!.metadata, { rows: 13, ...r.counts });
+  const list = audit.find((a) => a.action === "ascend_onboarding.bulk_import" && a.metadata.rows > 1)!.metadata;
+  assert.match(list.fingerprint, /^[0-9a-f]{64}$/);
+  assert.deepEqual({ ...list, fingerprint: "" }, { fingerprint: "", rows: 12, ...r.first.counts });
 });
 
 test("matching: two profiles with her name and phone are refused, and neither is linked or enrolled", { skip }, async () => {
@@ -548,7 +581,7 @@ test("the same file again changes nothing", { skip }, async () => {
     [`Nawang ${w.t}`, w.email("nawang"), "", "na", "", "", ""],
   ]);
   const first = await onboard(w.cohort, csv);
-  assert.deepEqual(first.counts, { created_login: 2, created_profile: 1, linked: 0, enrolled: 3, unchanged: 0, error: 0 }, JSON.stringify(first.rows));
+  assert.deepEqual(first.counts, { created_login: 2, created_profile: 1, linked: 0, enrolled: 3, unchanged: 0, waiting: 0, error: 0 }, JSON.stringify(first.rows));
   const snapshot = async () => ({
     users: await count("SELECT count(*) AS n FROM users WHERE email LIKE $1", [`%${w.t}%`]),
     profiles: await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name LIKE $1", [`%${w.t}`]),
@@ -559,7 +592,7 @@ test("the same file again changes nothing", { skip }, async () => {
   const again = await onboard(w.cohort, csv);
   assert.ok(again.ok);
   assert.deepEqual(again.rows.map((x) => x.outcome), ["unchanged", "unchanged", "unchanged"]);
-  assert.deepEqual(again.counts, { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 3, error: 0 });
+  assert.deepEqual(again.counts, { created_login: 0, created_profile: 0, linked: 0, enrolled: 0, unchanged: 3, waiting: 0, error: 0 });
   assert.deepEqual(await snapshot(), before);
   assert.deepEqual(before, { users: 2, profiles: 3, enrolments: 3 });
   assert.equal(authCreates().length, creates);
@@ -584,7 +617,7 @@ test("the report counts every row that enrolled her, whatever else it did: a new
     ]),
   );
   // Created, linked, unchanged and errors stay one per row; enrolled counts every row that enrolled her.
-  assert.deepEqual(r.counts, { created_login: 1, created_profile: 0, linked: 0, enrolled: 2, unchanged: 1, error: 1 }, JSON.stringify(r.rows));
+  assert.deepEqual(r.counts, { created_login: 1, created_profile: 0, linked: 0, enrolled: 2, unchanged: 1, waiting: 0, error: 1 }, JSON.stringify(r.rows));
   const enrolledHere = msg("en", "admin.onboarding.enrolledInCohort");
   assert.deepEqual(r.rows.map((x) => [x.line, x.outcome, x.enrolled, x.message]), [
     [2, "created_login", true, enrolledHere],
@@ -592,8 +625,8 @@ test("the report counts every row that enrolled her, whatever else it did: a new
     [4, "unchanged", false, msg("en", "admin.onboarding.error.alreadyInCohort", { status: msg("en", "admin.cohort.status.active") })],
     [5, "error", false, msg("en", "admin.onboarding.error.emailOrPhone")],
   ]);
-  const { rows: [summary] } = await pg.query("SELECT metadata FROM audit_log WHERE action = 'ascend_onboarding.bulk_import' AND entity_id = $1", [w.cohort]);
-  assert.deepEqual(summary.metadata, { rows: 4, ...r.counts }, "the audit row's counts are the report's");
+  const { rows: [summary] } = await pg.query("SELECT metadata - 'fingerprint' AS metadata FROM audit_log WHERE action = 'ascend_onboarding.bulk_import' AND entity_id = $1 ORDER BY id LIMIT 1", [w.cohort]);
+  assert.deepEqual(summary.metadata, { rows: 4, ...r.first.counts }, "the audit row's counts are the report's");
   assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 3);
 });
 
@@ -605,14 +638,22 @@ test("concurrency: two uploads of one file at once make one login, one profile a
     [`Skarma ${w.t}`, w.email("skarma"), "", "na", "", "", ""],
   ]);
   const creates = authCreates().length;
-  const [a, b] = await Promise.all([onboard(w.cohort, csv), onboard(w.cohort, csv)]);
+  const { onboardParticipants } = await lib();
+  const { rows, fingerprint } = await check(w.cohort, csv);
+  const input = { cohortId: w.cohort, csv, fingerprint: fingerprint!, confirmed: rows.map((x) => x.key) };
+  const d = await deps();
+  const [a, b] = await Promise.all([onboardParticipants(d, admin, input), onboardParticipants(d, admin, input)]);
   for (const r of [a, b]) {
-    assert.equal(r.error, null);
+    // The one that looks while the other is already writing is told that the list has changed, and writes nothing.
+    if (r.error) {
+      assert.deepEqual([r.error, r.rows], [msg("en", "admin.onboarding.error.changed"), []]);
+      continue;
+    }
     assert.deepEqual(r.rows.map((x) => x.line), [2, 3, 4]);
     assert.ok(r.rows.every((x) => x.outcome !== "error"), JSON.stringify(r.rows));
   }
   for (const line of [2, 3, 4]) {
-    const made = [a, b].filter((r) => r.rows.find((x) => x.line === line)!.outcome !== "unchanged");
+    const made = [a, b].filter((r) => !r.error && r.rows.find((x) => x.line === line)!.outcome !== "unchanged");
     assert.equal(made.length, 1, `line ${line} was applied once and found the second time`);
   }
   assert.equal(authCreates().length - creates, 2, "one login per e-mail");
@@ -725,16 +766,17 @@ test("a profile stored before names were cleaned, a no-break space inside it and
         w.cohort,
         csvOf([
           [`Dolma Angmo ${w.t}`, w.email("dolma"), ph, "na", "", "", ""], // 2: her stored profile, by name and phone
-          [`Stanzin Dolkar ${w.t}`, w.email("stanzin"), "", "na", "", "", ""], // 3: a name alone, an unlinked profile has it
+          [`Stanzin Dolkar ${w.t}`, w.email("stanzin"), "", "na", "", "", ""], // 3: a name alone, an unlinked profile has it: held
           [`Padma ${w.t}`, "", phone(), "school", `old school ${w.t}`, "", ""], // 4: the school by its name
         ]),
       );
       const lines = byLine(r.rows);
       assert.deepEqual(
         [2, 3, 4].map((l) => (lines.get(l)!.outcome === "error" ? lines.get(l)!.message : lines.get(l)!.outcome)),
-        ["created_login", msg("en", "admin.onboarding.error.ambiguousName"), "created_profile"],
+        ["created_login", "created_login", "created_profile"],
         `${label}: ${JSON.stringify(r.rows)}`,
       );
+      assert.equal(byLine(r.first.rows).get(3)!.message, msg("en", "admin.onboarding.error.nameStored"), `${label}: held, because a stored profile has the name`);
       const { rows: profiles } = await pg.query("SELECT id, full_name, user_id IS NOT NULL AS linked FROM ascend_participants WHERE phone = $1", [`+91${ph}`]);
       assert.deepEqual(profiles, [{ id: her, full_name: stored, linked: true }], `${label}: her login is on her stored profile, which is not rewritten`);
       assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE school_id = $1", [school]), 1, `${label}: the school was found by its name`);
@@ -789,11 +831,8 @@ test("a name with a capital JavaScript and Postgres lower-case differently is he
       assert.deepEqual(rows, [{ full_name: name, email: w.email("dolma"), enrolments: 1 }], `${label}: one profile, holding her login and one enrolment`);
       // A name alone, which an unlinked profile has.
       await w.profile(`${first} Angmo`);
-      assert.deepEqual(
-        await said(w.cohort, csvOf([[`${first} Angmo ${w.t}`, w.email("angmo"), "", "na", "", "", ""]])),
-        [msg("en", "admin.onboarding.error.ambiguousName")],
-        `${label}: a name alone`,
-      );
+      const alone = await check(w.cohort, csvOf([[`${first} Angmo ${w.t}`, w.email("angmo"), "", "na", "", "", ""]]));
+      assert.deepEqual(alone.rows.map((x) => [x.state, x.why]), [["held", [msg("en", "admin.onboarding.error.nameStored")]]], `${label}: a name alone`);
     });
   }
 });
@@ -824,7 +863,7 @@ test("an upload waits for another of the same name under the lock its match take
         await new Promise((r) => setTimeout(r, 1000));
         assert.equal(settled, false, `${label}: the upload waits for the other one`);
         await other.query("COMMIT");
-        assert.deepEqual(await upload, ["enrolled"], `${label}: and then finds the profile it made`);
+        assert.deepEqual(await upload, [msg("en", "admin.onboarding.error.changed")], `${label}: and then sees that the list has changed`);
       } finally {
         await other.query("ROLLBACK").catch(() => undefined);
         await upload?.catch(() => undefined);
@@ -879,25 +918,27 @@ test("a row is all or nothing: a failure after its login was made removes the lo
   const orphan = await onboard(w.cohort, csvOf([[`Orphan ${w.t}`, w.email("orphan"), phone(), "na", "", "", ""]]));
   assert.ok(String(orphan.rows[0]!.message).startsWith(msg("en", "admin.onboarding.error.authOrphan")), String(orphan.rows[0]!.message));
   // The rollback cannot remove her account's row in the user list (GoTrue's trigger wrote it, inactive, outside
-  // the row's transaction; the fake has no such trigger, so the delete itself is refused): the admin is sent to IT.
+  // the row's transaction; the fake has no such trigger, so the delete itself is refused): the next check finishes it.
   const stuck = w.email("stuck");
   const { onboardParticipants } = await lib();
   const real = await deps();
+  const stuckFile = csvOf([[`Stuck ${w.t}`, stuck, phone(), "na", "", "", ""]]);
+  const { fingerprint } = await check(w.cohort, stuckFile);
   const refusing = new Proxy(real.db, {
     get(target, prop, receiver) {
       if (prop !== "execute") return Reflect.get(target, prop, receiver);
-      return (q: { queryChunks?: unknown }) =>
-        /DELETE FROM public\.users/.test(JSON.stringify(q.queryChunks)) ? Promise.reject(new Error("fault injected by a test")) : (target.execute as (q: unknown) => unknown)(q);
+      return (q: { queryChunks: ({ value?: unknown } | null)[] }) =>
+        /DELETE FROM public\.users/.test(q.queryChunks.map((c) => String(c?.value)).join("")) ? Promise.reject(new Error("fault injected by a test")) : (target.execute as (q: unknown) => unknown)(q);
     },
   });
   resetRequest({ "x-real-ip": IP });
   request.locale = "en";
   const { value: left } = await captureConsole(() =>
     withRowFault(pg, "programme_enrolments", "INSERT", `NEW.cohort_id = '${w.cohort}'::uuid`, () =>
-      onboardParticipants({ db: refusing, admin: real.admin }, admin, { cohortId: w.cohort, csv: csvOf([[`Stuck ${w.t}`, stuck, phone(), "na", "", "", ""]]) }),
+      onboardParticipants({ db: refusing, admin: real.admin }, admin, { cohortId: w.cohort, csv: stuckFile, fingerprint: fingerprint! }),
     ),
   );
-  assert.equal(left.rows[0]!.message, msg("en", "admin.onboarding.error.rowFailed", { outcome: msg("en", "admin.onboarding.error.profileLeftBehind", { email: stuck }) }));
+  assert.equal(left.rows[0]!.message, msg("en", "admin.onboarding.error.rowFailed", { outcome: msg("en", "admin.onboarding.error.leftForNextTime") }));
   assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name LIKE $1", [`%${w.t}`]), 0);
   assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 0);
 });
@@ -925,7 +966,7 @@ test("the generated password is in no report, audit row, log line or table, and 
     "SELECT row_to_json(a)::text AS j FROM audit_log a WHERE (action LIKE 'ascend_onboarding.%' AND (metadata->>'cohortId' = $1 OR entity_id = $1)) OR (action = 'admin.user.create' AND entity_id = ANY($2))",
     [w.cohort, ids],
   );
-  assert.equal(audit.length, 2 + 1 + 2, "two rows, the summary and two admin.user.create");
+  assert.equal(audit.length, 1 + 2 + 1 + 2, "the check, two rows, the summary and two admin.user.create");
   const { rows: tables } = await pg.query(
     "SELECT row_to_json(u)::text AS j FROM users u WHERE id = ANY($1) UNION ALL SELECT row_to_json(p)::text FROM ascend_participants p WHERE user_id = ANY($1)",
     [ids],
@@ -964,8 +1005,9 @@ test("only administrators: a member is sent to /forbidden by the action, refused
   const csv = csvOf([[`Yeshi ${w.t}`, w.email("yeshi"), phone(), "na", "", "", ""]]);
 
   await signInThroughApp(member.email, member.password);
-  const { onboardAction } = await onboardingActions();
-  assert.deepEqual(await outcome(() => onboardAction(w.cohort, csv)), { kind: "redirect", location: "/forbidden" });
+  const { applyListAction, checkListAction } = await onboardingActions();
+  assert.deepEqual(await outcome(() => checkListAction({ cohortId: w.cohort, csv })), { kind: "redirect", location: "/forbidden" });
+  assert.deepEqual(await outcome(() => applyListAction({ cohortId: w.cohort, csv, fingerprint: "" })), { kind: "redirect", location: "/forbidden" });
 
   const { NextRequest } = webRequire("next/server") as typeof import("next/server");
   const { default: proxy } = await import("../../apps/web/src/proxy.ts");
@@ -975,8 +1017,9 @@ test("only administrators: a member is sent to /forbidden by the action, refused
   const res = await proxy(new NextRequest("http://0.0.0.0:3000/admin/programmes/onboarding", { headers: { cookie } }));
   assert.equal(res.status, 403);
 
-  const direct = await onboard(w.cohort, csv, { actor: { id: member.id, role: "member" } });
-  assert.equal(direct.error, msg("en", "admin.onboarding.error.forbidden"));
+  const actor = { id: member.id, role: "member" };
+  assert.equal((await check(w.cohort, csv, { actor })).error, msg("en", "admin.onboarding.error.forbidden"));
+  assert.equal((await onboard(w.cohort, csv, { actor })).error, msg("en", "admin.onboarding.error.superAdminOnly"));
   assert.equal(await count("SELECT count(*) AS n FROM ascend_participants WHERE full_name LIKE $1", [`%${w.t}`]), 0);
 });
 
@@ -985,8 +1028,9 @@ test("only administrators: a member is sent to /forbidden by the action, refused
 test("the pages: the overview links to onboarding; the page offers tracking cohorts and the sample; her page says she has never signed in", { skip }, async () => {
   const w = await world("onb-pages");
   await signInThroughApp(admin.email, admin.password);
-  const { onboardAction } = await onboardingActions();
-  const r = await onboardAction(w.cohort, csvOf([[`Lhamo ${w.t}`, w.email("lhamo"), phone(), "na", "", "", ""]]));
+  const { applyListAction, checkListAction } = await onboardingActions();
+  const list = { cohortId: w.cohort, csv: csvOf([[`Lhamo ${w.t}`, w.email("lhamo"), phone(), "na", "", "", ""]]) };
+  const r = await applyListAction({ ...list, fingerprint: (await checkListAction(list)).fingerprint! });
   assert.equal(r.counts.created_login, 1, JSON.stringify(r));
 
   const { default: Overview } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/page.tsx");
@@ -998,7 +1042,7 @@ test("the pages: the overview links to onboarding; the page offers tracking coho
   const page = renderPage(await Onboarding());
   assert.ok(page.includes(`value="${w.cohort}"`), "her cohort is offered");
   assert.ok(!page.includes(`value="${RTT_ALL}"`), "the RTT cohort is not");
-  assert.ok(page.includes(msg("en", "admin.onboarding.activation")), "the handover is explained");
+  assert.ok(page.includes(msg("en", "admin.onboarding.activation").replaceAll("'", "&#x27;")), "the handover is explained");
   assert.match(page, /data-testid="onboarding-sample"/);
   assert.ok(page.includes(ONBOARDING_SAMPLE.split("\n")[0]!), "the sample's header is shown");
   assert.doesNotMatch(page, /type="password"/);
@@ -1008,7 +1052,7 @@ test("the pages: the overview links to onboarding; the page offers tracking coho
   const her = renderPage(await Participant({ params: Promise.resolve({ id: lhamo.id }), searchParams: Promise.resolve({}) }));
   assert.match(her, /data-testid="login-never-signed-in"/);
   assert.ok(her.includes(msg("en", "admin.ascendParticipant.login.neverSignedIn")));
-  assert.match(her, /href="\/admin\/users"/);
+  assert.match(her, /data-section="sign-in-code"/, "a one-time code opens the login");
   // Once she has signed in, the chip goes.
   await pg.query("UPDATE users SET last_seen_at = now() WHERE email = $1", [w.email("lhamo")]);
   const later = renderPage(await Participant({ params: Promise.resolve({ id: lhamo.id }), searchParams: Promise.resolve({}) }));

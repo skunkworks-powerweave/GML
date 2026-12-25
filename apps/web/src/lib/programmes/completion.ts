@@ -31,6 +31,7 @@
 
 import { and, eq, isNull, inArray, or, sql } from "drizzle-orm";
 import {
+  ASCEND_PROGRAMME_ID,
   ascendParticipants,
   assignmentSubmissions,
   assignments,
@@ -41,6 +42,7 @@ import {
   teachers,
 } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
+import { onlySuperAdmin } from "../ascend/super-admin-only";
 import { recordAuditTx } from "../audit";
 import type { Actor, Db } from "../visibility";
 import type { EnrolmentProgress } from "./progress";
@@ -340,7 +342,7 @@ export async function recordCompletion(
 
 export type RevokeResult =
   | { ok: true }
-  | { ok: false; error: "forbidden" | "not_found" | "revoke_reason_required" | "own_request" | "not_live" | "other_open" };
+  | { ok: false; error: "forbidden" | "not_found" | "revoke_reason_required" | "own_request" | "not_live" | "other_open" | "super_admin_only" };
 
 /**
  * Take a completion back, with a reason. If it closed the enrolment, the
@@ -372,12 +374,16 @@ export async function revokeCompletion(db: Db, actor: Actor, input: { completion
         .where(eq(enrolmentCompletions.id, input.completionId))
         .for("update");
       if (!c || c.revokedAt) return { ok: false as const, error: "not_live" as const };
+      const reopened = c.closedEnrolment && e.status === "completed";
+      // Reopening lets the person back into ASCEND (spec 175, D2).
+      if (reopened && e.programmeId === ASCEND_PROGRAMME_ID && !(await onlySuperAdmin(actor, "completion_revoked", target.enrolmentId))) {
+        return { ok: false as const, error: "super_admin_only" as const };
+      }
       const now = new Date();
       await tx
         .update(enrolmentCompletions)
         .set({ revokedAt: now, revokedByUserId: actor.id, revokeReason: reason, updatedAt: now })
         .where(eq(enrolmentCompletions.id, input.completionId));
-      const reopened = c.closedEnrolment && e.status === "completed";
       if (reopened) {
         await tx
           .update(programmeEnrolments)

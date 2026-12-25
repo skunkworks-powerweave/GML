@@ -35,6 +35,7 @@ import {
   users,
 } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { recordAuditTx } from "@/lib/audit";
 import { consents, type ConsentState } from "@/lib/programmes/progress";
 import type { Actor, Db } from "@/lib/visibility";
@@ -196,7 +197,7 @@ export async function assignAscend(
   actor: Actor,
   input: { userId: string; cohortId: string; linkProfileId: string | null },
 ): Promise<MembershipResult> {
-  if (actor.role !== "super_admin") return { ok: false, error: "forbidden" };
+  if (!(await onlySuperAdmin(actor, "membership", UUID.test(input.userId) ? input.userId : null))) return { ok: false, error: "forbidden" };
   if (!UUID.test(input.userId) || !UUID.test(input.cohortId) || (input.linkProfileId !== null && !UUID.test(input.linkProfileId))) {
     return { ok: false, error: "invalid" };
   }

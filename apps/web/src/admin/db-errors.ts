@@ -71,6 +71,9 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   ascend_participants_language_check: "dbError.participantLanguage",
   ascend_participants_kind_check: "dbError.participantKind",
   ascend_participants_user_uq: "dbError.participantLoginTaken",
+  // _post/033 (spec 175): raised by triggers under their own names.
+  ascend_login_fixed: "dbError.participantLoginFixed",
+  ascend_access_id_kept: "dbError.participantUsernameKept",
   ascend_participants_school_fk: "dbError.participantSchoolZone",
   ascend_participants_zone_fk: "dbError.participantZoneDistrict",
   ascend_participants_district_fk: "dbError.participantDistrictState",

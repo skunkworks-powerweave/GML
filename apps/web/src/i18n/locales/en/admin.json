@@ -107,7 +107,8 @@
       "phoneSaved": "WhatsApp number saved ({phone}).",
       "phoneRemoved": "WhatsApp number removed.",
       "passwordSet": "Password set. Their other sessions have been signed out.",
-      "passwordSetSessionsKept": "Password set, but their existing sessions could not be ended. Try again, or ask them to sign out."
+      "passwordSetSessionsKept": "Password set, but their existing sessions could not be ended. Try again, or ask them to sign out.",
+      "ascendSuperAdminOnly": "This login belongs to an ASCEND participant. Only a Super Admin sets its password, changes its role or switches it on again. You can switch it off."
     }
   },
   "gates": {
@@ -455,7 +456,8 @@
       "signsOut": "Signs them out everywhere.",
       "phonePlaceholder": "WhatsApp number",
       "saveNumber": "Save number",
-      "phoneHint": "Gate passwords are shared to it, and videos sent from it on WhatsApp are filed under this person."
+      "phoneHint": "Gate passwords are shared to it, and videos sent from it on WhatsApp are filed under this person.",
+      "ascendHint": "ASCEND participant: only a Super Admin sets the password, changes the role or switches this login on again."
     },
     "rotateControls": {
       "confirmRotate": "Rotate the {gate} gate password? Every active grant will be invalidated and every user will need to re-unlock with the new password.",
@@ -489,17 +491,17 @@
       "chooseCohort": "Choose a cohort",
       "file": "CSV file",
       "limit": "At most {max} rows in one file",
-      "submit": "Onboard these people",
       "sending": "Working…",
       "sampleDownload": "Download sample",
-      "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {errors} with errors",
+      "summary": "{created} created, {linked} linked, {enrolled} enrolled, {unchanged} unchanged, {waiting} not applied, {errors} with errors",
       "outcome": {
         "created_login": "Login created",
         "created_profile": "Profile created, no login",
         "linked": "Existing login linked",
         "enrolled": "Enrolled",
         "unchanged": "Unchanged",
-        "error": "Error"
+        "error": "Error",
+        "waiting": "Not applied"
       },
       "report": {
         "download": "Download this report (CSV)",
@@ -509,7 +511,40 @@
         "outcome": "Outcome",
         "message": "Message"
       },
-      "failed": "The file could not be sent. Check the connection and try again."
+      "failed": "The file could not be sent. Check the connection and try again.",
+      "check": "Check only",
+      "checked": "Checked, nothing saved. {rows} rows.",
+      "fingerprint": "Check number: {code}",
+      "state": {
+        "new": "Ready",
+        "existing": "Existing login",
+        "paper": "On paper",
+        "held": "On hold",
+        "unchanged": "Already in",
+        "refused": "Refused"
+      },
+      "table": {
+        "state": "State",
+        "why": "Reason",
+        "confirm": "Confirm"
+      },
+      "confirmLogin": "{name}: this is the person's own login",
+      "confirmPaper": "{name}: enrol without a login",
+      "apply": "{count, plural, =0 {Nothing to apply} one {Apply this one row} other {Apply these # rows}}",
+      "notYou": "Only Super Admin can apply this list. Give them the same file; their check must show the same number.",
+      "release": {
+        "open": "Release {name}",
+        "proof": "How was the identity proved?",
+        "choose": "Choose",
+        "document": "Identity document, seen in person",
+        "department": "Confirmed by the department in writing",
+        "call": "Call to the checked number",
+        "seen": "I have seen the proof for this person",
+        "reason": "Reason, without names or numbers",
+        "submit": "Release this row"
+      },
+      "compare": "The other district's list, to compare (recommended)",
+      "compareHint": "Only looked at for people, names and numbers that are in both lists. Nothing of it is saved."
     }
   },
   "teacherPostings": {
@@ -793,7 +828,8 @@
       "revoke_reason_required": "Say why the completion is revoked.",
       "not_live": "That completion was already revoked.",
       "other_open": "She has another open enrolment in this programme: close it before reopening this one.",
-      "rule_not_applicable": "That rule does not apply to this enrolment."
+      "rule_not_applicable": "That rule does not apply to this enrolment.",
+      "super_admin_only": "Taking this back would open the ASCEND enrolment again. Only a Super Admin can do that."
     },
     "download": "Download as CSV",
     "allocation": {
@@ -933,16 +969,17 @@
       "already_linked": "This participant already has a login, so nothing changed. Reload the page to see it.",
       "bad_login": "That login cannot be linked. It must be an active member or teacher account.",
       "login_taken": "That login is already linked to another participant.",
-      "failed": "Nothing was changed because the link could not be saved. Try again; if it keeps failing, tell IT."
+      "failed": "Nothing was changed because the link could not be saved. Try again; if it keeps failing, tell IT.",
+      "super_admin_only": "Only a Super Admin links a login to a participant."
     }
   },
   "onboarding": {
     "metaTitle": "Onboard participants",
     "title": "Onboard participants",
-    "intro": "Upload a CSV of the people to add to one cohort. Each row finds or creates her profile and enrols her; a row with an email also creates or links her login. Uploading the same file again changes nothing.",
+    "intro": "First check a list of people for one cohort: that saves nothing about anybody. Then Super Admin applies exactly the checked list. The same list again changes nothing.",
     "noOverwrite": "An existing profile is never changed here: where a row differs from her profile, the row's values are ignored. Correct her details in the participants table.",
     "format": "File format: a header line, then one row per person. The columns are the participants table's own field names plus email, in any order. An unknown column refuses the whole file.",
-    "required": "Required in every row: fullName, institutionKind, and at least one of email or phone.",
+    "required": "Required in every row: fullName, institutionKind, identityVerified, and at least one of email or phone.",
     "formTable": {
       "column": "Column",
       "required": "Required",
@@ -953,34 +990,53 @@
       "placeExample": "A name or code as the participants table shows it"
     },
     "sample": "A sample file",
-    "activation": "New logins have no password anyone knows. When you hand one over, set a first password on Users; the person must change it at first sign-in.",
+    "activation": "Nobody knows the password of a new login. A one-time code opens it: give the code on the participant's page, only to the person whose identity was checked.",
     "enrolledInCohort": "Enrolled in this cohort",
     "error": {
       "emailOrPhone": "Give an email address or a phone number.",
       "emailInvalid": "That email address is not valid.",
-      "repeatsLine": "Repeats line {line}",
-      "loginOtherKind": "That email belongs to a login that is not a member or teacher account. Nothing was changed.",
+      "loginOtherKind": "The address belongs to a login that cannot take part, for example a mentor, an observer or an administrator.",
       "loginInactive": "That email belongs to a login that is inactive or deleted.",
       "profileInactive": "Her profile is inactive. It is never reactivated here: reactivate it in the participants table first.",
       "profileHasOtherLogin": "Her profile is already linked to a different login.",
       "emailBelongsToOther": "That login is linked to a different profile than the name and phone in this row.",
-      "ambiguousName": "A profile with this name already exists and this row has no phone: add her phone to tell them apart, or link her by hand.",
       "otherOpenEnrolment": "Already enrolled in {cohort}",
       "alreadyInCohort": "Already in this cohort ({status})",
       "authOrphan": "An account exists outside the user list; ask IT.",
-      "authFailed": "The login could not be created. Nothing was saved for this row.",
+      "authFailed": "The login could not be created. Nothing was saved for this row. Check the list again before the next try.",
       "passwordColumn": "The file has a column that looks like a password. A file must never carry passwords: remove that column.",
       "tooManyRows": "The file has more than {max} rows. Split it into smaller files.",
       "noRows": "The file has no rows.",
       "unknownColumn": "Unknown column {column}",
       "cohortNotTracking": "Choose a planned or running cohort of a programme that tracks participants.",
-      "forbidden": "Only programme admins and super admins can onboard participants.",
+      "forbidden": "Only programme admins and super admins can check a list.",
       "twoProfiles": "Two profiles have this name and phone. Link her login by hand on her profile page.",
       "rowFailed": "This row could not be saved. {outcome}",
       "unnamedColumn": "Column {position} has no name: remove it from the file.",
       "nulCharacter": "The {column} cell holds a hidden null character (U+0000), which cannot be saved. Retype that cell.",
-      "profileLeftBehind": "The account for {email} could not be removed and stays on Users, inactive. Ask IT to remove it before uploading this row again."
-    }
+      "notVerified": "Identity not verified. The column identityVerified must say yes.",
+      "phoneInList": "The same phone number is also in line {line}, with another name.",
+      "nameInList": "The same name is also in line {line}.",
+      "phoneStored": "A participant with another name already has this phone number.",
+      "nameStored": "A participant with the same name and another number, or none, already exists. If it is the same person, correct the list instead.",
+      "nameOfLogin": "A login with the same name and another address already exists. Ask whether the person uses the LMS already.",
+      "profileKnown": "A participant with this name and number already exists. Releasing the row uses that profile.",
+      "loginExists": "The address belongs to an existing login: {name}. Tick the row only when the person has confirmed that this is their login.",
+      "noAddress": "No e-mail address: a participant without a login, who works on paper.",
+      "unfinished": "A login left over from an interrupted try will be used.",
+      "changed": "The list has changed. Check it again. Nothing was saved for it.",
+      "notHeld": "This row is not on hold. Check the list again.",
+      "releaseIncomplete": "To release a row, choose the kind of proof, tick that you have seen it, and give a reason of 5 to 300 characters.",
+      "reasonPersonal": "The reason must not contain a name, a number or an address.",
+      "superAdminOnly": "Only Super Admin can apply a list. Nothing was saved.",
+      "leftForNextTime": "A login without rights is left over. The next check finds it and finishes the row.",
+      "twiceInList": "The same person or address is also in line {line}. Keep one line.",
+      "twiceInOther": "The same person or address is also in line {line} of the other list. One person belongs to one cohort.",
+      "phoneInOther": "The same phone number is also in line {line} of the other list, with another name.",
+      "nameInOther": "The same name is also in line {line} of the other list.",
+      "compareUnread": "The list to compare with cannot be read. {why}"
+    },
+    "verified": "identityVerified: write yes only when somebody from GML has checked who the person is, and that the e-mail address is the person's own. Without yes a row is refused. Never invent an address. A row without an address can be enrolled for work on paper."
   },
   "programmeStaffRevoke": {
     "eyebrow": "Revoke a programme role",

@@ -1201,7 +1201,8 @@
     "quizPracticeRtt": "a practice quiz cannot belong to an RTT subject",
     "quizProgrammeFixed": "the programme cannot change once the quiz has been approved or has results",
     "quizProgrammeTracking": "choose a tracked programme; RTT quizzes belong to an RTT subject",
-    "staffReviewsCohort": "Choose a cohort: for ASCEND, \"Reviews submissions\" is given for one cohort at a time."
+    "staffReviewsCohort": "Choose a cohort: for ASCEND, \"Reviews submissions\" is given for one cohort at a time.",
+    "ascendSuperAdminOnly": "Only a Super Admin lets somebody into ASCEND, back into it or into another cohort, and changes the login, name or number of a participant who has a login."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
@@ -1327,7 +1328,9 @@
     "workbookEnrolmentKept": "This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn.",
     "workbookTask": "This task belongs to a workbook activity. Change it in the workbook.",
     "quizNotApproved": "A programme quiz can be active only after its questions have been approved.",
-    "quizPracticeLimited": "A practice quiz has no limit on attempts and no time limit."
+    "quizPracticeLimited": "A practice quiz has no limit on attempts and no time limit.",
+    "participantLoginFixed": "this participant has already worked with this login and keeps it. If the wrong login was linked, correct the name and data of this profile and make a new profile for the other person",
+    "participantUsernameKept": "a username stays with its participant: it never changes, and the profile is not deleted. Switch the profile off instead"
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",

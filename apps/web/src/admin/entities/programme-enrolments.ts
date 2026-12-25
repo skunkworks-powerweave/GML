@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import {
+  ASCEND_PROGRAMME_ID,
   ascendParticipants,
   cohorts,
   ENROLMENT_SOURCES,
@@ -43,12 +44,17 @@ import { touches } from "../rules";
 // and with its teacher, and an active teacher's open one is not deleted, nor a
 // closed one unless she has an open one (PLAN L-9).
 //
+// Into ASCEND, back into it, or to another cohort of it: Super Admin only (spec 175, D2). Pausing, ending and
+// withdrawing stay with both administrators.
+//
 // A CSV may name the teacher, programme and cohort (admin/references.ts).
 // Tests: tests/behaviour/admin-programme-enrolments.test.ts, and
 // admin-enrolment-rules.test.ts for who moves a status and why.
 
 const OPEN: readonly string[] = ["active", "paused"];
 const OUTCOMES: readonly string[] = ["completed", "not_completed"];
+/** The statuses in which a participant sees released content (lib/workbook/access.ts). */
+const ADMITTED: readonly string[] = [...OPEN, "completed"];
 
 /** The logins of the people (teacher or ASCEND participant) the given rows enrol. */
 async function personLogins(db: AdminDb, rows: Array<Record<string, unknown> | undefined>): Promise<string[]> {
@@ -66,6 +72,15 @@ async function personLogins(db: AdminDb, rows: Array<Record<string, unknown> | u
       : []),
   ];
   return found.flatMap((f) => (f.userId ? [f.userId] : []));
+}
+
+/** Into ASCEND, back into it, or to another cohort of it (spec 175, D2). Pausing, ending and withdrawing are not here. */
+function opensAscend(row: Record<string, unknown>, before?: Record<string, unknown>): Record<string, string> {
+  if (![row.programmeId, before?.programmeId].includes(ASCEND_PROGRAMME_ID)) return {};
+  if (!before) return { cohortId: "enrolment_create" };
+  if (touches(["programmeId", "cohortId", "ascendParticipantId"], row, before)) return { cohortId: "enrolment_move" };
+  const back = row.status !== before.status && !OPEN.includes(String(before.status)) && ADMITTED.includes(String(row.status));
+  return back ? { status: "enrolment_reopen" } : {};
 }
 
 async function enrolmentRules(
@@ -287,6 +302,7 @@ export const programmeEnrolmentsEntity: AdminEntity = {
       : {}),
   }),
   validate: enrolmentRules,
+  superAdminOnly: opensAscend,
   guardMutation: deleteRules,
   describeRow: (r) => `enrolment:${r.teacherId ?? r.ascendParticipantId}/${r.cohortId}`,
 };

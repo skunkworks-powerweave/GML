@@ -1,23 +1,36 @@
 "use server";
 
-// Onboard the people in an uploaded CSV into one cohort (spec 172, AP-I). The
-// form sends the file as text; lib/programmes/onboarding.ts checks the role
-// and the cohort again, and returns the per-row report, which carries no
-// password because none exists outside the call that makes each login.
+// The list of people for one cohort (spec 172, AP-I; spec 175): check it, apply it, release one held row. The form sends
+// the file as text each time; lib/programmes/onboarding.ts checks the role, the cohort and every row again. No report
+// carries a password, because none exists outside the call that makes each login.
 
 import { revalidatePath } from "next/cache";
 import { db } from "@gml/db";
 import { requireRole } from "@/lib/guards";
-import { isUuid } from "@/lib/ids";
-import { onboardParticipants, type OnboardingResult } from "@/lib/programmes/onboarding";
+import { checkOnboardingFile, onboardParticipants, type ListInput, type OnboardingCheck, type OnboardingResult, type Release } from "@/lib/programmes/onboarding";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
-export async function onboardAction(cohortId: string, csv: string): Promise<OnboardingResult> {
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const list = (v: ListInput): ListInput => ({ cohortId: text(v?.cohortId), csv: text(v?.csv), compare: text(v?.compare) });
+
+export async function checkListAction(input: ListInput): Promise<OnboardingCheck> {
   const session = await requireRole(["programme_admin", "super_admin"]);
+  return checkOnboardingFile({ db, admin: supabaseAdmin() }, { id: session.user.id, role: session.user.role }, list(input));
+}
+
+/** The library refuses everybody but a super admin, and records the refusal. */
+export async function applyListAction(input: ListInput & { fingerprint: string; confirmed?: string[]; release?: Release }): Promise<OnboardingResult> {
+  const session = await requireRole(["programme_admin", "super_admin"]);
+  const r = input?.release;
   const result = await onboardParticipants(
     { db, admin: supabaseAdmin() },
     { id: session.user.id, role: session.user.role },
-    { cohortId: isUuid(cohortId) ? cohortId : "", csv: typeof csv === "string" ? csv : "" },
+    {
+      ...list(input),
+      fingerprint: text(input?.fingerprint),
+      confirmed: Array.isArray(input?.confirmed) ? input.confirmed.map(text) : [],
+      release: r ? { key: text(r.key), proof: text(r.proof), seen: r.seen === true, reason: text(r.reason) } : undefined,
+    },
   );
   revalidatePath("/admin/programmes");
   return result;

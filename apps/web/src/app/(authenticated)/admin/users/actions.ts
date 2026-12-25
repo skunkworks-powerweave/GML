@@ -26,6 +26,7 @@ import { auth } from "@/auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { revokeAllSessions, type RevokeResult } from "@/lib/supabase/sessions";
 import { recordAudit, noteAuditDegraded } from "@/lib/audit";
+import { isAscendLogin, onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
 import { MUST_CHANGE_PASSWORD } from "@/lib/password-policy";
@@ -111,6 +112,15 @@ async function canActOn(
     return { ok: false, error: t("adminOnly") };
   }
   return { ok: true, targetRole };
+}
+
+/**
+ * What opens the login of an ASCEND participant is a Super Admin's, in any status of the participation (spec 175, D2):
+ * whoever signs in with it reads the private notes. Switching the login off stays with both administrators.
+ */
+async function ascendRefusal(actor: Actor, targetId: string, way: string): Promise<string | null> {
+  if (!(await isAscendLogin(db, targetId)) || (await onlySuperAdmin(actor, way, targetId))) return null;
+  return (await messages()).t("ascendSuperAdminOnly");
 }
 
 /**
@@ -255,6 +265,8 @@ export async function setRoleAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = await ascendRefusal(actor, targetId, "login_role");
+  if (refused) return { error: refused };
 
   const result = await db.transaction(async (tx) => {
     if (permitted.targetRole === "super_admin" && role !== "super_admin") {
@@ -328,6 +340,8 @@ export async function setActiveAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = active ? await ascendRefusal(actor, targetId, "login_switched_on") : null;
+  if (refused) return { error: refused };
 
   const result = await db.transaction(async (tx) => {
     if (!active && permitted.targetRole === "super_admin") {
@@ -500,6 +514,8 @@ export async function setPasswordAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = await ascendRefusal(actor, targetId, "login_password");
+  if (refused) return { error: refused };
 
   const admin = supabaseAdmin();
   // Marked for change, as at creation: until the holder chooses their own, the

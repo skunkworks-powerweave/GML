@@ -9,7 +9,8 @@
 // a mentor's is refused). The link and its audit row commit together; the
 // unique index ascend_participants_user_uq stops one login holding two
 // profiles. The result goes back as a fixed code (?done= / ?error=), never as
-// text from the URL.
+// text from the URL. Linking lets a login into ASCEND, so it is a super admin's
+// (spec 175, D2).
 //
 // And the one-time code of that login (spec 175): lib/ascend/sign-in-codes.ts
 // decides who may, and the code is in this action's answer and nowhere else.
@@ -23,6 +24,7 @@ import { ascendParticipants, users } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { cancelCode, issueCode, type IssueError } from "@/lib/ascend/sign-in-codes";
+import { onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { giveUsername } from "@/lib/ascend/username";
 import { recordAuditTx } from "@/lib/audit";
 import { requireRole } from "@/lib/guards";
@@ -34,6 +36,7 @@ export async function linkLoginAction(formData: FormData): Promise<void> {
   const participantId = formData.get("participantId");
   if (!isUuid(participantId)) redirect("/admin/programmes");
   const page = `/admin/programmes/participants/${participantId}`;
+  if (!(await onlySuperAdmin(session.user, "participant_login", participantId))) redirect(`${page}?error=super_admin_only`);
   const userId = formData.get("userId");
   if (!isUuid(userId)) redirect(`${page}?error=invalid`);
 

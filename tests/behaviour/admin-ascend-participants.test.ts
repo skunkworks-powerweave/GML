@@ -332,7 +332,7 @@ test("a CSV names school, State and login, takes the designation as text, report
       const w = await places(f, t);
       const login = await f.user("member", "leader");
       const email = (await c.query(`SELECT email FROM users WHERE id = $1`, [login])).rows[0].email as string;
-      as(w.admin, "programme_admin");
+      as(w.sadmin, "super_admin"); // a file that links a login is a super admin's (spec 175, D2)
       const header = "fullName,phone,institutionKind,institutionName,school,designation,state,roleJoinedYear,preferredTrainingLanguage,userId";
       const file = [
         header,

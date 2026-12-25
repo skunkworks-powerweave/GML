@@ -210,7 +210,9 @@ test("a participant with nothing yet: no login, no enrolment, no consent; the en
       assert.ok(plain.includes(msg("en", "admin.ascendParticipant.consent.none")));
       assert.ok(!page.includes("data-consent-upload"), "not enrolled anywhere: no programme to file a form under");
       assert.ok(plain.includes("Works at none"), "no school or institution: only the kind");
-      assert.match(page, /<select[^>]*name="userId"/, "the link form is offered");
+      // Linking lets a login into ASCEND: a super admin's (spec 175, D2). A programme admin reads that and sees no login.
+      assert.ok(!page.includes('name="userId"') && plain.includes(msg("en", "admin.ascendParticipant.error.super_admin_only")), "no link form for a programme admin");
+      assert.match(html(await open({ id: w.sadmin, role: "super_admin" }, bare)), /<select[^>]*name="userId"/, "the link form is offered to a super admin");
 
       // The cohort page: an ASCEND participant's name opens her page; an RTT teacher's is plain text.
       const teacher = await w.teacherOf("Stanzin");
@@ -250,7 +252,7 @@ test("linking a login: a compare-and-set audited in the same transaction; each r
       const heldElsewhere = await w.login("member", "held");
       await f.row("ascend_participants", { full_name: `Holder ${t}`, institution_kind: "na", user_id: heldElsewhere });
       const dolma = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na" });
-      const admin = { id: w.admin, role: "programme_admin" };
+      const admin = { id: w.sadmin, role: "super_admin" };
       const PAGE = `/admin/programmes/participants/${dolma}`;
       const { linkLoginAction } = await importActions();
       const link = (userId: string, who: Who = admin, participantId = dolma) => {
@@ -301,7 +303,7 @@ test("linking a login: a compare-and-set audited in the same transaction; each r
       assert.ok(after.updated_at > unlinkedAt, "the profile is stamped");
       const rows = (await c.query(`SELECT user_id, entity_type, metadata FROM audit_log WHERE action = 'ascend_participant.login_linked' AND entity_id = $1`, [dolma])).rows;
       assert.equal(rows.length, 1);
-      assert.equal(rows[0].user_id, w.admin);
+      assert.equal(rows[0].user_id, w.sadmin);
       assert.equal(rows[0].entity_type, "ascend_participant");
       assert.deepEqual(rows[0].metadata, { linkedUserId: free });
       const doc = documentedKeys("ascend_participant.login_linked");
@@ -338,9 +340,11 @@ test("linking a login: a compare-and-set audited in the same transaction; each r
       assert.deepEqual(outcomes, ["?done=linked", "?error=login_taken"], "exactly one holds the login");
       assert.equal((await linkedRows(p1)).length + (await linkedRows(p2)).length, 1);
 
-      // A super admin links as well.
-      const byBoss = await f.row("ascend_participants", { full_name: `Boss ${t}`, institution_kind: "na" });
-      assert.deepEqual(await link(await w.login("teacher", "boss"), { id: w.sadmin, role: "super_admin" }, byBoss), { kind: "redirect", location: `/admin/programmes/participants/${byBoss}?done=linked` });
+      // Nobody else links: a programme admin is refused in words, and nothing is written (spec 175, D2).
+      const kept = await f.row("ascend_participants", { full_name: `Kept ${t}`, institution_kind: "na" });
+      const padmin = { id: w.admin, role: "programme_admin" };
+      assert.deepEqual(await link(await w.login("teacher", "kept"), padmin, kept), { kind: "redirect", location: `/admin/programmes/participants/${kept}?error=super_admin_only` });
+      assert.equal((await userOf(kept)).user_id, null);
     } finally {
       signIn(null);
       await release(c, t);
@@ -364,7 +368,7 @@ test("past the list's limit a login is given by its id, never picked from a cut 
       );
       f.defer(`DELETE FROM users WHERE email LIKE $1`, [`bulk-%-${t}@example.test`]);
       const dolma = await f.row("ascend_participants", { full_name: `Dolma ${t}`, institution_kind: "na" });
-      const admin = { id: w.admin, role: "programme_admin" };
+      const admin = { id: w.sadmin, role: "super_admin" };
       const page = html(await open(admin, dolma));
       assert.equal(openingTags(page, "select").filter((tg) => attr(tg, "name") === "userId").length, 0, "no list that would leave logins out");
       assert.equal(openingTags(page, "input").filter((tg) => attr(tg, "name") === "userId").length, 1, "a box for the login's id");
@@ -390,8 +394,8 @@ test("every refusal is worded on the page, in English, Hindi and Bhoti", { skip 
       await w.login("member", "free");
       const dolma = await f.row("ascend_participants", { full_name: `Dolma ${t}`, hindi_name: "डोल्मा", institution_kind: "na" });
       await f.row("programme_enrolments", { programme_id: w.programme, cohort_id: w.cohort, ascend_participant_id: dolma });
-      const admin = { id: w.admin, role: "programme_admin" };
-      const errors = ["invalid", "already_linked", "bad_login", "login_taken", "failed"];
+      const admin = { id: w.sadmin, role: "super_admin" };
+      const errors = ["invalid", "already_linked", "bad_login", "login_taken", "failed", "super_admin_only"];
       for (const locale of ["en", "hi", "bo"] as const) {
         request.locale = locale;
         const page = text(html(await open(admin, dolma)));

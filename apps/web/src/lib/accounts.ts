@@ -26,7 +26,7 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  */
 export async function createAuthLogin(
   admin: SupabaseClient,
-  input: { email: string; name: string; password: string },
+  input: { email: string; name: string; password: string; onboarding?: string },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string | null; code: string | null }> {
   const { data, error } = await admin.auth.admin.createUser({
     email: input.email,
@@ -38,7 +38,8 @@ export async function createAuthLogin(
     user_metadata: { name: input.name },
     // Whoever chose this password is not its holder; the holder must replace
     // it before using the site (lib/password-policy.ts, enforced in proxy.ts).
-    app_metadata: { [MUST_CHANGE_PASSWORD]: true },
+    // `onboarding` says which row of a list the login is being made for: should the answer be lost, the next upload knows it again.
+    app_metadata: { [MUST_CHANGE_PASSWORD]: true, ...(input.onboarding ? { onboarding: input.onboarding } : {}) },
   });
   if (error || !data?.user) {
     return { ok: false, error: error?.message ?? null, code: (error as { code?: string } | null)?.code ?? null };

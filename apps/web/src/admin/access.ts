@@ -21,6 +21,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { users } from "@gml/db/schema";
 import { ADMIN_ROLES, type RoleName } from "@gml/shared/auth/roles";
+import { onlySuperAdminRow } from "@/lib/ascend/super-admin-only";
 import { getActiveGrant } from "@/lib/gates";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { secretLinks } from "./references";
@@ -134,7 +135,11 @@ export async function entityRowProblems(
   // row that does not exist, and no rule of the entity judges it.
   const hidden = await secretLinks(conn, entity, row, before, memo);
   const rules = hidden.length ? {} : ((await entity.validate?.(conn, row, before, memo, { id: actorId })) ?? {});
+  const kept: Record<string, AdminMessage> = {};
+  for (const [field, way] of Object.entries(entity.superAdminOnly?.(row, before) ?? {})) {
+    if (!(await onlySuperAdminRow(conn, actorId, way, typeof before?.id === "string" ? before.id : null, memo))) kept[field] = { key: "validation.ascendSuperAdminOnly" };
+  }
   // The entity's own message for a field wins (a cycle's observer must also be active).
-  const problems = { ...accounts, ...rules, ...Object.fromEntries(hidden.map((f) => [f, { key: "dbError.missingRef" }])) };
+  const problems = { ...accounts, ...rules, ...Object.fromEntries(hidden.map((f) => [f, { key: "dbError.missingRef" }])), ...kept };
   return Object.keys(problems).length ? problems : null;
 }

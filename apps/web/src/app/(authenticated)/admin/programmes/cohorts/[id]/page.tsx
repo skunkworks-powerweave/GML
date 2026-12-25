@@ -47,6 +47,7 @@ const ERRORS = new Set([
   "not_live",
   "other_open",
   "rule_not_applicable",
+  "super_admin_only",
 ]);
 
 export default async function CohortPage({

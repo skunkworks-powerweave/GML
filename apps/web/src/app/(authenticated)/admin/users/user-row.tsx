@@ -28,6 +28,8 @@ type Props = {
   roleLabel: string;
   actorRole: RoleName;
   isSelf: boolean;
+  /** The login of an ASCEND participant, seen by a programme admin: only switching it off is offered. */
+  ascendLogin: boolean;
   /** An extra panel for the row (the Super Admin's programme membership). */
   children?: React.ReactNode;
 };
@@ -67,7 +69,7 @@ function Feedback({ state }: { state: UserActionState | undefined }) {
   return null;
 }
 
-export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props) {
+export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, children }: Props) {
   const [roleState, roleForm, rolePending] = useActionState<UserActionState | undefined, FormData>(
     setRoleAction,
     undefined,
@@ -150,6 +152,8 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
 
       {canManage ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          {ascendLogin ? <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("userRow.ascendHint")}</span> : null}
+          {ascendLogin ? null : (
           <form
             action={(fd: FormData) => {
               setLastSubmitted("role");
@@ -169,7 +173,9 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
               {t("userRow.setRole")}
             </SubmitButton>
           </form>
+          )}
 
+          {ascendLogin && !user.active ? null : (
           <form
             action={(fd: FormData) => {
               setLastSubmitted("active");
@@ -187,7 +193,9 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
               {user.active ? t("userRow.deactivate") : t("userRow.reactivate")}
             </SubmitButton>
           </form>
+          )}
 
+          {ascendLogin ? null : (
           <button
             type="button"
             onClick={() => setShowPw((v) => !v)}
@@ -195,6 +203,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, children }: Props)
           >
             {showPw ? t("userRow.cancel") : t("userRow.setPassword")}
           </button>
+          )}
         </div>
       ) : (
         <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
