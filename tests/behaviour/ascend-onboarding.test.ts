@@ -625,7 +625,7 @@ test("the report counts every row that enrolled her, whatever else it did: a new
     [4, "unchanged", false, msg("en", "admin.onboarding.error.alreadyInCohort", { status: msg("en", "admin.cohort.status.active") })],
     [5, "error", false, msg("en", "admin.onboarding.error.emailOrPhone")],
   ]);
-  const { rows: [summary] } = await pg.query("SELECT metadata - 'fingerprint' AS metadata FROM audit_log WHERE action = 'ascend_onboarding.bulk_import' AND entity_id = $1 ORDER BY id LIMIT 1", [w.cohort]);
+  const { rows: [summary] } = await pg.query("SELECT metadata - 'fingerprint' AS metadata FROM audit_log WHERE action = 'ascend_onboarding.bulk_import' AND entity_id = $1 ORDER BY created_at LIMIT 1", [w.cohort]);
   assert.deepEqual(summary.metadata, { rows: 4, ...r.first.counts }, "the audit row's counts are the report's");
   assert.equal(await count("SELECT count(*) AS n FROM programme_enrolments WHERE cohort_id = $1", [w.cohort]), 3);
 });

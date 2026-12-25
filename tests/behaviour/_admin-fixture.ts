@@ -52,7 +52,14 @@ export function fixture(c: Client, t: string): Fixture {
     defer: (sql, params) => void undo.push([sql, params]),
     cleanup: async () => {
       for (const [sql, params] of undo.reverse()) {
-        await c.query(sql, params).catch((err: unknown) => {
+        const run = () => c.query(sql, params);
+        await run().catch(async (err: { constraint?: string }) => {
+          // The product never deletes a participant with a username (_post/033); a test takes its own away again.
+          if (err.constraint !== "ascend_access_id_kept") throw err;
+          const { rows } = await c.query("SHOW session_replication_role");
+          await c.query("SET session_replication_role = replica");
+          await run().finally(() => c.query(`SET session_replication_role = ${rows[0].session_replication_role}`));
+        }).catch((err: unknown) => {
           // A leftover row is a leak, not a test failure; say so and move on.
           console.warn(`[fixture] cleanup "${sql}" failed: ${String(err)}`);
         });

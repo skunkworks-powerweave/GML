@@ -193,7 +193,7 @@
     "public": {
       "summary": "Need help with this page?",
       "login": {
-        "1": "Type the email and password you were given, then select the sign-in button.",
+        "1": "Type your username or e-mail and your password, then select the sign-in button.",
         "2": "You can change the language on this page.",
         "3": "If it does not work, check the spelling and ask the person who invited you."
       },

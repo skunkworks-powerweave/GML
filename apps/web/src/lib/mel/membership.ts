@@ -36,6 +36,7 @@ import {
 } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { onlySuperAdmin } from "@/lib/ascend/super-admin-only";
+import { giveUsername } from "@/lib/ascend/username";
 import { recordAuditTx } from "@/lib/audit";
 import { consents, type ConsentState } from "@/lib/programmes/progress";
 import type { Actor, Db } from "@/lib/visibility";
@@ -241,6 +242,7 @@ export async function assignAscend(
       }
       // A deactivated profile is reactivated deliberately, in the participants grid: never silently here.
       if (!profile.active) throw new Refused("profile_inactive");
+      await giveUsername(tx, profile.id);
 
       const existing = await tx
         .select({ id: programmeEnrolments.id, status: programmeEnrolments.status, cohortId: programmeEnrolments.cohortId, cohortCode: cohorts.code })

@@ -20,13 +20,16 @@
 //                       not count toward a %); its own counts are NOT
 //                       recomputed, since a session with no marks keeps the
 //                       counts an administrator typed
+//   ascend-participants the username of a participant whose login the write
+//                       linked (lib/ascend/username.ts)
 //
 // Server-only: the entity definitions are also bundled for the browser
 // (row-form.tsx reads the registry), so this is not declared on them.
 
 import "server-only";
-import { inArray } from "drizzle-orm";
-import { sessionAttendance } from "@gml/db/schema";
+import { and, inArray, isNull } from "drizzle-orm";
+import { ascendParticipants, sessionAttendance } from "@gml/db/schema";
+import { giveUsername } from "@/lib/ascend/username";
 import { recomputeSessionCounts, refreshLearnerAttendance } from "@/lib/teaching/records";
 import type { AdminDb } from "./types";
 
@@ -52,8 +55,17 @@ export async function keepDerivedCounts<T>(
   rows: Array<Record<string, unknown>>,
   write: () => Promise<T>,
 ): Promise<T> {
-  if (!hasDerivedCounts(slug)) return write();
   const db = tx as unknown as Tx;
+  if (slug === "ascend-participants") {
+    const result = await write();
+    const logins = ids(rows, "userId");
+    const without = logins.length
+      ? await tx.select({ id: ascendParticipants.id }).from(ascendParticipants).where(and(inArray(ascendParticipants.userId, logins), isNull(ascendParticipants.accessId)))
+      : [];
+    for (const p of without) await giveUsername(db as unknown as Parameters<typeof giveUsername>[0], p.id);
+    return result;
+  }
+  if (!hasDerivedCounts(slug)) return write();
   let sessionIds: string[] = [];
   let learnerIds: string[] = [];
   if (slug === "session-attendance") {

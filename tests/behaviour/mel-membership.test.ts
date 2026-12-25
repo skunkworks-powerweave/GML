@@ -102,12 +102,16 @@ test("Yes makes one profile and one enrolment, once, and leaves the login alone"
       assert.equal(now.enrolments[0].status, "active");
       assert.equal(now.enrolments[0].cohort_id, w.cohortA);
       assert.equal(now.profiles[0].institution_kind, "na");
+      const username = async () => (await c.query(`SELECT access_id FROM ascend_participants WHERE user_id = $1`, [user])).rows[0].access_id;
+      const given = await username();
+      assert.match(given, /^[a-z]+-\d{3}$/, "a username on this path too");
 
       // Asking again changes nothing and does not duplicate.
       assert.deepEqual(await assignAscend(appDb(), w.sa, { userId: user, cohortId: w.cohortA, linkProfileId: null }), { ok: true, outcome: "unchanged" });
       now = await counts(c, user);
       assert.equal(now.profiles.length, 1);
       assert.equal(now.enrolments.length, 1);
+      assert.equal(await username(), given);
 
       const after = (await c.query(`SELECT role, active, email FROM users WHERE id = $1`, [user])).rows[0];
       assert.deepEqual(after, before, "her login, role and e-mail are untouched");
