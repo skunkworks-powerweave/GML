@@ -68,7 +68,7 @@ export default async function OnboardingPage() {
           <p style={{ margin: 0, fontSize: 13 }}>{t("onboarding.required")}</p>
           <p data-testid="onboarding-verified" style={{ margin: 0, fontSize: 13 }}>{t("onboarding.verified")}</p>
           <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("onboarding.noOverwrite")}</p>
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto" }} tabIndex={0}>
             <table className="t" data-testid="onboarding-format">
               <thead>
                 <tr>

@@ -21,6 +21,8 @@ have no login today, trainers cannot see submitted work, and staff know first pa
 - A reason typed by staff never replaces proof of identity.
 - When the sign-in service does not answer clearly, the screen says so. It never claims a changed password.
 - The first-code right of a Programme Admin ends when a password was chosen, also if nobody signed in with it.
+- A code ends when whoever gave it may no longer give it, and when the participant is in no cohort any more.
+- Each renewal, and each password that Super Admin sets, stands in the owner's own notifications. Nobody can hide them.
 - A login stays with the person who has written with it.
 - Reviewed, acknowledged and approved are three things. None of them changes a submission or a completion.
 - Private notes, drafts and saved copies reach no staff page, payload, report, export or log.

@@ -473,7 +473,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             {!changes.length ? (
               <p style={NOTE}>{t("activity.noChanges")}</p>
             ) : (
-              <div style={WRAP}>
+              <div style={WRAP} tabIndex={0}>
                 <table className="t" data-compare>
                   <thead>
                     <tr>

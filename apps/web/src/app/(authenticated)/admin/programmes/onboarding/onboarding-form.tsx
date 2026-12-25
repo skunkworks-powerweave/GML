@@ -161,7 +161,7 @@ export function OnboardingForm({ cohorts, sample, maxRows, mayApply }: { cohorts
           <p role="status" style={{ margin: 0, fontSize: 13 }}>
             {t("summary", { created: c.created_login + c.created_profile, linked: c.linked, enrolled: c.enrolled, unchanged: c.unchanged, waiting: c.waiting, errors: c.error })}
           </p>
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto" }} tabIndex={0}>
             <table className="t">
               <thead>
                 <tr>
@@ -198,7 +198,7 @@ export function OnboardingForm({ cohorts, sample, maxRows, mayApply }: { cohorts
             {STATES.filter((s) => check.counts[s]).map((s) => `${t(`state.${s}`)}: ${check.counts[s]}`).join(" · ")}
           </p>
           {check.fingerprint ? <p data-testid="onboarding-fingerprint" className="mono" style={{ margin: 0, fontSize: 12 }}>{t("fingerprint", { code: check.fingerprint.slice(0, 8) })}</p> : null}
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto" }} tabIndex={0}>
             <table className="t">
               <thead>
                 <tr>

@@ -326,7 +326,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
                   </h3>
                   {s.otherVersion > 0 ? <p style={note}>{t("dashboard.results.otherVersion", { count: s.otherVersion })}</p> : null}
                   {s.shown ? (
-                    <div style={{ overflowX: "auto" }}>
+                    <div style={{ overflowX: "auto" }} tabIndex={0}>
                       <table className="t">
                         <thead>
                           <tr>
@@ -367,7 +367,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
             )}
             {result.matched.pairs > 0 ? hidden(result.matched.withheld) : null}
             {result.matched.shown ? (
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto" }} tabIndex={0}>
                 <table className="t">
                   <thead>
                     <tr>

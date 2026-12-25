@@ -42,9 +42,9 @@
       "profileHelp": "Link an existing profile that has no login yet, or create a new one. Names are never matched automatically.",
       "save": "Save membership",
       "saving": "Saving…",
-      "withdrawNote": "Choosing No withdraws her open ASCEND enrolment. Her profile, consent, answers and history are kept.",
+      "withdrawNote": "Choosing No withdraws the open ASCEND enrolment. The profile, consent, answers and history are kept.",
       "reason": "Reason for withdrawing",
-      "confirmWithdraw": "I understand this withdraws her from ASCEND.",
+      "confirmWithdraw": "I understand this withdraws the person from ASCEND.",
       "notEligible": "Only member and teacher accounts can take part in ASCEND.",
       "rttNote": "RTT access comes from the account role and the teacher record linked above, not from this panel.",
       "noCohorts": "There is no planned or running ASCEND cohort."
@@ -67,7 +67,7 @@
       "submitting": "Submitting…",
       "leftToAnswer": "{count} questions still need an answer.",
       "errors": {
-        "forbidden": "Only a participant can fill in this questionnaire with her own login.",
+        "forbidden": "Only a participant can fill in this questionnaire with their own login.",
         "invalid": "Some answers were not valid. Please check them and try again.",
         "not_found": "No participant profile was found for your login.",
         "not_enrolled": "You are not enrolled in ASCEND at the moment.",
@@ -83,11 +83,11 @@
   },
   "membership": {
     "ok": {
-      "assigned": "Saved. She is now enrolled in ASCEND.",
-      "reopened": "Saved. Her earlier enrolment in this cohort is open again.",
-      "unchanged": "No change: she is already enrolled in this cohort.",
-      "withdrawn": "Saved. Her ASCEND enrolment is withdrawn. Her records are kept.",
-      "notEnrolled": "No change: she has no open ASCEND enrolment."
+      "assigned": "Saved. The person is now enrolled in ASCEND.",
+      "reopened": "Saved. The earlier enrolment in this cohort is open again.",
+      "unchanged": "No change: the person is already enrolled in this cohort.",
+      "withdrawn": "Saved. The ASCEND enrolment is withdrawn. The records are kept.",
+      "notEnrolled": "No change: there is no open ASCEND enrolment."
     },
     "error": {
       "not_signed_in": "You are not signed in.",
@@ -97,8 +97,8 @@
       "profile_inactive": "The participant profile is deactivated. Reactivate it in the participants grid first.",
       "profile_taken": "That profile is already linked to another login.",
       "bad_cohort": "Choose an ASCEND cohort that is planned or running.",
-      "other_cohort": "She is already enrolled in cohort {cohort}. Move her from the cohort page.",
-      "closed_outcome": "Her enrolment in this cohort is closed with a recorded outcome. It is not reopened here.",
+      "other_cohort": "This person is already enrolled in cohort {cohort}. Make the move on the cohort page.",
+      "closed_outcome": "The enrolment in this cohort is closed with a recorded outcome. It is not reopened here.",
       "reason_required": "Give a reason (up to 240 characters).",
       "confirm_required": "Tick the box to confirm the withdrawal.",
       "own_enrolment": "Nobody changes the status of their own enrolment.",
@@ -114,7 +114,7 @@
     "metaTitle": "Digital consent form",
     "back": "← Consent forms",
     "title": "Digital consent: {name}",
-    "intro": "The form as the participant submitted it, in the wording she was shown. Her typed name and ticks are her typed acknowledgement, not a handwritten signature. Opening this page is recorded.",
+    "intro": "The form as the participant submitted it, in the wording that was shown. The typed name and the ticks are a typed acknowledgement, not a handwritten signature. Opening this page is recorded.",
     "status": "Status: {status}",
     "unavailable": "The form cannot be shown because opening it could not be recorded. Try again in a moment.",
     "gone": "This consent was erased. Nothing personal is kept; only its status remains."
@@ -222,7 +222,7 @@
     },
     "availability": {
       "heading": "Questionnaire availability",
-      "note": "A questionnaire is closed for a cohort until you open it. Dates are optional and are India time. A participant can answer only while it is open and only once her consent is on file as chosen here. Closing never deletes anything: drafts and submitted answers stay.",
+      "note": "A questionnaire is closed for a cohort until you open it. Dates are optional and are India time. A participant can answer only while it is open and only once the consent is on file as chosen here. Closing never deletes anything: drafts and submitted answers stay.",
       "empty": "There is no ASCEND cohort yet.",
       "cohort": "Cohort",
       "questionnaire": "Questionnaire",

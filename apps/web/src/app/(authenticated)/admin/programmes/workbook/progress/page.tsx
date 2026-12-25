@@ -116,7 +116,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
         <tbody>
           {lines.map((l) => (
             <tr key={l.id} data-counts={l.id}>
-              <th scope="row" style={{ fontWeight: 400, overflowWrap: "anywhere" }}>
+              <th scope="row" style={{ fontWeight: 400, minWidth: 180, overflowWrap: "anywhere" }}>
                 {l.label}
               </th>
               {COUNTS.map((k) => (
@@ -344,7 +344,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                     );
                     return (
                       <tr key={`${r.enrolmentId}:${r.activityId}`}>
-                        <th scope="row" style={{ fontWeight: 400, overflowWrap: "anywhere" }}>
+                        <th scope="row" style={{ fontWeight: 400, minWidth: 180, overflowWrap: "anywhere" }}>
                           <Link href={`/admin/programmes/participants/${r.participantId}`} style={TAP}>
                             {r.name}
                           </Link>
