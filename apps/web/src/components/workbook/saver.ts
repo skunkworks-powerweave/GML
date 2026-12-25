@@ -315,7 +315,7 @@ export class Saver {
     const wait = Math.max(PAUSE_MS, this.sentAt + GAP_MS - Date.now());
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.run(false);
+      void this.round();
     }, wait);
   }
 
@@ -325,7 +325,7 @@ export class Saver {
     if (!this.gone) {
       this.timer = setTimeout(() => {
         this.timer = null;
-        void this.run(false);
+        void this.round();
       }, retryDelayMs(this.failures++));
     }
     this.changed();
@@ -406,13 +406,11 @@ export class Saver {
   }
 
   /** `all`: until nothing is left. Requests never overlap: each run waits for the one before. */
-  private run(all: boolean): Promise<boolean> {
+  private run(most: number): Promise<boolean> {
     const done = this.queue.then(async () => {
-      // shortcut: a bound, so that an answer the server keeps changing cannot loop for ever.
-      for (let i = 0; i < 100 && !this.stopped; i++) {
+      for (let i = 0; i < most && !this.stopped; i++) {
         if (!this.inflight && !this.next()) break;
         if (!(await this.step())) return false;
-        if (!all) break;
       }
       this.schedule();
       return !this.stopped && !this.inflight && !this.conflicts.size && !this.keys().some((k) => this.dirty(k));
@@ -421,10 +419,16 @@ export class Saver {
     return done;
   }
 
+  /** What a timer sends: the questions are one request, each private box that waits is one of its own. */
+  private round(): Promise<boolean> {
+    return this.run(1 + [...this.noteIds.keys()].filter(this.sendable).length);
+  }
+
   /** Send everything now. True when the server has all of it. */
   flush(): Promise<boolean> {
     this.clearTimer();
-    return this.run(true);
+    // shortcut: a bound, so that an answer the server keeps changing cannot loop for ever.
+    return this.run(100);
   }
 
   /** "Save and leave": everything, and where she got to even when nothing else changed. */
@@ -443,7 +447,7 @@ export class Saver {
     await this.queue;
     const { activityId, enrolmentId, versionId } = this.setup;
     this.inflight ??= { kind: "answers", input: { activityId, enrolmentId, versionId, baseRevision: this.revision, answers: {}, base: {}, parts: [] } };
-    await this.run(false);
+    await this.run(1);
   }
 
   // ── the device copy ──────────────────────────────────────────────────────

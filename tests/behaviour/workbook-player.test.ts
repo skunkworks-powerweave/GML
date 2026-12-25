@@ -120,6 +120,28 @@ test("it saves after a pause, at most once in 5 seconds while she types, and at 
     assert.equal(kept.size, 0, "the device copy goes once the server has it");
   }));
 
+test("private boxes that wait go together in one round, and still at most one round in 5 seconds", () =>
+  withTimers(async () => {
+    const { Saver } = await saverModule();
+    const s = fake();
+    const notes: string[] = [];
+    const saver = new Saver(
+      setup({ notes: ["q-1", "q-2", "q-3"].map((block) => ({ block, body: "", revision: 0 })) }),
+      { ...s.send, note: async (input) => (notes.push(`${input.blockId}: ${input.body}`), { ok: true, id: input.id as string, revision: 1 }) },
+      () => undefined,
+    );
+    for (const [k, v] of [["why", "a"], ["q-1", "one"], ["q-2", "two"], ["q-3", "three"]] as const) saver.change(k, v);
+    await tick(2000);
+    assert.equal(s.sent.length, 1);
+    assert.deepEqual(notes, ["q-1: one", "q-2: two", "q-3: three"]);
+    assert.equal(saver.state(), "saved", "eight boxes would otherwise say Saving for 40 seconds");
+    saver.change("q-1", "one more");
+    await tick(4000);
+    assert.equal(notes.length, 3, "not within 5 seconds of the last save");
+    await tick(1000);
+    assert.equal(notes.length, 4);
+  }));
+
 test("one request at a time; after a lost reply the same request goes again before newer text", () =>
   withTimers(async () => {
     const { Saver } = await saverModule();
@@ -512,7 +534,7 @@ test("keyboard: every control is a native one in reading order; Next moves to th
     u.type("own-note", "Invented private words");
     assert.match(u.text(), /Saving/);
     assert.match(u.text(), /Only you can see this\. GML staff have no screen, report or download that shows it\./);
-    assert.match(u.text(), /GML can read this after you submit\. Until then, no GML screen, report or download shows it\./);
+    assert.match(u.text(), /Your trainer and the programme team can read this after you submit\. Until then, no GML screen, report or download shows it\./);
     assert.match(u.text(), /14 of 20000 characters/);
     await u.click(u.button("Save and leave"));
     assert.deepEqual(u.went, ["/programmes/learn"]);
