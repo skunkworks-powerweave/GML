@@ -1,10 +1,10 @@
 # Tasks
 
 - [x] Migration 0058, rules, removal script, tests; upgrade from the recorded live version and removal tried
-- [ ] Username, codes, renewal, session check, busy service
-- [ ] List check, Super Admin on every way in
-- [ ] Trainer review and acknowledgement
-- [ ] Labels and readers
+- [x] Username, codes, renewal, session check, busy service
+- [x] List check, Super Admin on every way in
+- [x] Trainer review and acknowledgement
+- [x] Labels and readers
 - [ ] Paper completion, totals, averages, attendance reasons, quiz report
 - [ ] Photo and profile, switched off
 - [ ] Guides, tours, three languages
