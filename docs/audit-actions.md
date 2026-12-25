@@ -279,7 +279,7 @@ A consent form is stored in the private `documents` bucket and served only by `/
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `consent.uploaded` | A consent form was handed in through `POST /api/documents` and became the participant's current consent for that programme (or the general one) | `participantId`, `programmeId`, `fileId`, `type` (the sniffed type), `bytes`, `supersedes` (the consent it replaced, or null) |
-| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing. Also an attempt's evidence (`entity_type` `assignment_submission`) and the picture or PDF of a workbook media record (`learning_media`, `GET /api/workbook/file/[mediaId]`) | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital"); for evidence and media `fileId` |
+| `document.viewed` | A consent form was served by `GET /api/documents/[id]`, or a digital consent was read on `/programmes/consent` (the participant) or `/admin/programmes/consent/[id]` (an administrator). Recorded BEFORE anything is shown; a view that cannot be recorded shows nothing. Also an attempt's evidence (`entity_type` `assignment_submission`) and the picture or PDF of a workbook media record (`learning_media`, `GET /api/workbook/file/[mediaId]`), and a participant's photo (`ascend_participant`) | `fileId`, `participantId`; for a digital consent (it has no file) `participantId` and `source` (always "digital"); for evidence and media `fileId` |
 | `consent.submitted` | A participant submitted the digital consent form (MEL M2) with her own login: a `consent_documents` row of source `digital`, status `received`, and its immutable evidence row, written in one transaction. No name, answer or typed text is recorded here: only ids and the form version. `entity_type` `consent_document`, `entity_id` the consent, `user_id` her login | `participantId`, `programmeId`, `instrument` (the form version, e.g. `ascend-consent-v2`), `contentSha256` (the hash of the exact text shown), `method` (`typed_acknowledgement`) |
 | `consent.verified` | A programme admin verified a received consent on `/admin/programmes/consent` | `participantId`, `from` (the status before) |
 | `consent.rejected` | A programme admin rejected a received consent, with a reason (stored on the consent as `review_note`) | `participantId`, `from`, `hasNote` |
@@ -307,7 +307,7 @@ A consent form is stored in the private `documents` bucket and served only by `/
 
 | Action | Fires when | Metadata captured |
 |---|---|---|
-| `ascend_participant.login_linked` | A programme admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
+| `ascend_participant.login_linked` | A super admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
 | `ascend_participant.designation_changed` | A participant changed her own designation (free text) on `/programmes/profile`. The value is never recorded, only that she changed it; the participants data table likewise audits the fields an administrator changed, not their values. Written in the same transaction as the update. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` her login | `by` (always "self") |
 
 ## ascend_sign_in_code.* — one-time codes that open a participant's login (spec 175)
@@ -320,6 +320,15 @@ On `/admin/programmes/participants/[id]`, and at `/login/start` when the code is
 | `ascend_sign_in_code.cancelled` | An open code ended unused: it was cancelled, a new one was given, or a super admin set a password on the Users page. `user_id` did it. An open code also ends when the login is exchanged, switched off or on, deleted or given another role, and when the participant is switched off or leaves: the row of that change says it, and there is none of this kind | `codeId`, `purpose` |
 | `ascend_sign_in_code.renewal_started` | A super admin renewed the sign-in: the old password and every session end now. No `issued` row after it means that the sign-in service gave no clear answer, so there is no new code and the old password may still work | none |
 | `ascend_sign_in_code.used` | A password was chosen with the code. `user_id` is the participant's login | `codeId`, `purpose`, `certain` (false: the sign-in service did not say whether it saved the password) |
+
+## ascend_photo.* — the optional photo of a participant (spec 175, off unless `ASCEND_PHOTO=on`)
+
+On `/programmes/profile` and Home (the participant), or `/admin/programmes/participants/[id]` (an administrator, removal only). `entity_type` is `ascend_participant`, `entity_id` the participant. The picture itself is never recorded.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `ascend_photo.saved` | A participant saved a first or another photo. Written in the transaction that points the participant at the new file | none |
+| `ascend_photo.removed` | The photo was taken away: by the participant or an administrator (`user_id`), or by the worker 90 days after the participation ended (no `user_id`; only with `ASCEND_PHOTO_RETENTION=enabled`) | `by` ("retention"), only for the worker's removal |
 
 ## ascend.* — ASCEND programme membership (MEL M1, `/admin/users`)
 
