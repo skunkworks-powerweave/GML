@@ -495,8 +495,9 @@ const tokensOf = (s: { access_token: string; refresh_token: string; expires_in: 
 /**
  * New tokens for a refresh token. Counted per address in a bucket of its own, as
  * a sign-in is and for the same reason: the provider sees this server as one
- * client. A refresh that works is given back. The provider's hook and then the
- * guard (the route runs the new token through it) check the account.
+ * client. A refresh that works is given back, and so is one that the provider was
+ * too busy to look at. The provider's hook and then the guard (the route runs the
+ * new token through it) check the account.
  */
 export async function refreshTokens(refreshToken: string): Promise<{ error: Exclude<SignInError, "invalid_credentials" | "busy"> | "unauthenticated" } | { error: null; tokens: AppTokens }> {
   try {
@@ -504,12 +505,10 @@ export async function refreshTokens(refreshToken: string): Promise<{ error: Excl
     const counted = await rateLimit({ ...key, limit: SIGN_IN_PER_ADDRESS, windowMs: SIGN_IN_WINDOW_MS });
     if (!counted.ok) return { error: "rate_limited" };
     const { data, error } = await tokenClient(renewal([0, ...RENEWAL.waitsMs])).auth.refreshSession({ refresh_token: refreshToken });
-    if (error || !data.session) {
-      const code = error ? signInErrorCode(error) : "unavailable";
-      return { error: code === "invalid_credentials" ? "unauthenticated" : code };
-    }
-    await refundSignIn([{ ...key, windowStart: counted.windowStart }]);
-    return { error: null, tokens: tokensOf(data.session) };
+    const code = error ? signInErrorCode(error) : null;
+    if (!code || code === "rate_limited") await refundSignIn([{ ...key, windowStart: counted.windowStart }]);
+    if (code) return { error: code === "invalid_credentials" ? "unauthenticated" : code };
+    return data.session ? { error: null, tokens: tokensOf(data.session) } : { error: "unavailable" };
   } catch {
     return { error: "unavailable" };
   }

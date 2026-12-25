@@ -214,6 +214,15 @@ test("the app's renewal: tried again while busy, then 'try again', and never 'si
   assert.equal((await phone.refresh(good.body.refreshToken)).status, 200);
 });
 
+test("the app's renewal: a hall behind one address is not locked out by busy answers", { skip }, async () => {
+  const s = await p.signedIn(await f.user("teacher", `p${++n}`));
+  const ip = freshIp();
+  refuse([BUSY], true);
+  for (let i = 0; i < 101; i++) assert.equal((await phone.refresh(s.refreshToken, { ip })).status, 429);
+  p.fake.setFault(null);
+  assert.equal((await phone.refresh(s.refreshToken, { ip })).status, 200);
+});
+
 test("everything that is not a renewal passes untouched, and a renewal is never tried without end", { skip }, async () => {
   const { renewal, RENEWAL } = await import("../../apps/web/src/lib/supabase/renewal.ts");
   const real = globalThis.fetch;
