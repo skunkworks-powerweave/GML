@@ -8,8 +8,8 @@ import { removeObjects } from "@gml/shared/storage/client";
 import { supabase } from "./transcode.js";
 
 /**
- * Lets go the photo of whoever's last enrolment ended 90 days ago, as apps/web/src/lib/consent-retention.ts counts it for
- * consent papers. Off unless ASCEND_PHOTO_RETENTION=enabled, which waits for GML's approval of the notice.
+ * Lets go the photo of whoever's last enrolment ended 90 days ago, the period the website uses for consent papers.
+ * Off unless ASCEND_PHOTO_RETENTION=enabled, which waits for GML's approval of the notice.
  */
 export async function letGoEndedPhotos(): Promise<number> {
   if (process.env.ASCEND_PHOTO_RETENTION !== "enabled") return 0;
