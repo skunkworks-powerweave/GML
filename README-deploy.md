@@ -693,6 +693,26 @@ privacy duties that come with it: a download is still personal data, and the
 retention deletion does not reach it. The runbook is docs/operations.md,
 "Consent form retention".
 
+### ASCEND participants: username, one-time code, photo (spec 175)
+
+A participant's login has a real, confirmed e-mail address behind it, as every
+other login has. In front of it stands a username such as `river-000`. An
+administrator hands over a one-time code on the participant's page; it is shown
+once, lasts 72 hours and works once, and the participant chooses the password.
+After that only a super admin can renew the sign-in. No code and no password is
+in a log, a download or the audit list.
+
+- `GML_HELPDESK_PHONE` is shown on the public "Forgot your password?" page.
+- `ASCEND_PHOTO` and `ASCEND_PHOTO_RETENTION` stay unset until GML has approved
+  the notice and the period in writing. The backup keeps a copy of a deleted
+  photo, because it never removes files.
+- `WORKBOOK_TRAINER_ACCESS=on` lets trainers read the published tasks and films
+  of their own cohorts. Their review of sent answers does not depend on it.
+- **An older version of the application is less strict.** It lets programme
+  admins admit people to ASCEND and set passwords for ASCEND logins. Before you
+  roll back past migration 0058, read "The way back" in
+  `specs/175-ascend-cycle1/quickstart.md`.
+
 ### Logs
 
 ```bash
