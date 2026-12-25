@@ -9,6 +9,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { INTL_LOCALE, loadMessages } from "../../apps/web/src/i18n/config.ts";
 import { needsDatabase } from "./_harness.js";
+import { webRequire } from "./_app-api.ts";
 import { codesWorld, newPassword, type CodesWorld } from "./_codes-world.ts";
 
 const skip = needsDatabase();
@@ -331,6 +332,39 @@ test("a renewal ends the old password and every session at once, and its owner i
 
   const { rows } = await w.p.pg.query("SELECT action, user_id FROM audit_log WHERE entity_id = $1 AND action LIKE 'ascend_sign_in_code.%' ORDER BY created_at", [x.participant]);
   assert.deepEqual(rows.slice(2, 5).map((r) => [r.action.split(".")[1], r.user_id]), [["renewal_started", sa.id], ["issued", sa.id], ["used", x.user]]);
+});
+
+test("a renewal and a password from Super Admin stand in the owner's own list, whoever signs in first and whatever the settings hide", { skip }, async () => {
+  const { enabledKindsCondition } = await import("../../apps/web/src/lib/notification-kinds.ts");
+  const { notifications } = webRequire("@gml/db/schema") as typeof import("@gml/db/schema");
+  const { and, eq } = webRequire("drizzle-orm") as typeof import("drizzle-orm");
+  const shown = async (x: { user: string }) => (await w.db.select({ subject: notifications.subject, body: notifications.body }).from(notifications).where(and(eq(notifications.userId, x.user), enabledKindsCondition([]))));
+  const sa = await admin("super_admin", "tells");
+  const said = [msg("login.renewed.title"), `${msg("login.renewed.body", { date: new Date().toLocaleDateString(INTL_LOCALE.en, { dateStyle: "long", timeZone: "Asia/Kolkata" }) })} ${msg("login.renewed.notYou")}`];
+
+  const x = await w.person("told");
+  const own = newPassword();
+  assert.equal(await w.use(await w.code(x), own), "ok");
+  assert.deepEqual(await shown(x), [], "nothing was renewed yet");
+  const { given } = await press(sa, "renewal", x);
+  assert.equal(await w.use(given!, own), "ok");
+  assert.equal((await phone.signIn(x.login.email, own)).status, 200, "whoever has the code signs in on a phone first");
+  assert.deepEqual((await shown(x)).map((n) => [n.subject, n.body]), [said]);
+
+  const { setPasswordAction } = await import("../../apps/web/src/app/(authenticated)/admin/users/actions.ts");
+  const set = async (userId: string) => {
+    as(sa);
+    const password = newPassword();
+    w.secrets.add(password);
+    assert.ok((await setPasswordAction(undefined, form({ userId, password }))).ok);
+  };
+  await set(x.user);
+  assert.deepEqual((await shown(x)).map((n) => [n.subject, n.body]), [said, said]);
+  // A teacher outside ASCEND: as before, no such line.
+  const teacher = { user: await w.f.user("teacher", "outside") };
+  await w.atService(teacher.user);
+  await set(teacher.user);
+  assert.deepEqual(await shown(teacher), []);
 });
 
 test("nobody without a renewal sees the notice", { skip }, async () => {

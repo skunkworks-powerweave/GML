@@ -60,6 +60,7 @@ const KIND_KEY: Record<string, string> = {
   "video.transcoded": "videoTranscoded",
   "video.review_pending": "videoReviewPending",
   "meeting.scheduled": "meetingScheduled",
+  sign_in: "signIn",
   "meeting.cancelled": "meetingCancelled",
   "pairing.final_submitted": "pairingFinalSubmitted",
   "digest.weekly": "digestWeekly",

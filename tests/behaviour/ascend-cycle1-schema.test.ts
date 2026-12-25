@@ -49,6 +49,7 @@ const world = (label: string, run: (x: World) => Promise<void>) =>
 
 const username = () => `river${String.fromCharCode(97 + randomInt(26), 97 + randomInt(26), 97 + randomInt(26))}-${randomInt(100, 1000)}`;
 const name = (x: World, p: Person, value: string | null = username()) => x.c.query(`UPDATE ascend_participants SET access_id = $2 WHERE id = $1`, [p.participant, value]);
+/** From a Programme Admin, who may give a first code and no renewal. */
 const code = (x: World, p: Person, values: Record<string, unknown> = {}) =>
   x.insert("ascend_sign_in_codes", { participant_id: p.participant, user_id: p.user, purpose: "first", code_hash: "invented-hash", issued_by_user_id: x.admin, expires_at: daysFromNow(3), ...values });
 const set = (x: World, id: string, sql: string) => x.c.query(`UPDATE ascend_sign_in_codes SET ${sql} WHERE id = $1`, [id]);
@@ -75,7 +76,8 @@ test("a code is for the participant's own login, one at a time, and ends once", 
     await assert.rejects(code(x, a, { user_id: b.user }), violates("ascend_sign_in_code_rules"), "somebody else's login");
     await assert.rejects(code(x, a, { issued_by_user_id: null }), violates("ascend_sign_in_code_rules"));
     await assert.rejects(code(x, a, { reserved_at: daysFromNow(0), reservation_id: randomUUID(), used_at: daysFromNow(0) }), violates("ascend_sign_in_code_rules"));
-    await assert.rejects(code(x, a, { purpose: "other" }), violates("ascend_sign_in_codes_purpose_check"));
+    const superAdmin = await x.f.user("super_admin", "gives");
+    await assert.rejects(code(x, a, { purpose: "other", issued_by_user_id: superAdmin }), violates("ascend_sign_in_codes_purpose_check"));
 
     const one = await code(x, a);
     await assert.rejects(code(x, a), violates("ascend_sign_in_codes_living_uq"));
@@ -92,15 +94,24 @@ test("a code is for the participant's own login, one at a time, and ends once", 
     const remove = (id: string) => x.c.query(`DELETE FROM ascend_sign_in_codes WHERE id = $1`, [id]);
     await assert.rejects(remove(one), violates("ascend_sign_in_code_rules"), "the proof that the first activation is over");
 
-    const two = await code(x, a, { purpose: "renewal" });
+    await assert.rejects(code(x, a, { purpose: "renewal" }), violates("ascend_sign_in_code_rules"), "not a Programme Admin's to give");
+    await assert.rejects(code(x, a, { issued_by_user_id: b.user }), violates("ascend_sign_in_code_rules"), "nor a member's");
+    const two = await code(x, a, { purpose: "renewal", issued_by_user_id: superAdmin });
     await assert.rejects(remove(two), violates("ascend_sign_in_code_rules"), "still living");
     await set(x, two, `cancelled_at = now(), cancelled_by_user_id = '${x.admin}'`);
     await remove(two);
-    const old = await code(x, a, { purpose: "renewal", issued_at: daysFromNow(-9), expires_at: daysFromNow(-6) });
+    const old = await code(x, a, { purpose: "renewal", issued_by_user_id: superAdmin, issued_at: daysFromNow(-9), expires_at: daysFromNow(-6) });
     await set(x, old, "reserved_at = issued_at, reservation_id = gen_random_uuid()");
     await assert.rejects(remove(old), violates("ascend_sign_in_code_rules"), "run out, but its request died and may have set a password");
     await set(x, old, "reserved_at = NULL, reservation_id = NULL");
     await remove(old);
+
+    // The row of whoever gave it is deleted: they may still know the code.
+    const gone = await x.f.user("super_admin", "gone");
+    const theirs = await code(x, a, { purpose: "renewal", issued_by_user_id: gone });
+    await x.c.query(`DELETE FROM users WHERE id = $1`, [gone]);
+    const { rows } = await x.c.query(`SELECT issued_by_user_id, cancelled_at IS NOT NULL AS ended FROM ascend_sign_in_codes WHERE id = $1`, [theirs]);
+    assert.deepEqual(rows, [{ issued_by_user_id: null, ended: true }]);
   }));
 
 test("the login can be exchanged before any work, which ends the old code, and never afterwards", { skip }, () =>

@@ -35,6 +35,7 @@
     "problems": "Correct the listed problems first.",
     "no_draft": "There is no draft to publish.",
     "reason_required": "Write a reason.",
+    "reason_personal": "The reason must not contain a name, a number or an address.",
     "version_unknown": "This version is not published.",
     "bad_cohort": "Choose an ASCEND cohort.",
     "already_released": "This cohort already has this activity. Change the release below.",
@@ -298,7 +299,7 @@
     "confirmPaper": "Confirm",
     "nothingToConfirm": "No open task is left to confirm.",
     "takeBack": "Take back",
-    "takeBackReason": "Reason for taking it back",
+    "takeBackReason": "Reason for taking it back, without names or numbers",
     "onPaper": "Done on paper, confirmed on {date}"
   },
   "state": {

@@ -40,6 +40,7 @@ export type AdminError =
   | "problems"
   | "no_draft"
   | "reason_required"
+  | "reason_personal"
   | "version_unknown"
   | "bad_cohort"
   | "already_released"

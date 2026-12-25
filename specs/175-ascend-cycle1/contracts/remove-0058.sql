@@ -50,6 +50,7 @@ DROP TRIGGER IF EXISTS ascend_login_fixed ON public.ascend_participants;
 DROP TRIGGER IF EXISTS ascend_code_ends ON public.ascend_participants;
 DROP TRIGGER IF EXISTS ascend_code_ends ON public.users;
 DROP TRIGGER IF EXISTS ascend_code_ends ON public.programme_enrolments;
+DROP TRIGGER IF EXISTS ascend_code_ends_delete ON public.programme_enrolments;
 
 -- No CASCADE: anything unexpected that hangs on them stops the removal.
 DROP TABLE public.workbook_reviews;

@@ -275,7 +275,7 @@ export async function reviewWork(db: Db, actor: { id: string }, enrolmentId: str
     privateParts: submission ? submission.privateParts : released.parts.some((p) => p.blocks.some((b) => b.type === "note")),
     submissionId: cell.sent?.id ?? null,
     submission,
-    review: cell.review && { at: cell.review.createdAt, comment: cell.review.comment, seen: cell.word === "acknowledged" },
+    review: cell.review && { at: cell.review.createdAt, comment: consent ? cell.review.comment : null, seen: cell.word === "acknowledged" },
   };
 }
 

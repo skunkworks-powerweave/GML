@@ -213,6 +213,7 @@
       "observation_signoff": "བལྟ་ཞིབ་མིང་རྟགས།"
     },
     "kind": {
+      "signIn": "ནང་འཛུལ།",
       "workbook": "ལས་དེབ།",
       "helpdeskTicket": "རོགས་རམ་རེ་ཞུ།",
       "cycleAssigned": "བལྟ་ཞིབ་སྐོར་སྤྲོད་ཟིན།",

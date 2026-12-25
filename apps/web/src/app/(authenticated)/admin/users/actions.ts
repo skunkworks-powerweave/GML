@@ -26,7 +26,7 @@ import { auth } from "@/auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { revokeAllSessions, type RevokeResult } from "@/lib/supabase/sessions";
 import { recordAudit, noteAuditDegraded } from "@/lib/audit";
-import { cancelCodes } from "@/lib/ascend/sign-in-codes";
+import { cancelCodes, tellOwner } from "@/lib/ascend/sign-in-codes";
 import { isAscendLogin, onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
@@ -546,6 +546,7 @@ export async function setPasswordAction(
     metadata: { role: permitted.targetRole, ...sessionsOutcome(revoked) },
   });
   if (!wrote) noteAuditDegraded("admin/users/setPasswordAction");
+  if (await isAscendLogin(db, targetId)) await tellOwner(targetId);
 
   revalidatePath("/admin/users");
   return {

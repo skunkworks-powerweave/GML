@@ -6,6 +6,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@gml/db";
+import { SERVICE } from "@/lib/ascend/sign-in-codes";
 import { requireRole } from "@/lib/guards";
 import { checkOnboardingFile, onboardParticipants, type ListInput, type OnboardingCheck, type OnboardingResult, type Release } from "@/lib/programmes/onboarding";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -23,7 +24,8 @@ export async function applyListAction(input: ListInput & { fingerprint: string; 
   const session = await requireRole(["programme_admin", "super_admin"]);
   const r = input?.release;
   const result = await onboardParticipants(
-    { db, admin: supabaseAdmin() },
+    // With a time limit: a row holds a database connection while the login is made.
+    { db, admin: supabaseAdmin(SERVICE.waitMs) },
     { id: session.user.id, role: session.user.role },
     {
       ...list(input),

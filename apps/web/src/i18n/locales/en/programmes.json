@@ -258,7 +258,7 @@
         "inactive": "This login or this participant is switched off.",
         "unconfirmed": "The e-mail address of this login is not confirmed.",
         "used": "This login has been used. Only Super Admin can renew it.",
-        "left": "This participant has left the programme. Only Super Admin can renew the login.",
+        "left": "This participant is in no cohort, or has left the programme. Only Super Admin can renew the login.",
         "unknown": "The records of the sign-in service cannot be read right now. Load this page again in a few minutes.",
         "forbidden": "Only Super Admin, or whoever gave the code, can do this.",
         "in_use": "The code is being used right now. Try again in two minutes.",

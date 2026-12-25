@@ -249,6 +249,17 @@ test("a withdrawn or erased consent closes the answers and the action at once", 
     assert.deepEqual(await record(mine, her, w, sent), { ok: false, error: "no_consent" });
     assert.deepEqual(await record({ id: x.admin, role: "programme_admin" }, her, w, sent), { ok: false, error: "no_consent" });
     assert.deepEqual(await reviews(c, her), []);
+
+    // Reviewed before: the comment can quote an answer, so it closes too. The day of the review stays.
+    const two = await x.person("two");
+    const theirs = await x.consent(two);
+    const done = (await finishes(x, two, w, { pick: ["no"], why: "Invented" }))!;
+    assert.deepEqual(await record(mine, two, w, done, "Invented marker-comment"), { ok: true });
+    assert.match(text(html(await work(mine, two.enrolment, w.activity))), /marker-comment/);
+    await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = now() WHERE id = $1`, [theirs]);
+    assert.doesNotMatch(text(html(await work(mine, two.enrolment, w.activity))), /marker-comment/);
+    const after = await workOf(mine, two, w);
+    assert.deepEqual([Boolean(after?.review?.at), after?.review?.comment], [true, null]);
   }));
 
 // ── the two actions ─────────────────────────────────────────────────────────

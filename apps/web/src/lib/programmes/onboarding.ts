@@ -76,13 +76,14 @@ import { problemsText, type Translate } from "@/admin/labels";
 import { nameKeySql, resolveReferenceNames } from "@/admin/references";
 import type { RowLookups } from "@/admin/types";
 import { coerceFormValues, unwrapShape } from "@/admin/zod-shape";
-import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
+import { createAuthLogin, rollbackNewAccount, said, upsertProfile } from "@/lib/accounts";
 import { onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { giveUsername } from "@/lib/ascend/username";
 import { noteAuditDegraded, recordAudit, recordAuditTx } from "@/lib/audit";
 import { getActiveGrant } from "@/lib/gates";
 import { isUuid } from "@/lib/ids";
 import type { Actor, Db } from "@/lib/visibility";
+import { matchKey, personal, type DbOrTx } from "./names";
 
 /** Rows in one file: each new login is a sequential Auth call. */
 export const ONBOARDING_MAX_ROWS = 200;
@@ -161,7 +162,6 @@ export type OnboardingResult = {
 
 type Deps = { db: Db; admin: SupabaseClient };
 type Cohort = { id: string; programmeId: string };
-type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Line = { line: number; cells: Record<string, string> };
 /** `name` is her name as matched (matchKey); `key` stands for everything the line says. */
 type ValidRow = { key: string; line: number; fullName: string; email: string | null; name: string; phone: string | null; verified: boolean; data: Record<string, unknown> };
@@ -231,20 +231,6 @@ function readFile(t: Translate, tData: Translate, csv: string): { lines: Line[] 
   }
   // Papa's row is the 0-based data row; the spreadsheet's line is that + 2 (the header is line 1).
   return { lines: parsed.data.map((cells, i) => ({ line: i + 2, cells })) };
-}
-
-/**
- * A name as matched: its nameKeySql, worked out by Postgres. The stored names
- * are folded by the same function, so the row, the lock it takes and the
- * profiles it is compared with all agree, and the same text always matches
- * itself. nameKey (JavaScript) takes the same whitespace but not the same
- * capitals: toLowerCase and lower() disagree on İ and a word-final Σ, and in a
- * C-locale database on every capital outside ASCII, so such a name once never
- * matched its stored profile (spec 172 security review, SX-ONB follow-up).
- */
-async function matchKey(conn: DbOrTx, name: string): Promise<string> {
-  const { rows } = await conn.execute<{ key: string }>(sql`SELECT ${nameKeySql(sql`${name}`)} AS key`);
-  return rows[0]!.key;
 }
 
 /**
@@ -428,7 +414,8 @@ async function judge(conn: DbOrTx, cohort: Cohort, row: ValidRow, file: Beside, 
       ? await all<{ id: string; mine: boolean }>(sql`
           SELECT id, last_sign_in_at IS NULL AND raw_app_meta_data->>'onboarding' IS NOT DISTINCT FROM ${markOf(row)} AS mine FROM auth.users WHERE lower(email) = ${row.email} LIMIT 1`)
       : [];
-  const unfinished = account?.mine && !linked ? account.id : null;
+  // An interrupted try leaves the inactive teacher that the trigger wrote (lib/accounts.ts). A finished login that is off was switched off by somebody.
+  const unfinished = account?.mine && !linked && login?.role !== "member" ? account.id : null;
 
   const refuse: Why[] = [...(row.verified ? [] : [{ key: "notVerified" }]), ...file.refuse];
   if (login && !unfinished) {
@@ -603,7 +590,7 @@ async function applyRow(
       const message = [t(`onboarding.error.${err.key}`, err.values), err.detail, leftText].filter(Boolean).join(" ");
       return report("error", message);
     }
-    console.error(`[onboarding] line ${row.line} of an upload to cohort ${cohort.id} failed:`, err);
+    console.error(`[onboarding] line ${row.line} of an upload to cohort ${cohort.id} failed:`, said(err));
     return report("error", t("onboarding.error.rowFailed", { outcome: leftText ?? t("users.actions.nothingCreated") }));
   }
 }
@@ -685,9 +672,6 @@ export async function checkOnboardingFile(deps: Deps, actor: Actor, input: ListI
   return checked;
 }
 
-/** Something that looks like an address, a number or her name has no place in the audit list. */
-const personal = async (conn: Db, reason: string, row: ValidRow) => /@|\d[\d\s-]{5,}/.test(reason) || (await matchKey(conn, reason)).includes(row.name);
-
 /**
  * Apply a checked file: super admins only. `fingerprint` is the check's; `confirmed` holds the keys of the rows ticked one
  * by one (an existing login, a profile on paper). With `release`, only that one held row is applied.
@@ -713,7 +697,7 @@ export async function onboardParticipants(
     if (release.seen !== true || !(PROOFS as readonly string[]).includes(release.proof) || reason.length < 5 || reason.length > 300 || reason.includes("\u0000")) {
       return refused(t("onboarding.error.releaseIncomplete"));
     }
-    if (await personal(deps.db, reason, held.row)) return refused(t("onboarding.error.reasonPersonal"));
+    if (await personal(deps.db, reason, held.row.name)) return refused(t("onboarding.error.reasonPersonal"));
   }
 
   const rows: RowReport[] = release ? [] : seen.refused.map((r) => line(r, "error", r.why.join(" ")));

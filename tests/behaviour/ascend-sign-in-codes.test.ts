@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { needsDatabase } from "./_harness.js";
 import { codesWorld, newPassword, type CodesWorld } from "./_codes-world.ts";
+import { ASCEND } from "./_mel-world.js";
 
 const skip = needsDatabase();
 let w: CodesWorld;
@@ -381,6 +382,69 @@ test("a first code: both administrators, as long as nobody has used the login; n
     const p = await prepare(await w.person("used"));
     for (const by of [w.programmeAdmin, w.superAdmin]) assert.equal(await w.issue(p, by), "used", label);
   }
+});
+
+test("whoever gave a code and may no longer give it: the code ends, and nobody without that right can give one", { skip }, async () => {
+  const { pg } = w.p;
+  const losses: Record<string, string> = {
+    "another role": "UPDATE users SET role = 'member' WHERE id = $1",
+    "switched off": "UPDATE users SET active = false WHERE id = $1",
+    "marked as deleted": "UPDATE users SET deleted_at = now() WHERE id = $1",
+  };
+  for (const [label, sql] of Object.entries(losses)) {
+    const by = await w.administrator("super_admin", `former${randomInt(1e6)}`);
+    const [first, again, other] = [await w.person("theirs"), await w.person("theirs"), await w.person("theirs")];
+    const codes = [await w.code(first, by), await w.code(again, by, "renewal")];
+    const kept = await w.code(other);
+    await pg.query(sql, [by.id]);
+    for (const c of codes) assert.equal(await w.use(c), "refused", label);
+    assert.equal(await w.use(kept), "ok", `${label}: another administrator's code stays`);
+  }
+  // From Super Admin to Programme Admin: a first code is still theirs to give, a renewal is not.
+  const by = await w.administrator("super_admin", `lower${randomInt(1e6)}`);
+  const [first, again] = [await w.person("theirs"), await w.person("theirs")];
+  const [stays, ends] = [await w.code(first, by), await w.code(again, by, "renewal")];
+  await pg.query("UPDATE users SET role = 'programme_admin' WHERE id = $1", [by.id]);
+  assert.deepEqual([await w.use(ends), await w.use(stays)], ["refused", "ok"]);
+
+  // The right was taken away between the page and the database: the database asks again.
+  const x = await w.person("late");
+  await w.code(x);
+  await pg.query("UPDATE ascend_sign_in_codes SET cancelled_at = now() WHERE participant_id = $1", [x.participant]);
+  for (const [issuer, purpose] of [[by.id, "renewal"], [x.user, "first"]])
+    await assert.rejects(
+      pg.query("INSERT INTO ascend_sign_in_codes (participant_id, user_id, purpose, code_hash, issued_by_user_id, expires_at) VALUES ($1, $2, $3, 'x', $4, now() + interval '1 hour')", [x.participant, x.user, purpose, issuer]),
+      { constraint: "ascend_sign_in_code_rules" },
+    );
+});
+
+test("in no cohort any more: the open code ends; in another one still: it stays", { skip }, async () => {
+  const { pg } = w.p;
+  const ends: Record<string, string> = {
+    "not completed": "UPDATE programme_enrolments SET status = 'not_completed', ended_on = current_date WHERE id = $1",
+    "enrolment deleted": "DELETE FROM programme_enrolments WHERE id = $1",
+  };
+  for (const [label, sql] of Object.entries(ends)) {
+    const x = await w.person("out");
+    const c = await w.code(x);
+    await pg.query(sql, [x.enrolment]);
+    assert.equal(await w.use(c), "refused", label);
+    assert.equal(await w.issue(x), "left", `${label}: no first code`);
+    assert.equal(await w.use(await w.code(x, w.superAdmin, "renewal")), "ok", `${label}: Super Admin renews it`);
+  }
+  const x = await w.person("two");
+  const cohort = await w.f.row("cohorts", { programme_id: ASCEND, code: `s${w.t.slice(-6)}`, label: `Second ${w.t}` });
+  const second = await w.f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: x.participant, status: "withdrawn", ended_on: "2026-02-01" });
+  const c = await w.code(x);
+  await pg.query("DELETE FROM programme_enrolments WHERE id = $1", [second]);
+  assert.equal(await w.use(c), "ok");
+});
+
+test("a renewal is not used once its owner is in again by another way", { skip }, async () => {
+  const x = await w.person("other-way-in");
+  const c = await w.code(x, w.superAdmin, "renewal");
+  await w.p.pg.query("UPDATE auth.users SET last_sign_in_at = now() + interval '1 second' WHERE id = $1", [x.user]);
+  assert.equal(await w.use(c), "refused");
 });
 
 test("a code of the first kind is not used once the login was used in another way", { skip }, async () => {

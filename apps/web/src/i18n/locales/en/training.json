@@ -52,7 +52,7 @@
     "externalLink": "Open the link"
   },
   "correction": {
-    "note": "A mark that is already saved is changed only with a reason. The reason is kept with the old and the new mark.",
+    "note": "A mark that is already saved is changed only with a reason. The reason is kept with the old and the new mark, so write no names, numbers or illnesses in it.",
     "label": "Why is this mark being changed?",
     "required": "Give a reason for changing the mark of {names}. Nothing was saved."
   }

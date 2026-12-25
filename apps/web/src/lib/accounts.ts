@@ -88,6 +88,9 @@ export async function upsertProfile(
   `);
 }
 
+/** For a log line: what went wrong, without the values. Drizzle quotes the query's, and the detail of a database error can quote a whole row. */
+export const said = (err: unknown) => ((err as { cause?: Error }).cause ?? (err as Error)).message;
+
 /**
  * Undo a login that was made and could not be finished. Never throws. "ok" when
  * nothing is left; "profile_left" when the profile could not be removed (so the
@@ -106,7 +109,7 @@ export async function rollbackNewAccount(
   try {
     await conn.execute(sql`DELETE FROM public.users WHERE id = ${newId}::uuid`);
   } catch (err) {
-    console.error(`[accounts] could not remove the profile of the half-created account ${newId}:`, err);
+    console.error(`[accounts] could not remove the profile of the half-created account ${newId}:`, said(err));
     return "profile_left";
   }
   try {
@@ -114,7 +117,7 @@ export async function rollbackNewAccount(
     if (error) throw error;
     return "ok";
   } catch (err) {
-    console.error(`[accounts] could not remove the half-created login ${newId}:`, err);
+    console.error(`[accounts] could not remove the half-created login ${newId}:`, said(err));
     return "login_left";
   }
 }

@@ -377,6 +377,13 @@ test("a try that broke off at the sign-in service is finished by the next one fo
   assert.deepEqual(rows, [{ role: "member", active: true, named: true }]);
   assert.deepEqual(states(await check(input)), ["unchanged"]);
 
+  // Finished, never used, then taken off the participant and switched off: somebody did that, so a list does not undo it.
+  await pg.query("UPDATE ascend_participants SET user_id = NULL WHERE user_id = $1", [account.id]);
+  await pg.query("UPDATE users SET active = false WHERE id = $1", [account.id]);
+  const off = await check(input);
+  assert.deepEqual([off.rows[0]!.state, off.rows[0]!.why[0]], ["refused", said("loginInactive")]);
+  await pg.query("UPDATE ascend_participants SET user_id = $1 WHERE id = (SELECT ascend_participant_id FROM programme_enrolments WHERE programme_id = $2)", [account.id, w.programme]);
+
   // Left without a row in our list (the undoing stopped half way): the same.
   await pg.query("SET session_replication_role = replica");
   await pg.query("DELETE FROM programme_enrolments WHERE programme_id = $1", [w.programme]);

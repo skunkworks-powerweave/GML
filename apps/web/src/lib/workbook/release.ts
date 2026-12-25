@@ -34,6 +34,7 @@ import { fieldsOf, mediaIds, moveAnswers, textFor, type Activity, type Answers }
 import { istDayRange, keepStoredPrecision, parseAdminDate, toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
 import { notifyLocalized } from "@/lib/notify-localized";
+import { matchKey, personal } from "../programmes/names";
 import type { Actor, Db } from "../visibility";
 import { definitionsOf, isOpenStatus, workbookAccess, type AttemptRow } from "./access";
 import { asAdmin, audit, ids, line, lockContent, NO_KEY_UPDATE, policyOf, refuse, sessionPhaseOf, type AdminRefused } from "./curriculum";
@@ -497,7 +498,7 @@ type Exemption = { enrolmentId: string; activityId: string; reason: string };
  */
 async function lockTheirs(tx: Tx, actor: Actor, enrolmentId: string, activityId: string) {
   const [who] = await tx
-    .select({ cohortId: programmeEnrolments.cohortId, programmeId: programmeEnrolments.programmeId, participant: ascendParticipants.userId, teacher: teachers.userId })
+    .select({ cohortId: programmeEnrolments.cohortId, programmeId: programmeEnrolments.programmeId, participant: ascendParticipants.userId, teacher: teachers.userId, name: sql<string>`coalesce(${ascendParticipants.fullName}, ${teachers.fullName})` })
     .from(programmeEnrolments)
     .leftJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
     .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
@@ -527,7 +528,7 @@ async function lockTheirs(tx: Tx, actor: Actor, enrolmentId: string, activityId:
   // Done digitally: by her own tick, hand-in or an approval.
   const facts = { policy: release.donePolicy, exempt: false, opened: true, closed: false, ready: false };
   const { done } = stateOf({ ...facts, started: Boolean(p?.startedAt), confirmed: Boolean(p?.doneAt), attempt: latest?.status ?? null });
-  return { programmeId: who.programmeId, release, progress: p, done };
+  return { programmeId: who.programmeId, name: who.name, release, progress: p, done };
 }
 
 type Theirs = Exclude<Awaited<ReturnType<typeof lockTheirs>>, typeof AGAIN>;
@@ -625,6 +626,7 @@ export async function removePaper(db: Db, actor: Actor, input: Exemption): Promi
       const theirs = await lockTheirs(tx, actor, input.enrolmentId, input.activityId);
       if (theirs === AGAIN) return { again: true, changed: false };
       if (!paperDone(theirs.progress)) return { again: false, changed: false };
+      if (await personal(tx, reason, await matchKey(tx, theirs.name))) refuse("reason_personal");
       const id = (await writeExempt(tx, theirs, input.enrolmentId, input.activityId, NO_EXEMPTION))!;
       await audit(tx, actor, "paper_removed", "workbook_progress", id, { enrolmentId: input.enrolmentId, activityId: input.activityId, releaseId: theirs.release.id, reason });
       return { again: false, changed: true };

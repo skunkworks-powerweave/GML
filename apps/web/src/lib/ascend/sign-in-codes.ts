@@ -22,10 +22,12 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@gml/db";
 import { ascendParticipants, ascendSignInCodes } from "@gml/db/schema";
 import type { RoleName } from "@gml/shared/auth/roles";
-import { setLoginPassword } from "@/lib/accounts";
+import { said, setLoginPassword } from "@/lib/accounts";
 import { recordAuditTx } from "@/lib/audit";
+import { notifyLocalized } from "@/lib/notify-localized";
 import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
 import { clientIpForRateLimit } from "@/lib/request-ip";
+import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { revokeAllSessions } from "@/lib/supabase/sessions";
 import type { Db } from "@/lib/visibility";
@@ -103,14 +105,11 @@ async function loginOf(conn: Pick<Db, "execute">, participantId: string, purpose
                          AND NOT EXISTS (SELECT 1 FROM programme_staff s WHERE s.user_id = u.id AND s.revoked_at IS NULL
                                             AND (s.valid_to IS NULL OR s.valid_to >= (now() AT TIME ZONE 'Asia/Kolkata')::date)) AS simple) f
               CROSS JOIN LATERAL (
-                SELECT bool_and(e.status = 'withdrawn') AS has_left, string_agg(e.id::text || e.status, ',' ORDER BY e.id) AS states
+                SELECT coalesce(bool_and(e.status NOT IN ('active', 'paused', 'completed')), true) AS has_left, string_agg(e.id::text || e.status, ',' ORDER BY e.id) AS states
                   FROM programme_enrolments e WHERE e.ascend_participant_id = p.id) e
              WHERE p.id = ${participantId}::uuid) l`);
   return (rows[0] as Login | undefined) ?? null;
 }
-
-/** For a log line: what went wrong, without the detail of the database, which can quote a row with its username. */
-const said = (err: unknown) => ((err as { cause?: Error }).cause ?? (err as Error)).message;
 
 const living = and(isNull(ascendSignInCodes.usedAt), isNull(ascendSignInCodes.uncertainAt), isNull(ascendSignInCodes.cancelledAt));
 
@@ -173,6 +172,7 @@ export async function issueCode(actor: Actor, participantId: string, purpose: Pu
       shut = r.login.userId;
       // A password that nobody knows. Setting it ends every session; asked again, because a sign-in may have been under way.
       if ((await setLoginPassword(admin, shut, randomBytes(32).toString("base64url"))) !== "done" || !(await revokeAllSessions(shut)).ok) return { ok: false, error: "unfinished" };
+      await tellOwner(shut);
     }
     const code = newCode();
     const codeHash = await fingerprint(code);
@@ -221,6 +221,23 @@ export async function signInCodeOf(participantId: string): Promise<{ may: Purpos
 }
 
 // ── What the owner is told after a renewal ────────────────────────────────────
+
+/**
+ * Into the owner's own list, on the website and the phone, each time an administrator opens the login again: with a renewal
+ * or with a password. Unlike the page below, a sign-in by whoever got in first does not use it up. Never throws.
+ */
+export async function tellOwner(userId: string): Promise<void> {
+  await notifyLocalized(db, "login", [
+    {
+      userId,
+      kind: "sign_in",
+      text: (t, intl) => ({
+        subject: t("renewed.title"),
+        body: `${t("renewed.body", { date: new Date().toLocaleDateString(intl, { dateStyle: "long", timeZone: PROGRAMME_TIME_ZONE }) })} ${t("renewed.notYou")}`,
+      }),
+    },
+  ]);
+}
 
 /**
  * Whether this login was renewed since its owner was last here, so ask before recordSignIn. The owner is told at once, in
@@ -333,7 +350,16 @@ export async function redeemCode(typed: { username: string; code: string; passwo
       const held = await tx
         .update(ascendSignInCodes)
         .set({ reservedAt: sql`now()`, reservationId })
-        .where(and(eq(ascendSignInCodes.id, code.id), living, isNull(ascendSignInCodes.reservedAt), gt(ascendSignInCodes.expiresAt, sql`now()`)))
+        .where(
+          and(
+            eq(ascendSignInCodes.id, code.id),
+            living,
+            isNull(ascendSignInCodes.reservedAt),
+            gt(ascendSignInCodes.expiresAt, sql`now()`),
+            // Somebody has signed in since it was given (a reset by e-mail, say): the owner is in again and needs no code.
+            sql`NOT EXISTS (SELECT 1 FROM auth.users a WHERE a.id = ${userId}::uuid AND a.last_sign_in_at > ${ascendSignInCodes.issuedAt})`,
+          ),
+        )
         .returning({ id: ascendSignInCodes.id });
       return held.length ? login : null;
     });

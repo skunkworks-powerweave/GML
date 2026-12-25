@@ -209,6 +209,9 @@ test("paper: taking it back needs a reason, is audited with it and puts the task
     await confirmPaper(db, admin(x), { enrolmentId: me.enrolment, activityIds: [w.activity] });
     for (const reason of ["", "   "]) assert.deepEqual(await removePaper(db, admin(x), { ...at, reason }), { ok: false, error: "reason_required" });
     assert.deepEqual(await removePaper(db, { id: me.user, role: "member" }, { ...at, reason: "Invented" }), { ok: false, error: "forbidden" });
+    const { rows: [who] } = await c.query("SELECT p.full_name AS name FROM programme_enrolments e JOIN ascend_participants p ON p.id = e.ascend_participant_id WHERE e.id = $1", [me.enrolment]);
+    for (const reason of [`It was not ${who.name.toUpperCase()}`, "Ask someone@example.test", "Call 90000 00000"])
+      assert.deepEqual(await removePaper(db, admin(x), { ...at, reason }), { ok: false, error: "reason_personal" }, "the audit list keeps it for ever");
     assert.deepEqual(await removePaper(db, admin(x), { ...at, reason: "Invented wrong name" }), { ok: true, changed: true });
     const row = (await progress(c, me, w))!;
     assert.deepEqual([row.exempt_at, row.exempt_by_user_id, row.exempt_reason], [null, null, null]);

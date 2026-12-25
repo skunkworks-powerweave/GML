@@ -213,6 +213,7 @@
       "observation_signoff": "Observation sign-off"
     },
     "kind": {
+      "signIn": "Sign-in",
       "workbook": "Workbook",
       "helpdeskTicket": "Help request",
       "cycleAssigned": "Cycle assigned",

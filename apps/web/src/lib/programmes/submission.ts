@@ -105,7 +105,8 @@ export async function submissionForReview(db: Db, id: string) {
     .where(eq(workbookReleases.assignmentId, s.assignmentId));
   const activityId = release!.activityId;
   const withheld = !(participantId && (await currentConsent(db, participantId, false)));
-  if (withheld) return { ...plain, activityId, withheld, evidence: [], earlier };
+  // Without the words of earlier reviews: they can quote an answer.
+  if (withheld) return { ...plain, activityId, withheld, evidence: [], earlier: earlier.map((e) => ({ ...e, feedback: null })) };
   const definitions = await definitionsOf(db, [versionId, release!.versionId]);
   const read = forReader(definitions.get(versionId)!, definitions.get(release!.versionId)!, answers as Answers);
   return { ...plain, ...read, activityId, withheld, evidence: read.readable ? evidence : [], earlier };

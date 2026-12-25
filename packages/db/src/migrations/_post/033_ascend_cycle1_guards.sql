@@ -5,12 +5,12 @@
 --   ascend_login_fixed          once somebody has worked in ASCEND or has a photo, the participant keeps that login: every
 --                               text and picture stays with its owner. Before that, a change of login ends the living code
 --                               of the old one, and waits up to two minutes for a code that is being used
---   ascend_sign_in_code_rules   a code is for the participant's own login; what it is never changes; an ended code stays
---                               ended; a used or uncertain one is kept, because it is the proof that the first
---                               activation is over
+--   ascend_sign_in_code_rules   a code is for the participant's own login and comes from somebody who may give it; what
+--                               it is never changes; an ended code stays ended; a used or uncertain one is kept, because
+--                               it is the proof that the first activation is over
 --   ascend_code_ends            an open code ends when its login gets another role, is switched off, on or deleted, when
---                               the participant is switched off, or when one of their enrolments is withdrawn. It refuses
---                               nothing
+--                               whoever gave it may no longer give it, when the participant is switched off, or when they
+--                               are in no cohort any more. It refuses nothing
 --   workbook_review_rules       a review is about a submission that was handed in, an acknowledgement about a completion;
 --                               nobody reviews their own work; a review is written once and kept
 --
@@ -100,6 +100,12 @@ BEGIN
     IF NEW.issued_by_user_id IS NULL OR num_nonnulls(NEW.reserved_at, NEW.used_at, NEW.uncertain_at, NEW.cancelled_at) > 0 THEN
       RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'a code starts open and names who issued it';
     END IF;
+    -- FOR SHARE: a right that is being taken away at this moment is seen here, or its code by ascend_code_ends.
+    PERFORM 1 FROM public.users WHERE id = NEW.issued_by_user_id AND active AND deleted_at IS NULL
+        AND (role = 'super_admin' OR (role = 'programme_admin' AND NEW.purpose = 'first')) FOR SHARE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'whoever gives a code must be an administrator with that right';
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -116,6 +122,10 @@ BEGIN
   END IF;
   IF OLD.reservation_id IS NOT NULL AND NEW.reservation_id IS NOT NULL AND NEW.reservation_id <> OLD.reservation_id THEN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'one request holds a code at a time';
+  END IF;
+  -- Whoever gave it was deleted (the foreign key empties the column): they may still know the code.
+  IF OLD.issued_by_user_id IS NOT NULL AND NEW.issued_by_user_id IS NULL AND NEW.reserved_at IS NULL AND NEW.cancelled_at IS NULL THEN
+    NEW.cancelled_at := now();
   END IF;
   RETURN NEW;
 END
@@ -137,10 +147,18 @@ BEGIN
   IF TG_TABLE_NAME = 'users' THEN
     -- FOR SHARE waits for somebody who is issuing a code now, so that the code is seen below.
     SELECT id INTO who FROM public.ascend_participants WHERE user_id = NEW.id FOR SHARE;
+    -- And the codes this login gave to others, when it may no longer give them.
+    UPDATE public.ascend_sign_in_codes SET cancelled_at = now()
+     WHERE issued_by_user_id = NEW.id AND reserved_at IS NULL AND num_nonnulls(used_at, uncertain_at, cancelled_at) = 0
+       AND NOT (NEW.active AND NEW.deleted_at IS NULL AND (NEW.role = 'super_admin' OR (NEW.role = 'programme_admin' AND purpose = 'first')));
   ELSIF TG_TABLE_NAME = 'programme_enrolments' THEN
+    IF EXISTS (SELECT 1 FROM public.programme_enrolments
+                WHERE ascend_participant_id = OLD.ascend_participant_id AND status IN ('active', 'paused', 'completed')) THEN
+      RETURN NULL; -- still in
+    END IF;
     -- shortcut: no lock here, so a code issued in this very moment stays open and works again if the withdrawal is taken
     -- back; lib/mel/membership.ts locks the participant itself. Lock here too when other places withdraw many people at once.
-    who := NEW.ascend_participant_id;
+    who := OLD.ascend_participant_id;
   ELSE
     who := NEW.id;
   END IF;
@@ -162,8 +180,13 @@ CREATE TRIGGER ascend_code_ends
   EXECUTE FUNCTION public.ascend_code_ends();
 DROP TRIGGER IF EXISTS ascend_code_ends ON public.programme_enrolments;
 CREATE TRIGGER ascend_code_ends
-  AFTER UPDATE OF status ON public.programme_enrolments
-  FOR EACH ROW WHEN (NEW.ascend_participant_id IS NOT NULL AND NEW.status = 'withdrawn' AND OLD.status <> 'withdrawn')
+  AFTER UPDATE OF status, ascend_participant_id ON public.programme_enrolments
+  FOR EACH ROW WHEN (OLD.ascend_participant_id IS NOT NULL AND (OLD.status, OLD.ascend_participant_id) IS DISTINCT FROM (NEW.status, NEW.ascend_participant_id))
+  EXECUTE FUNCTION public.ascend_code_ends();
+DROP TRIGGER IF EXISTS ascend_code_ends_delete ON public.programme_enrolments;
+CREATE TRIGGER ascend_code_ends_delete
+  AFTER DELETE ON public.programme_enrolments
+  FOR EACH ROW WHEN (OLD.ascend_participant_id IS NOT NULL)
   EXECUTE FUNCTION public.ascend_code_ends();
 
 CREATE OR REPLACE FUNCTION public.workbook_review_rules() RETURNS trigger

@@ -213,6 +213,7 @@
       "observation_signoff": "अवलोकन हस्ताक्षर"
     },
     "kind": {
+      "signIn": "साइन-इन",
       "workbook": "कार्यपुस्तिका",
       "helpdeskTicket": "सहायता अनुरोध",
       "cycleAssigned": "चक्र सौंपा गया",
