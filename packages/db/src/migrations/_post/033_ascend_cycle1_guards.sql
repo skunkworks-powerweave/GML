@@ -3,7 +3,8 @@
 --
 --   ascend_access_id_kept       a username never changes and its participant is never deleted, so it is never given again
 --   ascend_login_fixed          once somebody has worked in ASCEND, the participant keeps that login: every text stays
---                               with its author. Before that, a change of login ends the living code of the old one
+--                               with its author. Before that, a change of login ends the living code of the old one, and
+--                               waits up to two minutes for a code that is being used
 --   ascend_sign_in_code_rules   a code is for the participant's own login; what it is never changes; an ended code stays
 --                               ended; a used or uncertain one is kept, because it is the proof that the first
 --                               activation is over
@@ -53,6 +54,9 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_login_fixed',
       MESSAGE = 'this participant has already worked with this login and keeps it';
   END IF;
+  -- A request that has held a code for two minutes has died, and it may have set a password (lib/ascend/sign-in-codes.ts).
+  UPDATE public.ascend_sign_in_codes SET uncertain_at = now()
+   WHERE participant_id = OLD.id AND reserved_at < now() - interval '2 minutes' AND num_nonnulls(used_at, uncertain_at, cancelled_at) = 0;
   IF EXISTS (SELECT 1 FROM public.ascend_sign_in_codes c WHERE c.participant_id = OLD.id AND c.reserved_at IS NOT NULL
               AND num_nonnulls(c.used_at, c.uncertain_at, c.cancelled_at) = 0) THEN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_login_fixed', MESSAGE = 'the one-time code of this participant is being used right now';
@@ -76,7 +80,8 @@ DECLARE
   p record;
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    IF num_nonnulls(OLD.used_at, OLD.uncertain_at) > 0 OR (OLD.cancelled_at IS NULL AND OLD.expires_at > now()) THEN
+    -- Held by a request: used, uncertain, in use, or the request died and nobody knows whether it set a password.
+    IF OLD.reserved_at IS NOT NULL OR (OLD.cancelled_at IS NULL AND OLD.expires_at > now()) THEN
       RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'a used, uncertain or living code is kept';
     END IF;
     RETURN OLD;

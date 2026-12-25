@@ -60,9 +60,11 @@ replaces it the way Rotate does and prints the new password.
 access-token hook then refuses to mint tokens), their sessions end on every
 device, and the auth user is banned so the correct password no longer works.
 
-**Residual exposure is the access token already in their browser**, which cannot
-be revoked and expires on its own. That is why the token lifetime should be
-900 s (README-deploy.md §2.2b). Know the bound rather than assuming it is zero.
+The application refuses their next request: it asks every time whether the session
+still exists. **Residual exposure is Supabase Storage**, which accepts an upload
+with the access token already in their browser until that token expires. That is why
+the token lifetime should be 900 s (README-deploy.md §2.2b). Know the bound rather
+than assuming it is zero.
 
 ## Someone has forgotten their password
 

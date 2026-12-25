@@ -89,12 +89,18 @@ test("a code is for the participant's own login, one at a time, and ends once", 
     await set(x, one, "reserved_at = now(), reservation_id = gen_random_uuid()");
     await set(x, one, "used_at = now()");
     for (const again of ["used_at = NULL", "used_at = NULL, uncertain_at = now()", "reserved_at = NULL, reservation_id = NULL, used_at = NULL"]) await assert.rejects(set(x, one, again), violates("ascend_sign_in_code_rules"));
-    await assert.rejects(x.c.query(`DELETE FROM ascend_sign_in_codes WHERE id = $1`, [one]), violates("ascend_sign_in_code_rules"), "the proof that the first activation is over");
+    const remove = (id: string) => x.c.query(`DELETE FROM ascend_sign_in_codes WHERE id = $1`, [id]);
+    await assert.rejects(remove(one), violates("ascend_sign_in_code_rules"), "the proof that the first activation is over");
 
     const two = await code(x, a, { purpose: "renewal" });
-    await assert.rejects(x.c.query(`DELETE FROM ascend_sign_in_codes WHERE id = $1`, [two]), violates("ascend_sign_in_code_rules"), "still living");
+    await assert.rejects(remove(two), violates("ascend_sign_in_code_rules"), "still living");
     await set(x, two, `cancelled_at = now(), cancelled_by_user_id = '${x.admin}'`);
-    await x.c.query(`DELETE FROM ascend_sign_in_codes WHERE id = $1`, [two]);
+    await remove(two);
+    const old = await code(x, a, { purpose: "renewal", issued_at: daysFromNow(-9), expires_at: daysFromNow(-6) });
+    await set(x, old, "reserved_at = issued_at, reservation_id = gen_random_uuid()");
+    await assert.rejects(remove(old), violates("ascend_sign_in_code_rules"), "run out, but its request died and may have set a password");
+    await set(x, old, "reserved_at = NULL, reservation_id = NULL");
+    await remove(old);
   }));
 
 test("the login can be exchanged before any work, which ends the old code, and never afterwards", { skip }, () =>
@@ -113,8 +119,14 @@ test("the login can be exchanged before any work, which ends the old code, and n
 
     const held = await x.person("held");
     await name(x, held);
-    await set(x, await code(x, held), "reserved_at = now(), reservation_id = gen_random_uuid()");
+    const taken = await code(x, held);
+    await set(x, taken, "reserved_at = now() - interval '100 seconds', reservation_id = gen_random_uuid()");
     await assert.rejects(relink(held, await spare()), violates("ascend_login_fixed"), "a code in use");
+    // The request that took it has died. Nobody knows whether it set a password, so the code is uncertain, never "cancelled".
+    await set(x, taken, "reserved_at = now() - interval '121 seconds'");
+    await relink(held, await spare());
+    const { uncertain_at, cancelled_at } = (await x.c.query(`SELECT uncertain_at, cancelled_at FROM ascend_sign_in_codes WHERE id = $1`, [taken])).rows[0];
+    assert.ok(uncertain_at && !cancelled_at);
 
     const work: Record<string, (p: Person) => Promise<unknown>> = {
       started: (p) => x.start(p, confirm),

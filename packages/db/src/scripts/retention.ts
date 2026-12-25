@@ -12,14 +12,17 @@
 //   scorm_launches
 //                 openings of a module from a phone, a day old, are removed (see
 //                 pruneScormLaunches below).
+//   ascend_sign_in_codes
+//                 one-time codes that ended unused more than 90 days ago are
+//                 deleted (see pruneSignInCodes below).
 //
-// The worker runs all five, once a day, from the job scheduleDailyWork() enqueues
+// The worker runs all six, once a day, from the job scheduleDailyWork() enqueues
 // (apps/worker/src/index.ts, the `deleteOldNotifications` arm of the job
 // switch; spec 107). The script is still directly runnable for ad-hoc IT use:
 //   pnpm --filter @gml/db retention
 
 import "dotenv/config";
-import { lt, sql } from "drizzle-orm";
+import { and, isNull, lt, sql } from "drizzle-orm";
 import { type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -29,6 +32,7 @@ import { rateLimits } from "../schema/rateLimits";
 import { sectionGateGrants } from "../schema/gates";
 import { syncMutations } from "../schema/app-sync";
 import { scormLaunches } from "../schema/scorm";
+import { ascendSignInCodes } from "../schema/ascend";
 
 const RETAIN_DAYS = 90;
 
@@ -175,6 +179,25 @@ export async function pruneScormLaunches(
   return rowCount;
 }
 
+/**
+ * One-time codes of ASCEND participants (spec 175) that were cancelled or ran
+ * out more than RETAIN_DAYS (90) days ago. One that a request took (used,
+ * uncertain, or never closed) stays for good: it is the proof that the first
+ * activation is over, and the database refuses to delete it (_post/033). Same
+ * connection rules as pruneRateLimits().
+ */
+export async function pruneSignInCodes(
+  database: Pick<NodePgDatabase<Record<string, unknown>>, "delete"> = getDb(),
+): Promise<number> {
+  const c = ascendSignInCodes;
+  const result = await database
+    .delete(c)
+    .where(and(isNull(c.reservedAt), sql`coalesce(${c.cancelledAt}, ${c.expiresAt}) < now() - make_interval(days => ${RETAIN_DAYS})`));
+  const rowCount = result.rowCount ?? 0;
+  console.log(`[retention] deleted sign-in codes that ended unused more than ${RETAIN_DAYS} days ago: ${rowCount} rows`);
+  return rowCount;
+}
+
 export async function main(): Promise<void> {
   try {
     await deleteOldNotifications();
@@ -182,6 +205,7 @@ export async function main(): Promise<void> {
     await pruneExpiredGateGrants();
     await pruneSyncMutations();
     await pruneScormLaunches();
+    await pruneSignInCodes();
   } finally {
     // Both sweeps borrow the shared pool; without this the CLI lingers until
     // the pool's idle timeout instead of exiting.

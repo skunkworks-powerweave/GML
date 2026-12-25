@@ -96,13 +96,12 @@ it is off.
 **b) Set the access-token lifetime.** Authentication → Sessions → *Access token
 (JWT) expiry*. The default is 3600 s. **Set it to 900 s.**
 
-This is the window a deactivated user keeps working. Deactivation kills their
-refresh tokens and bans the account immediately, but the access token already in
-their browser cannot be revoked — it simply expires. One hour of residual access
-for someone you have just removed is a long time; 15 minutes is not. (For the
-two administrator roles there is no such window: the application re-checks an
-administrator's role and status on every request, so a demoted or deactivated
-administrator loses admin access at once.)
+Deactivation kills a user's refresh tokens and bans the account immediately, and
+the application refuses their next request: it asks every time whether the session
+still exists, and re-checks an administrator's role and status. Supabase itself
+does not ask. Its Storage accepts an upload with the access token already in their
+browser until that token expires. One hour of that for someone you have just
+removed is a long time; 15 minutes is not.
 
 **c) Raise the Storage upload limit.** Storage → Settings → *Upload file size
 limit*. The default is 50 MB on every plan, and it binds before the 2 GB bucket
@@ -672,9 +671,10 @@ without a super_admin.
 
 Deactivating an account does three things: sets the profile inactive (the hook
 then refuses to mint tokens), ends the user's sessions on every device, and bans
-the auth user so the correct password no longer works. Residual access is the
-access token already in their browser — hence §2.2b. Demoting an administrator
-also ends their sessions, and their admin access stops at once.
+the auth user so the correct password no longer works. The application refuses
+their next request; Storage accepts an upload with the access token already in
+their browser until it expires — hence §2.2b. Demoting an administrator also ends
+their sessions, and their admin access stops at once.
 
 ### Consent forms: the retention gate (spec 172, AP-G)
 
