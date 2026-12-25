@@ -126,7 +126,8 @@ export async function confirmPaperAction(fd: FormData): Promise<void> {
     text(fd, "seen") === "on"
       ? await confirmPaper(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityIds: fd.getAll("activityId").map(String) })
       : ({ ok: false, error: "not_seen" } as const);
-  back(paperPath(fd), result.ok ? { ok: true, changed: result.changed > 0 } : result, "paperConfirmed", "#paper");
+  const said = result.ok ? { ok: true as const, changed: result.changed > 0 } : result;
+  back(paperPath(fd), said, "paperConfirmed", "#paper");
 }
 
 export async function removePaperAction(fd: FormData): Promise<void> {
