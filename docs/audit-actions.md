@@ -432,6 +432,7 @@ For an assignment attempt (`entity_type` `assignment_submission`, spec 172 AS-12
 | `assignment.submitted` | A participant submitted an attempt at a task that needs no review (a reflection); it is final at submitted. `entity_type` `assignment_submission`, `entity_id` the attempt, `user_id` the participant. Written in the same transaction | `review` (always false) |
 | `assignment.file_added` | A participant added a file to her own draft attempt through `POST /api/documents` (purpose `assignment`, or `workbook` for a workbook activity with an upload box) or from the phone app through `POST /api/app/v1/files`; stored in the private `documents` bucket and served only by `/api/documents/[id]` (a `document.viewed` row with `entity_type` `assignment_submission`). Written in the same transaction as the file | `fileId`, `type` (the sniffed type), `bytes` |
 | `assignment.file_removed` | A participant took a file off her own draft of a workbook attempt, or from the phone app (`DELETE /api/app/v1/files/[id]`) off the draft of an ordinary task. Written in the same transaction | `fileId` |
+| `assignment.answers_read` | Somebody who may review opened an attempt that has something to read: the answers, the text, the link or the files (`/admin/programmes/submissions/[id]`, `/approvals/[id]`, `/programmes/review/[enrolment]/[activity]`, and the phone app's `GET /api/app/v1/reviews/[id]`). `entity_type` `assignment_submission`, `entity_id` the attempt, `user_id` the reader; one row for a minute of one person's openings of one attempt. Never a word of it | `enrolmentId` |
 
 ## account_request.* — "Request an account" (`/request-account`, `/approvals`, `lib/approvals/account-requests.ts`)
 
@@ -579,6 +580,8 @@ reviewer's words, and a participant's own starting, saving, noting and moving wr
 | `workbook.release_version_changed` | A cohort is moved to a newer version (`workbook_release`) | `activityId`, `cohortId`, `fromVersionId`, `versionId`, `versionNo`, `notStarted`, `started`, `submitted` (counts) |
 | `workbook.release_stopped` / `workbook.release_reopened` | A release is stopped or opened again (`workbook_release`) | `activityId`, `cohortId` |
 | `workbook.exempted` / `workbook.exemption_removed` | One person is exempted from one activity, or that is undone (`workbook_progress`) | `enrolmentId`, `activityId`, `releaseId`; never the reason, which stays on the row |
+| `workbook.reviewed` | A trainer or an administrator saved a review of work that was handed in (`workbook_review`), in the transaction of the review. Never the comment | `enrolmentId`, `activityId`, `submissionId` |
+| `workbook.acknowledged` | A trainer or an administrator said they have seen a completion with nothing of it to read: a ticked task, a sent attempt with only private boxes, or work confirmed on paper (`workbook_review`), in the transaction of the review | `enrolmentId`, `activityId`, `submissionId` (null without an attempt) |
 | `workbook.progress_export` | The progress CSV is downloaded (`workbook_progress_export`); refused if this row cannot be written | `rows`, `filters` (the cohort, module, district and zone applied) |
 
 ## Deferred prefixes (reserved but not yet wired)

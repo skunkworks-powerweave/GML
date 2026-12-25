@@ -590,6 +590,15 @@ test("the list filters by task and by work not looked at yet, and the menu entry
     assert.ok(!hrefs({ training: true }).includes("/programmes/review"), "no Review without the role");
     assert.ok(tabsFor("member", { reviews: true }).some((t) => t.href === "/programmes/review"), "a Review tab");
     assert.ok(tabsFor("member", { reviews: true, training: true, learning: true, programmes: true }).length <= 6, "a 360 px bar holds six");
+    // Its own word, not "Pending review", in the menu, the tab and the breadcrumb, in all three languages.
+    const item = navFor("member", { reviews: true }).flatMap((s) => s.items).find((i) => i.href === "/programmes/review")!;
+    const tab = tabsFor("member", { reviews: true }).find((t) => t.href === "/programmes/review")!;
+    assert.deepEqual([item.labelKey, tab.labelKey], ["review", "review"]);
+    const { loadMessages } = await import("../../apps/web/src/i18n/config.ts");
+    const review = (["en", "hi", "bo"] as const).map((l) => loadMessages(l) as unknown as { nav: { review?: string }; crumb: { review?: string } });
+    for (const m of review) assert.ok(m.nav.review && m.crumb.review);
+    assert.equal(review[0]!.nav.review, "Review");
+    assert.equal(new Set(review.map((m) => m.nav.review)).size, 3, "no English copy");
   }));
 
 // ── the role form ───────────────────────────────────────────────────────────

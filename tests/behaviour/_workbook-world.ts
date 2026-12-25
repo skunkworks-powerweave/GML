@@ -50,6 +50,19 @@ export function definition(media: string[] = [], title = "Invented activity") {
   };
 }
 
+/**
+ * Data from before the database refused a change (decision D2; _post/033, ascend_login_fixed): written with the
+ * triggers off, on this connection only.
+ */
+export async function beforeTheRule(c: Client, sql: string, params: unknown[] = []) {
+  await c.query("SET session_replication_role = replica");
+  try {
+    await c.query(sql, params);
+  } finally {
+    await c.query("SET session_replication_role = origin");
+  }
+}
+
 /** Answers that fit `definition`. */
 export const answersOf = (why = "Invented answer", pick = "yes") => ({ pick: [pick], why });
 

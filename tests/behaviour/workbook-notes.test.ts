@@ -12,7 +12,7 @@ import type { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { connect, needsDatabase, withClient } from "./_harness.js";
 import { closeAppDb } from "./_server-actions.js";
-import { answersOf, ASCEND, definition, workbookWorld, type Person, type Workbook } from "./_workbook-world.js";
+import { answersOf, ASCEND, beforeTheRule, definition, workbookWorld, type Person, type Workbook } from "./_workbook-world.js";
 
 const skip = needsDatabase();
 after(async () => {
@@ -271,7 +271,10 @@ test("only she: a replaced login inherits nothing; earlier cohorts stay listed; 
 
     // An administrator gives the participant another login.
     const next = await x.f.user("member", "next-login");
-    await c.query(`UPDATE ascend_participants SET user_id = $2 WHERE id = $1`, [her.participant, next]);
+    const move = `UPDATE ascend_participants SET user_id = $2 WHERE id = $1`;
+    await assert.rejects(c.query(move, [her.participant, next]), (e: { constraint?: string }) => e.constraint === "ascend_login_fixed");
+    // A login replaced before that rule: it still inherits nothing.
+    await beforeTheRule(c, move, [her.participant, next]);
     for (const user of [next, her.user]) {
       assert.deepEqual(await myNotes(db, user), [], user === next ? "the new login" : "the old login");
       assert.deepEqual(await mySavedCopies(db, user), []);
@@ -469,7 +472,9 @@ test("6: a saved copy and private text are the author's, on her own enrolment", 
     assert.equal((await mySavedCopies(db, her.user)).length, 1);
 
     const next = await x.f.user("member", "next-login");
-    await c.query(`UPDATE ascend_participants SET user_id = $2 WHERE id = $1`, [her.participant, next]);
+    const move = `UPDATE ascend_participants SET user_id = $2 WHERE id = $1`;
+    await assert.rejects(c.query(move, [her.participant, next]), (e: { constraint?: string }) => e.constraint === "ascend_login_fixed");
+    await beforeTheRule(c, move, [her.participant, next]);
     for (const [label, user] of [["the new login", next], ["the old login", her.user]] as const) {
       assert.deepEqual(await mySavedCopies(db, user), [], label);
       assert.deepEqual(await resolveSavedCopy(db, user, copy), { ok: false, error: "not_found" }, label);

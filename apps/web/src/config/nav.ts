@@ -623,10 +623,9 @@ const PROGRAMMES_TAB: MobileTab = { id: "my-programmes", labelKey: "myProgrammes
 const LEARNING_ITEM: NavItem = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
 const LEARNING_TAB: MobileTab = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
 
-// A trainer's review of ASCEND work (cycle 1). shortcut: the label is "Pending review" (the one translated word
-// there is); give it its own nav.review when the nav.* bundles are next edited.
-const REVIEW_ITEM: NavItem = { id: "review", labelKey: "pendingReview", icon: "check", href: "/programmes/review" };
-const REVIEW_TAB: MobileTab = { id: "review", labelKey: "pendingReview", icon: "check", href: "/programmes/review" };
+// A trainer's review of ASCEND work (cycle 1).
+const REVIEW_ITEM: NavItem = { id: "review", labelKey: "review", icon: "check", href: "/programmes/review" };
+const REVIEW_TAB: MobileTab = { id: "review", labelKey: "review", icon: "check", href: "/programmes/review" };
 
 /**
  * What decides the menu besides the role (spec 172, RT-19, AS-08): a live

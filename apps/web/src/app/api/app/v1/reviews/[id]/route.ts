@@ -8,7 +8,7 @@ import { apiRateLimit, appError, requireApiSession } from "@/lib/api-guards";
 import { openApproval } from "@/app/(authenticated)/approvals/data";
 import { decisionsFor } from "@/lib/approvals";
 import { isUuid } from "@/lib/ids";
-import { submissionForReview } from "@/lib/programmes/submission";
+import { recordAnswersRead, submissionForReview } from "@/lib/programmes/submission";
 import { answered } from "../../shown";
 import { notReviewer } from "../queue";
 
@@ -30,6 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (opened?.approval.itemType !== "assignment_submission") return appError("not_found", 404);
     const attempt = await submissionForReview(db, opened.approval.itemId);
     if (!attempt) return appError("not_found", 404);
+    await recordAnswersRead(attempt, userId);
     const { approval, grant } = opened;
     const body: ReviewResponse = {
       id: approval.id,

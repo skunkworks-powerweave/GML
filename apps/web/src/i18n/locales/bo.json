@@ -5,6 +5,7 @@
     "tagline": "Goldenmile RTT LMS"
   },
   "nav": {
+    "review": "ཞིབ་འཇུག",
     "dashboard": "མདུན་ངོས།",
     "observation": "འཛིན་གྲྭའི་བལྟ་ཞིབ།",
     "mentorship": "ལམ་སྟོན།",
@@ -81,6 +82,7 @@
     "myTeaching": "ངའི་སློབ་ཁྲིད།"
   },
   "crumb": {
+    "review": "ཞིབ་འཇུག",
     "workbook": "ལས་དེབ།",
     "media": "བརྒྱུད་ལམ།",
     "cohortWorkbook": "སྦྱོང་སྟོན་པའི་ལས་དེབ།",

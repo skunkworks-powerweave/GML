@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { needsDatabase, withClient } from "./_harness.js";
-import { ASCEND, daysFromNow, workbookWorld } from "./_workbook-world.js";
+import { ASCEND, beforeTheRule, daysFromNow, workbookWorld } from "./_workbook-world.js";
 
 const skip = needsDatabase();
 type PgError = { code?: string; constraint?: string };
@@ -212,7 +212,11 @@ test("removing a login removes its private text and keeps the content it publish
       });
 
       await assert.rejects(c.query(`DELETE FROM users WHERE id = $1`, [p.user]), (e: PgError) => e.code === "23503", "a participant's login is unlinked first");
-      await c.query(`UPDATE ascend_participants SET user_id = NULL WHERE id = $1`, [p.participant]);
+      // Once she has written here her login stays.
+      const unlink = `UPDATE ascend_participants SET user_id = NULL WHERE id = $1`;
+      await assert.rejects(c.query(unlink, [p.participant]), (e: PgError) => e.constraint === "ascend_login_fixed");
+      // One unlinked before that rule: removing it takes its private text with it.
+      await beforeTheRule(c, unlink, [p.participant]);
       await c.query(`DELETE FROM users WHERE id = $1`, [p.user]);
       const left = await c.query(`SELECT (SELECT count(*) FROM workbook_notes WHERE activity_id = $1)::int AS notes, (SELECT count(*) FROM workbook_saved_copies WHERE activity_id = $1)::int AS copies`, [w.activity]);
       assert.deepEqual(left.rows[0], { notes: 0, copies: 0 });

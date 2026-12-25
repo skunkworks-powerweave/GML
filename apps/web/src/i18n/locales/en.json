@@ -5,6 +5,7 @@
     "tagline": "Goldenmile RTT LMS"
   },
   "nav": {
+    "review": "Review",
     "dashboard": "Dashboard",
     "observation": "Classroom Observation",
     "mentorship": "Mentorship",
@@ -81,6 +82,7 @@
     "myTeaching": "My teaching"
   },
   "crumb": {
+    "review": "Review",
     "workbook": "Workbook",
     "media": "Media",
     "cohortWorkbook": "Workbook for trainers",

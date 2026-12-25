@@ -130,6 +130,10 @@ test("reviews: the queue is listApprovals', one attempt is what submissionForRev
   const one = ok<ReviewResponse>(await screen("GET", `reviews/${approvalMine}`, { token: trainer.token }));
   const item = (await p.pg.query("SELECT item_id FROM approvals WHERE id = $1", [approvalMine])).rows[0].item_id;
   const real = (await submissionForReview(appDb(), item))!;
+  // Who read whose attempt, as the website records it; never a word of it.
+  const read = (await p.pg.query("SELECT entity_type, metadata FROM audit_log WHERE action = 'assignment.answers_read' AND user_id = $1 AND entity_id = $2", [trainer.id, item])).rows;
+  assert.deepEqual(read.map((r) => [r.entity_type, r.metadata.enrolmentId]), [["assignment_submission", me.enrolment]]);
+  assert.doesNotMatch(JSON.stringify(read), /Invented/);
   assert.deepEqual([one.status, one.own, one.decisions], ["pending", false, ["approved", "changes_requested"]]);
   assert.deepEqual(
     [one.attempt.title, one.attempt.who, one.attempt.number, one.attempt.answers, one.attempt.version, one.attempt.files.map((f) => f.id), one.attempt.withheld],

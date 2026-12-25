@@ -5,6 +5,7 @@
     "tagline": "Goldenmile RTT LMS"
   },
   "nav": {
+    "review": "समीक्षा",
     "dashboard": "डैशबोर्ड",
     "observation": "कक्षा अवलोकन",
     "mentorship": "मेंटरशिप",
@@ -81,6 +82,7 @@
     "myTeaching": "मेरा शिक्षण"
   },
   "crumb": {
+    "review": "समीक्षा",
     "workbook": "कार्यपुस्तिका",
     "media": "मीडिया",
     "cohortWorkbook": "प्रशिक्षकों के लिए कार्यपुस्तिका",

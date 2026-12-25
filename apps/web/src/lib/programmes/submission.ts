@@ -14,6 +14,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, assignments, files, programmeEnrolments, teachers, workbookReleases } from "@gml/db/schema";
 import { fieldsOf, isQuestion, visibleBlocks, type Activity, type Answers, type Block } from "@gml/shared/workbook";
+import { recordAuditDedup } from "../audit";
 import { currentConsent } from "../mel/survey";
 import type { Db } from "../visibility";
 import { definitionsOf } from "../workbook/access";
@@ -108,4 +109,22 @@ export async function submissionForReview(db: Db, id: string) {
   const definitions = await definitionsOf(db, [versionId, release!.versionId]);
   const read = forReader(definitions.get(versionId)!, definitions.get(release!.versionId)!, answers as Answers);
   return { ...plain, ...read, activityId, withheld, evidence: read.readable ? evidence : [], earlier };
+}
+
+/**
+ * Who read whose attempt, never a word of it. Called by every screen that shows one, the phone's too.
+ * `userId`: the phone's reader, who has no session cookie to be looked up by.
+ */
+export async function recordAnswersRead(s: SubmissionForReview, userId?: string) {
+  if (s.withheld || !(s.body || s.linkUrl || s.evidence.length || (s.answers && s.readable))) return;
+  await recordAuditDedup({
+    action: "assignment.answers_read",
+    userId,
+    entityType: "assignment_submission",
+    entityId: s.id,
+    metadata: { enrolmentId: s.enrolmentId },
+    dedupKey: `answers:${s.id}`,
+    // shortcut: a second opening within a minute is not a second row (a page drawn twice is one opening).
+    ttlSeconds: 60,
+  });
 }

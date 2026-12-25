@@ -12,7 +12,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { connect, needsDatabase, withClient } from "./_harness.js";
 import { closeAppDb } from "./_server-actions.js";
 import { withRowFault } from "./_fake_gotrue.js";
-import { ASCEND, daysFromNow, definition, workbookWorld, type Person, type Workbook } from "./_workbook-world.js";
+import { ASCEND, beforeTheRule, daysFromNow, definition, workbookWorld, type Person, type Workbook } from "./_workbook-world.js";
 
 const skip = needsDatabase();
 after(async () => {
@@ -753,8 +753,14 @@ test("S12: the answer follows the participant to a new sign-in", { skip }, async
     const key = randomUUID();
     const first = await send(db, her, w, r, { submitKey: key });
     assert.equal(first.ok, true, JSON.stringify(first));
+    await x.note(her, w, "Invented private note of the first sign-in");
     const relogin = await x.f.user("member", "relogin");
-    await c.query(`UPDATE ascend_participants SET user_id = $2 WHERE id = $1`, [her.participant, relogin]);
+    const move = `UPDATE ascend_participants SET user_id = $2 WHERE id = $1`;
+    await assert.rejects(c.query(move, [her.participant, relogin]), (e: { constraint?: string }) => e.constraint === "ascend_login_fixed");
+    // A sign-in replaced before that rule: what was handed in follows the participant, the private text does not.
+    await beforeTheRule(c, move, [her.participant, relogin]);
+    const { myNotes } = await import("../../apps/web/src/lib/workbook/notes.ts");
+    assert.deepEqual(await myNotes(db, relogin), []);
     assert.deepEqual(await send(db, { ...her, user: relogin }, w, r, { submitKey: key }), first);
     // The old sign-in is no longer that participant.
     assert.deepEqual(await send(db, her, w, r, { submitKey: key }), { ok: false, error: "not_found" });

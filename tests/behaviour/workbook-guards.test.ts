@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { connect, needsDatabase, withClient } from "./_harness.js";
-import { ASCEND, answersOf, daysFromNow, definition, workbookWorld, type Workbook } from "./_workbook-world.js";
+import { ASCEND, answersOf, beforeTheRule, daysFromNow, definition, workbookWorld, type Workbook } from "./_workbook-world.js";
 
 const skip = needsDatabase();
 type PgError = { code?: string; constraint?: string; message?: string; detail?: string };
@@ -746,7 +746,10 @@ test("private notes and saved copies: only the participant's own login, and neve
       const mine = await x.note(q, again);
       const whole = async () => (await c.query(`SELECT * FROM workbook_notes WHERE id = $1`, [mine])).rows[0];
       const before = await whole();
-      await c.query(`UPDATE ascend_participants SET user_id = $2 WHERE id = $1`, [q.participant, second]);
+      const move = `UPDATE ascend_participants SET user_id = $2 WHERE id = $1`;
+      await assert.rejects(c.query(move, [q.participant, second]), refused("ascend_login_fixed", /keeps it/));
+      // A login replaced before that rule: it still inherits nothing.
+      await beforeTheRule(c, move, [q.participant, second]);
       // The old login's note neither stands in the way of the new one's nor shows that it exists.
       const moved = { ...q, user: second };
       await x.note(moved, again, "Invented by the new login");
