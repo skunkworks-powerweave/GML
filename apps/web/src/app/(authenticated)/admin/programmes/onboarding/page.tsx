@@ -89,7 +89,7 @@ export default async function OnboardingPage() {
             </table>
           </div>
           <h2 className="label">{t("onboarding.sample")}</h2>
-          <pre data-testid="onboarding-sample" className="mono" style={{ margin: 0, fontSize: 11, overflowX: "auto", whiteSpace: "pre", padding: 10, background: "var(--card-hi)", borderRadius: "var(--r-2, 8px)" }}>
+          <pre data-testid="onboarding-sample" tabIndex={0} role="region" aria-label={t("onboarding.sample")} className="mono" style={{ margin: 0, fontSize: 11, overflowX: "auto", whiteSpace: "pre", padding: 10, background: "var(--card-hi)", borderRadius: "var(--r-2, 8px)" }}>
             {ONBOARDING_SAMPLE}
           </pre>
         </section>
