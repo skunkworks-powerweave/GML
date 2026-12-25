@@ -1,7 +1,8 @@
 // /programmes/assignments -- a participant's own tasks (spec 172, R6: AS-11).
 //
 // Her enrolments, each with the tasks set for its programme (for every cohort
-// or her own), her latest attempt at each and the reviewer's feedback. She
+// or her own), her latest attempt at each and the reviewer's feedback (or, for a
+// workbook task that needs no approval, that it was reviewed). She
 // starts an attempt from here; writing and sending it is the attempt's page.
 // A closed enrolment's tasks are shown only where she has attempts, read-only.
 //
@@ -17,6 +18,7 @@ import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { myTasks } from "@/lib/programmes/assignments";
 import { myParticipant } from "@/lib/programmes/participant";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
+import { ownReviews } from "@/lib/workbook/review";
 import { startAttemptAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +37,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
   const sections = await myTasks(db, session.user.id);
+  const reviews = await ownReviews(db as never, session.user.id);
+  const tw = await getTranslations("workbook.page");
+  const reviewed = (submissionId: string) => {
+    const r = reviews.find((x) => x.submissionId === submissionId);
+    return r && (r.seen ? tw("seen") : tw("reviewedOn", { date: r.at.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }) }));
+  };
   // My programmes is for programme participants; a teacher with tasks only would get "not found" there.
   const enrolled = await myParticipant(db, session.user.id);
 
@@ -82,6 +90,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                             {t(`status.${k.latest.status}`)}
                           </span>
                           <span>{t("attempt", { n: k.latest.attempt })}</span>
+                          {reviewed(k.latest.id) ? <span data-review>{reviewed(k.latest.id)}</span> : null}
                         </>
                       ) : (
                         <span style={{ color: "var(--ink-3)" }}>{t("notStarted")}</span>

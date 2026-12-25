@@ -252,7 +252,7 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
   return { enrolments };
 }
 
-export type FinishedActivity = { activityId: string; title: Text; reviewed?: string[]; versionNo: number; date: Date; href: string };
+export type FinishedActivity = { activityId: string; enrolmentId: string; title: Text; reviewed?: string[]; versionNo: number; date: Date; href: string };
 
 /** What she has finished, newest first, each with the version she did it on (My record). Titles only, never an answer. */
 export async function finishedActivities(db: Db, userId: string): Promise<FinishedActivity[]> {
@@ -273,6 +273,7 @@ export async function finishedActivities(db: Db, userId: string): Promise<Finish
   return done
     .map(({ r, def, date }) => ({
       activityId: r.activity.id,
+      enrolmentId: r.enrolment.id,
       title: def.title,
       reviewed: def.reviewed,
       versionNo: versions.find((v) => v.id === r.versionId)!.versionNo,

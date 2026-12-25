@@ -273,9 +273,8 @@ test("the check page: every answer beside its question, the missing named, who c
     assert.match(h, /Say why .*Invented reason marker-why/);
     assert.match(h, /Pick one .*Not answered yet/);
     assert.match(h, /Answer: Pick one/);
-    assert.match(h, /These people can read your submitted answers: GML programme administrators and GML super administrators\./);
+    assert.match(h, /These people can read your submitted answers: GML programme administrators and GML super administrators, and the trainers who review for your cohort\./);
     assert.match(h, /The consent form you signed says GML may also share your work with the Department of School Education and the DIETs\. Your private notes and unfinished answers are not included\./);
-    assert.doesNotMatch(h, /trainers who review/);
     assert.doesNotMatch(h, /Your consent form is needed/);
     assert.match(h, /Submit/);
 

@@ -55,7 +55,9 @@
     "feedback": "Words from your reviewer",
     "english": "This activity is shown in English.",
     "doneOn": "You marked this as done on {date}.",
-    "nextActivity": "Next activity"
+    "nextActivity": "Next activity",
+    "reviewedOn": "Reviewed on {date}",
+    "seen": "Your trainer has seen that you finished this."
   },
   "move": {
     "offer": "A newer version of this activity is available. You can stay on yours, or move your answers to it.",
@@ -128,7 +130,7 @@
     "keepBoth": "Keep both",
     "empty": "(empty)",
     "private": "Only you can see this. GML staff have no screen, report or download that shows it.",
-    "shared": "GML can read this after you submit. Until then, no GML screen, report or download shows it.",
+    "shared": "Your trainer and the programme team can read this after you submit. Until then, no GML screen, report or download shows it.",
     "required": "Required",
     "counter": "{count} of {max} characters",
     "tooLong": "This is too long. Shorten it so that it can be saved.",
@@ -147,7 +149,6 @@
     "notAnswered": "Not answered yet",
     "answerIt": "Answer: {question}",
     "hidden": "These answers will not be sent, because their question is now hidden. They are kept under My notes.",
-    "readers": "These people can read your submitted answers: GML programme administrators and GML super administrators.",
     "readersReview": "These people can read your submitted answers: GML programme administrators and GML super administrators, and the trainers who review for your cohort.",
     "readersShare": "The consent form you signed says GML may also share your work with the Department of School Education and the DIETs. Your private notes and unfinished answers are not included.",
     "consent": "Your consent form is needed before you can submit.",

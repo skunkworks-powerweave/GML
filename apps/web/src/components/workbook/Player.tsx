@@ -608,7 +608,7 @@ export function Player(props: PlayerProps) {
             ))}
           </div>
         ) : null}
-        <p style={{ margin: 0 }}>{t(policy === "approve" ? "readersReview" : "readers")}</p>
+        <p style={{ margin: 0 }}>{t("readersReview")}</p>
         {props.consentMissing ? null : <p style={{ margin: 0 }}>{t("readersShare")}</p>}
         {props.consentMissing ? (
           <div style={{ ...FIELD, justifyItems: "start" }}>

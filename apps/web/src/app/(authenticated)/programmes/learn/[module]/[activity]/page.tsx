@@ -6,7 +6,8 @@
 // on, the activity read only, her own work alone (withdrawn or not completed),
 // or nothing. Looking writes nothing; "Start" is a button. ?enrolment= picks
 // among her own enrolments, ?error= is looked up in a fixed list, and nothing
-// else from the address is used.
+// else from the address is used. A trainer's review is shown here as "Reviewed
+// on" with their words, or as seen: never as an approval.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -32,6 +33,7 @@ import { attemptFiles } from "@/lib/workbook/files";
 import { mediaForPlayer } from "@/lib/workbook/media";
 import { myNotes } from "@/lib/workbook/notes";
 import { moveToNewVersion } from "@/lib/workbook/release";
+import { ownReviews } from "@/lib/workbook/review";
 import { activityState, workbookHome } from "@/lib/workbook/state";
 import { isCode, participant } from "../../load";
 import { moveAction, startAction } from "../../actions";
@@ -113,6 +115,7 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const notes = notStarted ? [] : await myNotes(db, userId, { activityId: a.activity.id, enrolmentId });
   const latest = work.find((r) => r.activity.id === a.activity.id && r.enrolment.id === enrolmentId)?.attempts.at(-1);
   const files = latest ? await attemptFiles(db, latest.id) : [];
+  const review = (await ownReviews(db as never, userId)).find((r) => r.enrolmentId === enrolmentId && r.activityId === a.activity.id && r.submissionId === (latest?.id ?? null));
   // Why she cannot move to the new version, said beside the offer.
   const stays = preview && !preview.ok && preview.error === "has_files" ? preview.error : null;
 
@@ -307,6 +310,19 @@ export default async function ActivityPage({ params, searchParams }: Props) {
           <Link href={next.href} className="btn btn-primary" style={{ minHeight: 44, justifySelf: "start" }}>
             <span>{t("page.nextActivity")}</span> <span>{contentText(locale, next.reviewed).say(next.title)}</span>
           </Link>
+        ) : null}
+        {review ? (
+          <section className="card card-hi" style={CARD} data-review>
+            <p style={{ margin: 0 }}>
+              {review.seen ? t("page.seen") : t("page.reviewedOn", { date: review.at.toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE }) })}
+            </p>
+            {review.comment ? (
+              <>
+                <h2 className="label">{t("page.feedback")}</h2>
+                <p style={TYPED}>{review.comment}</p>
+              </>
+            ) : null}
+          </section>
         ) : null}
         {a.feedback ? (
           <section className="card card-hi" style={CARD}>
