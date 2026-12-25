@@ -246,6 +246,34 @@ test("a participant's page: a login that gets no code says why, and a teacher's 
   has(await page(pa, off), code("why.inactive"));
 });
 
+test("the Users page: a password from Super Admin ends the open code, and waits for one that is being used", { skip }, async () => {
+  const sa = await admin("super_admin", "sets");
+  const x = await w.person("handed");
+  const c = await w.code(x);
+  const [open] = await w.codesOf(x);
+  const { setPasswordAction } = await import("../../apps/web/src/app/(authenticated)/admin/users/actions.ts");
+  const set = (password: string) => {
+    as(sa);
+    w.secrets.add(password);
+    return setPasswordAction(undefined, form({ userId: x.user, password }));
+  };
+  const was = x.login.password;
+  const hold = (sql: string) => w.p.pg.query(`UPDATE ascend_sign_in_codes SET ${sql} WHERE id = $1`, [open!.id]);
+  await hold("reserved_at = now(), reservation_id = gen_random_uuid()");
+  assert.deepEqual(await set(newPassword()), { error: code("why.in_use") });
+  assert.equal(x.login.password, was, "the person is choosing one at this moment");
+  await hold("reserved_at = NULL, reservation_id = NULL");
+
+  const password = newPassword();
+  assert.ok((await set(password)).ok);
+  const [ended] = await w.codesOf(x);
+  assert.deepEqual([!!ended!.cancelled_at, ended!.cancelled_by_user_id], [true, sa.id]);
+  assert.equal(await w.use(c), "refused");
+  assert.equal(await w.opens(x.login.email, password), true);
+  const { rows } = await w.p.pg.query("SELECT user_id FROM audit_log WHERE entity_id = $1 AND action = 'ascend_sign_in_code.cancelled'", [x.participant]);
+  assert.deepEqual(rows, [{ user_id: sa.id }]);
+});
+
 test("a login that is linked on the page gets its username at once", { skip }, async () => {
   const sa = await admin("super_admin", "linker");
   const user = await w.f.user("teacher", "dual");

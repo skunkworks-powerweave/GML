@@ -278,6 +278,44 @@ test("the login, the link, the role or the enrolment changes while the service w
   }
 });
 
+test("switched off and on again, or any such change taken back: the old code is refused, and a new one works", { skip }, async () => {
+  const ways: Record<string, (x: Person) => [there: string, back: string, id: string]> = {
+    "switched off": (x) => ["UPDATE users SET active = false WHERE id = $1", "UPDATE users SET active = true WHERE id = $1", x.user],
+    "deleted": (x) => ["UPDATE users SET deleted_at = now() WHERE id = $1", "UPDATE users SET deleted_at = NULL WHERE id = $1", x.user],
+    "another role": (x) => ["UPDATE users SET role = 'mentor' WHERE id = $1", "UPDATE users SET role = 'member' WHERE id = $1", x.user],
+    "the participant switched off": (x) => ["UPDATE ascend_participants SET active = false WHERE id = $1", "UPDATE ascend_participants SET active = true WHERE id = $1", x.participant],
+    "left": (x) => [
+      "UPDATE programme_enrolments SET status = 'withdrawn', ended_on = current_date WHERE id = $1",
+      "UPDATE programme_enrolments SET status = 'active', ended_on = NULL WHERE id = $1",
+      x.enrolment,
+    ],
+  };
+  for (const [label, way] of Object.entries(ways)) {
+    const x = await w.person("back");
+    const c = await w.code(x);
+    const [there, back, id] = way(x);
+    for (const sql of [there, back]) await w.p.pg.query(sql, [id]);
+    assert.equal(await w.use(c), "refused", label);
+    assert.equal(await w.use(await w.code(x)), "ok", label);
+  }
+});
+
+test("switched off while the service refuses the password: the code is not given back", { skip }, async () => {
+  const x = await w.person("late");
+  const c = await w.code(x);
+  w.p.fake.setFault(async (r) => {
+    if (!setsPassword(r)) return null;
+    await w.p.pg.query("UPDATE users SET active = false WHERE id = $1", [x.user]);
+    return { status: 422, code: "weak_password" };
+  });
+  const said = await w.use(c);
+  w.p.fake.setFault(null);
+  assert.equal(said, "refused");
+  await w.p.pg.query("UPDATE users SET active = true WHERE id = $1", [x.user]);
+  assert.equal(await w.use(c), "refused");
+  assert.ok((await w.codesOf(x))[0]!.cancelled_at);
+});
+
 // ── Who may give one ──────────────────────────────────────────────────────────
 
 test("only the simplest login gets a code, whoever asks", { skip }, async () => {

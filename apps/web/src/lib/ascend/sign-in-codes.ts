@@ -5,7 +5,7 @@
 //   use     reserve in the database; set the password at the sign-in service; close. No database connection is held
 //           while the service works: there are eight for the whole LMS, and a full hall would take them all
 //   end     "used"; "uncertain", when nobody knows whether the service set the password; or "cancelled". _post/033
-//           keeps an end
+//           keeps an end, and ends an open code itself when the login or the participation is changed or switched off
 //
 // A first code is for a login nobody has used, so either administrator may give it. Once somebody has chosen a password,
 // or may have, only Super Admin opens the login again (a renewal), because it shows private reflections. A renewal ends
@@ -123,16 +123,18 @@ async function takeTurn(tx: Tx, participantId: string): Promise<void> {
     .where(and(eq(ascendSignInCodes.participantId, participantId), living, sql`${ascendSignInCodes.reservedAt} < now() - interval '2 minutes'`));
 }
 
-/** The ids of the codes that ended here, or "in_use" while a request holds one: that one cannot be cancelled. */
-async function endLiving(tx: Tx, participantId: string, byUserId: string): Promise<"in_use" | { id: string; purpose: string }[]> {
-  const mine = and(eq(ascendSignInCodes.participantId, participantId), living);
-  const held = await tx.select({ id: ascendSignInCodes.id }).from(ascendSignInCodes).where(and(mine, sql`${ascendSignInCodes.reservedAt} IS NOT NULL`));
-  if (held.length) return "in_use";
-  return tx.update(ascendSignInCodes).set({ cancelledAt: sql`now()`, cancelledByUserId: byUserId }).where(mine).returning({ id: ascendSignInCodes.id, purpose: ascendSignInCodes.purpose });
-}
-
 const audit = (tx: Tx, event: "issued" | "cancelled" | "used" | "renewal_started", participantId: string, userId: string, metadata: Record<string, unknown>) =>
   recordAuditTx(tx, { action: `ascend_sign_in_code.${event}`, entityType: "ascend_participant", entityId: participantId, userId, metadata });
+
+/** End the living code, after takeTurn. False while a request holds it: that one cannot be cancelled. */
+async function endLiving(tx: Tx, participantId: string, byUserId: string): Promise<boolean> {
+  const mine = and(eq(ascendSignInCodes.participantId, participantId), living);
+  const held = await tx.select({ id: ascendSignInCodes.id }).from(ascendSignInCodes).where(and(mine, sql`${ascendSignInCodes.reservedAt} IS NOT NULL`));
+  if (held.length) return false;
+  const ended = await tx.update(ascendSignInCodes).set({ cancelledAt: sql`now()`, cancelledByUserId: byUserId }).where(mine).returning({ id: ascendSignInCodes.id, purpose: ascendSignInCodes.purpose });
+  for (const { id, purpose } of ended) await audit(tx, "cancelled", participantId, byUserId, { codeId: id, purpose });
+  return true;
+}
 
 // ── Issue and cancel ──────────────────────────────────────────────────────────
 
@@ -156,7 +158,7 @@ export async function issueCode(actor: Actor, participantId: string, purpose: Pu
     await takeTurn(tx, participantId);
     const login = await loginOf(tx, participantId, purpose);
     if (!login || login.why) return { error: login?.why ?? "no_login" };
-    return (await cancelCodes(tx, participantId, actor.id)) ? { login } : { error: "in_use" };
+    return (await endLiving(tx, participantId, actor.id)) ? { login } : { error: "in_use" };
   };
   try {
     let shut: string | null = null;
@@ -250,7 +252,7 @@ export async function cancelCode(actor: Actor, participantId: string): Promise<"
       const [code] = await tx.select({ by: ascendSignInCodes.issuedByUserId }).from(ascendSignInCodes).where(and(eq(ascendSignInCodes.participantId, participantId), living));
       if (!code) return "none";
       if (actor.role !== "super_admin" && code.by !== actor.id) return "forbidden";
-      return (await cancelCodes(tx, participantId, actor.id)) ? "cancelled" : "in_use";
+      return (await endLiving(tx, participantId, actor.id)) ? "cancelled" : "in_use";
     });
   } catch (err) {
     console.error(`[ascend] the code of participant ${participantId} was not cancelled:`, said(err));
@@ -259,15 +261,16 @@ export async function cancelCode(actor: Actor, participantId: string): Promise<"
 }
 
 /**
- * End a participant's living code as part of another change (the login is switched off, the participant leaves, a role is
- * given, an administrator sets a password), in its transaction and with its audit row. False while the code is in use:
- * then the change waits, or goes on, because a code asks again when it is used and once more after that.
+ * Before an administrator sets a password for a login: its open code ends, or it could undo that password. False while
+ * somebody is choosing one with the code: then the administrator waits. True for a login that is no participant's.
  */
-export async function cancelCodes(tx: Tx, participantId: string, byUserId: string): Promise<boolean> {
-  const ended = await endLiving(tx, participantId, byUserId);
-  if (ended === "in_use") return false;
-  for (const { id, purpose } of ended) await audit(tx, "cancelled", participantId, byUserId, { codeId: id, purpose });
-  return true;
+export async function cancelCodes(userId: string, byUserId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [p] = await tx.select({ id: ascendParticipants.id }).from(ascendParticipants).where(eq(ascendParticipants.userId, userId));
+    if (!p) return true;
+    await takeTurn(tx, p.id);
+    return endLiving(tx, p.id, byUserId);
+  });
 }
 
 // ── Use ───────────────────────────────────────────────────────────────────────
@@ -340,8 +343,14 @@ export async function redeemCode(typed: { username: string; code: string; passwo
 
     const mine = and(eq(ascendSignInCodes.id, code.id), eq(ascendSignInCodes.reservationId, reservationId), living);
     if (answer === "weak" || answer === "refused") {
-      await db.update(ascendSignInCodes).set({ reservedAt: null, reservationId: null }).where(mine);
-      return refused(answer === "weak" ? "weak_password" : "unavailable");
+      // Free again, unless the login was changed or switched off meanwhile: the rule that ends an open code passed over this one.
+      const free = await db.transaction(async (tx) => {
+        await takeTurn(tx, participantId);
+        const same = (await loginOf(tx, participantId, "renewal"))?.seen === before.seen;
+        await tx.update(ascendSignInCodes).set({ reservedAt: null, reservationId: null, cancelledAt: same ? null : sql`now()` }).where(mine);
+        return same;
+      });
+      return refused(!free ? "refused" : answer === "weak" ? "weak_password" : "unavailable");
     }
     return await close();
 

@@ -317,7 +317,7 @@ On `/admin/programmes/participants/[id]`, and at `/login/start` when the code is
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `ascend_sign_in_code.issued` | A new code was shown to the administrator who pressed the button (`user_id`) | `codeId`, `purpose` ("first" / "renewal"), `expiresAt` |
-| `ascend_sign_in_code.cancelled` | An open code ended unused: it was cancelled, a new one was given, or the login was changed. `user_id` did it | `codeId`, `purpose` |
+| `ascend_sign_in_code.cancelled` | An open code ended unused: it was cancelled, a new one was given, or a super admin set a password on the Users page. `user_id` did it. An open code also ends when the login is exchanged, switched off or on, deleted or given another role, and when the participant is switched off or leaves: the row of that change says it, and there is none of this kind | `codeId`, `purpose` |
 | `ascend_sign_in_code.renewal_started` | A super admin renewed the sign-in: the old password and every session end now. No `issued` row after it means that the sign-in service gave no clear answer, so there is no new code and the old password may still work | none |
 | `ascend_sign_in_code.used` | A password was chosen with the code. `user_id` is the participant's login | `codeId`, `purpose`, `certain` (false: the sign-in service did not say whether it saved the password) |
 

@@ -134,6 +134,10 @@ test("the login can be exchanged before any work, which ends the old code, and n
       copy: (p) => x.savedCopy(p, confirm),
       draft: (p) => x.draft(p, submit),
       baseline: (p) => x.respond(p, "baseline", 3, false),
+      photo: async (p) => {
+        const file = await x.f.row("files", { bucket: "documents", object_key: `test/${x.t}/photo.webp`, mime_type: "image/webp", kind: "attachment", status: "stored" });
+        await x.c.query(`UPDATE ascend_participants SET photo_file_id = $2 WHERE id = $1`, [p.participant, file]);
+      },
     };
     for (const [label, leave] of Object.entries(work)) {
       const p = await x.person(label);
@@ -147,6 +151,58 @@ test("the login can be exchanged before any work, which ends the old code, and n
     const exempt = await x.person("exempt");
     await x.insert("workbook_progress", { programme_id: ASCEND, enrolment_id: exempt.enrolment, activity_id: confirm.activity, exempt_at: daysFromNow(0), exempt_by_user_id: x.admin, exempt_reason: "Invented" });
     await relink(exempt, null);
+  }));
+
+test("an open code ends with a change of the login or the participation; one in use goes on, and nobody else's ends", { skip }, () =>
+  world("c1-ends", async (x) => {
+    const login = (sql: string) => (p: Person) => x.c.query(`UPDATE users SET ${sql} WHERE id = $1`, [p.user]);
+    const participant = (sql: string) => (p: Person) => x.c.query(`UPDATE ascend_participants SET ${sql} WHERE id = $1`, [p.participant]);
+    const ways: Record<string, (p: Person) => Promise<unknown>> = {
+      "another role": login("role = 'observer'"),
+      "switched off": login("active = false"),
+      "deleted": login("deleted_at = now()"),
+      "the participant switched off": participant("active = false"),
+      "left": (p) => x.setStatus(p, "withdrawn"),
+    };
+    const other = await x.person("other");
+    await name(x, other);
+    const untouched = await code(x, other);
+    let n = 0;
+    for (const [label, change] of Object.entries(ways)) {
+      for (const held of [false, true]) {
+        const p = await x.person(`ends${++n}`);
+        await name(x, p);
+        const id = await code(x, p);
+        if (held) await set(x, id, "reserved_at = now(), reservation_id = gen_random_uuid()");
+        await change(p);
+        const { rows } = await x.c.query(`SELECT cancelled_at IS NOT NULL AS ended, cancelled_by_user_id AS by FROM ascend_sign_in_codes WHERE id = $1`, [id]);
+        assert.deepEqual(rows, [{ ended: !held, by: null }], `${label}, ${held ? "in use" : "open"}`);
+      }
+    }
+    // What leaves the way in as it is ends nothing.
+    await login("role = role, active = active, deleted_at = deleted_at, name = 'Another name', last_seen_at = now()")(other);
+    await participant("active = active, phone = '000'")(other);
+    await x.setStatus(other, "paused");
+    assert.equal((await x.c.query(`SELECT cancelled_at FROM ascend_sign_in_codes WHERE id = $1`, [untouched])).rows[0].cancelled_at, null);
+  }));
+
+test("a code that is being issued while its login is switched off ends too", { skip }, () =>
+  world("c1-race", async (x) => {
+    const p = await x.person("race");
+    await name(x, p);
+    await withClient(async (issuing) => {
+      await issuing.query("BEGIN");
+      await issuing.query(`SELECT 1 FROM ascend_participants WHERE id = $1 FOR NO KEY UPDATE`, [p.participant]);
+      const { rows } = await issuing.query(
+        `INSERT INTO ascend_sign_in_codes (participant_id, user_id, purpose, code_hash, issued_by_user_id, expires_at) VALUES ($1, $2, 'first', 'invented-hash', $3, now() + interval '3 days') RETURNING id`,
+        [p.participant, p.user, x.admin],
+      );
+      const off = x.c.query(`UPDATE users SET active = false WHERE id = $1`, [p.user]);
+      await new Promise((go) => setTimeout(go, 200));
+      await issuing.query("COMMIT");
+      await off;
+      assert.ok((await x.c.query(`SELECT cancelled_at FROM ascend_sign_in_codes WHERE id = $1`, [rows[0].id])).rows[0].cancelled_at);
+    });
   }));
 
 test("a review is about work that was handed in, an acknowledgement about a completion, once and for good", { skip }, () =>

@@ -47,6 +47,9 @@ $$;
 DROP TRIGGER IF EXISTS ascend_access_id_kept ON public.ascend_participants;
 DROP TRIGGER IF EXISTS ascend_access_id_kept_delete ON public.ascend_participants;
 DROP TRIGGER IF EXISTS ascend_login_fixed ON public.ascend_participants;
+DROP TRIGGER IF EXISTS ascend_code_ends ON public.ascend_participants;
+DROP TRIGGER IF EXISTS ascend_code_ends ON public.users;
+DROP TRIGGER IF EXISTS ascend_code_ends ON public.programme_enrolments;
 
 -- No CASCADE: anything unexpected that hangs on them stops the removal.
 DROP TABLE public.workbook_reviews;
@@ -56,6 +59,7 @@ ALTER TABLE public.ascend_participants DROP COLUMN access_id, DROP COLUMN photo_
 DROP FUNCTION IF EXISTS public.ascend_access_id_kept();
 DROP FUNCTION IF EXISTS public.ascend_login_fixed();
 DROP FUNCTION IF EXISTS public.ascend_sign_in_code_rules();
+DROP FUNCTION IF EXISTS public.ascend_code_ends();
 DROP FUNCTION IF EXISTS public.workbook_review_rules();
 
 DELETE FROM public._post_migrations_applied WHERE filename = '033_ascend_cycle1_guards.sql';
