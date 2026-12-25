@@ -576,8 +576,11 @@ test("the list filters by task and by work not looked at yet, and the menu entry
     const mine = await trainer(x, "mine", x.cohort);
     const a = await released(x, "submit", { ...definition(), title: { en: "Invented first task" } });
     const b = await released(x, "submit", { ...definition(), title: { en: "Invented second task" } });
+    const film = await x.activity("confirm");
+    await x.release(film, await x.version(film, { definition: { ...definition(), title: { en: "Invented film page" } } }), "confirm", { required: false });
     const sent = (await finishes(x, her, a))!;
     const all = html(await list(mine));
+    assert.doesNotMatch(text(all), /Invented film page/, "an optional page that is only ticked is no task");
     assert.match(text(all), /Invented first task/);
     assert.match(text(all), /Invented second task/);
     assert.match(text(all), new RegExp(`${her.name}`));

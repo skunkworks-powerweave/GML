@@ -96,6 +96,7 @@ const releasesOf = (db: DbOrTx, cohortId: string, activityId?: string) =>
       versionId: workbookReleases.versionId,
       policy: workbookReleases.donePolicy,
       assignmentId: workbookReleases.assignmentId,
+      required: workbookReleases.required,
     })
     .from(workbookReleases)
     .innerJoin(workbookActivities, eq(workbookActivities.id, workbookReleases.activityId))
@@ -171,7 +172,8 @@ export async function cohortProgress(db: DbOrTx, userId: string, cohortId: strin
   const cohort = (await reviewingCohorts(db, userId)).find((c) => c.id === cohortId);
   if (!cohort) return null;
   const [releases, people] = await Promise.all([
-    releasesOf(db, cohortId),
+    // An optional page that is only ticked is no task: the film of a session.
+    releasesOf(db, cohortId).then((all) => all.filter((r) => r.required || r.policy !== "confirm")),
     db
       .select({ enrolmentId: programmeEnrolments.id, name: ascendParticipants.fullName })
       .from(programmeEnrolments)

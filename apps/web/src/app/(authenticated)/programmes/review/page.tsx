@@ -104,7 +104,8 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
                       <td style={cell}>
                         {word === "notSubmitted" || word === "exempt" ? title : <Link href={`/programmes/review/${p.enrolmentId}/${k.activityId}`} style={TAP}>{title}</Link>}
                       </td>
-                      <td style={cell}>{t(`word.${word}`)}</td>
+                      {/* Never narrower than its longest word. */}
+                      <td style={{ ...cell, overflowWrap: "break-word" }}>{t(`word.${word}`)}</td>
                     </tr>
                   );
                 })}
