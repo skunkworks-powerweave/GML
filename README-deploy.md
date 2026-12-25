@@ -213,17 +213,25 @@ reauthentication only when the session setting the password is more than
 age, so the setting never triggers. Leave it on anyway. It costs nothing, and
 it applies if (e) is ever relaxed.
 
-**g) Raise Supabase's sign-in rate limit.** Authentication → Rate Limits →
-*sign-ups and sign-ins*: **300** per 5 minutes.
+**g) Read Supabase's sign-in limits, and change nothing without a measurement.**
+Authentication → Rate Limits. The limit that matters here is *token refreshes*
+(150 per 5 minutes per IP address). Password sign-ins and session renewals share
+it: 30 at once, then one more every two seconds. *Sign-ups and sign-ins* (30 per
+5 minutes) does not count password sign-ins, so raising it changes nothing.
+Measured on 25 December 2026 with Supabase Auth v2.196.0: of 70 sign-ins at once
+30 passed and 40 were refused, and 30 renewals right after them were all refused.
+The hosted project may run another version: write down the values it shows.
 
-Every sign-in reaches Supabase from this server, so its per-IP limit (30 by
-default) is one bucket for the whole deployment: a training room of teachers
-signing in at once, or one person guessing passwords, would lock everyone out.
-The application does the real throttling itself, per account and per client
-address (10 failed attempts at one account from one address, 100 failed
-attempts from one address, per 15 minutes; a successful sign-in is given back
-once it completes, so it does not use up the limit). The Supabase limit only
-needs to sit above the whole deployment's legitimate peak.
+Every sign-in reaches Supabase from this server, so this is one bucket for the
+whole deployment. 35 people who sign in within a minute are fine. When 70 go on
+at the same second, the last one waits about 80 seconds. The application says
+that the service is busy and tries again; it signs nobody out for it. Raise the
+limit only if a training day shows that this wait is a problem.
+
+The application throttles guessing itself, per account and per client address
+(10 failed attempts at one account from one address, 100 failed attempts from
+one address, per 15 minutes; a successful sign-in is given back once it
+completes, so it does not use up the limit).
 
 ### 2.3 Optional: outbound email
 
