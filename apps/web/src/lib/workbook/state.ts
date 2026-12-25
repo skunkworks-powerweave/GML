@@ -11,6 +11,7 @@ import { isUuid } from "@/lib/ids";
 import type { Db } from "../visibility";
 import { accessList, activityHref, definitionsOf, isOpenStatus, modeOf, participantWork, type WorkRow } from "./access";
 import { withLastPart, type Resume } from "./draft";
+import { paperDone } from "./paper";
 
 export type ActivityStateName =
   | "not_open"
@@ -39,6 +40,8 @@ export type Facts = {
   ready: boolean;
   /** It was done before she was exempted, so it stays done. */
   doneFirst?: boolean;
+  /** An administrator saw the finished work on paper. Never together with `exempt`. */
+  paper?: boolean;
 };
 
 /** The E3 table, first match wins: what she has handed in outlasts a closing. */
@@ -48,8 +51,10 @@ export function stateOf(f: Facts): { state: ActivityStateName; done: boolean } {
   if (f.policy === "confirm" && f.confirmed) return is("done", true);
   if (f.policy === "submit" && (f.attempt === "submitted" || f.attempt === "approved")) return is("submitted", true);
   if (f.attempt === "approved") return is("done", true);
-  if (f.attempt === "submitted") return is("waiting");
-  if (f.attempt === "rejected") return is("rejected");
+  if (f.attempt === "submitted") return is("waiting", f.paper);
+  if (f.attempt === "rejected") return is("rejected", f.paper);
+  // Done on paper. She may still do it digitally, and what was sent back still asks for her.
+  if (f.paper) return is(f.attempt === "changes_requested" && !f.closed ? "changes_requested" : "done", true);
   if (f.closed) return is("closed");
   if (!f.opened) return is("not_open");
   if (f.attempt === "changes_requested") return is("changes_requested");
@@ -66,6 +71,8 @@ export type ReportFacts = {
   /** Progress or any attempt, a draft too. */
   started: boolean;
   confirmedAt: Date | null;
+  /** An administrator saw the finished work on paper; `exemptAt` is then null. */
+  paperAt?: Date | null;
   /** The latest attempt that was handed in; a newer draft does not count here. */
   sent: { status: string; submittedAt: Date | null; decidedAt: Date | null } | null;
 };
@@ -78,7 +85,7 @@ export function reportStateOf(f: ReportFacts): ReportState {
   const done = f.policy === "confirm" ? Boolean(f.confirmedAt) : f.policy === "submit" ? Boolean(f.sent) : f.sent?.status === "approved";
   const doneAt = f.policy === "confirm" ? f.confirmedAt : f.policy === "submit" ? f.sent?.submittedAt : f.sent?.decidedAt;
   if (f.exemptAt && !(done && doneAt && doneAt <= f.exemptAt)) return "exempt";
-  if (done) return "completed";
+  if (done || f.paperAt) return "completed";
   if (f.policy === "approve" && f.sent) return f.sent.status === "submitted" ? "pending_review" : (f.sent.status as "changes_requested" | "rejected");
   if (f.started) return "started";
   return f.opened ? "not_started" : "scheduled";
@@ -88,9 +95,11 @@ function standing(r: WorkRow, def: Activity) {
   const latest = r.attempts.at(-1);
   const answers = (latest?.answers ?? {}) as Answers;
   const parts = (r.progress?.parts ?? []) as string[];
+  const paperAt = paperDone(r.progress);
   const facts: Facts = {
     policy: r.release.donePolicy,
-    exempt: Boolean(r.progress?.exemptAt),
+    exempt: Boolean(r.progress?.exemptAt) && !paperAt,
+    paper: Boolean(paperAt),
     opened: r.opened,
     closed: Boolean(r.release.stoppedAt) || !isOpenStatus(r.enrolment.status),
     started: Boolean(r.progress?.startedAt),
@@ -103,7 +112,17 @@ function standing(r: WorkRow, def: Activity) {
   const doneAt =
     facts.policy === "confirm" ? r.progress?.doneAt : facts.policy === "submit" ? latest?.submittedAt : latest?.status === "approved" ? latest.decidedAt : null;
   facts.doneFirst = Boolean(exemptAt && doneAt && doneAt <= exemptAt && stateOf({ ...facts, exempt: false }).done);
-  return { latest, answers, parts, doneAt, ...stateOf(facts) };
+  // Set only while paper is the way it is done: once she does it digitally, that is what counts.
+  const paperOn = paperAt && !stateOf({ ...facts, paper: false }).done ? paperAt : null;
+  return {
+    latest,
+    answers,
+    parts,
+    doneAt: paperOn ?? doneAt,
+    paperOn,
+    exemptReason: paperAt ? null : (r.progress?.exemptReason ?? null),
+    ...stateOf(facts),
+  };
 }
 
 export type HomeActivity = {
@@ -127,6 +146,8 @@ export type HomeActivity = {
   /** The day it was added to a cohort that was already under way. */
   addedOn: string | null;
   exemptReason: string | null;
+  /** When the finished work was confirmed on paper, while that is the way it is done. */
+  paperOn: Date | null;
   /** Parts finished of the parts shown to her, once started. */
   progress: { finished: number; total: number } | null;
 };
@@ -190,7 +211,7 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
     const addedOn = additions(rows.filter((r) => r.enrolment.id === enrolmentId));
     const entries = mine.map((r) => {
       const def = definitions.get(r.versionId)!;
-      const { state, done, answers, parts } = standing(r, def);
+      const { state, done, answers, parts, paperOn, exemptReason } = standing(r, def);
       const progress = r.progress?.startedAt ? partsProgress(def, answers, parts) : null;
       const activity: HomeActivity = {
         activityId: r.activity.id,
@@ -207,7 +228,8 @@ export async function workbookHome(db: Db, userId: string): Promise<{ enrolments
         dueOn: r.release.dueOn,
         opensAt: state === "not_open" ? r.release.opensAt : null,
         addedOn: addedOn(r),
-        exemptReason: r.progress?.exemptReason ?? null,
+        exemptReason,
+        paperOn,
         progress: progress && { finished: progress.finished, total: progress.total },
       };
       return { r, activity };
@@ -288,7 +310,7 @@ export async function activityState(db: Db, userId: string, activityId: string, 
   const [a] = await accessList(db, userId, activityId, opts);
   if (!a) return null;
   const def = a.version.definition;
-  const { state, done, latest, answers, parts } = standing(a.work, def);
+  const { state, done, latest, answers, parts, paperOn, exemptReason } = standing(a.work, def);
   return {
     enrolment: a.enrolment,
     release: a.release,
@@ -305,9 +327,10 @@ export async function activityState(db: Db, userId: string, activityId: string, 
     parts,
     resume: (a.work.progress?.resume ?? {}) as Resume,
     progress: partsProgress(def, answers, parts),
-    canFinish: a.mode === "work" && a.release.donePolicy === "confirm" && !done && readyToFinish(def, {}, withLastPart(def, parts)),
+    canFinish: a.mode === "work" && a.release.donePolicy === "confirm" && (!done || Boolean(paperOn)) && readyToFinish(def, {}, withLastPart(def, parts)),
+    paperOn,
     submittedAt: latest?.submittedAt ?? null,
     feedback: [...a.work.attempts].reverse().find((x) => x.feedback)?.feedback ?? null,
-    exemptReason: a.work.progress?.exemptReason ?? null,
+    exemptReason,
   };
 }

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { needsDatabase } from "./_harness.js";
-import { answersOf, ASCEND, daysFromNow, definition, workbookWorld, type Person } from "./_workbook-world.js";
+import { beforeTheRule, answersOf, ASCEND, daysFromNow, definition, workbookWorld, type Person } from "./_workbook-world.js";
 
 const skip = needsDatabase();
 let p: AppProvider;
@@ -269,11 +269,15 @@ test("a new login of the same participant sees the draft, not the notes of the o
   await x.draft(me, w, answersOf("DRAFT of the enrolment"));
   await x.note(me, w, "NOTE of the old login");
   const next = await x.f.user("member", "after");
-  await pg.query("UPDATE ascend_participants SET user_id = $2 WHERE id = $1", [me.participant, next]);
+  const give = "UPDATE ascend_participants SET user_id = $2 WHERE id = $1";
+  // Her login is fixed once she has worked with it (D2): the database refuses another one.
+  await assert.rejects(pg.query(give, [me.participant, next]), { constraint: "ascend_login_fixed" });
+  // Data from before that rule: a login that replaced the first one still inherits no note.
+  await beforeTheRule(pg, give, [me.participant, next]);
   const { raw } = await phone.bootstrap((await p.signedIn(next)).accessToken);
   assert.ok(raw.includes("DRAFT of the enrolment"));
   assert.ok(!raw.includes("NOTE of the old login"));
-  await pg.query("UPDATE ascend_participants SET user_id = $2 WHERE id = $1", [me.participant, me.user]);
+  await beforeTheRule(pg, give, [me.participant, me.user]);
 });
 
 test("each route has its limit, for each person", { skip }, async () => {

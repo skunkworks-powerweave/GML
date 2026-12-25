@@ -25,7 +25,8 @@
     "reason": "Reason: {reason}",
     "next": "Do this next",
     "module": "Module {n}",
-    "number": "Activity {n}"
+    "number": "Activity {n}",
+    "paper": "Done on paper, confirmed on {date}"
   },
   "state": {
     "not_open": "Not open yet",

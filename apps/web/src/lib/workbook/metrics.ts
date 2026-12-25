@@ -10,12 +10,15 @@
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import { ASCEND_PROGRAMME_ID } from "@gml/db/schema";
-import type { Answers, Text } from "@gml/shared/workbook";
+import { isQuestion, type Activity, type Answers, type Text } from "@gml/shared/workbook";
 import { istDayRange, toIstDate } from "@/admin/dates";
 import { isUuid } from "@/lib/ids";
 import { notWithdrawnSince } from "@/lib/mel/consent-rule";
+import { forReader } from "../programmes/submission";
 import type { Db } from "../visibility";
 import { definitionsOf } from "./access";
+import { paperDone } from "./paper";
+import { reviewSays } from "./review";
 import { reportStateOf, type ReportState } from "./state";
 
 export const REPORT_STATES: readonly ReportState[] = ["exempt", "completed", "pending_review", "changes_requested", "rejected", "started", "scheduled", "not_started"];
@@ -77,6 +80,12 @@ export type ProgressRow = {
   policy: string;
   dueOn: string | null;
   state: ReportState;
+  /** The release has opened. */
+  opened: boolean;
+  /** When the finished work was confirmed on paper, while that is the way it is done; a day in India. */
+  paperOn: string | null;
+  /** What a trainer recorded about her latest sent work, or about a tick or paper completion. */
+  review: "reviewed" | "acknowledged" | null;
   /** Opened, not stopped, and her enrolment active or paused. */
   available: boolean;
   /** Something was handed in. */
@@ -94,7 +103,7 @@ export type ProgressRow = {
 type Raw = Record<string, unknown>;
 const toDate = (v: unknown): Date | null => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(String(v)));
 
-export async function progressRows(db: Db, f: ProgressFilter, now = new Date()): Promise<ProgressRow[]> {
+export async function progressRows(db: Db, f: ProgressFilter, now = new Date(), only: { enrolmentId?: string; keepStopped?: boolean } = {}): Promise<ProgressRow[]> {
   const found = (await db.transaction(async (tx) => {
     // Postgres would compile this query first: 5 of its 12 seconds with 5,000 people.
     await tx.execute(sql`SET LOCAL jit = off`);
@@ -106,7 +115,10 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
              v.version_no, g.started_at, g.done_at, g.exempt_at, g.exempt_reason,
              s.id AS sent_id, s.status AS sent_status, s.submitted_at, s.decided_at,
              EXISTS (SELECT 1 FROM assignment_submissions x WHERE x.assignment_id = r.assignment_id AND x.enrolment_id = e.id) AS has_attempt,
-             ok.participant_id IS NOT NULL AS consents
+             ok.participant_id IS NOT NULL AS consents,
+             -- A review without words is an acknowledgement when nothing of the attempt can be read: only then are the answers needed.
+             w.kind AS review_kind, w.comment AS review_comment, s.activity_version_id AS sent_version_id,
+             CASE WHEN w.kind = 'reviewed' AND w.comment IS NULL THEN s.answers END AS reviewed_answers
         FROM programme_enrolments e
         JOIN ascend_participants p ON p.id = e.ascend_participant_id
         JOIN cohorts c ON c.id = e.cohort_id
@@ -120,36 +132,46 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
         JOIN workbook_activities a ON a.id = r.activity_id
         JOIN workbook_modules m ON m.id = a.module_id
         LEFT JOIN workbook_progress g ON g.enrolment_id = e.id AND g.activity_id = a.id
-        LEFT JOIN LATERAL (SELECT id, status, submitted_at, decided_at, activity_version_id FROM assignment_submissions
+        LEFT JOIN LATERAL (SELECT id, status, submitted_at, decided_at, activity_version_id, answers FROM assignment_submissions
                             WHERE assignment_id = r.assignment_id AND enrolment_id = e.id AND status <> 'draft'
                             ORDER BY attempt DESC LIMIT 1) s ON true
         JOIN workbook_activity_versions v ON v.id = coalesce(g.version_id, s.activity_version_id, r.version_id)
+        LEFT JOIN workbook_reviews w ON w.enrolment_id = e.id AND w.activity_id = a.id AND w.submission_id IS NOT DISTINCT FROM s.id
        WHERE ${who(f)} AND e.status <> 'withdrawn'
          ${f.moduleId ? sql`AND m.id = ${f.moduleId}` : sql``}
+         ${only.enrolmentId ? sql`AND e.id = ${only.enrolmentId}` : sql``}
          AND (e.status IN ('active', 'paused') OR e.ended_on IS NULL OR (r.opens_at AT TIME ZONE 'Asia/Kolkata')::date <= e.ended_on)
        ORDER BY c.label, p.full_name, e.id, m.position, m.code, r.position, a.code`);
   })).rows as Raw[];
-  const definitions = await definitionsOf(db, found.map((r) => r.version_id as string), { skipUnreadable: true });
+  const silent = (r: Raw) => r.reviewed_answers !== null && r.reviewed_answers !== undefined;
+  const definitions = await definitionsOf(db, found.flatMap((r) => [r.version_id as string, ...(silent(r) ? [r.sent_version_id as string] : [])]), { skipUnreadable: true });
   const today = toIstDate(now);
   return found.flatMap((r): ProgressRow[] => {
     const policy = r.done_policy as string;
     const opensAt = toDate(r.opens_at)!;
     const opened = opensAt <= now;
     const sentStatus = (r.sent_status as string | null) ?? null;
+    const paperAt = paperDone({ exemptAt: toDate(r.exempt_at), exemptReason: r.exempt_reason as string | null });
     const state = reportStateOf({
       policy,
-      exemptAt: toDate(r.exempt_at),
+      exemptAt: paperAt ? null : toDate(r.exempt_at),
+      paperAt,
       opened,
       started: Boolean(r.started_at) || Boolean(r.has_attempt),
       confirmedAt: toDate(r.done_at),
       sent: sentStatus ? { status: sentStatus, submittedAt: toDate(r.submitted_at), decidedAt: toDate(r.decided_at) } : null,
     });
     const stopped = Boolean(r.stopped_at);
-    if (stopped && state !== "completed" && state !== "pending_review") return [];
+    if (stopped && state !== "completed" && state !== "pending_review" && !only.keepStopped) return [];
+    const digital = policy === "confirm" ? Boolean(r.done_at) : policy === "submit" ? Boolean(sentStatus) : sentStatus === "approved";
     const status = r.enrolment_status as string;
     const available = opened && !stopped && (status === "active" || status === "paused");
     const dueOn = (r.due_on as string | null) ?? null;
     const def = definitions.get(r.version_id as string);
+    const answered = silent(r) ? definitions.get(r.sent_version_id as string) : undefined;
+    const readable = !silent(r) || Boolean(answered && def && forReader(answered, def, r.reviewed_answers as Answers).readable);
+    // An acknowledgement of a paper completion that was taken back says nothing any more.
+    const review = r.review_kind && (r.sent_id || state === "completed") ? reviewSays({ kind: r.review_kind as string, comment: r.review_comment as string | null }, readable) : null;
     const submittedAt = toDate(r.submitted_at);
     return [
       {
@@ -173,6 +195,9 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
         policy,
         dueOn,
         state,
+        opened,
+        paperOn: paperAt && !digital ? toIstDate(paperAt) : null,
+        review,
         available,
         sent: Boolean(sentStatus),
         approved: sentStatus === "approved",
@@ -180,7 +205,7 @@ export async function progressRows(db: Db, f: ProgressFilter, now = new Date()):
         submittedOn: submittedAt ? toIstDate(submittedAt) : null,
         submissionId: r.consents ? ((r.sent_id as string | null) ?? null) : null,
         noConsent: Boolean(r.sent_id) && !r.consents,
-        exemptReason: (r.exempt_reason as string | null) ?? null,
+        exemptReason: paperAt ? null : ((r.exempt_reason as string | null) ?? null),
       },
     ];
   });
@@ -199,13 +224,17 @@ export type Figures = {
   overdue: Fraction;
 };
 
+/** Assigned: a required task that has opened to her, without exemptions. The one rule, for every table and file. */
+const isReleased = (r: ProgressRow) => r.required && r.opened;
+const isAssigned = (r: ProgressRow) => isReleased(r) && r.state !== "exempt";
+
 export function figures(rows: ProgressRow[]): Figures {
   const count = (list: ProgressRow[], test: (r: ProgressRow) => unknown): Fraction => ({ n: list.filter(test).length, of: list.length });
   const states = Object.fromEntries(REPORT_STATES.map((s) => [s, rows.filter((r) => r.state === s).length])) as Record<ReportState, number>;
-  const expected = rows.filter((r) => r.state !== "scheduled" && r.state !== "exempt");
+  const expected = rows.filter(isAssigned);
   const handIn = expected.filter((r) => r.policy !== "confirm");
   return {
-    assigned: rows.length,
+    assigned: expected.length,
     states,
     availableNow: rows.filter((r) => r.available).length,
     submitted: count(handIn, (r) => r.sent),
@@ -217,7 +246,12 @@ export function figures(rows: ProgressRow[]): Figures {
 
 function groups<T>(list: T[], key: (x: T) => string): T[][] {
   const out = new Map<string, T[]>();
-  for (const x of list) out.set(key(x), [...(out.get(key(x)) ?? []), x]);
+  for (const x of list) {
+    const k = key(x);
+    const group = out.get(k);
+    if (group) group.push(x);
+    else out.set(k, [x]);
+  }
   return [...out.values()];
 }
 
@@ -248,6 +282,82 @@ export async function enrolmentCounts(db: Db, f: ProgressFilter): Promise<{ with
       FROM programme_enrolments e JOIN ascend_participants p ON p.id = e.ascend_participant_id
      WHERE ${who(f)}`);
   return rows[0] as { withdrawn: number; completed: number };
+}
+
+// ── one set of numbers: per person, cohort, module and in total ─────────────
+
+export const COUNTS = ["planned", "released", "assigned", "doneDigital", "donePaper", "exempt", "outstanding", "reviewed", "acknowledged", "reviewable"] as const;
+export type Counted = Record<(typeof COUNTS)[number], number>;
+
+/** One person and one task of the programme that is planned for her cohort, released or not. */
+type Unit = { enrolmentId: string; name: string; cohortId: string; cohort: string; moduleId: string; moduleCode: string; moduleTitle: Text; row?: ProgressRow; reviewable: boolean };
+
+/** Something a reviewer may read: a question or an upload. A task of ticks and private notes can only be acknowledged. */
+const canBeReviewed = (def: Activity | undefined) => Boolean(def?.parts.some((p) => p.blocks.some((b) => b.type === "upload" || isQuestion(b))));
+
+function tally(units: Unit[]): Counted {
+  const n = (test: (u: Unit) => unknown) => units.filter(test).length;
+  const assigned = (test: (r: ProgressRow) => unknown) => n((u) => u.row && isAssigned(u.row) && test(u.row));
+  return {
+    planned: units.length,
+    released: n((u) => u.row && isReleased(u.row)),
+    assigned: assigned(() => true),
+    doneDigital: assigned((r) => r.state === "completed" && !r.paperOn),
+    donePaper: assigned((r) => r.state === "completed" && r.paperOn),
+    exempt: n((u) => u.row && isReleased(u.row) && u.row.state === "exempt"),
+    outstanding: assigned((r) => r.state !== "completed"),
+    reviewed: assigned((r) => r.review === "reviewed"),
+    acknowledged: assigned((r) => r.review === "acknowledged"),
+    reviewable: n((u) => u.reviewable),
+  };
+}
+
+/**
+ * The numbers of the progress page, its file and the trainers' table. Planned: every required task of the programme's
+ * modules that is released to her cohort, or published and not archived while it is not. Films are optional and never
+ * count. Attendance is not read here: it never makes anything done.
+ */
+export async function progressCounts(db: Db, f: ProgressFilter, rows?: ProgressRow[]) {
+  const [listed, planned] = await Promise.all([
+    rows ?? progressRows(db, f),
+    db.execute(sql`
+      SELECT e.id AS enrolment_id, p.full_name AS name, c.id AS cohort_id, c.label AS cohort, m.id AS module_id, m.code AS module_code,
+             m.content AS module_content, a.id AS activity_id, coalesce(r.version_id, latest.id) AS version_id
+        FROM programme_enrolments e
+        JOIN ascend_participants p ON p.id = e.ascend_participant_id
+        JOIN cohorts c ON c.id = e.cohort_id
+        CROSS JOIN workbook_activities a
+        JOIN workbook_modules m ON m.id = a.module_id
+        LEFT JOIN workbook_releases r ON r.cohort_id = e.cohort_id AND r.activity_id = a.id
+        LEFT JOIN LATERAL (SELECT id FROM workbook_activity_versions WHERE activity_id = a.id AND published_at IS NOT NULL
+                            ORDER BY version_no DESC LIMIT 1) latest ON r.id IS NULL
+       WHERE ${who(f)} AND e.status <> 'withdrawn' AND a.programme_id = ${ASCEND_PROGRAMME_ID}
+         ${f.moduleId ? sql`AND m.id = ${f.moduleId}` : sql``}
+         AND CASE WHEN r.id IS NULL THEN a.required AND a.archived_at IS NULL AND m.archived_at IS NULL AND latest.id IS NOT NULL ELSE r.required END
+       ORDER BY c.label, p.full_name, e.id, m.position, m.code`),
+  ]);
+  const found = planned.rows as Raw[];
+  const definitions = await definitionsOf(db, found.map((r) => r.version_id as string), { skipUnreadable: true });
+  const mine = new Map(listed.map((r) => [`${r.enrolmentId}:${r.activityId}`, r]));
+  const units: Unit[] = found.map((r) => ({
+    enrolmentId: r.enrolment_id as string,
+    name: r.name as string,
+    cohortId: r.cohort_id as string,
+    cohort: r.cohort as string,
+    moduleId: r.module_id as string,
+    moduleCode: r.module_code as string,
+    moduleTitle: (r.module_content as { title: Text }).title,
+    row: mine.get(`${r.enrolment_id}:${r.activity_id}`),
+    reviewable: canBeReviewed(definitions.get(r.version_id as string)),
+  }));
+  return {
+    people: groups(units, (u) => u.enrolmentId).map((l) => ({ enrolmentId: l[0]!.enrolmentId, name: l[0]!.name, cohortId: l[0]!.cohortId, cohort: l[0]!.cohort, figures: tally(l) })),
+    cohorts: groups(units, (u) => u.cohortId).map((l) => ({ cohortId: l[0]!.cohortId, cohort: l[0]!.cohort, figures: tally(l) })),
+    modules: groups(units, (u) => u.moduleId)
+      .map((l) => ({ moduleId: l[0]!.moduleId, code: l[0]!.moduleCode, title: l[0]!.moduleTitle, figures: tally(l) }))
+      .sort((a, b) => byCode(a.code, b.code)),
+    total: tally(units),
+  };
 }
 
 // ── what people said about themselves ───────────────────────────────────────

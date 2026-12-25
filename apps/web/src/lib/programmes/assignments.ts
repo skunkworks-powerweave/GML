@@ -23,6 +23,7 @@ import type { Answers } from "@gml/shared/workbook";
 import { ownAttempt, ownEnrolmentWhere } from "../assignments";
 import type { Db } from "../visibility";
 import { activityHref, definitionsOf, modeOf, participantWork } from "../workbook/access";
+import { paperDone } from "../workbook/paper";
 import { questionsOnly } from "./submission";
 
 /** The enrolment is open: she may start attempts at its tasks (_post/021). */
@@ -103,12 +104,13 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
     if (!latest.has(key)) latest.set(key, { id: a.id, attempt: a.attempt, status: a.status, feedback: a.feedback });
   }
 
-  // A workbook task is listed once its activity has opened to her: lib/workbook/access.ts says to whom. Exempted, she is not asked to start it.
+  // A workbook task is listed once its activity has opened to her: lib/workbook/access.ts says to whom. Exempted, she is not asked to start it
+  // (done on paper is no exemption: she may still hand it in).
   const opened = new Map(
     rows.some((r) => r.release)
       ? (await participantWork(db, userId))
           .filter((w) => w.everOpened && modeOf(w))
-          .map((w) => [`${w.enrolment.id}:${w.release.assignmentId}`, { href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) }])
+          .map((w) => [`${w.enrolment.id}:${w.release.assignmentId}`, { href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) && !paperDone(w.progress) }])
       : [],
   );
 

@@ -128,6 +128,8 @@ test("every page, action and the export refuse every other role and a signed-out
       "reopenAction",
       "exemptAction",
       "removeExemptionAction",
+      "confirmPaperAction",
+      "removePaperAction",
       "addMediaAction",
       "approveMediaAction",
       "offlineAction",
@@ -440,7 +442,7 @@ test("progress shows each person once per activity, filters by district, exempts
     assert.equal(file.status, 200);
     const lines = file.body.replace(/^﻿/, "").trim().split(/\r\n/);
     assert.equal(lines.length, 3);
-    assert.equal(lines[0], "enrolment_ref,participant_name,cohort,district,zone,enrolment_status,module_code,activity_code,activity_title,version_no,required,state,submitted_on,due_on,overdue");
+    assert.equal(lines[0], "enrolment_ref,participant_name,cohort,district,zone,enrolment_status,module_code,activity_code,activity_title,version_no,required,state,submitted_on,due_on,overdue,paper_confirmed_on");
     assert.match(file.body, /"'=1\+1 Invented"|,'=1\+1 Invented,/, "a formula is defused");
     assert.doesNotMatch(file.body, /marker-reason|Invented answer/);
     assert.match(file.body, /,exempt,/);

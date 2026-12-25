@@ -1,6 +1,7 @@
-// /admin/programmes/workbook/progress -- where each person stands in each activity, counted as plan E7 defines
-// (lib/workbook/metrics.ts, which the CSV export uses too), with exemptions beside the named list, and what people
-// said about themselves for one whole cohort. Programme admins and super admins only. Filters are a plain GET form.
+// /admin/programmes/workbook/progress -- the numbers per person, cohort, module and in total, where each person
+// stands in each activity, counted as plan E7 defines (lib/workbook/metrics.ts, which the CSV export uses too), with
+// exemptions beside the named list, work confirmed as seen on paper (?person=), and what people said about themselves
+// for one whole cohort. Programme admins and super admins only. Filters are a plain GET form.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,8 +16,8 @@ import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
 import { placeOptions } from "@/lib/rtt/scope";
 import { ascendCohorts, ascendModules, cohortAnswerActivities } from "@/lib/workbook/admin-view";
-import { REPORT_STATES, enrolmentCounts, filterQuery, progressFilter, progressRows, styleSummary, summarise, type Figures, type Fraction } from "@/lib/workbook/metrics";
-import { exemptAction, removeExemptionAction } from "../actions";
+import { COUNTS, REPORT_STATES, enrolmentCounts, filterQuery, progressCounts, progressFilter, progressRows, styleSummary, summarise, type Counted, type Figures, type Fraction } from "@/lib/workbook/metrics";
+import { confirmPaperAction, exemptAction, removeExemptionAction, removePaperAction } from "../actions";
 import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,12 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
     enrolmentCounts(db, filter),
   ]);
   const summary = summarise(rows);
+  const numbers = await progressCounts(db, filter, rows);
+  // Whose paper work is open: only somebody the filters list.
+  const chosen = numbers.people.find((x) => x.enrolmentId === one(sp, "person"));
+  const theirs = chosen ? await progressRows(db, filter, new Date(), { enrolmentId: chosen.enrolmentId, keepStopped: true }) : [];
+  const offered = theirs.filter((r) => r.required && r.opened && r.state !== "completed" && r.state !== "exempt");
+  const onPaper = theirs.filter((r) => r.paperOn);
   const counts = [
     ["enrolments", summary.enrolments],
     ["people", summary.people],
@@ -89,6 +96,41 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
       ))}
     </>
   );
+  const paperHref = (enrolmentId: string) => `${BASE}/progress?${new URLSearchParams([...filterQuery(filter), ["person", enrolmentId]])}#paper`;
+  const name = (r: (typeof rows)[number]) => `${r.moduleCode} / ${r.activityCode} ${contentText(locale, r.reviewed).plain(r.title)}`;
+  /** One table of the numbers: a line for each person, cohort or module. */
+  const countTable = (caption: string, lines: { id: string; label: React.ReactNode; figures: Counted }[]) => (
+    <div style={WRAP} tabIndex={0}>
+      <table className="t">
+        <caption style={{ textAlign: "left", padding: "6px 0", fontWeight: 600 }}>{caption}</caption>
+        <thead>
+          <tr>
+            <td />
+            {COUNTS.map((k) => (
+              <th key={k} scope="col">
+                {t(`progress.count.${k}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.id} data-counts={l.id}>
+              <th scope="row" style={{ fontWeight: 400, overflowWrap: "anywhere" }}>
+                {l.label}
+              </th>
+              {COUNTS.map((k) => (
+                <td key={k} data-col={k}>
+                  {l.figures[k]}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const totalLine = { id: "total:", label: t("progress.all"), figures: numbers.total };
   /** The filters a posted form returns to. */
   const kept = [...filterQuery(filter)].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />);
 
@@ -129,6 +171,93 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
             </div>
           ))}
         </dl>
+
+        <section className="card" style={CARD} id="numbers">
+          <h2 style={H2}>{t("progress.numbers")}</h2>
+          <p style={NOTE}>{t("progress.numbersNote")}</p>
+          <div>
+            <a href={`/api/admin/programmes/workbook/export?${new URLSearchParams([...filterQuery(filter), ["table", "counts"]])}`} className="btn" style={submit}>
+              {t("progress.exportNumbers")}
+            </a>
+          </div>
+          {!numbers.people.length ? (
+            <EmptyState title={t("progress.empty")} />
+          ) : (
+            <>
+              {countTable(t("progress.byCohort"), [...numbers.cohorts.map((c) => ({ id: `cohort:${c.cohortId}`, label: c.cohort, figures: c.figures })), totalLine])}
+              {countTable(t("progress.modules"), numbers.modules.map((m) => ({ id: `module:${m.moduleId}`, label: `${m.code} ${contentText(locale).plain(m.title)}`, figures: m.figures })))}
+              {numbers.people.length > LIST_LIMIT ? <p style={NOTE}>{t("progress.showing", { shown: LIST_LIMIT, total: numbers.people.length })}</p> : null}
+              {countTable(
+                t("progress.list"),
+                numbers.people.slice(0, LIST_LIMIT).map((x) => ({
+                  id: `person:${x.enrolmentId}`,
+                  label: (
+                    <>
+                      {x.name} <span style={NOTE}>{x.cohort}</span>{" "}
+                      <Link href={paperHref(x.enrolmentId)} style={TAP}>
+                        {t("progress.paper")}
+                      </Link>
+                    </>
+                  ),
+                  figures: x.figures,
+                })),
+              )}
+            </>
+          )}
+        </section>
+
+        {chosen ? (
+          <section className="card" style={CARD} id="paper">
+            <h2 style={H2}>
+              {t("progress.paper")}: {chosen.name}
+            </h2>
+            <p style={NOTE}>{t("progress.paperNote")}</p>
+            {offered.length ? (
+              <form action={confirmPaperAction} style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+                {kept}
+                <input type="hidden" name="enrolmentId" value={chosen.enrolmentId} />
+                <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 4, minWidth: 0 }}>
+                  <legend style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.paperPick")}</legend>
+                  {offered.map((r) => (
+                    <label key={r.activityId} style={{ ...TAP, gap: 8, overflowWrap: "anywhere" }}>
+                      <input type="checkbox" name="activityId" value={r.activityId} style={{ width: 20, height: 20, flex: "none" }} />
+                      {name(r)}
+                    </label>
+                  ))}
+                </fieldset>
+                <label style={{ ...TAP, gap: 8, fontWeight: 600 }}>
+                  <input type="checkbox" name="seen" value="on" required style={{ width: 20, height: 20, flex: "none" }} />
+                  {t("progress.seen")}
+                </label>
+                <SubmitButton className="btn btn-primary" style={submit}>
+                  {t("progress.confirmPaper")}
+                </SubmitButton>
+              </form>
+            ) : (
+              <p style={{ margin: 0 }}>{t("progress.nothingToConfirm")}</p>
+            )}
+            {onPaper.length ? (
+              <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+                {onPaper.map((r) => (
+                  <li key={r.activityId} style={{ display: "grid", gap: 4 }}>
+                    <span style={{ overflowWrap: "anywhere" }}>
+                      {name(r)}. {t("progress.onPaper", { date: day(r.paperOn!) })}
+                    </span>
+                    <form action={removePaperAction} style={ROW}>
+                      {kept}
+                      <input type="hidden" name="enrolmentId" value={chosen.enrolmentId} />
+                      <input type="hidden" name="activityId" value={r.activityId} />
+                      <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.takeBackReason")}: ${r.activityCode}`} placeholder={t("progress.takeBackReason")} style={{ ...CONTROL, width: 200 }} />
+                      <SubmitButton className="btn btn-sm" style={submit}>
+                        {t("progress.takeBack")}
+                      </SubmitButton>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
         <section className="card" style={CARD} data-tour="workbook-figures">
           <h2 style={H2}>{t("progress.table")}</h2>
@@ -228,6 +357,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                         </td>
                         <td>
                           {t(`state.${r.state}`)} {r.overdue ? <StatusChip tone="amber">{t("progress.overdue")}</StatusChip> : null}
+                          {r.paperOn ? <div style={NOTE}>{t("progress.onPaper", { date: day(r.paperOn) })}</div> : null}
                           {r.dueOn ? <div style={NOTE}>{t("release.dueOn", { date: day(r.dueOn) })}</div> : null}
                         </td>
                         <td>
@@ -240,7 +370,11 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                           ) : null}
                         </td>
                         <td>
-                          {r.state !== "completed" ? (
+                          {r.paperOn ? (
+                            <Link href={paperHref(r.enrolmentId)} style={TAP}>
+                              {t("progress.paper")}
+                            </Link>
+                          ) : r.state !== "completed" ? (
                             <form action={r.state === "exempt" ? removeExemptionAction : exemptAction} style={ROW}>
                               {ids}
                               {r.state === "exempt" ? (

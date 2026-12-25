@@ -13,7 +13,7 @@ import { archiveActivity, archiveModule } from "@/lib/workbook/curriculum";
 import { addMedia, approveMedia, readingFile, setCaptions, setChapters, setOffline, setTranscript, withdrawMedia, type MediaLanguage } from "@/lib/workbook/media";
 import { filterQuery, progressFilter } from "@/lib/workbook/metrics";
 import { publishVersion } from "@/lib/workbook/publish";
-import { exempt, releaseActivity, removeExemption, reopenRelease, stopRelease, updateRelease, useVersion as giveVersion } from "@/lib/workbook/release";
+import { exempt, releaseActivity, removeExemption, reopenRelease, stopRelease, updateRelease, useVersion as giveVersion, removePaper, confirmPaper } from "@/lib/workbook/release";
 import { parseChapters } from "./chapters";
 import { back } from "./ui";
 
@@ -110,6 +110,29 @@ export async function removeExemptionAction(fd: FormData): Promise<void> {
   const actor = await admin();
   const result = await removeExemption(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId") });
   back(progressPath(fd), result, "unexempted", "#people");
+}
+
+/** The paper card of the person the form was posted from. */
+const paperPath = (fd: FormData) => {
+  const url = new URL(progressPath(fd), "http://x");
+  if (isUuid(text(fd, "enrolmentId"))) url.searchParams.set("person", text(fd, "enrolmentId"));
+  return `${url.pathname}${url.search}`;
+};
+
+export async function confirmPaperAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  // "I have seen the finished work on paper", ticked by the person confirming: asked here, not only by the page.
+  const result =
+    text(fd, "seen") === "on"
+      ? await confirmPaper(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityIds: fd.getAll("activityId").map(String) })
+      : ({ ok: false, error: "not_seen" } as const);
+  back(paperPath(fd), result.ok ? { ok: true, changed: result.changed > 0 } : result, "paperConfirmed", "#paper");
+}
+
+export async function removePaperAction(fd: FormData): Promise<void> {
+  const actor = await admin();
+  const result = await removePaper(db, actor, { enrolmentId: text(fd, "enrolmentId"), activityId: text(fd, "activityId"), reason: text(fd, "reason") });
+  back(paperPath(fd), result, "paperRemoved", "#paper");
 }
 
 // ── media ───────────────────────────────────────────────────────────────────

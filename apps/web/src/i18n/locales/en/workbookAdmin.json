@@ -19,7 +19,9 @@
     "exempted": "Exempted",
     "unexempted": "Exemption removed",
     "archived": "Archived",
-    "restored": "Restored"
+    "restored": "Restored",
+    "paperConfirmed": "Paper work confirmed",
+    "paperRemoved": "Paper confirmation taken back"
   },
   "error": {
     "forbidden": "You may not do this.",
@@ -42,7 +44,7 @@
     "fixed": "This cannot change once the cohort has the activity open.",
     "due_before_open": "The due date is before the opening.",
     "in_use": "A completion rule uses this task.",
-    "own": "You cannot exempt your own work.",
+    "own": "You cannot do this for your own work.",
     "already_done": "This person has already done the activity.",
     "enrolment_closed": "This person's enrolment has ended.",
     "withdrawn": "This media was withdrawn. That is final.",
@@ -55,7 +57,10 @@
     "bad_times": "Check the times. They must be in order and inside the video.",
     "html": "Use plain text, without HTML.",
     "failed": "That did not work. Please try again.",
-    "reviewer_required": "Write the name of the person who checked the translation."
+    "reviewer_required": "Write the name of the person who checked the translation.",
+    "exempted": "This task is exempt. Remove the exemption first.",
+    "not_open": "This task has not opened for the cohort yet.",
+    "not_seen": "Tick that you have seen the finished work."
   },
   "home": {
     "title": "Workbook",
@@ -269,7 +274,32 @@
     "removeExempt": "Remove exemption",
     "export": "Download CSV",
     "exportNote": "The file has names. Each download is recorded.",
-    "noConsent": "No valid consent"
+    "noConsent": "No valid consent",
+    "numbers": "Numbers",
+    "numbersNote": "Planned: required tasks of the programme. Released: open to the cohort. Assigned: released, without exemptions. Done: sent or ticked, or seen on paper. Films are optional and never counted.",
+    "byCohort": "By cohort",
+    "exportNumbers": "Download these numbers (CSV)",
+    "count": {
+      "planned": "Planned",
+      "released": "Released",
+      "assigned": "Assigned",
+      "doneDigital": "Done here",
+      "donePaper": "Done on paper",
+      "exempt": "Exempt",
+      "outstanding": "Outstanding",
+      "reviewed": "Reviewed",
+      "acknowledged": "Acknowledged",
+      "reviewable": "Can be reviewed"
+    },
+    "paper": "Paper work",
+    "paperNote": "For finished work that you have seen on paper. Your name and the day are kept; what was written is not.",
+    "paperPick": "Tasks finished on paper",
+    "seen": "I have seen the finished work on paper",
+    "confirmPaper": "Confirm",
+    "nothingToConfirm": "No open task is left to confirm.",
+    "takeBack": "Take back",
+    "takeBackReason": "Reason for taking it back",
+    "onPaper": "Done on paper, confirmed on {date}"
   },
   "state": {
     "exempt": "Exempt",
@@ -608,7 +638,8 @@
       "reviewed": "Reviewed",
       "done": "Done",
       "acknowledged": "Acknowledged",
-      "exempt": "Exempt"
+      "exempt": "Exempt",
+      "paper": "Done on paper"
     },
     "errors": {
       "not_found": "This was not saved. You may no longer have access.",
@@ -617,6 +648,8 @@
       "no_comment": "A comment cannot be added to this. Nothing was saved.",
       "too_long": "The comment is too long. Use 2000 characters at most.",
       "already_reviewed": "This has already been reviewed. Only the first one is kept."
-    }
+    },
+    "onPaper": "Done on paper, confirmed on {date}.",
+    "doneOf": "{done} of {assigned} tasks done"
   }
 }

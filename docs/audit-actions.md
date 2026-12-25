@@ -591,9 +591,11 @@ reviewer's words, and a participant's own starting, saving, noting and moving wr
 | `workbook.release_version_changed` | A cohort is moved to a newer version (`workbook_release`) | `activityId`, `cohortId`, `fromVersionId`, `versionId`, `versionNo`, `notStarted`, `started`, `submitted` (counts) |
 | `workbook.release_stopped` / `workbook.release_reopened` | A release is stopped or opened again (`workbook_release`) | `activityId`, `cohortId` |
 | `workbook.exempted` / `workbook.exemption_removed` | One person is exempted from one activity, or that is undone (`workbook_progress`) | `enrolmentId`, `activityId`, `releaseId`; never the reason, which stays on the row |
+| `workbook.paper_confirmed` | An administrator confirmed, on the progress page, that the finished work of one task was seen on paper; one row for each task (`workbook_progress`), in the transaction of the confirmation. Nothing about what was written | `enrolmentId`, `activityId`, `releaseId` |
+| `workbook.paper_removed` | That confirmation was taken back (`workbook_progress`), in the same transaction | `enrolmentId`, `activityId`, `releaseId`, `reason` (typed by the administrator) |
 | `workbook.reviewed` | A trainer or an administrator saved a review of work that was handed in (`workbook_review`), in the transaction of the review. Never the comment | `enrolmentId`, `activityId`, `submissionId` |
 | `workbook.acknowledged` | A trainer or an administrator said they have seen a completion with nothing of it to read: a ticked task, a sent attempt with only private boxes, or work confirmed on paper (`workbook_review`), in the transaction of the review | `enrolmentId`, `activityId`, `submissionId` (null without an attempt) |
-| `workbook.progress_export` | The progress CSV is downloaded (`workbook_progress_export`); refused if this row cannot be written | `rows`, `filters` (the cohort, module, district and zone applied) |
+| `workbook.progress_export` | The progress CSV or the counts CSV is downloaded (`workbook_progress_export`); refused if this row cannot be written | `rows`, `filters` (the cohort, module, district and zone applied), `table` ("counts", for the counts file only) |
 
 ## Deferred prefixes (reserved but not yet wired)
 

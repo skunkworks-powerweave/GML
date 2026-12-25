@@ -10,6 +10,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { contentText, TAP } from "@/components/workbook/content";
 import { getSessionOrRedirect } from "@/lib/guards";
+import { progressCounts, progressFilter } from "@/lib/workbook/metrics";
 import { cohortProgress, reviewingCohorts, type ReviewWord } from "@/lib/workbook/review";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("workbookAdmin"))("review.metaList") };
 }
 
-/** Something was sent or ticked and nobody has looked at it yet. */
-const waits = (policy: string, word: ReviewWord) => word === "submitted" || (word === "done" && policy === "confirm");
+/** Something was sent, ticked or seen on paper and nobody has looked at it yet. */
+const waits = (policy: string, word: ReviewWord) => word === "submitted" || word === "paper" || (word === "done" && policy === "confirm");
 
 export default async function ReviewListPage({ searchParams }: { searchParams: Promise<{ cohort?: string | string[]; task?: string | string[]; new?: string | string[] }> }) {
   const session = await getSessionOrRedirect("/programmes/review");
@@ -30,6 +31,9 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
   const progress = wanted ? await cohortProgress(db as never, userId, wanted) : null;
   if (!progress) notFound();
 
+  // Done of assigned, from the one function that the administrators' page and file use.
+  const numbers = await progressCounts(db as never, progressFilter({ cohort: wanted }).filter);
+  const done = new Map(numbers.people.map((x) => [x.enrolmentId, x.figures]));
   const t = await getTranslations("workbookAdmin.review");
   const locale = await getLocale();
   const task = progress.tasks.find((k) => k.activityId === sp.task)?.activityId;
@@ -79,6 +83,11 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
         {people.map((p) => (
           <section key={p.enrolmentId} className="card" data-tour="review-person" style={{ padding: "12px 14px" }}>
             <h2 style={{ margin: "0 0 6px", fontSize: 15, overflowWrap: "anywhere" }}>{p.name}</h2>
+            {done.has(p.enrolmentId) ? (
+              <p data-done style={{ margin: "0 0 6px", fontSize: 13 }}>
+                {t("doneOf", { done: done.get(p.enrolmentId)!.doneDigital + done.get(p.enrolmentId)!.donePaper, assigned: done.get(p.enrolmentId)!.assigned })}
+              </p>
+            ) : null}
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr>

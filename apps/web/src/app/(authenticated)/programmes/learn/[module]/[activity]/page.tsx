@@ -107,7 +107,8 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const open = a.mode === "work";
   const notStarted = open && a.state === "not_started";
   const revise = open && a.state === "changes_requested";
-  const editAnswers = open && (a.state === "in_progress" || a.state === "ready" || (a.state === "exempt" && !a.submittedAt));
+  // Exempted, or seen on paper: she may still do it digitally.
+  const editAnswers = open && (a.state === "in_progress" || a.state === "ready" || ((a.state === "exempt" || Boolean(a.paperOn)) && !a.submittedAt));
   const editNotes = open && !notStarted;
   const error = sp.error === undefined ? null : typeof sp.error === "string" && ERRORS.includes(sp.error) ? sp.error : "failed";
   const english = locale !== "en" && !(def.reviewed as string[] | undefined)?.includes(locale);
@@ -116,7 +117,8 @@ export default async function ActivityPage({ params, searchParams }: Props) {
   const notes = notStarted ? [] : await myNotes(db, userId, { activityId: a.activity.id, enrolmentId });
   const latest = work.find((r) => r.activity.id === a.activity.id && r.enrolment.id === enrolmentId)?.attempts.at(-1);
   const files = latest ? await attemptFiles(db, latest.id) : [];
-  const review = (await ownReviews(db as never, userId)).find((r) => r.enrolmentId === enrolmentId && r.activityId === a.activity.id && r.submissionId === (latest?.id ?? null));
+  // Seen without anything sent says nothing once there is no tick and no paper completion behind it.
+  const review = (await ownReviews(db as never, userId)).find((r) => r.enrolmentId === enrolmentId && r.activityId === a.activity.id && r.submissionId === (latest?.id ?? null) && (r.submissionId || a.done));
   // Why she cannot move to the new version, said beside the offer.
   const stays = preview && !preview.ok && preview.error === "has_files" ? preview.error : null;
 
@@ -309,6 +311,7 @@ export default async function ActivityPage({ params, searchParams }: Props) {
           </p>
         ) : null}
         {banner ? <p style={{ margin: 0 }}>{banner}</p> : null}
+        {a.paperOn ? <p style={{ margin: 0 }}>{t("activity.paper", { date: a.paperOn.toLocaleDateString(intl, { dateStyle: "long", timeZone: PROGRAMME_TIME_ZONE }) })}</p> : null}
         {stands ? <p style={{ margin: 0 }}>{stands}</p> : null}
         {next ? (
           <Link href={next.href} className="btn btn-primary" style={{ minHeight: 44, justifySelf: "start" }}>

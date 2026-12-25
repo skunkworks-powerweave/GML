@@ -40,14 +40,22 @@ import { forReader, submissionForReview } from "../programmes/submission";
 import type { DbOrTx } from "../approvals/types";
 import type { Db } from "../visibility";
 import { definitionsOf, everOpened, myEnrolmentIds } from "./access";
+import { paperDone } from "./paper";
 import { releaseTurn, type Tx } from "./draft";
 
 export const REVIEW_COMMENT_MAX = 2000;
-/** One word per person and task. Paper completion (P7) is one more, decided in `cellOf`. */
-export type ReviewWord = "notSubmitted" | "submitted" | "reviewed" | "done" | "acknowledged" | "exempt";
+/** One word per person and task, decided in `cellOf`. "paper": an administrator saw it finished on paper. */
+export type ReviewWord = "notSubmitted" | "submitted" | "reviewed" | "done" | "acknowledged" | "exempt" | "paper";
 export type ReviewAction = "review" | "acknowledge";
 export const REVIEW_ERRORS = ["not_found", "not_ready", "no_consent", "no_comment", "too_long", "already_reviewed"] as const;
 export type ReviewResult = { ok: true } | { ok: false; error: (typeof REVIEW_ERRORS)[number] };
+
+/**
+ * What a review row says: a sent attempt with nothing to read (only private parts) is stored as a review without
+ * words, and reads as an acknowledgement. The one place that decides it, for every page and figure.
+ */
+export const reviewSays = (row: { kind: string; comment: string | null }, readable: boolean): "reviewed" | "acknowledged" =>
+  row.kind === "acknowledged" || (row.comment === null && !readable) ? "acknowledged" : "reviewed";
 
 /** A participant a trainer still sees. */
 const LISTED = ["active", "paused", "completed"];
@@ -103,7 +111,14 @@ async function loadWork(db: DbOrTx, enrolmentIds: string[], releases: Release[])
   const [progress, sent, reviews] = await Promise.all([
     some
       ? db
-          .select({ enrolmentId: workbookProgress.enrolmentId, activityId: workbookProgress.activityId, versionId: workbookProgress.versionId, doneAt: workbookProgress.doneAt, exemptAt: workbookProgress.exemptAt })
+          .select({
+            enrolmentId: workbookProgress.enrolmentId,
+            activityId: workbookProgress.activityId,
+            versionId: workbookProgress.versionId,
+            doneAt: workbookProgress.doneAt,
+            exemptAt: workbookProgress.exemptAt,
+            exemptReason: workbookProgress.exemptReason,
+          })
           .from(workbookProgress)
           .where(inArray(workbookProgress.enrolmentId, enrolmentIds))
       : [],
@@ -136,12 +151,15 @@ async function loadWork(db: DbOrTx, enrolmentIds: string[], releases: Release[])
     const released = definitions.get(r.versionId);
     const readable = Boolean(last && answered && released && forReader(answered, released, last.answers as Answers).readable);
     const done = r.policy === "confirm" ? at?.doneAt : r.policy === "submit" ? last?.submittedAt : last?.status === "approved" ? last.decidedAt : null;
+    const paperOn = done ? null : paperDone(at);
     let word: ReviewWord;
-    if (review) word = review.kind === "acknowledged" || (review.comment === null && !readable) ? "acknowledged" : "reviewed";
-    else if (at?.exemptAt && !(done && done <= at.exemptAt)) word = "exempt";
+    // An acknowledgement of a paper completion that was taken back says nothing any more.
+    if (review && (review.submissionId || done || paperOn)) word = reviewSays(review, readable);
+    else if (at?.exemptAt && !paperDone(at) && !(done && done <= at.exemptAt)) word = "exempt";
     else if (done) word = r.policy === "submit" ? "submitted" : "done";
-    else word = r.policy === "approve" && last?.status === "submitted" ? "submitted" : "notSubmitted";
-    return { progress: at, sent: last, review, readable, word };
+    else if (r.policy === "approve" && last?.status === "submitted") word = "submitted";
+    else word = paperOn ? "paper" : "notSubmitted";
+    return { progress: at, sent: last, review, readable, word, paperOn };
   };
   return { definitions, cellOf };
 }
@@ -236,8 +254,10 @@ export async function reviewWork(db: Db, actor: { id: string }, enrolmentId: str
   const def = work.definitions.get(cell.sent?.versionId ?? cell.progress?.versionId ?? s.release.versionId) ?? released;
   if (!def || !released) return null;
   const [consent, submission] = await Promise.all([currentConsent(db, s.participantId, false), cell.sent ? submissionForReview(db, cell.sent.id) : null]);
-  const finished = Boolean(cell.sent || cell.progress?.doneAt);
-  const action: ReviewAction | null = cell.review || !consent || !finished || s.release.policy === "approve" ? null : cell.readable ? "review" : "acknowledge";
+  const finished = Boolean(cell.sent || cell.progress?.doneAt || cell.paperOn);
+  // A task that needs an approval is decided in Approvals; only work seen on paper has nothing there.
+  const elsewhere = s.release.policy === "approve" && (Boolean(cell.sent) || !cell.paperOn);
+  const action: ReviewAction | null = cell.review || !consent || !finished || elsewhere ? null : cell.readable ? "review" : "acknowledge";
   return {
     enrolmentId,
     activityId,
@@ -247,6 +267,7 @@ export async function reviewWork(db: Db, actor: { id: string }, enrolmentId: str
     title: def.title,
     reviewed: def.reviewed,
     word: cell.word,
+    paperOn: cell.paperOn,
     action,
     consent: Boolean(consent),
     privateParts: submission ? submission.privateParts : released.parts.some((p) => p.blocks.some((b) => b.type === "note")),
@@ -273,11 +294,11 @@ export async function recordReview(
     const s = await subject(tx, actor.id, enrolmentId, activityId, true);
     if (!s) return no("not_found");
     if (!(await currentConsent(tx, s.participantId, true))) return no("no_consent");
-    if (s.release.policy === "approve") return no("not_ready");
     const work = await loadWork(tx, [enrolmentId], [s.release]);
     const cell = work.cellOf(s.release, enrolmentId);
+    if (s.release.policy === "approve" && (cell.sent || !cell.paperOn)) return no("not_ready");
     if (submissionId !== (cell.sent?.id ?? null)) return no(submissionId ? "not_found" : "not_ready");
-    if (!cell.sent && !cell.progress?.doneAt) return no("not_ready");
+    if (!cell.sent && !cell.progress?.doneAt && !cell.paperOn) return no("not_ready");
     if (!cell.readable && comment) return no("no_comment");
     const [made] = await tx
       .insert(workbookReviews)
@@ -354,7 +375,7 @@ export async function ownReviews(db: DbOrTx, userId: string): Promise<OwnReview[
     const released = definitions.get(r.releasedId);
     if (!released) return [];
     const answered = r.answeredId ? definitions.get(r.answeredId) : undefined;
-    const seen = r.kind === "acknowledged" || (r.comment === null && !(answered && forReader(answered, released, r.answers as Answers).readable));
+    const seen = reviewSays(r, Boolean(answered && forReader(answered, released, r.answers as Answers).readable)) === "acknowledged";
     return [{ activityId: r.activityId, enrolmentId: r.enrolmentId, submissionId: r.submissionId, seen, comment: r.comment, at: r.at }];
   });
 }

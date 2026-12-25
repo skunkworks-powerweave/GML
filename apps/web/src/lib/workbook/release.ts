@@ -14,7 +14,7 @@
 // write take turns on.
 
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
   ascendParticipants,
   ASCEND_PROGRAMME_ID,
@@ -40,6 +40,7 @@ import { asAdmin, audit, ids, line, lockContent, NO_KEY_UPDATE, policyOf, refuse
 import { AGAIN, keepCopy, releaseTurn, startedProgress, type Tx } from "./draft";
 import { refused, safely, type Refused } from "./errors";
 import { attemptFiles, takesFiles } from "./files";
+import { carriesPaperMark, PAPER_MARK, paperDone } from "./paper";
 import { stateOf } from "./state";
 
 type More = { activityId?: string };
@@ -486,71 +487,146 @@ async function lockWork(tx: Tx, w: Held, attempt: "share" | "update"): Promise<A
   return now?.id === held?.id ? (held ?? null) : AGAIN;
 }
 
-// ── exemptions ──────────────────────────────────────────────────────────────
+// ── exemptions, and work done on paper ──────────────────────────────────────
 
 type Exemption = { enrolmentId: string; activityId: string; reason: string };
+
+/**
+ * One person's activity, locked for a change to its exemption fields: nobody's own, the enrolment open or completed.
+ * AGAIN: she moved or started while the locks were waited for.
+ */
+async function lockTheirs(tx: Tx, actor: Actor, enrolmentId: string, activityId: string) {
+  const [who] = await tx
+    .select({ cohortId: programmeEnrolments.cohortId, programmeId: programmeEnrolments.programmeId, participant: ascendParticipants.userId, teacher: teachers.userId })
+    .from(programmeEnrolments)
+    .leftJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
+    .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
+    .where(eq(programmeEnrolments.id, enrolmentId));
+  if (!who) refuse("not_found");
+  // Nobody sets aside or confirms their own work, whatever their role.
+  if (who.participant === actor.id || who.teacher === actor.id) refuse("own");
+  const [release] = await tx
+    .select()
+    .from(workbookReleases)
+    .where(and(eq(workbookReleases.activityId, activityId), eq(workbookReleases.cohortId, who.cohortId)));
+  if (!release) refuse("not_found", { activityId });
+  const latest = await lockWork(tx, { assignmentId: release.assignmentId, enrolmentId, releaseId: release.id, activityId }, "share");
+  if (latest === AGAIN) return AGAIN;
+  const [enrolment] = await tx
+    .select({ status: programmeEnrolments.status, cohortId: programmeEnrolments.cohortId })
+    .from(programmeEnrolments)
+    .where(eq(programmeEnrolments.id, enrolmentId));
+  // Moved to another cohort while we waited: what is locked is not her release.
+  if (enrolment!.cohortId !== who.cohortId) return AGAIN;
+  if (!isOpenStatus(enrolment!.status) && enrolment!.status !== "completed") refuse("enrolment_closed");
+  const [p] = await tx
+    .select()
+    .from(workbookProgress)
+    .where(and(eq(workbookProgress.enrolmentId, enrolmentId), eq(workbookProgress.activityId, activityId)))
+    .for("update");
+  // Done digitally: by her own tick, hand-in or an approval.
+  const facts = { policy: release.donePolicy, exempt: false, opened: true, closed: false, ready: false };
+  const { done } = stateOf({ ...facts, started: Boolean(p?.startedAt), confirmed: Boolean(p?.doneAt), attempt: latest?.status ?? null });
+  return { programmeId: who.programmeId, release, progress: p, done };
+}
+
+type Theirs = Exclude<Awaited<ReturnType<typeof lockTheirs>>, typeof AGAIN>;
+type ExemptValues = { exemptAt: SQL | null; exemptByUserId: string | null; exemptReason: string | null };
+
+/** The progress row's id; null when she started it in this instant. */
+async function writeExempt(tx: Tx, theirs: Theirs, enrolmentId: string, activityId: string, values: ExemptValues): Promise<string | null> {
+  const p = theirs.progress;
+  if (p) {
+    await tx.update(workbookProgress).set({ ...values, revision: p.revision + 1, updatedAt: sql`now()` }).where(eq(workbookProgress.id, p.id));
+    return p.id;
+  }
+  const [row] = await tx
+    .insert(workbookProgress)
+    .values({ programmeId: theirs.programmeId, enrolmentId, activityId, ...values })
+    .onConflictDoNothing()
+    .returning({ id: workbookProgress.id });
+  return row?.id ?? null;
+}
+
+const NO_EXEMPTION: ExemptValues = { exemptAt: null, exemptByUserId: null, exemptReason: null };
 
 async function changeExemption(db: Db, actor: Actor, input: Omit<Exemption, "reason"> & { reason?: string }, exempting: boolean): Promise<{ ok: true; changed: boolean } | AdminRefused> {
   for (;;) {
     const result = await asAdmin(db, actor, async (tx) => {
       const reason = exempting ? (reasonOf(input.reason ?? "") ?? refuse("reason_required")) : null;
+      if (reason && carriesPaperMark(reason)) refuse("invalid");
       ids(input.enrolmentId, input.activityId);
-      const [who] = await tx
-        .select({ cohortId: programmeEnrolments.cohortId, programmeId: programmeEnrolments.programmeId, participant: ascendParticipants.userId, teacher: teachers.userId })
-        .from(programmeEnrolments)
-        .leftJoin(ascendParticipants, eq(ascendParticipants.id, programmeEnrolments.ascendParticipantId))
-        .leftJoin(teachers, eq(teachers.id, programmeEnrolments.teacherId))
-        .where(eq(programmeEnrolments.id, input.enrolmentId));
-      if (!who) refuse("not_found");
-      // Nobody sets aside their own work, whatever their role.
-      if (who.participant === actor.id || who.teacher === actor.id) refuse("own");
-      const [release] = await tx
-        .select()
-        .from(workbookReleases)
-        .where(and(eq(workbookReleases.activityId, input.activityId), eq(workbookReleases.cohortId, who.cohortId)));
-      if (!release) refuse("not_found");
-      const latest = await lockWork(tx, { assignmentId: release.assignmentId, enrolmentId: input.enrolmentId, releaseId: release.id, activityId: input.activityId }, "share");
-      if (latest === AGAIN) return { again: true, changed: false };
-      const [enrolment] = await tx
-        .select({ status: programmeEnrolments.status, cohortId: programmeEnrolments.cohortId })
-        .from(programmeEnrolments)
-        .where(eq(programmeEnrolments.id, input.enrolmentId));
-      // Moved to another cohort while we waited: what is locked is not her release.
-      if (enrolment!.cohortId !== who.cohortId) return { again: true, changed: false };
-      if (!isOpenStatus(enrolment!.status) && enrolment!.status !== "completed") refuse("enrolment_closed");
-      const [p] = await tx
-        .select()
-        .from(workbookProgress)
-        .where(and(eq(workbookProgress.enrolmentId, input.enrolmentId), eq(workbookProgress.activityId, input.activityId)))
-        .for("update");
-
+      const theirs = await lockTheirs(tx, actor, input.enrolmentId, input.activityId);
+      if (theirs === AGAIN) return { again: true, changed: false };
+      const p = theirs.progress;
+      // A paper completion is not an exemption: only removePaper takes it back.
+      if (paperDone(p)) return exempting ? refuse("already_done") : { again: false, changed: false };
       if (exempting ? p?.exemptAt && p.exemptReason === reason : !p?.exemptAt) return { again: false, changed: false };
-      if (exempting) {
-        const facts = { policy: release.donePolicy, exempt: false, opened: true, closed: false, ready: false };
-        const { done } = stateOf({ ...facts, started: Boolean(p?.startedAt), confirmed: Boolean(p?.doneAt), attempt: latest?.status ?? null });
-        // It would show as exempt and hide that she did it.
-        if (done) refuse("already_done");
-      }
-      const values = exempting ? { exemptAt: sql`now()`, exemptByUserId: actor.id, exemptReason: reason } : { exemptAt: null, exemptByUserId: null, exemptReason: null };
-      let id = p?.id;
-      if (p) {
-        await tx.update(workbookProgress).set({ ...values, revision: p.revision + 1, updatedAt: sql`now()` }).where(eq(workbookProgress.id, p.id));
-      } else {
-        const [row] = await tx
-          .insert(workbookProgress)
-          .values({ programmeId: who.programmeId, enrolmentId: input.enrolmentId, activityId: input.activityId, ...values })
-          .onConflictDoNothing()
-          .returning({ id: workbookProgress.id });
-        // She started it in this instant.
-        if (!row) return { again: true, changed: false };
-        id = row.id;
-      }
-      await audit(tx, actor, exempting ? "exempted" : "exemption_removed", "workbook_progress", id!, {
+      // It would show as exempt and hide that she did it.
+      if (exempting && theirs.done) refuse("already_done");
+      const id = await writeExempt(tx, theirs, input.enrolmentId, input.activityId, exempting ? { exemptAt: sql`now()`, exemptByUserId: actor.id, exemptReason: reason } : NO_EXEMPTION);
+      if (!id) return { again: true, changed: false };
+      await audit(tx, actor, exempting ? "exempted" : "exemption_removed", "workbook_progress", id, {
         enrolmentId: input.enrolmentId,
         activityId: input.activityId,
-        releaseId: release.id,
+        releaseId: theirs.release.id,
         // Not the reason: it is free text about a person, and this log can never be cleaned. It stays on the row.
       });
+      return { again: false, changed: true };
+    });
+    if (!result.ok) return result;
+    if (!result.again) return { ok: true, changed: result.changed };
+  }
+}
+
+/** Thrown inside a transaction that has to start again: what it wrote so far goes with it. */
+const MOVED = new Error("workbook: changed meanwhile"); // i18n-ignore: never shown, caught below
+
+/**
+ * "I have seen the finished work on paper": one person, one or several activities, all or none of them. When and by
+ * whom is kept; nothing of what was written. An activity already confirmed is left as it is.
+ */
+export async function confirmPaper(db: Db, actor: Actor, input: { enrolmentId: string; activityIds: string[] }): Promise<{ ok: true; changed: number } | AdminRefused> {
+  // In one order, so that two confirmations for one person cannot wait for each other.
+  const activityIds = [...new Set(input.activityIds)].sort();
+  for (;;) {
+    try {
+      return await asAdmin(db, actor, async (tx) => {
+        if (!activityIds.length || activityIds.length > 100) refuse("invalid");
+        ids(input.enrolmentId, ...activityIds);
+        let changed = 0;
+        for (const activityId of activityIds) {
+          const theirs = await lockTheirs(tx, actor, input.enrolmentId, activityId);
+          if (theirs === AGAIN) throw MOVED;
+          if (paperDone(theirs.progress)) continue;
+          if (theirs.release.opensAt > new Date()) refuse("not_open", { activityId });
+          // An exemption keeps its reason until somebody removes it.
+          if (theirs.progress?.exemptAt) refuse("exempted", { activityId });
+          if (theirs.done) refuse("already_done", { activityId });
+          const id = await writeExempt(tx, theirs, input.enrolmentId, activityId, { exemptAt: sql`now()`, exemptByUserId: actor.id, exemptReason: PAPER_MARK });
+          if (!id) throw MOVED;
+          await audit(tx, actor, "paper_confirmed", "workbook_progress", id, { enrolmentId: input.enrolmentId, activityId, releaseId: theirs.release.id });
+          changed++;
+        }
+        return { changed };
+      });
+    } catch (err) {
+      if (err !== MOVED) throw err;
+    }
+  }
+}
+
+/** Takes a paper confirmation back, with a reason that the audit log keeps. Her own work stays. */
+export async function removePaper(db: Db, actor: Actor, input: Exemption): Promise<{ ok: true; changed: boolean } | AdminRefused> {
+  for (;;) {
+    const result = await asAdmin(db, actor, async (tx) => {
+      const reason = reasonOf(input.reason) ?? refuse("reason_required");
+      ids(input.enrolmentId, input.activityId);
+      const theirs = await lockTheirs(tx, actor, input.enrolmentId, input.activityId);
+      if (theirs === AGAIN) return { again: true, changed: false };
+      if (!paperDone(theirs.progress)) return { again: false, changed: false };
+      const id = (await writeExempt(tx, theirs, input.enrolmentId, input.activityId, NO_EXEMPTION))!;
+      await audit(tx, actor, "paper_removed", "workbook_progress", id, { enrolmentId: input.enrolmentId, activityId: input.activityId, releaseId: theirs.release.id, reason });
       return { again: false, changed: true };
     });
     if (!result.ok) return result;

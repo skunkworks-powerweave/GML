@@ -79,6 +79,7 @@ export async function ModuleSection({ module, enrolment, grouped, cohort }: Prop
                 {a.opensAt ? <span>{t("activity.opens", { date: when(a.opensAt) })}</span> : null}
                 {a.progress && !a.done ? <span>{t("activity.parts", a.progress)}</span> : null}
                 {a.state === "exempt" && a.exemptReason ? <span>{t("activity.reason", { reason: a.exemptReason })}</span> : null}
+                {a.paperOn ? <span>{t("activity.paper", { date: a.paperOn.toLocaleDateString(intl, { dateStyle: "long", timeZone: PROGRAMME_TIME_ZONE }) })}</span> : null}
               </div>
               {enrolment.next === a.activityId ? (
                 <Link href={href} className="btn btn-primary" style={{ minHeight: 44, justifySelf: "start" }} data-tour="learn-next">

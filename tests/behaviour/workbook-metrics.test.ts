@@ -85,7 +85,7 @@ test("reportStateOf: work sent back stays 'changes requested' although a new dra
 
 const noStates = { exempt: 0, completed: 0, pending_review: 0, changes_requested: 0, rejected: 0, started: 0, scheduled: 0, not_started: 0 };
 
-test("the cohort counted by hand: states add up to Assigned and each fraction is as plan E7 defines it", { skip }, () =>
+test("the cohort counted by hand: Assigned is released without exemptions and each fraction is as plan E7 defines it", { skip }, () =>
   inWorld("wbm-count", async (x, db, c) => {
     const { progressRows, summarise, enrolmentCounts, progressFilter } = await metrics();
     const b = await cohortWorld(x, c);
@@ -97,7 +97,7 @@ test("the cohort counted by hand: states add up to Assigned and each fraction is
     // Enrolments never withdrawn: one two three four five seven (6).
     // five ended today: F opens later, so it was never for her.
     assert.deepEqual(of(b.C).states, { ...noStates, completed: 1, exempt: 1, started: 1, not_started: 3 });
-    assert.equal(of(b.C).assigned, 6);
+    assert.equal(of(b.C).assigned, 5, "released without the exempt one (R2 plan 13.1)");
     assert.deepEqual(of(b.C).completed, { n: 1, of: 5 });
     assert.equal(of(b.C).availableNow, 5, "not five, whose programme ended");
     // Overdue: available, past due, active, not started or started: three, seven. Not four (paused), not two (exempt), not one (done).
@@ -127,8 +127,12 @@ test("the cohort counted by hand: states add up to Assigned and each fraction is
     assert.deepEqual(of(b.X).states, { ...noStates, completed: 1 });
     assert.equal(of(b.X).availableNow, 0);
 
-    for (const a of s.activities) assert.equal(Object.values(a.figures.states).reduce((m, n) => m + n, 0), a.figures.assigned, a.activityId);
-    assert.equal(s.total.assigned, 6 + 6 + 6 + 5 + 1);
+    for (const a of s.activities) {
+      const { exempt, scheduled } = a.figures.states;
+      assert.equal(Object.values(a.figures.states).reduce((m, n) => m + n, 0), a.figures.assigned + exempt + scheduled, a.activityId);
+    }
+    // C 5 (one exempt), S 6, P 6, F none (not open yet), X 1.
+    assert.equal(s.total.assigned, 5 + 6 + 6 + 0 + 1);
     assert.deepEqual([s.enrolments, s.people], [6, 6]);
     assert.deepEqual(await enrolmentCounts(db, filter), { withdrawn: 1, completed: 1 });
 

@@ -33,7 +33,7 @@ export function back(path: string, result: AdminResult<object>, notice: string, 
   redirect(`${url.pathname}${url.search}${hash}`);
 }
 
-const NOTICES = ["saved", "unchanged", "published", "released", "updated", "stopped", "reopened", "moved", "exempted", "unexempted", "archived", "restored"];
+const NOTICES = ["saved", "unchanged", "published", "released", "updated", "stopped", "reopened", "moved", "exempted", "unexempted", "archived", "restored", "paperConfirmed", "paperRemoved"];
 const ERRORS = [
   "forbidden",
   "invalid",
@@ -57,6 +57,9 @@ const ERRORS = [
   "in_use",
   "own",
   "already_done",
+  "exempted",
+  "not_open",
+  "not_seen",
   "enrolment_closed",
   "withdrawn",
   "not_approved",

@@ -192,7 +192,8 @@ export async function learningOf(tx: Db, userId: string): Promise<Pick<Bootstrap
   const uploads = await uploadsOf(tx, shown);
 
   const activityOf = (enrolmentId: string, a: (typeof home)["enrolments"][number]["modules"][number]["activities"][number]): Activity => {
-    const { activityId, versionId, title, reviewed, ...rest } = a;
+    // The app's contract has no paper date: it shows "done" (cycle 1, P7b).
+    const { activityId, versionId, title, reviewed, paperOn: _, ...rest } = a;
     const mine = shown.find((s) => s.work.enrolment.id === enrolmentId && s.work.activity.id === activityId);
     const version = facts.get(versionId);
     return {
