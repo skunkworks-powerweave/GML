@@ -21,6 +21,7 @@ import { decidableTypes, type ItemSummary } from "@/lib/approvals";
 import { APPROVAL_HANDLERS } from "@/lib/approvals/registry";
 import { accountRequestDetails, approvalHistory, type AccountRequestDetails } from "@/lib/approvals/account-requests";
 import { actorFrom, type Actor, type Db } from "@/lib/visibility";
+import { answersWithheld } from "@/lib/programmes/submission";
 
 /**
  * The signed-in login and the item types she decides, by her role or within a
@@ -125,11 +126,13 @@ export async function openApproval(db: Db, actor: Actor, approvalId: string): Pr
       : Promise.resolve(null),
   ]);
   const logins = await requestLogins(db, history.map((h) => h.id));
+  // The words of a request can quote an answer: they are withheld with it.
+  const silent = approval.itemType === "assignment_submission" && (await answersWithheld(db, approval.itemId)) ? { note: null, comment: null } : {};
   return {
-    approval,
+    approval: { ...approval, ...silent },
     grant,
     summary: summaries.get(approval.itemId) ?? null,
-    history: history.map((h) => ({ submittedByUserId: null, decidedByUserId: null, ...h, ...logins.get(h.id) })),
+    history: history.map((h) => ({ submittedByUserId: null, decidedByUserId: null, ...h, ...logins.get(h.id), ...silent })),
     account,
   };
 }

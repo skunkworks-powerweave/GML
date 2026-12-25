@@ -151,6 +151,10 @@ export const approvals = pgTable(
   ],
 );
 
+/** Not a request about workbook answers (spec 174). The words of those can quote an answer that is withheld once consent ends. */
+export const notWorkbookRequest = sql`not (${approvals.itemType} = 'assignment_submission' and exists (
+  select 1 from assignment_submissions s where s.id = ${approvals.itemId} and s.activity_version_id is not null))`;
+
 export const accountRequests = pgTable(
   "account_requests",
   {

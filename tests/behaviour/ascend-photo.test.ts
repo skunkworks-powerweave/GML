@@ -276,13 +276,20 @@ test("the storage refuses: a new photo is not half there, and an old one goes la
   assert.equal(await status(as(used), (await photoOf(used))!.id), 200, "a used one stays, however old");
 });
 
-test("the clean-up takes photos only: an old consent paper stays, also while photos are switched off", { skip }, async () => {
+test("the clean-up takes photos only: old papers, evidence and workbook files stay, also while photos are switched off", { skip }, async () => {
   const p = await somebody("Paper");
-  const paper = (await pg.query("SELECT f.id, f.bucket, f.object_key AS key FROM consent_documents c JOIN files f ON f.id = c.file_id WHERE c.participant_id = $1", [p.participant])).rows[0];
-  await pg.query("UPDATE files SET created_at = now() - interval '2 days' WHERE id = $1", [paper.id]);
-  storage.put(paper.bucket, paper.key, Buffer.from("a signed paper"));
-  // Lies where the job looks, and no participant points at it as a photo. Only its folder says that it is none.
-  assert.deepEqual([paper.bucket, paper.key.startsWith("photo/")], ["documents", false]);
+  const papers = (await pg.query("SELECT f.id, f.bucket, f.object_key AS key FROM consent_documents c JOIN files f ON f.id = c.file_id WHERE c.participant_id = $1", [p.participant])).rows;
+  // Evidence, evidence sent from a phone, and a file of the workbook (lib/documents.ts, lib/programmes/task-files.ts, lib/workbook).
+  for (const folder of ["assignment/invented", "assignment/phone", "assignment/workbook", "workbook"]) {
+    const key = `${folder}/${w.t}.jpg`;
+    papers.push({ id: await w.f.row("files", { bucket: "documents", object_key: key, mime_type: "image/jpeg", kind: "attachment", owner_user_id: p.user }), bucket: "documents", key });
+  }
+  await pg.query("UPDATE files SET created_at = now() - interval '2 days' WHERE id = ANY($1)", [papers.map((f) => f.id)]);
+  for (const f of papers) {
+    storage.put(f.bucket, f.key, Buffer.from("no photo"));
+    // Lies where the job looks, and no participant points at it as a photo. Only its folder says that it is none.
+    assert.deepEqual([f.bucket, f.key.startsWith("photo/")], ["documents", false]);
+  }
   for (const on of ["on", undefined]) {
     if (on) process.env.ASCEND_PHOTO = on;
     else delete process.env.ASCEND_PHOTO;
@@ -291,8 +298,10 @@ test("the clean-up takes photos only: an old consent paper stays, also while pho
     } finally {
       process.env.ASCEND_PHOTO = "on";
     }
-    assert.ok(storage.get(paper.bucket, paper.key), "the paper is in the storage");
-    assert.equal((await pg.query("SELECT 1 FROM files WHERE id = $1", [paper.id])).rows.length, 1, "with its row");
+    for (const f of papers) {
+      assert.ok(storage.get(f.bucket, f.key), `${f.key} is in the storage`);
+      assert.equal((await pg.query("SELECT 1 FROM files WHERE id = $1", [f.id])).rows.length, 1, "with its row");
+    }
   }
 });
 

@@ -124,12 +124,12 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'one request holds a code at a time';
   END IF;
   -- Whoever gave it was deleted (the foreign key empties the column): they may still know the code. The same when they lost
-  -- the right while a request held the code: ascend_code_ends passed over it then, so it is not given back now.
+  -- the right while a request held the code: ascend_code_ends passed over it then, so it is not given back now. FOR SHARE as above.
   IF NEW.reserved_at IS NULL AND NEW.cancelled_at IS NULL
      AND ((OLD.issued_by_user_id IS NOT NULL AND NEW.issued_by_user_id IS NULL)
        OR (OLD.reserved_at IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM public.users WHERE id = NEW.issued_by_user_id AND active AND deleted_at IS NULL
-                AND (role = 'super_admin' OR (role = 'programme_admin' AND NEW.purpose = 'first'))))) THEN
+                AND (role = 'super_admin' OR (role = 'programme_admin' AND NEW.purpose = 'first')) FOR SHARE))) THEN
     NEW.cancelled_at := now();
   END IF;
   RETURN NEW;

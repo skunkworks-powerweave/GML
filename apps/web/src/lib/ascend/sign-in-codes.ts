@@ -373,8 +373,13 @@ export async function redeemCode(typed: { username: string; code: string; passwo
       const free = await db.transaction(async (tx) => {
         await takeTurn(tx, participantId);
         const same = (await loginOf(tx, participantId, "renewal"))?.seen === before.seen;
-        await tx.update(ascendSignInCodes).set({ reservedAt: null, reservationId: null, cancelledAt: same ? null : sql`now()` }).where(mine);
-        return same;
+        const [code] = await tx
+          .update(ascendSignInCodes)
+          .set({ reservedAt: null, reservationId: null, cancelledAt: same ? null : sql`now()` })
+          .where(mine)
+          .returning({ endedAt: ascendSignInCodes.cancelledAt });
+        // The database ends it too, when whoever gave it lost that right meanwhile.
+        return code?.endedAt === null;
       });
       return refused(!free ? "refused" : answer === "weak" ? "weak_password" : "unavailable");
     }

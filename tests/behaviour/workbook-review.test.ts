@@ -338,6 +338,51 @@ test("a task that needs an approval keeps the approvals queue: no review and no 
     assert.deepEqual(await reviews(c, her), []);
   }));
 
+test("the words of such a request go with the answers when consent ends, for everybody who decides", { skip }, () =>
+  inWorld("wbr-words", async (x, c) => {
+    const her = await x.person("her");
+    const consent = await x.consent(her);
+    const mine = await trainer(x, "mine", x.cohort);
+    const admin = { id: x.admin, role: "programme_admin" };
+    const sent = (await finishes(x, her, await released(x, "approve")))!;
+    const other = await x.f.user("member", "other");
+    const decided = { status: "approved", submitted_by_user_id: her.user, decided_by_user_id: mine.id, decided_at: new Date().toISOString() };
+    await c.query("DELETE FROM approvals WHERE item_id = $1", [sent]);
+    const request = await x.f.row("approvals", { item_type: "assignment_submission", item_id: sent, ...decided, note: "Invented marker-note", comment: "Invented marker-words" });
+    // A request about anything else keeps its words.
+    await x.f.row("approvals", { item_type: "session", item_id: other, ...decided, comment: "Invented marker-session" });
+
+    const queue = (who: Actor) => view(who, async () => (await import(`${APP}/approvals/page.tsx`)).default({ searchParams: Promise.resolve({ status: "approved" }) }));
+    const one = (who: Actor) => view(who, async () => (await import(`${APP}/approvals/[id]/page.tsx`)).default({ params: Promise.resolve({ id: request }) }));
+    const table = async () => {
+      signIn(admin);
+      const { GET } = await import("../../apps/web/src/app/api/admin/data/[entity]/export/route.ts");
+      return (await GET(new Request("http://app.test/api/admin/data/approvals/export"), { params: Promise.resolve({ entity: "approvals" }) })).text();
+    };
+    // The phone's page (api/app/v1/reviews/[id]) sends what openApproval gives.
+    const { openApproval } = await import(`${APP}/approvals/data.ts`);
+    const opened = async (who: Actor) => {
+      const o = (await openApproval(db(), who, request))!;
+      return [o.approval.note, o.approval.comment, ...o.history.flatMap((h: { note: string | null; comment: string | null }) => [h.note, h.comment])];
+    };
+    for (const who of [mine, admin]) {
+      assert.match(text(html(await one(who))), /marker-note.*marker-words/);
+      assert.deepEqual(await opened(who), ["Invented marker-note", "Invented marker-words", "Invented marker-note", "Invented marker-words"]);
+    }
+    await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = now() WHERE id = $1`, [consent]);
+    for (const who of [mine, admin]) {
+      assert.doesNotMatch(text(html(await one(who))), /marker-(note|words)/);
+      assert.deepEqual(await opened(who), [null, null, null, null]);
+      const list = html(await queue(who));
+      assert.match(list, new RegExp(request), "the request itself is still listed");
+      assert.doesNotMatch(text(list), /marker-(note|words)/);
+    }
+    assert.match(text(html(await queue(admin))), /marker-session/);
+    const csv = await table();
+    assert.match(csv, /marker-session/);
+    assert.doesNotMatch(csv, /marker-(note|words)/);
+  }));
+
 // ── what the server sends ───────────────────────────────────────────────────
 
 test("no private text, draft, saved copy or older private version reaches a trainer or an administrator", { skip }, () =>

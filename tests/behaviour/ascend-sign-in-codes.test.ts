@@ -7,7 +7,7 @@ import { form, outcome } from "./_auth-harness.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
-import { needsDatabase } from "./_harness.js";
+import { connect, needsDatabase } from "./_harness.js";
 import { codesWorld, newPassword, type CodesWorld } from "./_codes-world.ts";
 import { ASCEND } from "./_mel-world.js";
 
@@ -317,10 +317,30 @@ test("whoever gave it loses the right while the service refuses the password: th
       await w.p.pg.query(`UPDATE users SET ${change} WHERE id = $1`, [by.id]);
       return { status: 422, code: "weak_password" };
     });
-    await w.use(c).finally(() => w.p.fake.setFault(null));
+    assert.equal(await w.use(c).finally(() => w.p.fake.setFault(null)), "refused", `${purpose}: ${change}: the code does not work any more, and that is said`);
     assert.ok((await w.codesOf(x))[0]!.cancelled_at, `${purpose}: ${change}`);
     assert.equal(await w.use(c), "refused", `${purpose}: ${change}`);
   }
+});
+
+test("the right is taken away in the same moment as the code is given back: the code ends", { skip }, async () => {
+  const by = await w.administrator("super_admin", "same-moment");
+  const x = await w.person("same-moment");
+  await w.code(x, by);
+  const { id } = (await w.codesOf(x))[0]!;
+  await mark(id, "reserved_at = now(), reservation_id = gen_random_uuid()");
+  const other = await connect();
+  try {
+    await other.query("BEGIN");
+    await other.query("UPDATE users SET role = 'member' WHERE id = $1", [by.id]);
+    const given = mark(id, "reserved_at = NULL, reservation_id = NULL");
+    await new Promise((r) => setTimeout(r, 300)); // it waits for the other one here
+    await other.query("COMMIT");
+    await given;
+  } finally {
+    await other.end();
+  }
+  assert.ok((await w.codesOf(x))[0]!.cancelled_at);
 });
 
 test("switched off while the service refuses the password: the code is not given back", { skip }, async () => {
@@ -459,6 +479,15 @@ test("in no cohort any more: the open code ends; in another one still: it stays"
     await pg.query(sql, [y.enrolment]);
     assert.equal(await w.use(renewal), "refused", `${label}: a renewal from before`);
   }
+  // The enrolment goes to another participant.
+  const moved = await w.person("moved");
+  const other = await w.person("taker");
+  const old = await w.code(moved, w.superAdmin);
+  await pg.query("DELETE FROM programme_enrolments WHERE id = $1", [other.enrolment]);
+  await pg.query("UPDATE programme_enrolments SET ascend_participant_id = $2 WHERE id = $1", [moved.enrolment, other.participant]);
+  assert.ok((await w.codesOf(moved))[0]!.cancelled_at, "moved");
+  assert.equal(await w.use(old), "refused", "moved");
+
   const x = await w.person("two");
   const cohort = await w.f.row("cohorts", { programme_id: ASCEND, code: `s${w.t.slice(-6)}`, label: `Second ${w.t}` });
   const second = await w.f.row("programme_enrolments", { programme_id: ASCEND, cohort_id: cohort, ascend_participant_id: x.participant, status: "withdrawn", ended_on: "2026-02-01" });
@@ -472,6 +501,26 @@ test("a renewal ends a sign-in that was under way when the password changed", { 
   w.p.fake.setFault(async (r) => (setsPassword(r) && (await signInUnderWay(x)), null));
   await w.code(x, w.superAdmin, "renewal").finally(() => w.p.fake.setFault(null));
   assert.equal(await sessionRows(x), 0);
+});
+
+test("a renewal whose sessions could not be ended gives no code", { skip }, async () => {
+  const { pg, fake } = w.p;
+  const x = await w.person("not-ended");
+  const name = `keep_${w.t.replace(/\W/g, "_")}`;
+  fake.setFault(async (r) => {
+    if (!setsPassword(r)) return null;
+    await signInUnderWay(x);
+    await pg.query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'invented fault'; END $$`);
+    await pg.query(`CREATE TRIGGER ${name} BEFORE DELETE ON auth.sessions FOR EACH ROW WHEN (OLD.user_id = '${x.user}') EXECUTE FUNCTION ${name}()`);
+    return null;
+  });
+  try {
+    assert.equal(await w.issue(x, w.superAdmin, "renewal"), "unfinished");
+    assert.deepEqual(await w.codesOf(x), []);
+  } finally {
+    fake.setFault(null);
+    await pg.query(`DROP FUNCTION IF EXISTS ${name}() CASCADE`);
+  }
 });
 
 test("a renewal is not used once its owner is in again by another way", { skip }, async () => {

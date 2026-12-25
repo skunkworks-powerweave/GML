@@ -27,7 +27,7 @@ import "server-only";
 // docs/superpowers/specs/2026-09-28-teaching-records-design.md.
 
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
-import { APPROVAL_DECISIONS, approvals, users, type ApprovalDecision, type ApprovalItemType } from "@gml/db/schema";
+import { APPROVAL_DECISIONS, approvals, notWorkbookRequest, users, type ApprovalDecision, type ApprovalItemType } from "@gml/db/schema";
 import { hasAnyRole } from "@gml/shared/auth/roles";
 import { recordAudit, recordAuditTx } from "@/lib/audit";
 import { notifyLocalized } from "@/lib/notify-localized";
@@ -259,19 +259,21 @@ export async function listApprovals(
   const decider = sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${approvals.decidedByUserId})`;
   const submitterName = sql<string | null>`(select nullif(btrim(u.name), '') from users u where u.id = ${approvals.submittedByUserId})`;
   const deciderName = sql<string | null>`(select nullif(btrim(u.name), '') from users u where u.id = ${approvals.decidedByUserId})`;
+  // Words about workbook answers are read on the request itself, where consent is asked and the opening is recorded.
+  const silent = (words: typeof approvals.note | typeof approvals.comment) => sql<string | null>`case when ${notWorkbookRequest} then ${words} end`;
   const rows = await db
     .select({
       id: approvals.id,
       itemType: approvals.itemType,
       itemId: approvals.itemId,
       status: approvals.status,
-      note: approvals.note,
+      note: silent(approvals.note),
       submittedAt: approvals.submittedAt,
       submittedBy: submitter,
       submittedByUserId: approvals.submittedByUserId,
       decidedAt: approvals.decidedAt,
       decidedBy: decider,
-      comment: approvals.comment,
+      comment: silent(approvals.comment),
       submitterName,
       deciderName,
     })

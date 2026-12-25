@@ -52,6 +52,16 @@ export function forReader(answered: Activity, released: Activity, answers: Answe
   };
 }
 
+/** True when `id` is a sent workbook attempt whose author's consent no longer stands: nobody but her reads it, or words about it. */
+export async function answersWithheld(db: Db, id: string): Promise<boolean> {
+  const [s] = await db
+    .select({ versionId: assignmentSubmissions.activityVersionId, participantId: programmeEnrolments.ascendParticipantId })
+    .from(assignmentSubmissions)
+    .innerJoin(programmeEnrolments, eq(programmeEnrolments.id, assignmentSubmissions.enrolmentId))
+    .where(eq(assignmentSubmissions.id, id));
+  return Boolean(s?.versionId) && !(s!.participantId && (await currentConsent(db, s!.participantId, false)));
+}
+
 /**
  * The attempt `id` with its files and its earlier attempts, oldest first; null when there is none, and for a workbook
  * attempt not yet sent (spec 174: unsent answers are their author's alone). A sent one has `answers` and `version`
