@@ -272,7 +272,7 @@
   },
   "client": {
     "signOut": {
-      "discardUnsaved": "Some form answers on this device have not been saved yet. Signing out discards them. Sign out anyway?"
+      "discardUnsaved": "Some answers on this device have not been saved yet. They may belong to somebody else who used it. Signing out deletes them. Sign out anyway?"
     },
     "languagePicker": {
       "saveFailed": "Couldn't save language preference. Try again.",
