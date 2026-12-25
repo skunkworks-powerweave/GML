@@ -89,6 +89,9 @@ export async function changePasswordAction(
   if (verify.error === "rate_limited") {
     return { error: t("rateLimited") };
   }
+  if (verify.error === "busy") {
+    return { error: (await getTranslations("login"))("error.busy") };
+  }
   if (verify.error === "unavailable") {
     return { error: t("unavailable") };
   }

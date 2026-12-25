@@ -267,7 +267,7 @@
       },
       "help": {
         "first": "The participant uses the code on the sign-in page to choose a password. It works once, within 72 hours. You see it only once. A new code ends the old one.",
-        "renewal": "For a lost phone or a forgotten password. The old password stops working at once and every device is signed out, even before the new code is used."
+        "renewal": "For a lost phone or a forgotten password. First make sure who is asking. The old password stops working at once and every device is signed out, even before the new code is used."
       },
       "give": {
         "first": "Give a one-time code",
@@ -275,7 +275,7 @@
       },
       "cancel": "Cancel the code",
       "cancelled": "The code was cancelled.",
-      "given": "Write this down now. It is shown only once.",
+      "given": "Write this down now, for this person only. It is shown only once.",
       "code": "Code",
       "until": "Works until {date}"
     }

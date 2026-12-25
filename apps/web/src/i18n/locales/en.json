@@ -271,7 +271,8 @@
       "unavailable": "Sign-in is temporarily unavailable. Try again in a few minutes.",
       "link_expired": "That sign-in or reset link has expired or was already used. Request a new one, or sign in with your password.",
       "link_invalid": "That link is not valid. Request a new one, or sign in with your password.",
-      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team."
+      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team.",
+      "busy": "Many people are signing in right now, so your password was not checked. Try again in a moment."
     },
     "hero": "A learning system designed for the long road from Leh to Drass.",
     "intro": "Goldenmile RTT — Refresher Teacher Training — supports teachers and mentor pairings across Leh and Kargil, with WhatsApp-first video review and a paperwork system that respects how schools actually run.",

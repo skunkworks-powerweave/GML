@@ -996,3 +996,73 @@ Wording made exactly true: 11 values above rewritten in en, hi and bo, 4 keys ad
 | `workbook` | `client.videoRecorded` | GML keeps a record of when you play this video. |
 | `workbookAdmin` | `progress.noConsent` | Consent withdrawn |
 | `workbookAdmin` | `answers.withheld` | This person's consent no longer stands, so the answers are not shown. |
+
+## Strings added for the username, the one-time code and a busy sign-in service (spec 175, P3, 25 December 2026)
+
+61 keys added in en, hi and bo, and `login.error.missing_fields` rewritten: it now names the username too. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| (chrome) | `login.error.invalid_username` | Incorrect username or password. If you are sure both are right, call the programme team. |
+| (chrome) | `login.error.busy` | Many people are signing in right now, so your password was not checked. Try again in a moment. |
+| (chrome) | `login.forgot.codeTitle` | Do you take part in ASCEND? |
+| (chrome) | `login.forgot.codeBody` | Call the programme team. They check who you are and give you a new one-time code. With it you choose a new password. |
+| (chrome) | `login.forgot.codeUse` | I have a code |
+| (chrome) | `login.busy.title` | Many people are using the LMS right now |
+| (chrome) | `login.busy.body` | Please wait a moment. This page tries again by itself. |
+| (chrome) | `login.busy.again` | Try again now |
+| (chrome) | `login.identifier` | Username or e-mail |
+| (chrome) | `login.start.link` | First time here? Use your code |
+| (chrome) | `login.start.title` | Use your code |
+| (chrome) | `login.start.intro` | The programme team gave you a username and a one-time code. Choose your own password here. Nobody else will know it. |
+| (chrome) | `login.start.username` | Username |
+| (chrome) | `login.start.usernameHint` | For example river-000. Capital letters and spaces do not matter. |
+| (chrome) | `login.start.code` | One-time code |
+| (chrome) | `login.start.submit` | Start |
+| (chrome) | `login.start.error.missing_fields` | Enter your username, the code and a new password. |
+| (chrome) | `login.start.error.refused` | This username and code do not work together. If you have already chosen a password, sign in with it. Otherwise ask the programme team for a new code. |
+| (chrome) | `login.start.error.rate_limited` | Too many tries. Wait 15 minutes, then try again. Wrong tries do not end a code. |
+| (chrome) | `login.start.error.unavailable` | Nothing was changed. The sign-in service cannot do it right now. Try again in a few minutes. |
+| (chrome) | `login.start.error.weak_password` | Choose another password. This one is too easy to guess. Your code still works. |
+| (chrome) | `login.start.error.changed` | Your login was changed at the same moment, so you are not signed in. Ask the programme team. |
+| (chrome) | `login.start.saved` | Your new password is saved. Sign in with it now. |
+| (chrome) | `login.start.uncertain` | We do not know whether your new password was saved. Try to sign in with it here. If that does not work, ask the programme team for a new code. |
+| (chrome) | `login.renewed.title` | Your sign-in was renewed |
+| (chrome) | `login.renewed.body` | Your sign-in was renewed on {date} by the programme team. |
+| (chrome) | `login.renewed.notYou` | If you did not ask for this, call the programme team at once. |
+| (chrome) | `login.renewed.continue` | Continue |
+| (chrome) | `confirm.renewSignIn.title` | Renew this sign-in? |
+| (chrome) | `confirm.renewSignIn.body` | The old password stops working at once and every device is signed out. Only the new code opens the login again. |
+| (chrome) | `confirm.renewSignIn.ok` | Renew |
+| `programmes` | `client.signInCode.title` | One-time code |
+| `programmes` | `client.signInCode.username` | Username |
+| `programmes` | `client.signInCode.usernameLater` | Comes with the first code |
+| `programmes` | `client.signInCode.state.open` | A code is open until {date}. |
+| `programmes` | `client.signInCode.state.in_use` | The code is being used right now. |
+| `programmes` | `client.signInCode.state.expired` | The last code ran out on {date}. |
+| `programmes` | `client.signInCode.state.used` | The last code was used on {date}. |
+| `programmes` | `client.signInCode.state.uncertain` | A code was used on {date}. Nobody knows whether the new password was saved. |
+| `programmes` | `client.signInCode.state.cancelled` | The last code was cancelled on {date}. |
+| `programmes` | `client.signInCode.why.no_login` | No login is linked to this participant. |
+| `programmes` | `client.signInCode.why.not_simple` | This login has another role too, so it gets no code. Super Admin sets its password on the Users page. |
+| `programmes` | `client.signInCode.why.inactive` | This login or this participant is switched off. |
+| `programmes` | `client.signInCode.why.unconfirmed` | The e-mail address of this login is not confirmed. |
+| `programmes` | `client.signInCode.why.used` | This login has been used. Only Super Admin can renew it. |
+| `programmes` | `client.signInCode.why.left` | This participant has left the programme. Only Super Admin can renew the login. |
+| `programmes` | `client.signInCode.why.unknown` | The records of the sign-in service cannot be read right now. Load this page again in a few minutes. |
+| `programmes` | `client.signInCode.why.forbidden` | Only Super Admin, or whoever gave the code, can do this. |
+| `programmes` | `client.signInCode.why.in_use` | The code is being used right now. Try again in two minutes. |
+| `programmes` | `client.signInCode.why.none` | There is no open code. |
+| `programmes` | `client.signInCode.why.unavailable` | That did not work, because a service did not answer. Try again in a few minutes. |
+| `programmes` | `client.signInCode.why.unfinished` | There is no new code, because the sign-in service did not answer clearly. The old password may still work. Press the button again. |
+| `programmes` | `client.signInCode.help.first` | The participant uses the code on the sign-in page to choose a password. It works once, within 72 hours. You see it only once. A new code ends the old one. |
+| `programmes` | `client.signInCode.help.renewal` | For a lost phone or a forgotten password. First make sure who is asking. The old password stops working at once and every device is signed out, even before the new code is used. |
+| `programmes` | `client.signInCode.give.first` | Give a one-time code |
+| `programmes` | `client.signInCode.give.renewal` | Renew this sign-in |
+| `programmes` | `client.signInCode.cancel` | Cancel the code |
+| `programmes` | `client.signInCode.cancelled` | The code was cancelled. |
+| `programmes` | `client.signInCode.given` | Write this down now, for this person only. It is shown only once. |
+| `programmes` | `client.signInCode.code` | Code |
+| `programmes` | `client.signInCode.until` | Works until {date} |

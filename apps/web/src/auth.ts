@@ -273,6 +273,7 @@ export type SignInError =
   | "inactive"
   | "email_not_confirmed"
   | "rate_limited"
+  | "busy"
   | "unavailable";
 
 /**
@@ -300,7 +301,14 @@ export async function signInWithPassword(
   try {
     const supabase = client ?? (await createSupabaseServerClient());
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return { error: signInErrorCode(error) };
+    if (error) {
+      const code = signInErrorCode(error);
+      if (code !== "rate_limited") return { error: code };
+      // The service had too much to do and did not look at the password, so this was no guess. Kept, these counts locked
+      // a hall of 70 people behind one address out of sign-in for a quarter of an hour (spec 175).
+      await refundSignIn(allowed);
+      return { error: "busy" };
+    }
     await refundSignIn(allowed);
     // The credentials were right, so the session exists: a login auth() would
     // lock (a closed record or a member with nothing left) is signed straight
@@ -326,7 +334,9 @@ export async function signInWithPassword(
  * password that was fine.
  *
  *   unavailable          no answer, or a 5xx: nothing to do with the account.
- *   rate_limited         GoTrue's own limit.
+ *   rate_limited         GoTrue's own limit, before it looks at the password.
+ *                        signInWithPassword calls it "busy"; "rate_limited" is
+ *                        then our own throttle (below).
  *   email_not_confirmed  GoTrue checks this AFTER verifying the password, so
  *                        only someone holding it can see it.
  *   inactive             a 403 from the access-token hook, which runs after a
@@ -340,7 +350,7 @@ export async function signInWithPassword(
  *                        shared message says to contact the administrator if the
  *                        person is sure of their password.
  */
-function signInErrorCode(error: unknown): SignInError {
+function signInErrorCode(error: unknown): Exclude<SignInError, "busy"> {
   const e = error as { status?: number; code?: string; name?: string };
   if (e.status === 429 || e.code === "over_request_rate_limit") return "rate_limited";
   if (e.name === "AuthRetryableFetchError" || !e.status || e.status >= 500) return "unavailable";
@@ -376,8 +386,8 @@ function signInErrorCode(error: unknown): SignInError {
 // its count back. It used to keep it: a venue behind one NAT address was
 // locked out after 100 CORRECT sign-ins, and onboarding costs each teacher two
 // (the sign-in, and /settings re-checking the current password through here).
-// Only a correct password earns a refund, and only of its own count, so
-// guesses stay capped.
+// Only a correct password earns a refund, or the service's own 429 (it did not
+// look at the password), and only of its own count, so guesses stay capped.
 //
 // Distributed guessing from many addresses is beyond what an application
 // limiter can see; README-deploy §2.2 has the Supabase settings for that.
@@ -467,11 +477,11 @@ export async function bearerSession(token: string): Promise<Session | "unavailab
 
 type AppTokens = { accessToken: string; refreshToken: string; expiresIn: number };
 
-/** signInWithPassword with the tokens in hand instead of in cookies. The caller runs them through the guard, which also refuses a password that must be changed. */
-export async function signInForTokens(email: string, password: string): Promise<{ error: SignInError } | { error: null; tokens: AppTokens }> {
+/** signInWithPassword with the tokens in hand instead of in cookies. The caller runs them through the guard, which also refuses a password that must be changed. A busy service is "rate_limited" to the phone: its contract knows no other word, and 429 means "try again" there. */
+export async function signInForTokens(email: string, password: string): Promise<{ error: Exclude<SignInError, "busy"> } | { error: null; tokens: AppTokens }> {
   const client = tokenClient();
   const { error } = await signInWithPassword(email, password, client);
-  if (error) return { error };
+  if (error) return { error: error === "busy" ? "rate_limited" : error };
   const { data } = await client.auth.getSession(); // in this client's memory: it came in the answer above
   return data.session ? { error: null, tokens: tokensOf(data.session) } : { error: "unavailable" };
 }
@@ -488,7 +498,7 @@ const tokensOf = (s: { access_token: string; refresh_token: string; expires_in: 
  * client. A refresh that works is given back. The provider's hook and then the
  * guard (the route runs the new token through it) check the account.
  */
-export async function refreshTokens(refreshToken: string): Promise<{ error: Exclude<SignInError, "invalid_credentials"> | "unauthenticated" } | { error: null; tokens: AppTokens }> {
+export async function refreshTokens(refreshToken: string): Promise<{ error: Exclude<SignInError, "invalid_credentials" | "busy"> | "unauthenticated" } | { error: null; tokens: AppTokens }> {
   try {
     const key = { bucket: "app-refresh:address", id: await clientIpForRateLimit() };
     const counted = await rateLimit({ ...key, limit: SIGN_IN_PER_ADDRESS, windowMs: SIGN_IN_WINDOW_MS });

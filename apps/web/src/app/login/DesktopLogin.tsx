@@ -21,12 +21,15 @@ import type { LoginShellProps } from "./shell-props";
 import { EmailLinkForm } from "./email-link-form";
 import { LoginLanguagePicker } from "./language-picker";
 import { LoginError } from "./login-error";
+import { useSent } from "./use-sent";
 
 export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps) {
   const [state, formAction, pending] = useActionState<LoginState | undefined, FormData>(
     loginAction,
     {},
   );
+  const [sent, keep] = useSent();
+  const kept = state?.error === "busy" ? sent : null; // nobody looked at it: pressing again is all there is to do
   const [mode, setMode] = useState<"password" | "magic">("password");
   const tAction = useTranslations("action");
   const tLanguage = useTranslations("language");
@@ -203,7 +206,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
           </div>
 
           {mode === "password" || !emailEnabled ? (
-            <form action={formAction} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <form action={formAction} onSubmit={keep} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {/* proxy.ts captured the page the user actually wanted; carry it
                   through the POST so loginAction can send them back there. */}
               <input type="hidden" name="from" value={from} />
@@ -211,6 +214,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
                 <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{t("identifier")}</span>
                 <input
                   name="email"
+                  defaultValue={kept?.email}
                   type="text"
                   autoComplete="username"
                   autoCapitalize="none"
@@ -235,6 +239,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
                 </div>
                 <input
                   name="password"
+                  defaultValue={kept?.password}
                   type="password"
                   autoComplete="current-password"
                   required

@@ -147,6 +147,21 @@ test("a right password gives its count back, so a room behind one address is not
   for (let i = 0; i < 12; i++) assert.equal((await phone.signIn(u.email, u.password, { ip })).status, 200, `sign-in ${i + 1}`);
 });
 
+test("a busy provider is no guess: 429 for the app, no row, and the right password works at once after it", { skip }, async () => {
+  const [u, ip] = [await login(), freshIp()];
+  p.fake.setFault((r) => (r.path === "/token" ? { status: 429, code: "over_request_rate_limit" } : null));
+  try {
+    for (let i = 0; i < 12; i++) {
+      const r = await phone.signIn(u.email, u.password, { ip });
+      assert.deepEqual([r.status, r.body], [429, { error: "rate_limited" }], `press ${i + 1}`);
+    }
+  } finally {
+    p.fake.setFault(null);
+  }
+  assert.equal((await audit(u)).length, 0);
+  assert.equal((await phone.signIn(u.email, u.password, { ip })).status, 200);
+});
+
 test("a password set by an administrator is changed on the website first: no token, no session", { skip }, async () => {
   const u = await login("teacher", { must_change_password: true });
   const r = await phone.signIn(u.email, u.password);

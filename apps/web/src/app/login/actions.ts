@@ -40,8 +40,9 @@ export async function loginAction(
   if (error) {
     // Only attempts that reached the credential check are recorded. A
     // throttled one is not: recording it would let the caller the throttle is
-    // refusing write to the append-only log without limit.
-    const checked = error !== "rate_limited" && error !== "unavailable";
+    // refusing write to the append-only log without limit. Nor is a busy one:
+    // nobody looked at that password.
+    const checked = !["rate_limited", "busy", "unavailable"].includes(error);
     if (checked) await recordSignInFailure(email, error);
     if (!byUsername) return { error };
     await new Promise((go) => setTimeout(go, started + BY_USERNAME_MS - Date.now()));

@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState, type InputHTMLAttributes } from "react";
+import { useActionState, type InputHTMLAttributes } from "react";
 import { useTranslations } from "next-intl";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { loginAction, type LoginState } from "../actions";
 import { LoginError } from "../login-error";
+import { useSent } from "../use-sent";
 import { startAction, type StartState } from "./actions";
 
 const column: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 14, marginTop: 16 };
@@ -33,15 +34,14 @@ const Submit = ({ pending, children }: { pending: boolean; children: React.React
 
 export function StartForm() {
   const [state, formAction, pending] = useActionState<StartState, FormData>(startAction, {});
-  // React empties a form after its action. What was sent is kept here, so that one mistake does not mean typing it all again.
-  const [sent, setSent] = useState<Record<string, string>>({});
+  const [sent, keep] = useSent(); // one mistake does not mean typing it all again
   const t = useTranslations("login");
   if (state.signIn) return <SignIn username={sent.username} said={state.signIn} />;
 
   const kept = (name: string) => ({ name, defaultValue: sent[name] });
   const wrong = state.message ?? (state.error ? t(`start.error.${state.error}`) : null);
   return (
-    <form action={formAction} onSubmit={(e) => setSent(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>)} style={column}>
+    <form action={formAction} onSubmit={keep} style={column}>
       <Field label={t("start.username")} hint={t("start.usernameHint")} {...kept("username")} {...asTyped} autoComplete="username" />
       <Field label={t("start.code")} {...kept("code")} {...asTyped} autoComplete="one-time-code" />
       <Field label={t("reset.newPassword", { min: MIN_PASSWORD_LENGTH })} {...kept("password")} type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} />
@@ -55,13 +55,14 @@ export function StartForm() {
 /** After a code that has ended, when she is not signed in: with what is known about the new password, and no more. */
 function SignIn({ username, said }: { username?: string; said: "saved" | "uncertain" }) {
   const [state, formAction, pending] = useActionState<LoginState | undefined, FormData>(loginAction, {});
+  const [sent, keep] = useSent();
   const t = useTranslations("login");
   const tAction = useTranslations("action");
   return (
-    <form action={formAction} style={column}>
+    <form action={formAction} onSubmit={keep} style={column}>
       <p role="status" data-said={said} style={{ fontSize: 15, lineHeight: 1.5, margin: 0 }}>{t(`start.${said}`)}</p>
       <Field label={t("identifier")} name="email" defaultValue={username} {...asTyped} autoComplete="username" />
-      <Field label={tAction("password")} name="password" type="password" autoComplete="current-password" />
+      <Field label={tAction("password")} name="password" defaultValue={state?.error === "busy" ? sent.password : undefined} type="password" autoComplete="current-password" />
       <LoginError code={state?.error} fontSize={14} />
       <Submit pending={pending}>{pending ? tAction("signingIn") : tAction("signIn")}</Submit>
     </form>

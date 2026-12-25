@@ -84,6 +84,10 @@ test("an unknown username, a wrong password and a switched-off login get one ans
     took.push(Date.now() - at);
   }
   assert.ok(Math.min(...took) >= 950, `none is answered sooner: ${took}`);
+  w.p.fake.setFault((r) => (r.path === "/token" ? { status: 429, code: "over_request_rate_limit" } : null));
+  const busy = [await signIn("zebra-000", "wrong"), await signIn(names.here, "wrong")];
+  w.p.fake.setFault(null);
+  assert.deepEqual(busy, ["busy", "busy"], "a busy service does not say it either");
   const ip = freshIp();
   for (let i = 0; i < 10; i++) resetRequest({ "x-real-ip": ip }), await countOne("zebra-000", ip);
   assert.equal(await signIn("Zebra 000", "wrong", ip), "rate_limited", "and an unknown one is counted like a real one");

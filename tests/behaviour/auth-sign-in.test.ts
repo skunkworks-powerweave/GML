@@ -162,6 +162,83 @@ test("W3-69: correct sign-ins between guesses do not buy a sprayer more guesses"
   assert.equal(await guess(), "rate_limited", "the 101st failed attempt from one address is refused, as before");
 });
 
+// ── A full hall and a busy sign-in service (spec 175) ─────────────────────────
+//
+// GoTrue lets about 30 people in at once from this one server and answers 429 to
+// the next ones, before it looks at their password. Those presses stayed counted
+// as failed guesses: after 45 busy answers and a few more presses 70 people
+// behind one address were locked out for a quarter of an hour, and were told
+// that they had tried too often.
+
+const BUSY = { status: 429, code: "over_request_rate_limit", message: "Request rate limit reached" };
+const answered = async (attempt: Promise<Awaited<ReturnType<typeof submitLogin>>>) => {
+  const r = await attempt;
+  return r.kind === "redirect" ? "in" : (r as { value: { error?: string } }).value.error;
+};
+const failuresNoted = async (email: string) => {
+  const { emailHash } = await import("../../apps/web/src/lib/sign-in-events.ts");
+  return (await pg.query("SELECT 1 FROM audit_log WHERE action = 'auth.sign_in_failed' AND metadata->>'emailHash' = $1", [emailHash(email)])).rowCount;
+};
+
+test("a busy sign-in service is no guess: after 150 busy answers in one hall the right password works at once", { skip }, async () => {
+  const ip = freshIp();
+  const u = await makeUser();
+  fake.setFault((r) => (r.path === "/token" ? BUSY : null));
+  try {
+    for (let i = 0; i < 150; i++) assert.equal(await answered(submitLogin(ip, u.email, u.password)), "busy", `press ${i + 1}`);
+  } finally {
+    fake.setFault(null);
+  }
+  assert.equal(await answered(submitLogin(ip, u.email, u.password)), "in");
+  assert.equal(await failuresNoted(u.email), 0, "nobody has looked at a password, so no failed sign-in is recorded");
+});
+
+test("busy answers between guesses do not buy a sprayer one guess more", { skip }, async () => {
+  const one = await makeUser();
+  const ways: [string, number, () => string][] = [
+    ["many accounts from one address", 100, () => `spray-${randomUUID()}@example.test`],
+    ["one account from one address", 10, () => one.email],
+  ];
+  for (const [label, limit, whose] of ways) {
+    const ip = freshIp();
+    const guess = () => answered(submitLogin(ip, whose(), "guess"));
+    for (let i = 0; i < limit; i++) {
+      fake.setFault((r) => (r.path === "/token" ? BUSY : null));
+      assert.equal(await guess(), "busy");
+      fake.setFault(null);
+      assert.equal(await guess(), "invalid_credentials", `${label}: guess ${i + 1} is evaluated`);
+    }
+    const evaluated = passwordGrants();
+    assert.equal(await guess(), "rate_limited", `${label}: the next one is refused, as before`);
+    assert.equal(passwordGrants(), evaluated, "and never reaches the service");
+  }
+});
+
+test("an outage stays counted: only the service's own busy answer is given back", { skip }, async () => {
+  for (const fault of [{ status: 503 }, { status: 0 }]) {
+    const [ip, u] = [freshIp(), await makeUser()];
+    fake.setFault((r) => (r.path === "/token" ? fault : null));
+    try {
+      for (let i = 0; i < 10; i++) assert.equal(await answered(submitLogin(ip, u.email, u.password)), "unavailable");
+    } finally {
+      fake.setFault(null);
+    }
+    assert.equal(await answered(submitLogin(ip, u.email, u.password)), "rate_limited", String(fault.status));
+  }
+});
+
+test("Settings: a busy service does not say that the current password is wrong", { skip }, async () => {
+  const u = await makeUser();
+  assert.equal((await submitLogin(freshIp(), u.email, u.password)).kind, "redirect");
+  const { changePasswordAction } = await settingsActions();
+  const change = () => changePasswordAction(undefined, form({ currentPassword: u.password, newPassword: "own-choice-x", confirmPassword: "own-choice-x" }));
+  fake.setFault((r) => (r.path === "/token" ? BUSY : null));
+  const said = await change();
+  fake.setFault(null);
+  assert.deepEqual(said, { error: (await englishLogin()).error.busy });
+  assert.ok((await change()).ok);
+});
+
 test("F79: when the limiter itself is down, sign-in fails closed", { skip }, async () => {
   const marker = randomUUID();
   const password = `pw-${randomUUID()}`;

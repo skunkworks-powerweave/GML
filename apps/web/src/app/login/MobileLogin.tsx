@@ -33,6 +33,7 @@ import { loginAction, type LoginState } from "./actions";
 import type { LoginShellProps } from "./shell-props";
 import { EmailLinkForm } from "./email-link-form";
 import { LoginError } from "./login-error";
+import { useSent } from "./use-sent";
 import { LOCALE_LABELS } from "@/i18n/config";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -59,6 +60,8 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
     loginAction,
     {},
   );
+  const [sent, keep] = useSent();
+  const kept = state?.error === "busy" ? sent : null; // nobody looked at it: pressing again is all there is to do
   const [mode, setMode] = useState<"password" | "magic">("password");
   const tAction = useTranslations("action");
   const tLanguage = useTranslations("language");
@@ -210,6 +213,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
         {mode === "password" || !emailEnabled ? (
           <form
             action={formAction}
+            onSubmit={keep}
             style={{ display: "flex", flexDirection: "column", gap: 14 }}
           >
             <input type="hidden" name="from" value={from} />
@@ -228,6 +232,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
               <input
                 data-testid="mobile-email"
                 name="email"
+                defaultValue={kept?.email}
                 type="text"
                 autoComplete="username"
                 autoCapitalize="none"
@@ -262,6 +267,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
               <input
                 data-testid="mobile-password"
                 name="password"
+                defaultValue={kept?.password}
                 type="password"
                 autoComplete="current-password"
                 required

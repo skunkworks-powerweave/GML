@@ -14,10 +14,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { h, renderSync, withIntl, withAppRouter, elements, attr, openingTags, request, resetRequest } from "./_ui.js";
+import { h, hostElements, mount, renderSync, withIntl, withAppRouter, elements, attr, openingTags, request, resetRequest } from "./_ui.js";
+import { webRequire } from "./_auth-harness.ts";
 import { loadMessages } from "../../apps/web/src/i18n/config.ts";
+import type { LoginState } from "../../apps/web/src/app/login/actions.ts";
 
-const CODES = ["missing_fields", "invalid_credentials", "inactive", "email_not_confirmed", "rate_limited", "unavailable"] as const;
+const CODES = ["missing_fields", "invalid_credentials", "invalid_username", "inactive", "email_not_confirmed", "rate_limited", "busy", "unavailable"] as const;
 const SCRIPT = { hi: /[ऀ-ॿ]/u, bo: /[ༀ-࿿]/u } as const;
 
 const loginError = () => import("../../apps/web/src/app/login/login-error.tsx");
@@ -76,6 +78,38 @@ test("/login explains a failed email link, in the picked language, on both shell
   const el = await LoginPage({ searchParams: Promise.resolve({ error: "<script>" }) });
   const html = renderSync(withAppRouter(await withIntl(el, "en")));
   assert.equal(elements(html, "p").filter((p) => /role="alert"/.test(p.open)).length, 0);
+});
+
+test("the busy sentence says that the password was not checked, and sends nobody away for minutes", () => {
+  const { error } = (loadMessages("en") as unknown as { login: { error: Record<string, string> } }).login;
+  assert.match(error.busy!, /password was not checked/);
+  assert.doesNotMatch(error.busy!, /incorrect|wrong|too many|minutes/i);
+});
+
+test("after a busy answer the name and the password stay in the form, and only then", async () => {
+  const { DesktopLogin } = await import("../../apps/web/src/app/login/DesktopLogin.tsx");
+  const { MobileLogin } = await import("../../apps/web/src/app/login/MobileLogin.tsx");
+  const { AppRouterContext } = webRequire("next/dist/shared/lib/app-router-context.shared-runtime") as { AppRouterContext: { _currentValue: unknown } };
+  const [router, OfABrowser] = [AppRouterContext._currentValue, globalThis.FormData];
+  AppRouterContext._currentValue = {};
+  // There is no form element here to read from: its entries stand in for it.
+  globalThis.FormData = function (entries: [string, string][]) { return new Map(entries); } as never;
+  try {
+    for (const Shell of [DesktopLogin, MobileLogin]) {
+      const opts = { intl: "en" as const, actionState: {} as LoginState };
+      const page = mount(Shell, { from: "", emailEnabled: false }, opts);
+      const form = hostElements(page.tree).find((e) => e.type === "form")!;
+      (form.props.onSubmit as (e: unknown) => void)({ currentTarget: [["email", "river-482"], ["password", "typed"]] });
+      for (const [error, kept] of [["busy", ["river-482", "typed"]], ["invalid_username", [undefined, undefined]], ["rate_limited", [undefined, undefined]]] as const) {
+        opts.actionState = { error };
+        const fields = hostElements(page.rerender()).filter((e) => e.type === "input" && e.props.type !== "hidden");
+        assert.deepEqual(fields.map((e) => e.props.defaultValue), kept, `${Shell.name}/${error}`);
+      }
+    }
+  } finally {
+    AppRouterContext._currentValue = router;
+    globalThis.FormData = OfABrowser;
+  }
 });
 
 test("no error, no alert", async () => {
