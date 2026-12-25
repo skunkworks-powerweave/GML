@@ -1,6 +1,7 @@
 // /admin/programmes/mel -- ASCEND monitoring and learning (MEL M5): who has
 // consented, who has answered the baseline and endline, when each questionnaire
 // is open for each cohort, and what the submitted answers say in aggregate.
+// The list has one line for each person, with attendance, tasks and quizzes too.
 // Programme admins and super admins only (requireRole here; the export route
 // checks it again).
 //
@@ -22,7 +23,7 @@ import { ASCEND_PROGRAMME_ID, cohorts } from "@gml/db/schema";
 import { SECTIONS, SURVEY_KINDS } from "@gml/shared/mel/questionnaire";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
-import { CONSENT_STATES, LIST_LIMIT, MIN_CELL, SURVEY_STATES, analyse, countRows, filterQuery, melFilter, submittedAnswers, trackingRows, wholeCohorts, type Means, type Withheld } from "@/lib/mel/dashboard";
+import { CONSENT_STATES, LIST_LIMIT, MIN_CELL, SURVEY_STATES, analyse, countRows, filterQuery, melFilter, submittedAnswers, trackingLines, trackingRows, wholeCohorts, type Means, type Withheld } from "@/lib/mel/dashboard";
 import { listWindows } from "@/lib/mel/windows";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { placeOptions } from "@/lib/rtt/scope";
@@ -56,6 +57,7 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
     submittedAnswers(db, filter),
     listWindows(db),
   ]);
+  const lines = await trackingLines(db, filter, rows.slice(0, LIST_LIMIT));
   const counts = countRows(rows);
   const result = analyse(answers, filter);
   const query = filterQuery(filter).toString();
@@ -82,6 +84,9 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
         </Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("dashboard.title")}</h1>
         <p style={{ ...note, marginTop: 4 }}>{t("dashboard.note")}</p>
+        <Link href="/admin/programmes/mel/quizzes" className="btn btn-sm" style={{ marginTop: 6, minHeight: 44 }}>
+          {t("dashboard.quizLink")}
+        </Link>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {notice ? (
@@ -251,11 +256,12 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
 
         <section data-tour="mel-list" className="card" data-list style={card}>
           <h2 style={h2}>{t("dashboard.list.heading")}</h2>
+          <p style={note}>{t("dashboard.list.note")}</p>
           {rows.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.list.empty")}</p>
           ) : (
             <>
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto" }} tabIndex={0} role="region" aria-label={t("dashboard.list.heading")}>
                 <table className="t">
                   <thead>
                     <tr>
@@ -266,10 +272,17 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
                       <th>{t("dashboard.list.consent")}</th>
                       <th>{t("dashboard.list.baseline")}</th>
                       <th>{t("dashboard.list.endline")}</th>
+                      <th>{t("dashboard.list.login")}</th>
+                      <th>{t("dashboard.list.attendance")}</th>
+                      <th>{t("dashboard.list.tasks")}</th>
+                      <th>{t("dashboard.list.reviewed")}</th>
+                      <th>{t("dashboard.list.quiz")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.slice(0, LIST_LIMIT).map((r) => (
+                    {rows.slice(0, LIST_LIMIT).map((r) => {
+                      const { loginUsed, attendance: a, tasks, quiz } = lines.get(r.enrolmentId)!;
+                      return (
                       <tr key={r.enrolmentId} data-enrolment-id={r.enrolmentId} data-consent={r.consent} data-baseline={r.baseline} data-endline={r.endline}>
                         <td>
                           <Link href={`/admin/programmes/participants/${r.participantId}`}>{r.name}</Link>
@@ -280,8 +293,14 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
                         <td>{t(`dashboard.consent.${r.consent}`)}</td>
                         <td title={when(r.baselineAt)}>{t(`dashboard.survey.${r.baseline}`)}</td>
                         <td title={when(r.endlineAt)}>{t(`dashboard.survey.${r.endline}`)}</td>
+                        <td data-login={loginUsed ? "yes" : "no"}>{t(loginUsed ? "dashboard.list.yes" : "dashboard.list.no")}</td>
+                        <td data-attendance={[a.present, a.late, a.absent, a.excused, a.cancelled].join(",")}>{t("dashboard.list.attendanceCell", a)}</td>
+                        <td data-tasks={tasks ? `${tasks.done}/${tasks.assigned}` : ""}>{tasks ? t("dashboard.list.tasksCell", tasks) : "—"}</td>
+                        <td data-reviewed={tasks ? tasks.reviewed : ""}>{tasks ? tasks.reviewed : "—"}</td>
+                        <td data-quiz={`${quiz.taken},${quiz.passed}`}>{t("dashboard.list.quizCell", quiz)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

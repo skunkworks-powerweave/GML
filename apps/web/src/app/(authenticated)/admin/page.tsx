@@ -119,6 +119,9 @@ export default async function AdminIndexPage() {
   const academicYear = settings?.academicYear ?? "2026-27";
   const t = await getTranslations("admin");
   const tData = await getTranslations("adminData");
+  // The commit this image was built from (docker/app.Dockerfile); administrators only, never on /api/health.
+  const build = process.env.BUILD_COMMIT;
+  const tBuild = await getTranslations("workbookAdmin");
   // Role names as the users page shows them, not the enum codes.
   const roleLabel = (role: string) => (t.has(`client.roles.${role}`) ? t(`client.roles.${role}`) : role);
   const groupLabel: Record<DataGroupId, string> = {
@@ -420,6 +423,11 @@ export default async function AdminIndexPage() {
           </div>
           ) : null}
         </div>
+        {build ? (
+          <p data-build={build} className="mono mt-4 text-[12px]" style={SUBTITLE_STYLE}>
+            {tBuild("build", { commit: build })}
+          </p>
+        ) : null}
       </section>
     </main>
   );

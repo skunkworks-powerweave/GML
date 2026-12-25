@@ -252,7 +252,18 @@
       "consent": "Consent",
       "baseline": "Baseline",
       "endline": "Endline",
-      "showing": "Showing the first {shown} of {total}. Narrow the filters or download the full list."
+      "showing": "Showing the first {shown} of {total}. Narrow the filters or download the full list.",
+      "note": "Attendance is counted, not scored: GML has not yet decided how an excused absence counts, so there is no percentage. Cancelled sessions are counted apart. Tasks are the released required ones; work done on paper counts as done.",
+      "login": "Login used",
+      "yes": "Yes",
+      "no": "No",
+      "attendance": "Attendance",
+      "attendanceCell": "Present {present}, late {late}, absent {absent}, excused {excused}, cancelled sessions {cancelled}",
+      "tasks": "Tasks done",
+      "tasksCell": "{done} of {assigned}",
+      "reviewed": "Reviewed",
+      "quiz": "Quiz",
+      "quizCell": "Taken {taken}, passed {passed}"
     },
     "results": {
       "heading": "What the submitted answers say",
@@ -278,6 +289,7 @@
       "responses": "Submitted answers (CSV): names, restricted",
       "tracking": "Participant progress (CSV)",
       "note": "Each file covers the filters above. It carries a reference number and the participant's name, never a phone number, email, signature or document. Each download is recorded in the audit log."
-    }
+    },
+    "quizLink": "Quiz results"
   }
 }

@@ -8,7 +8,8 @@
 //                   submitted, and the fifteen answers 1-5. Nobody whose
 //                   consent is withdrawn or erased appears
 //   ?set=tracking   one row per enrolment: the same reference and name, place,
-//                   her enrolment status, consent state and each questionnaire's state
+//                   her enrolment status, consent state, each questionnaire's state,
+//                   and the counts of the page's line (lib/mel/dashboard.ts trackingLines)
 //
 // The name is the one the dashboard page already shows these administrators.
 // Neither file carries a phone, email, signature, consent text or document.
@@ -22,14 +23,31 @@ import { db } from "@gml/db";
 import { QUESTION_IDS } from "@gml/shared/mel/questionnaire";
 import { apiRateLimit, requireApiRole } from "@/lib/api-guards";
 import { recordAudit } from "@/lib/audit";
-import { filterQuery, melFilterStrict, responseExport, trackingRows } from "@/lib/mel/dashboard";
+import { filterQuery, melFilterStrict, responseExport, trackingLines, trackingRows, type TrackingLine } from "@/lib/mel/dashboard";
 import { csvDownload } from "@/lib/teaching/csv";
 
 export const dynamic = "force-dynamic";
 
 const FILTER_KEYS = ["cohort", "district", "zone", "consent", "baseline", "endline"];
 const RESPONSE_FIELDS = ["participant_ref", "participant_name", "cohort", "district", "zone", "questionnaire", "version", "submitted_at", ...QUESTION_IDS];
-const TRACKING_FIELDS = ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at"];
+const TRACKING_FIELDS = ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at",
+  "login_used", "attendance_present", "attendance_late", "attendance_absent", "attendance_excused", "sessions_cancelled", "tasks_done", "tasks_assigned", "tasks_reviewed", "quizzes_taken", "quizzes_passed"];
+
+function lineCells({ loginUsed, attendance: a, tasks, quiz }: TrackingLine): Record<string, string> {
+  return {
+    login_used: loginUsed ? "yes" : "no",
+    attendance_present: String(a.present),
+    attendance_late: String(a.late),
+    attendance_absent: String(a.absent),
+    attendance_excused: String(a.excused),
+    sessions_cancelled: String(a.cancelled),
+    tasks_done: String(tasks?.done ?? ""),
+    tasks_assigned: String(tasks?.assigned ?? ""),
+    tasks_reviewed: String(tasks?.reviewed ?? ""),
+    quizzes_taken: String(quiz.taken),
+    quizzes_passed: String(quiz.passed),
+  };
+}
 
 export async function GET(req: Request) {
   const gate = await requireApiRole(["programme_admin", "super_admin"]);
@@ -63,7 +81,9 @@ export async function GET(req: Request) {
       ...Object.fromEntries(QUESTION_IDS.map((id) => [id, String(r.answers[id] ?? "")])),
     }));
   } else {
-    data = (await trackingRows(db, filter)).map((r) => ({
+    const rows = await trackingRows(db, filter);
+    const lines = await trackingLines(db, filter, rows);
+    data = rows.map((r) => ({
       participant_ref: r.enrolmentId,
       participant_name: r.name,
       cohort: r.cohort,
@@ -75,6 +95,7 @@ export async function GET(req: Request) {
       baseline_submitted_at: r.baselineAt?.toISOString().slice(0, 10) ?? "",
       endline: r.endline,
       endline_submitted_at: r.endlineAt?.toISOString().slice(0, 10) ?? "",
+      ...lineCells(lines.get(r.enrolmentId)!),
     }));
   }
   // FAIL CLOSED: the file leaves only if the audit row was written. recordAudit never throws

@@ -338,6 +338,7 @@ A super admin says whether an account is an ASCEND participant (`lib/mel/members
 |---|---|---|
 | `ascend.membership_assigned` | "Is this user an ASCEND participant?" was answered Yes: an enrolment was created or a withdrawn one in the same cohort reopened, and the profile was the login's own, an unlinked one the admin named, or a minimal new one. Also written when Yes only linked/created the profile and an open enrolment in that cohort already existed | `userId` (the login), `cohortId`, `profile` (`existing`, `linked` or `created`), `enrolment` (`created`, `reopened` or `unchanged`) |
 | `ascend.membership_withdrawn` | The answer was No: the open enrolment was withdrawn with a typed reason (kept on the enrolment as `status_reason`). Nothing is deleted: profile, consent, questionnaire answers and history stay. One row per enrolment withdrawn | `userId`, `enrolmentId`, `cohortId`, `hasReason` (always true; the text is not recorded) |
+| `ascend.quiz_file_checked` | A programme admin or super admin had a Google Forms result file checked on `/admin/programmes/mel/quizzes`. Nothing of the file is stored, and without this row nothing is shown. The built-in sample writes nothing. `entity_type` `cohort`, `entity_id` the cohort | `rows`, `counts` (rows of each kind, and people without a row), `sha256` (of the file's text); never a name or a username |
 
 ## mel.* — the baseline / endline questionnaire and its dashboard (MEL M3-M5)
 

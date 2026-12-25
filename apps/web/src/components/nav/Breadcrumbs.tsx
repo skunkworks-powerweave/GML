@@ -214,6 +214,7 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/consent/[id]",
   // ASCEND monitoring, evaluation and learning dashboard (MEL).
   "/admin/programmes/mel",
+  "/admin/programmes/mel/quizzes",
   // Participants onboarded from a CSV (spec 172, AP-I).
   "/admin/programmes/onboarding",
   "/admin/programmes/cohorts/[id]",

@@ -414,9 +414,9 @@ export const ADMIN_TOURS: readonly TourDef[] = [
         hi: ["प्रश्नावली खोलें और बंद करें", "चाहें तो तारीखें और ज़रूरी सहमति तय करें, फिर खोलें या अद्यतन करें दबाएँ। बंद करें से नए उत्तर रुकते हैं; पुराने रहते हैं।"],
         bo: ["དྲི་ཤོག་ཁ་ཕྱེ་བ་དང་སྒོ་རྒྱག་པ།", "ཚེས་གྲངས་དང་དགོས་པའི་ཆོག་མཆན་གཏན་འཁེལ་ནས་ཁ་ཕྱེ་འམ་གསར་བརྗེ་ནོན། སྒོ་བརྒྱབ་ན་ལན་གསར་པ་མཚམས་ཆད། སྔར་གྱི་ལན་ཉར།"] },
       { target: "[data-tour='mel-list']",
-        en: ["Participants", "Who has consented and who has not yet answered. Press a name to open that person."],
-        hi: ["प्रतिभागी", "किसने सहमति दी और किसने अभी उत्तर नहीं दिया। किसी को खोलने के लिए नाम दबाएँ।"],
-        bo: ["ཞུགས་མི།", "སུས་ཆོག་མཆན་སྤྲད་པ་དང་སུས་ད་དུང་ལན་མ་བཏབ་པ་སྟོན། ཁ་ཕྱེ་བར་མིང་ནོན།"] },
+        en: ["Participants", "One line for each person: sign-in, consent, questionnaires, attendance, tasks and quizzes. Press a name to open that person."],
+        hi: ["प्रतिभागी", "हर व्यक्ति की एक पंक्ति: लॉगिन, सहमति, प्रश्नावली, उपस्थिति, कार्य और प्रश्नोत्तरी। किसी को खोलने के लिए नाम दबाएँ।"],
+        bo: ["ཞུགས་མི།", "མི་རེར་ཐིག་ཕྲེང་རེ། ནང་འཛུལ། ཆོག་མཆན། དྲི་ཤོག སླེབས་ཚུལ། ལས་འགན། དྲི་བ། ཁ་ཕྱེ་བར་མིང་ནོན།"] },
       { target: "[data-tour='mel-results']",
         en: ["What the answers say", "Averages of the answers sent. They appear only when enough people have answered. A missing answer is not counted as zero."],
         hi: ["उत्तर क्या कहते हैं", "जमा उत्तरों के औसत। पर्याप्त लोगों के उत्तर होने पर ही दिखते हैं। बिना उत्तर को शून्य नहीं गिना जाता।"],
@@ -429,7 +429,7 @@ export const ADMIN_TOURS: readonly TourDef[] = [
   },
   {
     id: "admin-mel-quiz",
-    route: "/admin/programmes/mel/quiz",
+    route: "/admin/programmes/mel/quizzes",
     roles: ADMINS,
     steps: [
       { target: "h1",

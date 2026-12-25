@@ -30,7 +30,11 @@
 //     participant's name beside her reference number (never phone, email or signature);
 //   - a baseline-to-endline comparison pairs the SAME enrolment's two submitted
 //     responses on the SAME instrument version. Nothing here is a score, a pass
-//     mark or a ranking: the numbers are the participants' own 1-5 answers.
+//     mark or a ranking: the numbers are the participants' own 1-5 answers;
+//   - the list's line for each person (Cycle 1, P7f) is counts only: login used,
+//     attendance marks of ASCEND sessions with cancelled sessions apart (no
+//     percentage: GML's rule for an excused absence is open), required tasks as
+//     the progress page counts them, and quizzes of the LMS.
 
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
@@ -38,6 +42,7 @@ import { ASCEND_PROGRAMME_ID } from "@gml/db/schema";
 import { QUESTIONNAIRE_VERSION, QUESTION_IDS, SECTIONS, SURVEY_KINDS, type SurveyKind } from "@gml/shared/mel/questionnaire";
 import { isUuid } from "@/lib/ids";
 import { notWithdrawnSince } from "@/lib/mel/consent-rule";
+import { progressCounts } from "@/lib/workbook/metrics";
 import type { Db } from "@/lib/visibility";
 
 /** An average needs at least this many submitted responses to be shown. */
@@ -207,6 +212,57 @@ export async function trackingRows(db: Db, f: MelFilter): Promise<TrackingRow[]>
     baselineAt: toDate(r.baseline_at),
     endlineAt: toDate(r.endline_at),
   }));
+}
+
+export type TrackingLine = {
+  loginUsed: boolean;
+  attendance: { present: number; late: number; absent: number; excused: number; cancelled: number };
+  /** Null for a withdrawn enrolment: no task is counted for it. */
+  tasks: { done: number; assigned: number; reviewed: number } | null;
+  quiz: { taken: number; passed: number };
+};
+
+/** The rest of each listed person's line, by enrolment id. */
+export async function trackingLines(db: Db, f: MelFilter, rows: readonly TrackingRow[]): Promise<Map<string, TrackingLine>> {
+  if (rows.length === 0) return new Map();
+  const ids = sql.join(rows.map((r) => sql`${r.enrolmentId}`), sql`, `);
+  const [people, marks, progress] = await Promise.all([
+    db.execute(sql`
+      SELECT e.id, u.last_seen_at IS NOT NULL AS login,
+             (SELECT count(*)::int FROM rtt_sessions s WHERE s.programme_id = ${ASCEND_PROGRAMME_ID} AND s.cohort_id = e.cohort_id AND s.status = 'cancelled') AS cancelled,
+             (SELECT count(DISTINCT s.quiz_id)::int FROM quiz_submissions s JOIN quizzes q ON q.id = s.quiz_id
+               WHERE q.programme_id = ${ASCEND_PROGRAMME_ID} AND NOT q.practice AND s.user_id = p.user_id) AS taken,
+             (SELECT count(DISTINCT s.quiz_id)::int FROM quiz_submissions s JOIN quizzes q ON q.id = s.quiz_id
+               WHERE q.programme_id = ${ASCEND_PROGRAMME_ID} AND NOT q.practice AND s.user_id = p.user_id AND s.passed) AS passed
+        FROM programme_enrolments e
+        JOIN ascend_participants p ON p.id = e.ascend_participant_id
+        LEFT JOIN users u ON u.id = p.user_id
+       WHERE e.id IN (${ids})`),
+    db.execute(sql`
+      SELECT a.enrolment_id, a.status, count(*)::int AS n FROM rtt_attendance a JOIN rtt_sessions s ON s.id = a.rtt_session_id
+       WHERE s.programme_id = ${ASCEND_PROGRAMME_ID} AND s.status <> 'cancelled' AND a.enrolment_id IN (${ids})
+       GROUP BY a.enrolment_id, a.status`),
+    progressCounts(db, { cohortId: f.cohortId, moduleId: null, districtId: f.districtId, zoneId: f.zoneId }),
+  ]);
+  const found = new Map((people.rows as Raw[]).map((r) => [r.id as string, r]));
+  const figures = new Map(progress.people.map((p) => [p.enrolmentId, p.figures]));
+  const marked = new Map((marks.rows as Raw[]).map((r) => [`${r.enrolment_id}:${r.status}`, r.n as number]));
+  return new Map(
+    rows.map((r) => {
+      const who = found.get(r.enrolmentId);
+      const of = (status: string) => marked.get(`${r.enrolmentId}:${status}`) ?? 0;
+      const done = figures.get(r.enrolmentId);
+      return [
+        r.enrolmentId,
+        {
+          loginUsed: Boolean(who?.login),
+          attendance: { present: of("present"), late: of("late"), absent: of("absent"), excused: of("excused"), cancelled: (who?.cancelled as number | undefined) ?? 0 },
+          tasks: r.enrolmentStatus === "withdrawn" ? null : { done: (done?.doneDigital ?? 0) + (done?.donePaper ?? 0), assigned: done?.assigned ?? 0, reviewed: done?.reviewed ?? 0 },
+          quiz: { taken: (who?.taken as number | undefined) ?? 0, passed: (who?.passed as number | undefined) ?? 0 },
+        },
+      ];
+    }),
+  );
 }
 
 export type Counts = {

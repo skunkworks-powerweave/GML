@@ -578,6 +578,32 @@
       "role": "Role",
       "level": "Level",
       "boxes": "Box"
+    },
+    "quizFile": {
+      "file": "Result file (CSV)",
+      "check": "Check the file",
+      "checkSample": "Check the sample",
+      "tooBig": "That file is too large. Keep it under {max} KB.",
+      "result": "What the file holds",
+      "resultSample": "The sample (invented people, not your cohort)",
+      "line": "Line",
+      "typed": "Username typed",
+      "person": "Participant",
+      "time": "Time",
+      "points": "Points",
+      "what": "What it is",
+      "pending": "No row in the file: result pending, not zero",
+      "noUsername": "no username yet",
+      "kind": {
+        "matched": "Matched, not confirmed",
+        "unmatched": "Unmatched: no such username in this cohort",
+        "duplicate": "Duplicate: same time and points",
+        "attempts": "One of several attempts",
+        "disputed": "Disputed: same attempt, other points",
+        "zero": "A real zero in the file",
+        "no_score": "No score in the row",
+        "pending": "Pending: no row"
+      }
     }
   },
   "problem": {
@@ -651,5 +677,37 @@
     },
     "onPaper": "Done on paper, confirmed on {date}.",
     "doneOf": "{done} of {assigned} tasks done"
-  }
+  },
+  "quiz": {
+    "title": "ASCEND quiz results",
+    "back": "ASCEND monitoring and learning",
+    "cohort": "Cohort",
+    "show": "Show",
+    "noCohort": "There is no ASCEND cohort yet.",
+    "lms": "Quizzes in the LMS",
+    "lmsNote": "From what the LMS holds, with each person's best result. No result is shown as not taken, never as zero.",
+    "noQuiz": "There is no ASCEND quiz in the LMS.",
+    "noPeople": "There is no participant in this cohort.",
+    "person": "Participant",
+    "scored": "{state}, {score}%",
+    "attempts": "{result} ({n} attempts)",
+    "state": {
+      "notTaken": "Not taken",
+      "waiting": "Started, not sent",
+      "passed": "Passed",
+      "notPassed": "Not passed",
+      "practice": "Practice"
+    },
+    "fileHeading": "Google Forms file: preview, not connected",
+    "fileIntro": "Choose a result file saved from Google Forms. It is read here and then forgotten: nothing is stored, nothing goes to Google and nobody gets credit. Matched is not confirmed: a typed username proves nothing.",
+    "fileColumns": "The file needs the columns Timestamp, Score and LMS username. Up to 512 KB and 1000 rows.",
+    "missing": "Before such results can count, three things are missing: a place to store them, GML's rule on which attempt counts, and a person who confirms each match.",
+    "sample": "Download the sample file (invented people)",
+    "error": {
+      "cohort": "Choose a cohort first.",
+      "columns": "The file needs the columns Timestamp, Score and LMS username.",
+      "audit": "The check could not be recorded, so nothing is shown. Try again."
+    }
+  },
+  "build": "Running build: {commit}"
 }

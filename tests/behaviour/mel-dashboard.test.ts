@@ -368,7 +368,8 @@ test("the export: reference and name, no phone email or signature, formulas esca
 
       // The tracking set: every enrolment of the cohort, with its states, no answers.
       const t1 = await parse(await get(`?set=tracking&cohort=${x.cohort}`));
-      assert.deepEqual(t1.meta.fields, ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at"]);
+      assert.deepEqual(t1.meta.fields, ["participant_ref", "participant_name", "cohort", "district", "zone", "enrolment_status", "consent", "baseline", "baseline_submitted_at", "endline", "endline_submitted_at",
+        "login_used", "attendance_present", "attendance_late", "attendance_absent", "attendance_excused", "sessions_cancelled", "tasks_done", "tasks_assigned", "tasks_reviewed", "quizzes_taken", "quizzes_passed"]);
       const byRef = new Map(t1.data.map((r) => [r.participant_ref, r]));
       assert.equal(t1.data.length, 3);
       assert.deepEqual([byRef.get(a.enrolment)!.consent, byRef.get(a.enrolment)!.baseline, byRef.get(a.enrolment)!.endline], ["verified", "submitted", "submitted"]);
