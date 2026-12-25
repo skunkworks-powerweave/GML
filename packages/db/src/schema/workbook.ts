@@ -32,7 +32,7 @@ import { cohorts, programmes } from "./programmes";
 import { programmeEnrolments } from "./enrolments";
 import { phases } from "./rtt";
 import { files, videoSubmissions } from "./videos";
-import { assignments } from "./assignments";
+import { assignments, assignmentSubmissions } from "./assignments";
 
 /** confirm: no task. submit: a task without review. approve: a task with review. */
 export const WORKBOOK_DONE_POLICIES = ["confirm", "submit", "approve"] as const;
@@ -242,6 +242,36 @@ export const workbookProgress = pgTable(
     ),
     // A lifted exemption leaves nobody's name behind.
     check("workbook_progress_exempt_check", sql`(${t.exemptAt} IS NULL) = (${t.exemptReason} IS NULL) AND (${t.exemptByUserId} IS NULL OR ${t.exemptAt} IS NOT NULL)`),
+  ],
+);
+
+export const WORKBOOK_REVIEW_KINDS = ["reviewed", "acknowledged"] as const;
+
+// Spec 175: "somebody of the programme has looked at this". Not a decision: assignment_submissions.status is an
+// approval and stays as it is, and "done" never depends on a row here. `reviewed` is about one submission;
+// `acknowledged` is about a completion whose text is private, so it has no submission and no comment. Guards: _post/033.
+export const workbookReviews = pgTable(
+  "workbook_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programmeId: uuid("programme_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    activityId: uuid("activity_id").notNull(),
+    kind: varchar("kind", { length: 12 }).notNull(),
+    submissionId: uuid("submission_id").references(() => assignmentSubmissions.id, { onDelete: "restrict" }),
+    // Words for the participant.
+    comment: varchar("comment", { length: 2000 }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: "workbook_reviews_enrolment_fk", columns: [t.enrolmentId, t.programmeId], foreignColumns: [programmeEnrolments.id, programmeEnrolments.programmeId] }).onDelete("restrict"),
+    foreignKey({ name: "workbook_reviews_activity_fk", columns: [t.activityId, t.programmeId], foreignColumns: [workbookActivities.id, workbookActivities.programmeId] }).onDelete("restrict"),
+    unique("workbook_reviews_submission_uq").on(t.submissionId),
+    uniqueIndex("workbook_reviews_acknowledged_uq").on(t.enrolmentId, t.activityId).where(sql`${t.kind} = 'acknowledged'`),
+    index("workbook_reviews_enrolment_idx").on(t.enrolmentId),
+    check("workbook_reviews_kind_check", sql`CASE ${t.kind} WHEN 'reviewed' THEN ${t.submissionId} IS NOT NULL WHEN 'acknowledged' THEN ${t.submissionId} IS NULL AND ${t.comment} IS NULL ELSE false END`),
+    check("workbook_reviews_comment_check", sql`${t.comment} <> '' AND ${t.comment} = btrim(${t.comment})`),
   ],
 );
 

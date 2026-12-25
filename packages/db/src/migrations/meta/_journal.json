@@ -407,6 +407,13 @@
       "when": 1798046937555,
       "tag": "0057_scorm_launches",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798187883645,
+      "tag": "0058_ascend_cycle1",
+      "breakpoints": true
     }
   ]
 }

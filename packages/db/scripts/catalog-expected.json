@@ -1,5 +1,5 @@
 {
-  "numberedApplied": 58,
+  "numberedApplied": 59,
   "foreignLedgerRows": 0,
   "postApplied": [
     "001_revoke_audit_writes.sql",
@@ -33,7 +33,8 @@
     "029_ascend_mel_guards.sql",
     "030_ascend_workbook_guards.sql",
     "031_app_sync_guards.sql",
-    "032_quiz_version_guards.sql"
+    "032_quiz_version_guards.sql",
+    "033_ascend_cycle1_guards.sql"
   ],
   "enums": {
     "attendance_status": "{present,absent,excused,late}",
@@ -54,6 +55,7 @@
     "approvals",
     "ascend_consent_submissions",
     "ascend_participants",
+    "ascend_sign_in_codes",
     "ascend_survey_answers",
     "ascend_survey_responses",
     "ascend_survey_windows",
@@ -144,6 +146,7 @@
     "workbook_notes",
     "workbook_progress",
     "workbook_releases",
+    "workbook_reviews",
     "workbook_saved_copies",
     "workbook_version_media",
     "zones"
