@@ -37,7 +37,7 @@ is stamped with every `auth.sign_in`, which is what `/admin/users` shows.
 | Action | Fires when | Metadata captured |
 |---|---|---|
 | `auth.sign_in` | A session was established: a password sign-in at `/login`, or an emailed link opened at `/auth/confirm` or `/auth/callback`. `user_id` and `entity_id` are the account | `method` ("password" / "email_link" / "recovery_link") |
-| `auth.sign_in_failed` | A password sign-in reached the credential check and was refused. Throttled and outage-refused attempts write nothing, so this is bounded by the sign-in throttle. `user_id` is null: no account is looked up for a failure, and the attempt is not credited to anyone already signed in on that browser (a failed attempt leaves that session in place; `recordAudit({ userId: null })` skips the session fallback) | `reason` ("invalid_credentials" / "inactive" / "email_not_confirmed"), `emailHash` (first 16 hex characters of SHA-256 over the lower-cased address, never the address itself) |
+| `auth.sign_in_failed` | A password sign-in reached the credential check and was refused. Throttled and outage-refused attempts write nothing, so this is bounded by the sign-in throttle. `user_id` is null: no account is looked up for a failure, and the attempt is not credited to anyone already signed in on that browser (a failed attempt leaves that session in place; `recordAudit({ userId: null })` skips the session fallback) | `reason` ("invalid_credentials" / "inactive" / "email_not_confirmed"), `emailHash` (first 16 hex characters of SHA-256 over the lower-cased address, never the address itself; for a sign-in with a username, of the address behind it) |
 | `auth.sign_out` | Someone signed out of this browser (other devices stay signed in) | none |
 | `auth.password.changed` | The holder changed their own password at `/settings`, after re-entering the current one | `selfService` (true), `otherSessionsEnded` (true only when Supabase accepted the sign-out of the holder's other sessions) |
 | `auth.password.reset_completed` | A new password was set at `/login/reset`, from a session an emailed recovery or magic link established in the last 15 minutes | `otherSessionsEnded` (as above) |
@@ -309,6 +309,17 @@ A consent form is stored in the private `documents` bucket and served only by `/
 |---|---|---|
 | `ascend_participant.login_linked` | A programme admin linked a login to a participant's profile from `/admin/programmes/participants/[id]`. A compare-and-set (`WHERE user_id IS NULL`, so a participant who already has a login is refused and writes nothing), for an active, undeleted `member` or `teacher` login that no other participant holds. Written in the same transaction as the link, so one cannot land without the other. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` the admin | `linkedUserId` (the login that was linked) |
 | `ascend_participant.designation_changed` | A participant changed her own designation (free text) on `/programmes/profile`. The value is never recorded, only that she changed it; the participants data table likewise audits the fields an administrator changed, not their values. Written in the same transaction as the update. `entity_type` `ascend_participant`, `entity_id` the participant, `user_id` her login | `by` (always "self") |
+
+## ascend_sign_in_code.* — one-time codes that open a participant's login (spec 175)
+
+On `/admin/programmes/participants/[id]`, and at `/login/start` when the code is used (`lib/ascend/sign-in-codes.ts`). Written in the transaction of what it describes. `entity_type` is `ascend_participant`, `entity_id` the participant. No row has the code or its fingerprint, the username, a password or an address in it. Wrong codes are not recorded: they are counted, and a stranger could fill the log with them. A use that broke off counts as uncertain after two minutes and has no `used` row.
+
+| Action | Fires when | Metadata captured |
+|---|---|---|
+| `ascend_sign_in_code.issued` | A new code was shown to the administrator who pressed the button (`user_id`) | `codeId`, `purpose` ("first" / "renewal"), `expiresAt` |
+| `ascend_sign_in_code.cancelled` | An open code ended unused: it was cancelled, a new one was given, or the login was changed. `user_id` did it | `codeId`, `purpose` |
+| `ascend_sign_in_code.renewal_started` | A super admin renewed the sign-in: the old password and every session end now. No `issued` row after it means that the sign-in service gave no clear answer, so there is no new code and the old password may still work | none |
+| `ascend_sign_in_code.used` | A password was chosen with the code. `user_id` is the participant's login | `codeId`, `purpose`, `certain` (false: the sign-in service did not say whether it saved the password) |
 
 ## ascend.* — ASCEND programme membership (MEL M1, `/admin/users`)
 

@@ -67,7 +67,7 @@ async function signedIn(browser, opts) {
   // "/" is a landing page with a Sign in button.
   await page.getByRole("link", { name: /sign in/i }).or(page.getByRole("button", { name: /sign in/i })).first().click();
   await page.waitForURL(/\/login/);
-  await page.locator('input[type="email"]').fill(probe.email);
+  await page.locator('input[name="email"]').fill(probe.email);
   await page.locator('input[type="password"]').fill(probe.password);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 45000 });

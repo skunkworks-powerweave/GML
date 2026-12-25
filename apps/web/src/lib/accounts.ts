@@ -47,6 +47,26 @@ export async function createAuthLogin(
 }
 
 /**
+ * Set a login's password with the service role and, in the same request, take away the mark that somebody else chose it.
+ * What the service said:
+ *   "done"      the password is set (and every session of the login has ended)
+ *   "weak"      it does not take this password: nothing has changed
+ *   "refused"   it did not take the request (busy, no such login): nothing has changed
+ *   "unknown"   no clear answer. It may have set the password or not, so no caller may say that it did
+ */
+export async function setLoginPassword(admin: SupabaseClient, userId: string, password: string): Promise<"done" | "weak" | "refused" | "unknown"> {
+  try {
+    const { error } = await admin.auth.admin.updateUserById(userId, { password, app_metadata: { [MUST_CHANGE_PASSWORD]: null } });
+    if (!error) return "done";
+    if (error.code === "weak_password") return "weak";
+    const { status } = error;
+    return status && status >= 400 && status < 500 && status !== 408 ? "refused" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
  * Make the new login's profile active with this role. The on_auth_user_created
  * trigger has already written it as an INACTIVE teacher, so this is an upsert
  * rather than an insert.

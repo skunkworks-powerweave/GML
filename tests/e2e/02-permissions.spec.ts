@@ -73,7 +73,7 @@ test("dawa (kept login): the teacher's pages answer 403, Training answers 200", 
 test("nawang (locked login): every programme role revoked, so sign-in is refused in words and nobody is signed in", async ({ page }) => {
   const a = account("nawang");
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(a.email);
+  await page.locator('input[name="email"]').fill(a.email);
   await page.locator('input[type="password"]').fill(a.password);
   await page.locator('button[type="submit"]').click();
   // Wait for the answer: navigating while the sign-in is in flight would abort it.

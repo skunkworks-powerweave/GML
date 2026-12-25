@@ -31,7 +31,7 @@ async function visit(account) {
     times.push(Date.now() - t);
   };
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(account.email);
+  await page.locator('input[name="email"]').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
   await timed(async () => {
     await page.locator('button[type="submit"]').click();

@@ -208,11 +208,14 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
                   through the POST so loginAction can send them back there. */}
               <input type="hidden" name="from" value={from} />
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{t("email")}</span>
+                <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{t("identifier")}</span>
                 <input
                   name="email"
-                  type="email"
-                  autoComplete="email"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   required
                   style={{
                     padding: "9px 11px",
@@ -265,6 +268,11 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
           ) : (
             <EmailLinkForm />
           )}
+
+          {/* An ASCEND participant with a one-time code (spec 175). */}
+          <p style={{ marginTop: 18, fontSize: 13, textAlign: "center" }}>
+            <Link href="/login/start" data-testid="start-link">{t("start.link")}</Link>
+          </p>
 
           {/* Someone without a login asks for one; a programme admin decides
               it on /approvals. */}

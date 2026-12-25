@@ -43,7 +43,7 @@ export async function signIn(page: Page, key: Key): Promise<void> {
 /** The same, for a login that is not in the demo cast (one the journey created itself). */
 export async function signInWith(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[name="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login(\?|$)/);

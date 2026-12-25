@@ -338,7 +338,7 @@ test("refusals: other programmes, withdrawn, deactivated, signed out, and the tr
 
   const off = await fresh(browser);
   await off.goto("/login");
-  await off.locator('input[type="email"]').fill(person("deactivated").email);
+  await off.locator('input[name="email"]').fill(person("deactivated").email);
   await off.locator('input[type="password"]').fill(person("deactivated").password);
   await off.locator('button[type="submit"]').click();
   await expect(off).toHaveURL(/\/login/);

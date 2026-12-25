@@ -113,7 +113,7 @@ const ONLY: Record<string, string[]> | null = process.env.TOUR_ONLY ? read(proce
     const page = await ctx.newPage();
     page.on("pageerror", (e: Error) => problems.push(`${who} ${new URL(page.url()).pathname}: ${e.message.split("\n")[0]}`));
     await page.goto("/login");
-    await page.locator('input[type="email"]').fill(a.email);
+    await page.locator('input[name="email"]').fill(a.email);
     await page.locator('input[type="password"]').fill(a.password);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((u: URL) => !u.pathname.startsWith("/login"), { timeout: 30000 });

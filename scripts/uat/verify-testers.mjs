@@ -75,7 +75,7 @@ for (const account of accounts) {
   page.on("pageerror", (e) => errors.push(`${new URL(page.url()).pathname}: ${e.message.split("\n")[0]}`));
   try {
     await page.goto("/login");
-    await page.locator('input[type="email"]').fill(account.email);
+    await page.locator('input[name="email"]').fill(account.email);
     await page.locator('input[type="password"]').fill(account.password);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 45000 });

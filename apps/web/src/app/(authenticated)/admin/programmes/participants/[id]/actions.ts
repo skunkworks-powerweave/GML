@@ -10,16 +10,24 @@
 // unique index ascend_participants_user_uq stops one login holding two
 // profiles. The result goes back as a fixed code (?done= / ?error=), never as
 // text from the URL.
+//
+// And the one-time code of that login (spec 175): lib/ascend/sign-in-codes.ts
+// decides who may, and the code is in this action's answer and nowhere else.
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
+import { getLocale } from "next-intl/server";
 import { db } from "@gml/db";
 import { ascendParticipants, users } from "@gml/db/schema";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
+import { INTL_LOCALE, type Locale } from "@/i18n/config";
+import { cancelCode, issueCode, type IssueError } from "@/lib/ascend/sign-in-codes";
+import { giveUsername } from "@/lib/ascend/username";
 import { recordAuditTx } from "@/lib/audit";
 import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
+import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 
 export async function linkLoginAction(formData: FormData): Promise<void> {
   const session = await requireRole(["programme_admin", "super_admin"]);
@@ -56,6 +64,7 @@ export async function linkLoginAction(formData: FormData): Promise<void> {
         userId: session.user.id,
         metadata: { linkedUserId: userId },
       });
+      await giveUsername(tx, participantId);
       return "done=linked";
     });
   } catch (err) {
@@ -68,4 +77,32 @@ export async function linkLoginAction(formData: FormData): Promise<void> {
   }
   revalidatePath(page);
   redirect(`${page}?${outcome}`);
+}
+
+export type SignInCodeState = {
+  given?: { username: string; code: string; until: string };
+  cancelled?: true;
+  error?: IssueError | "none";
+};
+
+/** Give a first code, renew the sign-in, or cancel the open code: `what` says which. */
+export async function signInCodeAction(_prev: SignInCodeState, formData: FormData): Promise<SignInCodeState> {
+  const { user } = await requireRole(["programme_admin", "super_admin"]);
+  const participantId = formData.get("participantId");
+  if (!isUuid(participantId)) return { error: "no_login" };
+  const what = formData.get("what");
+  let state: SignInCodeState;
+  if (what === "cancel") {
+    const r = await cancelCode(user, participantId);
+    state = r === "cancelled" ? { cancelled: true } : { error: r };
+  } else {
+    const r = await issueCode(user, participantId, what === "renewal" ? "renewal" : "first");
+    if (r.ok) {
+      const { expiresAt, ...given } = r.issued;
+      const intl = INTL_LOCALE[(await getLocale()) as Locale];
+      state = { given: { ...given, until: expiresAt.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE }) } };
+    } else state = { error: r.error };
+  }
+  revalidatePath(`/admin/programmes/participants/${participantId}`);
+  return state;
 }

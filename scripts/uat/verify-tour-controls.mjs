@@ -19,7 +19,7 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1366, height: 900 
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.split("\n")[0]));
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(probe.email);
+  await page.locator('input[name="email"]').fill(probe.email);
   await page.locator('input[type="password"]').fill(probe.password);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 });

@@ -263,14 +263,15 @@
   },
   "login": {
     "error": {
-      "missing_fields": "Enter your email and password.",
+      "missing_fields": "Enter your username or e-mail, and your password.",
       "invalid_credentials": "Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator.",
       "inactive": "This account is not active. Contact your programme administrator.",
       "email_not_confirmed": "This email address has not been confirmed yet. Ask your programme administrator to confirm it.",
       "rate_limited": "Too many sign-in attempts. Wait a few minutes and try again.",
       "unavailable": "Sign-in is temporarily unavailable. Try again in a few minutes.",
       "link_expired": "That sign-in or reset link has expired or was already used. Request a new one, or sign in with your password.",
-      "link_invalid": "That link is not valid. Request a new one, or sign in with your password."
+      "link_invalid": "That link is not valid. Request a new one, or sign in with your password.",
+      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team."
     },
     "hero": "A learning system designed for the long road from Leh to Drass.",
     "intro": "Goldenmile RTT — Refresher Teacher Training — supports teachers and mentor pairings across Leh and Kargil, with WhatsApp-first video review and a paperwork system that respects how schools actually run.",
@@ -303,7 +304,10 @@
       "unavailable": "Password reset is unavailable on this deployment.",
       "unavailableHelp": "Contact your programme administrator to have your password reset manually.",
       "disabled": "Password resets are handled by your administrator on this deployment. Contact them to have your password set.",
-      "back": "← Back to sign in"
+      "back": "← Back to sign in",
+      "codeTitle": "Do you take part in ASCEND?",
+      "codeBody": "Call the programme team. They check who you are and give you a new one-time code. With it you choose a new password.",
+      "codeUse": "I have a code"
     },
     "reset": {
       "title": "Choose a new password",
@@ -354,6 +358,32 @@
       "title": "Many people are using the LMS right now",
       "body": "Please wait a moment. This page tries again by itself.",
       "again": "Try again now"
+    },
+    "identifier": "Username or e-mail",
+    "start": {
+      "link": "First time here? Use your code",
+      "title": "Use your code",
+      "intro": "The programme team gave you a username and a one-time code. Choose your own password here. Nobody else will know it.",
+      "username": "Username",
+      "usernameHint": "For example river-000. Capital letters and spaces do not matter.",
+      "code": "One-time code",
+      "submit": "Start",
+      "error": {
+        "missing_fields": "Enter your username, the code and a new password.",
+        "refused": "This username and code do not work together. If you have already chosen a password, sign in with it. Otherwise ask the programme team for a new code.",
+        "rate_limited": "Too many tries. Wait 15 minutes, then try again. Wrong tries do not end a code.",
+        "unavailable": "Nothing was changed. The sign-in service cannot do it right now. Try again in a few minutes.",
+        "weak_password": "Choose another password. This one is too easy to guess. Your code still works.",
+        "changed": "Your login was changed at the same moment, so you are not signed in. Ask the programme team."
+      },
+      "saved": "Your new password is saved. Sign in with it now.",
+      "uncertain": "We do not know whether your new password was saved. Try to sign in with it here. If that does not work, ask the programme team for a new code."
+    },
+    "renewed": {
+      "title": "Your sign-in was renewed",
+      "body": "Your sign-in was renewed on {date} by the programme team.",
+      "notYou": "If you did not ask for this, call the programme team at once.",
+      "continue": "Continue"
     }
   },
   "password": {
@@ -581,6 +611,11 @@
       "title": "Go back to the published question?",
       "body": "What you changed in this item is lost.",
       "ok": "Go back"
+    },
+    "renewSignIn": {
+      "title": "Renew this sign-in?",
+      "body": "The old password stops working at once and every device is signed out. Only the new code opens the login again.",
+      "ok": "Renew"
     }
   }
 }

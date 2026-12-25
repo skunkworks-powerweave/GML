@@ -238,6 +238,46 @@
         "rate_limited": "Too many attempts. Please wait a few minutes.",
         "unknown": "The file could not be added. Please try again."
       }
+    },
+    "signInCode": {
+      "title": "One-time code",
+      "username": "Username",
+      "usernameLater": "Comes with the first code",
+      "state": {
+        "open": "A code is open until {date}.",
+        "in_use": "The code is being used right now.",
+        "expired": "The last code ran out on {date}.",
+        "used": "The last code was used on {date}.",
+        "uncertain": "A code was used on {date}. Nobody knows whether the new password was saved.",
+        "cancelled": "The last code was cancelled on {date}."
+      },
+      "why": {
+        "no_login": "No login is linked to this participant.",
+        "not_simple": "This login has another role too, so it gets no code. Super Admin sets its password on the Users page.",
+        "inactive": "This login or this participant is switched off.",
+        "unconfirmed": "The e-mail address of this login is not confirmed.",
+        "used": "This login has been used. Only Super Admin can renew it.",
+        "left": "This participant has left the programme. Only Super Admin can renew the login.",
+        "unknown": "The records of the sign-in service cannot be read right now. Load this page again in a few minutes.",
+        "forbidden": "Only Super Admin, or whoever gave the code, can do this.",
+        "in_use": "The code is being used right now. Try again in two minutes.",
+        "none": "There is no open code.",
+        "unavailable": "That did not work, because a service did not answer. Try again in a few minutes.",
+        "unfinished": "There is no new code, because the sign-in service did not answer clearly. The old password may still work. Press the button again."
+      },
+      "help": {
+        "first": "The participant uses the code on the sign-in page to choose a password. It works once, within 72 hours. You see it only once. A new code ends the old one.",
+        "renewal": "For a lost phone or a forgotten password. The old password stops working at once and every device is signed out, even before the new code is used."
+      },
+      "give": {
+        "first": "Give a one-time code",
+        "renewal": "Renew this sign-in"
+      },
+      "cancel": "Cancel the code",
+      "cancelled": "The code was cancelled.",
+      "given": "Write this down now. It is shown only once.",
+      "code": "Code",
+      "until": "Works until {date}"
     }
   },
   "workbookCard": {

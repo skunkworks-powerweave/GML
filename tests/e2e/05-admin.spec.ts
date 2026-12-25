@@ -128,7 +128,7 @@ test.describe.serial("Administrator journeys", () => {
       await page.goto("/inbox");
       await expect(page).toHaveURL(/\/inbox/);
       await signOut(page);
-      await page.locator('input[type="email"]').fill(NEWBIE.email);
+      await page.locator('input[name="email"]').fill(NEWBIE.email);
       await page.locator('input[type="password"]').fill(NEWBIE.initial);
       await page.locator('button[type="submit"]').click();
       // Wait for the answer: navigating while the sign-in is in flight would abort it, and pass for any password.
@@ -454,7 +454,7 @@ test.describe.serial("Administrator journeys", () => {
     try {
       // Nobody knows the password the onboarding gave her login.
       await person.page.goto("/login");
-      await person.page.locator('input[type="email"]').fill(ONBOARDED.email);
+      await person.page.locator('input[name="email"]').fill(ONBOARDED.email);
       await person.page.locator('input[type="password"]').fill(`Guess-${run}-1`);
       await person.page.locator('button[type="submit"]').click();
       await expect(person.page.getByRole("alert").filter({ hasText: "Incorrect email or password." })).toBeVisible();
