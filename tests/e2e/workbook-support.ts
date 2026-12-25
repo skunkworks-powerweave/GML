@@ -21,7 +21,10 @@ export const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true });
 };
 
-export const fresh = async (browser: Browser, viewport?: { width: number; height: number }) => (await browser.newContext(viewport ? { viewport } : {})).newPage();
+/** A small screen also says that it is a phone, as a real one does: the first page is laid out by that, before any script runs. */
+const PHONE_NAME = "Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+export const fresh = async (browser: Browser, viewport?: { width: number; height: number }) =>
+  (await browser.newContext(viewport ? { viewport, ...(viewport.width < 768 ? { userAgent: PHONE_NAME } : {}) } : {})).newPage();
 
 /** Presses Tab until the control has the focus: proof that it can be reached without a mouse. */
 export async function tabTo(page: Page, target: Locator): Promise<void> {
@@ -38,6 +41,8 @@ async function axe(page: Page): Promise<string[]> {
   await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => {
     const root = document.querySelector("#main-content") ?? document.body;
+    // A colour half way through its change of 0.15 seconds is no colour of the page. Endless movements are not waited for.
+    await Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined)));
     // @ts-expect-error axe is injected above
     const r = await window.axe.run(root, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
     // At one scroll position the phone's fixed bars can cover half of a button. What counts is the button when it is in view.

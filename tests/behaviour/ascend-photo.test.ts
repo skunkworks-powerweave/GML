@@ -276,6 +276,26 @@ test("the storage refuses: a new photo is not half there, and an old one goes la
   assert.equal(await status(as(used), (await photoOf(used))!.id), 200, "a used one stays, however old");
 });
 
+test("the clean-up takes photos only: an old consent paper stays, also while photos are switched off", { skip }, async () => {
+  const p = await somebody("Paper");
+  const paper = (await pg.query("SELECT f.id, f.bucket, f.object_key AS key FROM consent_documents c JOIN files f ON f.id = c.file_id WHERE c.participant_id = $1", [p.participant])).rows[0];
+  await pg.query("UPDATE files SET created_at = now() - interval '2 days' WHERE id = $1", [paper.id]);
+  storage.put(paper.bucket, paper.key, Buffer.from("a signed paper"));
+  // Lies where the job looks, and no participant points at it as a photo. Only its folder says that it is none.
+  assert.deepEqual([paper.bucket, paper.key.startsWith("photo/")], ["documents", false]);
+  for (const on of ["on", undefined]) {
+    if (on) process.env.ASCEND_PHOTO = on;
+    else delete process.env.ASCEND_PHOTO;
+    try {
+      await removeUnusedPhotos();
+    } finally {
+      process.env.ASCEND_PHOTO = "on";
+    }
+    assert.ok(storage.get(paper.bucket, paper.key), "the paper is in the storage");
+    assert.equal((await pg.query("SELECT 1 FROM files WHERE id = $1", [paper.id])).rows.length, 1, "with its row");
+  }
+});
+
 test("90 days after the participation the photo goes, but only when that is switched on", { skip }, async () => {
   const ended = async (name: string, days: number, status = "completed") => {
     const p = await somebody(name);

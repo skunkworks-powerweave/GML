@@ -6,7 +6,7 @@ import { consoleOf, freshIp, phone, resetRequest } from "./_app-api.ts";
 import { form, outcome } from "./_auth-harness.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { needsDatabase } from "./_harness.js";
 import { codesWorld, newPassword, type CodesWorld } from "./_codes-world.ts";
 import { ASCEND } from "./_mel-world.js";
@@ -27,6 +27,9 @@ const usernames = () => import("../../apps/web/src/lib/ascend/username.ts");
 type Person = Awaited<ReturnType<CodesWorld["person"]>>;
 /** Any request that sets a password with the service role. */
 const setsPassword = (r: { method: string; path: string }) => r.method === "PUT" && r.path.startsWith("/admin/users/");
+/** A sign-in with the old password that ends just after the service changed it: setting a password does not end this one. */
+const signInUnderWay = (x: Person) => w.p.pg.query("INSERT INTO auth.sessions (id, user_id) VALUES ($1, $2)", [randomUUID(), x.user]);
+const sessionRows = async (x: Person) => (await w.p.pg.query("SELECT 1 FROM auth.sessions WHERE user_id = $1", [x.user])).rows.length;
 const mark = (id: string, sql: string) => w.p.pg.query(`UPDATE ascend_sign_in_codes SET ${sql} WHERE id = $1`, [id]);
 
 async function signIn(name: string, password: string, ip = freshIp()) {
@@ -267,7 +270,9 @@ test("the login, the link, the role or the enrolment changes while the service w
     const c = await w.code(x);
     let failed: unknown;
     w.p.fake.setFault(async (r) => {
-      if (setsPassword(r)) await change(x).catch((e) => (failed = e));
+      if (!setsPassword(r)) return null;
+      await change(x).catch((e) => (failed = e));
+      await signInUnderWay(x);
       return null;
     });
     const said = await w.use(c);
@@ -275,6 +280,7 @@ test("the login, the link, the role or the enrolment changes while the service w
     assert.equal(failed, undefined, label);
     assert.equal(said, "changed", label);
     assert.deepEqual(await w.p.fake.sessionsOf(x.user), [], `${label}: no session is left`);
+    assert.equal(await sessionRows(x), 0, `${label}: nor one that began meanwhile`);
     assert.ok((await w.codesOf(x))[0]!.used_at, label);
   }
 });
@@ -298,6 +304,22 @@ test("switched off and on again, or any such change taken back: the old code is 
     for (const sql of [there, back]) await w.p.pg.query(sql, [id]);
     assert.equal(await w.use(c), "refused", label);
     assert.equal(await w.use(await w.code(x)), "ok", label);
+  }
+});
+
+test("whoever gave it loses the right while the service refuses the password: the code is not given back", { skip }, async () => {
+  for (const [purpose, change] of [["first", "role = 'member'"], ["first", "active = false"], ["renewal", "role = 'programme_admin'"]] as const) {
+    const by = await w.administrator("super_admin", `former${randomInt(1e6)}`);
+    const x = await w.person("weak");
+    const c = await w.code(x, by, purpose);
+    w.p.fake.setFault(async (r) => {
+      if (!setsPassword(r)) return null;
+      await w.p.pg.query(`UPDATE users SET ${change} WHERE id = $1`, [by.id]);
+      return { status: 422, code: "weak_password" };
+    });
+    await w.use(c).finally(() => w.p.fake.setFault(null));
+    assert.ok((await w.codesOf(x))[0]!.cancelled_at, `${purpose}: ${change}`);
+    assert.equal(await w.use(c), "refused", `${purpose}: ${change}`);
   }
 });
 
@@ -431,6 +453,11 @@ test("in no cohort any more: the open code ends; in another one still: it stays"
     assert.equal(await w.use(c), "refused", label);
     assert.equal(await w.issue(x), "left", `${label}: no first code`);
     assert.equal(await w.use(await w.code(x, w.superAdmin, "renewal")), "ok", `${label}: Super Admin renews it`);
+    // A renewal is allowed for somebody who has left, so here only the database's rule ends the one from before.
+    const y = await w.person("out-renewal");
+    const renewal = await w.code(y, w.superAdmin, "renewal");
+    await pg.query(sql, [y.enrolment]);
+    assert.equal(await w.use(renewal), "refused", `${label}: a renewal from before`);
   }
   const x = await w.person("two");
   const cohort = await w.f.row("cohorts", { programme_id: ASCEND, code: `s${w.t.slice(-6)}`, label: `Second ${w.t}` });
@@ -438,6 +465,13 @@ test("in no cohort any more: the open code ends; in another one still: it stays"
   const c = await w.code(x);
   await pg.query("DELETE FROM programme_enrolments WHERE id = $1", [second]);
   assert.equal(await w.use(c), "ok");
+});
+
+test("a renewal ends a sign-in that was under way when the password changed", { skip }, async () => {
+  const x = await w.person("under-way");
+  w.p.fake.setFault(async (r) => (setsPassword(r) && (await signInUnderWay(x)), null));
+  await w.code(x, w.superAdmin, "renewal").finally(() => w.p.fake.setFault(null));
+  assert.equal(await sessionRows(x), 0);
 });
 
 test("a renewal is not used once its owner is in again by another way", { skip }, async () => {

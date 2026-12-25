@@ -14,6 +14,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { Client } from "pg";
 import { request, resetRequest, closeAppDb, webRequire } from "./_auth-harness.ts";
 import { needsDatabase, DATABASE_URL, tag } from "./_harness.js";
@@ -334,6 +335,31 @@ test("a programme admin checks, and is refused and recorded when applying or rel
 });
 
 // ── between the two systems ──────────────────────────────────────────────────
+
+test("a row that the database refuses leaves no name, number or address in the server's log", { skip }, async () => {
+  const w = await world("logs");
+  const her = { fullName: `Her ${w.t}`, email: `her.${w.t.toLowerCase()}@roster.test`, phone: phone() };
+  const input = { cohortId: w.leh, csv: file(her) };
+  const { fingerprint } = await check(input);
+  // As a check constraint of Postgres says it: the whole row stands in the detail.
+  const fault = `test_fault_${randomUUID().replaceAll("-", "")}`;
+  await pg.query(`CREATE FUNCTION public.${fault}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'refused by a test', DETAIL = 'Failing row contains ' || NEW::text; END $f$`);
+  const printed: string[] = [];
+  const kept = console.error;
+  try {
+    await pg.query(`CREATE TRIGGER ${fault} BEFORE INSERT ON ascend_participants FOR EACH ROW WHEN (NEW.full_name = '${her.fullName}') EXECUTE FUNCTION public.${fault}()`);
+    console.error = (...a: unknown[]) => void printed.push(a.map((v) => (typeof v === "string" ? v : inspect(v, { depth: 6 }))).join(" "));
+    assert.equal((await apply({ ...input, fingerprint: fingerprint! })).rows[0]!.outcome, "error");
+  } finally {
+    console.error = kept;
+    await pg.query(`DROP TRIGGER IF EXISTS ${fault} ON ascend_participants`);
+    await pg.query(`DROP FUNCTION public.${fault}()`);
+  }
+  const log = printed.join("\n");
+  assert.match(log, /line 2 of an upload/);
+  for (const value of [her.fullName, her.phone, her.email]) assert.ok(!log.includes(value), "a value of the row is in the log");
+});
 
 test("a try that broke off at the sign-in service is finished by the next one for the same person, and by nobody else", { skip }, async () => {
   const w = await world("broken");

@@ -260,6 +260,27 @@ test("a withdrawn or erased consent closes the answers and the action at once", 
     assert.doesNotMatch(text(html(await work(mine, two.enrolment, w.activity))), /marker-comment/);
     const after = await workOf(mine, two, w);
     assert.deepEqual([Boolean(after?.review?.at), after?.review?.comment], [true, null]);
+
+    // The words on an earlier attempt can quote it just as well. The database makes a second attempt only of a task that
+    // needs an approval, so this one is put there past its rules.
+    const three = await x.person("three");
+    const consent3 = await x.consent(three);
+    const first = (await finishes(x, three, w, { pick: ["no"], why: "Invented" }))!;
+    await c.query("SET session_replication_role = replica");
+    await c.query("UPDATE assignment_submissions SET status = 'changes_requested', decided_at = now(), decided_by_user_id = submitted_by_user_id, feedback = 'Invented marker-earlier' WHERE id = $1", [first]);
+    const second = (
+      await c.query(
+        `INSERT INTO assignment_submissions (assignment_id, programme_id, enrolment_id, attempt, status, submitted_at, submitted_by_user_id, activity_version_id, answers, revision)
+         SELECT assignment_id, programme_id, enrolment_id, 2, 'submitted', submitted_at, submitted_by_user_id, activity_version_id, answers, revision FROM assignment_submissions WHERE id = $1 RETURNING id`,
+        [first],
+      )
+    ).rows[0].id as string;
+    await c.query("RESET session_replication_role");
+    const { submissionForReview } = await import("../../apps/web/src/lib/programmes/submission.ts");
+    const earlier = async () => (await submissionForReview(db() as never, second))?.earlier.map((e) => [e.attempt, e.feedback]);
+    assert.deepEqual(await earlier(), [[1, "Invented marker-earlier"]]);
+    await c.query(`UPDATE consent_documents SET status = 'withdrawn', withdrawn_at = now() WHERE id = $1`, [consent3]);
+    assert.deepEqual(await earlier(), [[1, null]]);
   }));
 
 // ── the two actions ─────────────────────────────────────────────────────────

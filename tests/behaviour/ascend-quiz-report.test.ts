@@ -5,6 +5,7 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { needsDatabase, withClient } from "./_harness.js";
 import { stubSupabaseServer, render, withAppRouter, decodeEntities, openingTags, attr } from "./_ui.js";
 import { closeAppDb, signIn, outcome } from "./_server-actions.js";
@@ -204,6 +205,21 @@ test("checking a file: administrators only, nothing stored, large or wrong files
       assert.match(await error(post({ cohortId: x.cohort })), /Choose a CSV file/);
       assert.match(await error(post({ cohortId: "00000000-0000-4000-8000-000000000999" }, good)), /Choose a cohort/);
       assert.equal((await audits()).length, 1, "a refused file is not a checked one");
+
+      // No result without a record that somebody looked at it.
+      const fault = `test_fault_${randomUUID().replaceAll("-", "")}`;
+      const kept = console.error;
+      try {
+        await c.query(`CREATE FUNCTION public.${fault}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'fault injected by a test'; END $f$`);
+        await c.query(`CREATE TRIGGER ${fault} BEFORE INSERT ON audit_log FOR EACH ROW WHEN (NEW.entity_id::text = '${x.cohort}') EXECUTE FUNCTION public.${fault}()`);
+        console.error = () => undefined;
+        const unseen = await value(post({ cohortId: x.cohort }, good));
+        assert.deepEqual(Object.keys(unseen), ["error"], "nothing of the file is shown");
+      } finally {
+        console.error = kept;
+        await c.query(`DROP TRIGGER IF EXISTS ${fault} ON audit_log`);
+        await c.query(`DROP FUNCTION IF EXISTS public.${fault}()`);
+      }
 
       const sample = await value(post({ cohortId: x.cohort, intent: "sample" }));
       assert.ok("lines" in sample && sample.sample === true);

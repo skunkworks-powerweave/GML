@@ -123,8 +123,13 @@ BEGIN
   IF OLD.reservation_id IS NOT NULL AND NEW.reservation_id IS NOT NULL AND NEW.reservation_id <> OLD.reservation_id THEN
     RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'ascend_sign_in_code_rules', MESSAGE = 'one request holds a code at a time';
   END IF;
-  -- Whoever gave it was deleted (the foreign key empties the column): they may still know the code.
-  IF OLD.issued_by_user_id IS NOT NULL AND NEW.issued_by_user_id IS NULL AND NEW.reserved_at IS NULL AND NEW.cancelled_at IS NULL THEN
+  -- Whoever gave it was deleted (the foreign key empties the column): they may still know the code. The same when they lost
+  -- the right while a request held the code: ascend_code_ends passed over it then, so it is not given back now.
+  IF NEW.reserved_at IS NULL AND NEW.cancelled_at IS NULL
+     AND ((OLD.issued_by_user_id IS NOT NULL AND NEW.issued_by_user_id IS NULL)
+       OR (OLD.reserved_at IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM public.users WHERE id = NEW.issued_by_user_id AND active AND deleted_at IS NULL
+                AND (role = 'super_admin' OR (role = 'programme_admin' AND NEW.purpose = 'first'))))) THEN
     NEW.cancelled_at := now();
   END IF;
   RETURN NEW;
@@ -156,8 +161,9 @@ BEGIN
                 WHERE ascend_participant_id = OLD.ascend_participant_id AND status IN ('active', 'paused', 'completed')) THEN
       RETURN NULL; -- still in
     END IF;
-    -- shortcut: no lock here, so a code issued in this very moment stays open and works again if the withdrawal is taken
-    -- back; lib/mel/membership.ts locks the participant itself. Lock here too when other places withdraw many people at once.
+    -- shortcut: no lock here, so a code issued in this very moment stays open. A first code then works only if the
+    -- withdrawal is taken back; a renewal works, as the one Super Admin may give to somebody who has left.
+    -- lib/mel/membership.ts locks the participant itself. Lock here too when other places withdraw many people at once.
     who := OLD.ascend_participant_id;
   ELSE
     who := NEW.id;
