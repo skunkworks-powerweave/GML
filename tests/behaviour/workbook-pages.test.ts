@@ -8,9 +8,11 @@
 import { stubSupabaseServer, request, resetRequest, render, withAppRouter, decodeEntities, elements, attr, openingTags } from "./_ui.js";
 import { signIn, outcome, closeAppDb, form, type TestUser } from "./_server-actions.js";
 import { test, after, beforeEach } from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import type { Client } from "pg";
 import { needsDatabase, withClient } from "./_harness.js";
+import { appDb } from "./_review-world.js";
 import { answersOf, definition, daysFromNow, workbookWorld, type Person, type Workbook, type DonePolicy } from "./_workbook-world.js";
 
 stubSupabaseServer();
@@ -428,8 +430,10 @@ test("the module page has the outcomes and the session groups; the home stays on
     assert.match(said, /Learning outcomes Invented outcome one/);
     assert.match(said, /Before the session Invented before.*After the session Invented after.*Invented loose/);
     assert.doesNotMatch(said, /In the session/, "an empty group is left out");
-    const flat = text(await home(as(me)));
-    assert.doesNotMatch(flat, /Before the session|After the session/);
+    const list = await home(as(me));
+    const flat = text(list);
+    // Each line names its phase (cycle 1, P2); the home still has no heading for a phase.
+    assert.doesNotMatch(list, />(Before|In|After) the session</);
     assert.match(flat, /Invented after.*Invented loose.*Invented before/);
   }));
 
@@ -499,4 +503,55 @@ test("an answer to a question neither version here has is shown as an earlier qu
     const said = text(html(await activityOf(as(me), at, { move: "1" })));
     assert.match(said, /These do not fit.*An earlier question: marker-earlier/);
     assert.doesNotMatch(said, /old-q-id/);
+  }));
+
+// ── one line of labels, and due dates that lock nothing (cycle 1, P2) ───────
+
+test("Home, the module list and the task page name module, activity, phase and minutes in one line", { skip }, () =>
+  inWorld("wbp-labels", async (x, c) => {
+    const tag = x.t.slice(-4).replace(/\D/g, "") || "1";
+    const module = `M9${tag}`;
+    await c.query(`UPDATE workbook_modules SET code = $2 WHERE id = $1`, [x.module, module]);
+    const make = async (code: string, phase: string) => {
+      const activity = await x.activity("submit", { code: `${module}-${code}`, minutes: 10 });
+      const version = await x.version(activity, { definition: three() });
+      const w = { activity, version, cohort: x.cohort, policy: "submit" as const, ...(await x.release(activity, version, "submit")) };
+      await c.query(`UPDATE workbook_releases SET session_phase = $2 WHERE id = $1`, [w.release, phase]);
+      return w;
+    };
+    const fourth = await make("A04", "before");
+    // A code with a letter after its number names no activity of its own: its title says what it follows.
+    const after = await make("A13R", "after");
+    const me = await x.person("me");
+    const line = `Module 9${tag} · Activity 4 · Before the session · About 10 minutes`;
+    const other = `Module 9${tag} · After the session · About 10 minutes`;
+
+    const h = text(await home(as(me)));
+    assert.ok(h.includes(line), h);
+    assert.ok(h.includes(other) && !h.includes("Activity 13"), h);
+    const m = text(html(await moduleOf(as(me), module)));
+    assert.ok(m.includes(line) && m.includes(other), m);
+    const task = text(html(await activityOf(as(me), { module, activity: `${module}-A04` })));
+    assert.ok(task.includes(line), task);
+    const { WorkbookCard } = await import("../../apps/web/src/app/(authenticated)/programmes/WorkbookCard.tsx");
+    signIn(as(me));
+    const card = text(await render(withAppRouter((await WorkbookCard({ userId: me.user })) as React.ReactElement)));
+    assert.ok(card.includes(line), card);
+    assert.ok(fourth.release && after.release);
+  }));
+
+test("a due date is information only: after it, work is still saved and submitted", { skip }, () =>
+  inWorld("wbp-due", async (x, c) => {
+    const w = await released(x, "submit", three(), { opensAt: daysFromNow(-10), dueOn: "2026-01-05" });
+    const me = await x.person("me");
+    await x.consent(me);
+    await x.start(me, w);
+    const { saveAnswers } = await import("../../apps/web/src/lib/workbook/draft.ts");
+    const { submitWorkbookAttempt } = await import("../../apps/web/src/lib/workbook/submit.ts");
+    const db = appDb() as never;
+    const saved = await saveAnswers(db, me.user, { activityId: w.activity, versionId: w.version, baseRevision: 0, answers: FILLED, base: {} });
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    const sent = await submitWorkbookAttempt(db, { id: me.user, role: "member" }, { activityId: w.activity, versionId: w.version, attempt: 1, baseRevision: (saved as { revision: number }).revision, submitKey: randomUUID(), shown: FILLED });
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.match(text(await home(as(me))), /Due 5 Jan 2026/);
   }));

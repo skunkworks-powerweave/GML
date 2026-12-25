@@ -17,7 +17,7 @@ import { db } from "@gml/db";
 import { auth } from "@/auth";
 import { fieldsOf, labelText, type Text } from "@gml/shared/workbook";
 import { contentText, TAP, TYPED } from "@/components/workbook/content";
-import { STATE_TONE } from "@/components/workbook/ModuleSection";
+import { activityLine, STATE_TONE } from "@/components/workbook/ModuleSection";
 import { Player, type PlayerMediaLine } from "@/components/workbook/Player";
 import { LeftOnDevice } from "@/components/workbook/saving";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -90,6 +90,7 @@ export default async function ActivityPage({ params, searchParams }: Props) {
       <div>
         <PageHeader eyebrow={moduleLink} title={contentText(locale, later.reviewed).say(later.title)} />
         <div className="page-body">
+          <p style={{ fontSize: 13 }}>{activityLine(t, { module: row.module.code, code: row.activity.code, sessionPhase: later.sessionPhase, minutes: later.minutes })}</p>
           <p>{t("page.notOpen", { date: when(later.opensAt) })}</p>
           <Link href="/programmes/learn" style={TAP}>
             {t("home.back")}
@@ -294,6 +295,9 @@ export default async function ActivityPage({ params, searchParams }: Props) {
         actions={<StatusChip tone={STATE_TONE[a.state]}>{t(`state.${a.state}`)}</StatusChip>}
       />
       <div className="page-body" style={{ display: "grid", gap: 14, maxWidth: 760 }}>
+        <p data-labels style={{ margin: 0, fontSize: 13, color: "var(--ink-3)" }}>
+          {activityLine(t, { module: row.module.code, code: row.activity.code, sessionPhase: a.release.sessionPhase, minutes: row.activity.minutes })}
+        </p>
         {english ? (
           <p data-english style={{ margin: 0, fontSize: 13 }}>
             {t("page.english")}
@@ -360,7 +364,6 @@ export default async function ActivityPage({ params, searchParams }: Props) {
 
         {notStarted ? (
           <section className="card" style={CARD} data-tour="learn-start">
-            {row.activity.minutes ? <p style={{ margin: 0 }}>{t("activity.minutes", { minutes: row.activity.minutes })}</p> : null}
             <p style={{ margin: 0 }}>{t("page.startHelp")}</p>
             {openForm(t("page.start"))}
           </section>

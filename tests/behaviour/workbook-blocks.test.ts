@@ -504,3 +504,31 @@ test("the three languages have the same workbook words, and publishing problems 
   }
   for (const code of ["rows_or_slots", "bad_option"]) assert.ok(read("en", "workbookAdmin").problem[code], code);
 });
+
+// ── what every box says (cycle 1, P2) ───────────────────────────────────────
+
+test("every box says required or if you like, and who can read it; a private one only the author", async () => {
+  const SHARED = "Your trainer and the programme team can read this after you submit.";
+  const PRIVATE = "Only you can see this.";
+  const FINISHED = "Your trainer and the programme team can see whether you have finished.";
+  const list = blocks();
+  const one = (id: string) => list.find((b) => b.id === id);
+  const boxes: [any, string, string][] = [
+    [one("short"), "Required", SHARED],
+    [{ id: "long", type: "longText", label: T("At length"), required: false }, "If you like", SHARED],
+    [one("plan"), "Required", SHARED],
+    [one("extra"), "If you like", SHARED],
+    [one("feel"), "If you like", SHARED],
+    [one("own-note"), "If you like", PRIVATE],
+    [one("evidence"), "If you like", SHARED],
+    [{ id: "must-tick", type: "acknowledge", label: T("I have read it"), required: true }, "Required", FINISHED],
+    [{ id: "may-tick", type: "acknowledge", label: T("I have tried it"), required: false }, "If you like", FINISHED],
+  ];
+  for (const [block, need, who] of boxes) {
+    const seen = text(await markup(props({ definition: activityOf([block]), uploads: [] })));
+    assert.ok(seen.includes(need), `${block.id}: ${need} in ${seen}`);
+    assert.ok(!seen.includes(need === "Required" ? "If you like" : "Required"), `${block.id}: not both`);
+    assert.ok(seen.includes(who), `${block.id}: ${who} in ${seen}`);
+    assert.equal([SHARED, PRIVATE, FINISHED].filter((s) => seen.includes(s)).length, 1, `${block.id}: one answer to who`);
+  }
+});

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { contentText } from "@/components/workbook/content";
+import { activityLine } from "@/components/workbook/ModuleSection";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { activityHref, enrolmentStatuses, isOpenStatus } from "@/lib/workbook/access";
@@ -39,7 +40,7 @@ export async function WorkbookCard({ userId }: { userId: string }) {
       </h2>
       {next ? (
         <>
-          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{contentText(locale, unit!.reviewed).say(unit!.title)}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{activityLine(tw, { module: unit!.code, code: next.code, sessionPhase: next.sessionPhase, minutes: next.minutes })}</div>
           <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{contentText(locale, next.reviewed).say(next.title)}</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 12, color: "var(--ink-3)" }}>
             <span>{tw(next.required ? "activity.required" : "activity.optional")}</span>

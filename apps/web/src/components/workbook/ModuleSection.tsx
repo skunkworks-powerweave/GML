@@ -27,6 +27,23 @@ export const STATE_TONE: Record<ActivityStateName, ChipTone> = {
   closed: "neutral",
 };
 
+/**
+ * "Module 1 · Activity 4 · Before the session · About 10 minutes". The numbers are those of the codes; a code with
+ * anything after its number (a reflection, a film) names no activity of its own, and its title says what it follows.
+ * `t`: the "workbook" words.
+ */
+export function activityLine(t: (key: string, values?: Record<string, string | number>) => string, a: { module: string; code: string; sessionPhase: string | null; minutes: number | null }): string {
+  const number = /(?:^|-)A0*(\d+)$/.exec(a.code)?.[1];
+  return [
+    t("activity.module", { n: a.module.replace(/^M(?=\d)/, "") }),
+    number && t("activity.number", { n: number }),
+    a.sessionPhase && t(`module.${a.sessionPhase}`),
+    a.minutes && t("activity.minutes", { minutes: a.minutes }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 type Props = { module: HomeModule; enrolment: HomeEnrolment; grouped?: boolean; /** Named when she has this module twice. */ cohort?: string };
 const PHASES = ["before", "in", "after"] as const;
 
@@ -47,6 +64,9 @@ export async function ModuleSection({ module, enrolment, grouped, cohort }: Prop
           const title = contentText(locale, a.reviewed).say(a.title);
           return (
             <li key={a.activityId} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, display: "grid", gap: 4 }}>
+              <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>
+                {activityLine(t, { module: module.code, code: a.code, sessionPhase: a.sessionPhase, minutes: a.minutes })}
+              </p>
               <Heading style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>
                 <Link href={href} style={TAP}>
                   {title}
@@ -55,7 +75,6 @@ export async function ModuleSection({ module, enrolment, grouped, cohort }: Prop
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 12, color: "var(--ink-3)" }}>
                 <StatusChip tone={STATE_TONE[a.state]}>{t(`state.${a.state}`)}</StatusChip>
                 <span>{t(a.required ? "activity.required" : "activity.optional")}</span>
-                {a.minutes ? <span>{t("activity.minutes", { minutes: a.minutes })}</span> : null}
                 {a.dueOn ? <span>{t("activity.due", { date: day(a.dueOn) })}</span> : null}
                 {a.opensAt ? <span>{t("activity.opens", { date: when(a.opensAt) })}</span> : null}
                 {a.progress && !a.done ? <span>{t("activity.parts", a.progress)}</span> : null}

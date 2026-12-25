@@ -298,6 +298,9 @@ export function Player(props: PlayerProps) {
 
   const kit: Kit = { t, say, plain, saver, media, unavailable, open, toggle };
 
+  /** Said at every box; a private note is never required. */
+  const need = (required: boolean) => <span style={HINT}> ({t(required ? "required" : "ifYouLike")})</span>;
+
   const block = (b: Block) => {
     switch (b.type) {
       case "text":
@@ -383,17 +386,23 @@ export function Player(props: PlayerProps) {
         );
       case "acknowledge":
         return (
-          <label key={b.id} style={TICK}>
-            <input
-              id={`wb-${b.id}`}
-              type="checkbox"
-              checked={saver.has(b.id)}
-              disabled={!editAnswers || saver.has(b.id)}
-              onChange={() => saver.pass(b.id)}
-              style={{ width: 20, height: 20, flex: "none" }}
-            />
-            <span>{say(b.label)}</span>
-          </label>
+          <div key={b.id} style={FIELD}>
+            <label style={TICK}>
+              <input
+                id={`wb-${b.id}`}
+                type="checkbox"
+                checked={saver.has(b.id)}
+                disabled={!editAnswers || saver.has(b.id)}
+                onChange={() => saver.pass(b.id)}
+                style={{ width: 20, height: 20, flex: "none" }}
+              />
+              <span>
+                {say(b.label)}
+                {need(b.required)}
+              </span>
+            </label>
+            {editAnswers ? <p style={HINT}>{t("tickShared")}</p> : null}
+          </div>
         );
       case "choice": {
         const chosen = (saver.values[b.id] ?? []) as string[];
@@ -419,7 +428,7 @@ export function Player(props: PlayerProps) {
           <fieldset key={b.id} id={`wb-${b.id}`} tabIndex={-1} style={{ border: 0, padding: 0, margin: 0, ...FIELD }}>
             <legend style={{ padding: 0, fontWeight: 600 }}>
               {say(b.label)}
-              {b.required ? <span style={HINT}> ({t("required")})</span> : null}
+              {need(b.required)}
             </legend>
             {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
             {answering ? (
@@ -469,7 +478,7 @@ export function Player(props: PlayerProps) {
           <div key={b.id} style={FIELD} data-private={mine || undefined}>
             <label htmlFor={`wb-${b.id}`} style={{ fontWeight: 600 }}>
               {say(b.label)}
-              {"required" in b && b.required ? <span style={HINT}> ({t("required")})</span> : null}
+              {need("required" in b && b.required)}
             </label>
             {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
             <p id={`wb-${b.id}-who`} style={HINT}>

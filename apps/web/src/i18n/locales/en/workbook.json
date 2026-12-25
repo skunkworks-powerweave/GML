@@ -23,7 +23,9 @@
     "opens": "Opens {date}",
     "parts": "{finished} of {total} parts done",
     "reason": "Reason: {reason}",
-    "next": "Do this next"
+    "next": "Do this next",
+    "module": "Module {n}",
+    "number": "Activity {n}"
   },
   "state": {
     "not_open": "Not open yet",
@@ -204,7 +206,9 @@
     "fileLocation": "This photo still says where it was taken, so it was not added. Turn off location in the camera and take it again.",
     "fileTooMany": "You already have 10 files. Remove one first.",
     "fileWait": "Too many tries. Please wait a few minutes.",
-    "fileFailed": "That did not work. Please try again."
+    "fileFailed": "That did not work. Please try again.",
+    "ifYouLike": "If you like",
+    "tickShared": "Your trainer and the programme team can see whether you have finished."
   },
   "module": {
     "outcomes": "Learning outcomes",

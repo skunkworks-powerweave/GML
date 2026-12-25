@@ -228,8 +228,12 @@ export function uploadBlock(kit: Kit, b: Of<"upload">, uploads?: Uploads) {
   );
   return (
     <section key={b.id} className="card" style={CARD}>
-      <h3 style={H3}>{say(b.label)}</h3>
+      <h3 style={H3}>
+        {say(b.label)}
+        <span style={HINT}> ({t("ifYouLike")})</span>
+      </h3>
       {b.help ? <p style={HINT}>{say(b.help)}</p> : null}
+      {uploads?.add ? <p style={HINT}>{t("shared")}</p> : null}
       {fileList(kit, uploads?.files ?? [], uploads?.remove, uploads?.busy)}
       {uploads?.add ? (
         <>
@@ -267,7 +271,10 @@ export function rowsBlock(
       {b.minRows ? <p style={HINT}>{t("minRows", { count: b.minRows })}</p> : null}
       {answering ? <p style={HINT}>{t("shared")}</p> : null}
       <table className="wb-table">
-        <caption>{say(b.label)}</caption>
+        <caption>
+          {say(b.label)}
+          <span style={HINT}> ({t(b.minRows ? "required" : "ifYouLike")})</span>
+        </caption>
         <thead>
           <tr>
             <th scope="col">
