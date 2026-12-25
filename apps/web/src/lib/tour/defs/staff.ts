@@ -1491,4 +1491,53 @@ export const STAFF_TOURS: readonly TourDef[] = [
       },
     ],
   },
+  // ---------------- A trainer reviews ASCEND work (cycle 1) ----------------
+  {
+    id: "programme-review",
+    route: "/programmes/review",
+    steps: [
+      {
+        target: "h1",
+        en: ["Review", "Your cohort's tasks, one word for each person and task. A review is not a mark."],
+        hi: ["समीक्षा", "आपके समूह के कार्य, हर व्यक्ति और कार्य के लिए एक शब्द। समीक्षा अंक नहीं है।"],
+        bo: ["བསྐྱར་ཞིབ།", "ཁྱེད་ཀྱི་ཚོགས་པའི་ལས་འགན། མི་རེ་དང་ལས་འགན་རེར་ཚིག་རེ། བསྐྱར་ཞིབ་ནི་སྐར་གྲངས་མིན།"],
+      },
+      {
+        target: "[data-tour='review-filters']",
+        en: ["Narrow the list", "Choose one task, or tick Not looked at yet, then press Show."],
+        hi: ["सूची छोटी करें", "कोई एक कार्य चुनें, या अभी तक नहीं देखे गए पर निशान लगाएँ, फिर दिखाएँ दबाएँ।"],
+        bo: ["ཐོ་ཐུང་དུ་གཏོང་།", "ལས་འགན་གཅིག་འདེམས། ཡང་ན་ད་དུང་མ་བལྟས་པར་རྟགས་རྒྱོབ་ནས་སྟོན་ནོན།"],
+      },
+      {
+        target: "[data-tour='review-person']",
+        en: ["One person", "Press a task to read what was sent. You never see drafts or private notes."],
+        hi: ["एक व्यक्ति", "जमा किया गया काम पढ़ने के लिए कार्य दबाएँ। मसौदे और निजी टिप्पणियाँ आपको कभी नहीं दिखतीं।"],
+        bo: ["མི་གཅིག", "ཕུལ་བ་ཀློག་པར་ལས་འགན་ནོན། ཟིན་བྲིས་དང་སྒེར་གྱི་མཆན་ནམ་ཡང་མི་མཐོང་།"],
+      },
+    ],
+  },
+  {
+    id: "programme-review-work",
+    route: "/programmes/review/[enrolment]/[activity]",
+    steps: [
+      {
+        target: "h1",
+        en: ["One task of one person", "Read what was sent. Private parts are never shown here."],
+        hi: ["एक व्यक्ति का एक कार्य", "जमा किया गया काम पढ़ें। निजी हिस्से यहाँ कभी नहीं दिखते।"],
+        bo: ["མི་གཅིག་གི་ལས་འགན་གཅིག", "ཕུལ་བ་ཀློག སྒེར་གྱི་ཆ་ཤས་འདིར་ནམ་ཡང་མི་སྟོན།"],
+      },
+      {
+        target: "[data-tour='review-action']",
+        en: ["Say you have read it", "Press Mark as reviewed or Acknowledge, then Save. It cannot be changed later."],
+        hi: ["बताएँ कि आपने पढ़ लिया", "समीक्षा या देख लिया वाला बटन दबाएँ, फिर सहेजें। इसे बाद में बदला नहीं जा सकता।"],
+        bo: ["ཀློགས་ཟིན་པ་སྟོན།", "བསྐྱར་ཞིབ་བམ་མཐོང་རྟགས་ཀྱི་མཐེབ་གནོན་ནོན་ནས་ཉར་ཚགས་བྱེད། རྗེས་སུ་བསྒྱུར་མི་ཐུབ།"],
+      },
+      {
+        target: "[data-tour='review-back']",
+        en: ["Back to the list", "Return to your cohort and choose the next one."],
+        hi: ["सूची पर वापस", "अपने समूह पर लौटें और अगला चुनें।"],
+        bo: ["ཐོ་ལ་ཕྱིར་ལོག", "ཁྱེད་ཀྱི་ཚོགས་པར་ལོག་ནས་རྗེས་མ་འདེམས།"],
+      },
+    ],
+  },
 ];

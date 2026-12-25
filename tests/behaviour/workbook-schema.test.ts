@@ -46,12 +46,12 @@ test("remove-0053.sql names every table, function, trigger and ledger row the wo
   assert.deepEqual([...new Set(remove.match(/\b\d{13}\b/g))], [String(when)]);
 });
 
-test("nine tables, each with row-level security on; the four submission columns are empty by default", { skip }, async () => {
+test("ten tables (workbook_reviews is 0058), each with row-level security on; the four submission columns are empty by default", { skip }, async () => {
   await withClient(async (c) => {
     const { rows } = await c.query(
       `SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND (relname LIKE 'workbook\\_%' OR relname = 'learning_media') ORDER BY relname`,
     );
-    assert.deepEqual(rows, TABLES.map((relname) => ({ relname, relrowsecurity: true })));
+    assert.deepEqual(rows, [...TABLES, "workbook_reviews"].sort().map((relname) => ({ relname, relrowsecurity: true })));
     const cols = await c.query(
       `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'assignment_submissions' AND column_name IN ('activity_version_id', 'answers', 'revision', 'submit_key') ORDER BY 1`,

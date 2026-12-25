@@ -505,6 +505,10 @@ export const ADMIN_TOURS: readonly TourDef[] = [
         en: ["Decide on it", "If it is waiting for a decision, press Decide on it to go to the approval page."],
         hi: ["निर्णय लें", "निर्णय बाक़ी हो तो निर्णय लें दबाकर स्वीकृति पेज पर जाएँ।"],
         bo: ["ཐག་གཅོད་བྱེད།", "ཐག་གཅོད་སྒུག་བཞིན་པ་ཡིན་ན་ཐག་གཅོད་བྱེད་ནོན་ནས་ཆོག་མཆན་ཤོག་ངོས་སུ་འགྲོ།"] },
+      { target: "[data-tour='review-action']",
+        en: ["Say it was read", "A workbook task that needs no approval can be marked as reviewed here. It cannot be changed later."],
+        hi: ["बताएँ कि पढ़ लिया गया", "जिस कार्यपुस्तिका कार्य को स्वीकृति नहीं चाहिए, उसकी समीक्षा यहाँ दर्ज कर सकते हैं। इसे बाद में बदला नहीं जा सकता।"],
+        bo: ["ཀློགས་ཟིན་པ་སྟོན།", "ཆོག་མཆན་མི་དགོས་པའི་ལས་དེབ་ཀྱི་ལས་འགན་འདིར་བསྐྱར་ཞིབ་བྱས་པར་རྟགས་རྒྱག་ཆོག རྗེས་སུ་བསྒྱུར་མི་ཐུབ།"] },
     ],
   },
   {

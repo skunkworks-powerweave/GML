@@ -128,6 +128,8 @@ const CRUMB_KEY: Record<string, string> = {
   workbook: "workbook",
   media: "media",
   "cohort-workbook": "cohortWorkbook",
+  // A trainer's review list. shortcut: it reads "Progress"; give it its own crumb.review with the next bundle edit.
+  review: "progress",
   module: "module",
   learn: "learn",
   notes: "notes",
@@ -245,6 +247,9 @@ export const ROUTABLE: readonly string[] = [
   "/programmes/learn/[module]",
   "/programmes/learn/[module]/[activity]",
   "/programmes/notes",
+  // A trainer's review of her cohort's work and one person's task (cycle 1).
+  "/programmes/review",
+  "/programmes/review/[enrolment]/[activity]",
   "/dashboard",
   "/forms",
   "/forms/[slug]",

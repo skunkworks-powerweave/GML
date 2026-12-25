@@ -15,6 +15,7 @@ import { auth } from "@/auth";
 import { navFor } from "@/config/nav";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
 import { enrolmentStatuses } from "@/lib/workbook/access";
+import { reviewingCohorts } from "@/lib/workbook/review";
 import { Icon } from "@/components/nav/Icon";
 import type { RoleName } from "@gml/shared/auth/roles";
 
@@ -31,7 +32,8 @@ export default async function MenuPage() {
   const training = await actorTrainingContext(session.user.id).then((ctx) => ctx.staffIds.length > 0, () => false);
   const programmes = await actorIsParticipant(session.user.id).catch(() => false);
   const learning = await enrolmentStatuses(db, session.user.id).then((s) => s.length > 0, () => false);
-  const sections = navFor(role, { training, programmes, learning });
+  const reviews = await reviewingCohorts(db as never, session.user.id).then((c) => c.length > 0, () => false);
+  const sections = navFor(role, { training, programmes, learning, reviews });
 
   return (
     <div>

@@ -623,21 +623,27 @@ const PROGRAMMES_TAB: MobileTab = { id: "my-programmes", labelKey: "myProgrammes
 const LEARNING_ITEM: NavItem = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
 const LEARNING_TAB: MobileTab = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
 
+// A trainer's review of ASCEND work (cycle 1). shortcut: the label is "Pending review" (the one translated word
+// there is); give it its own nav.review when the nav.* bundles are next edited.
+const REVIEW_ITEM: NavItem = { id: "review", labelKey: "pendingReview", icon: "check", href: "/programmes/review" };
+const REVIEW_TAB: MobileTab = { id: "review", labelKey: "pendingReview", icon: "check", href: "/programmes/review" };
+
 /**
  * What decides the menu besides the role (spec 172, RT-19, AS-08): a live
  * programme role adds Training; a participant record (ASCEND) adds My programmes;
- * an ASCEND enrolment adds My learning.
+ * an ASCEND enrolment adds My learning; a live ASCEND reviewing role with a
+ * cohort adds the review list.
  */
-export type NavContext = { training?: boolean; programmes?: boolean; learning?: boolean };
+export type NavContext = { training?: boolean; programmes?: boolean; learning?: boolean; reviews?: boolean };
 /** Every grant: which destination a path belongs to does not depend on who asks. */
-const EVERY: NavContext = { training: true, programmes: true, learning: true };
+const EVERY: NavContext = { training: true, programmes: true, learning: true, reviews: true };
 
 const extrasFor = (ctx: NavContext) =>
-  [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.learning ? LEARNING_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
+  [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.learning ? LEARNING_ITEM : null, ctx.reviews ? REVIEW_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
 
 /**
  * The role's whole menu (/menu, and the sidebar of a role without primary
- * destinations), plus My programmes, My learning and Training at the end of its first
+ * destinations), plus My programmes, My learning, Review and Training at the end of its first
  * section for a login holding those grants. Without them it is exactly
  * NAV_BY_ROLE[role].
  */
@@ -664,9 +670,9 @@ export function sidebarFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
 /** The role's phone tabs, with Training before Menu for a login with a live programme role. */
 export function tabsFor(role: RoleName, ctx: NavContext = {}): MobileTab[] {
   const base = PRIMARY_TABS[role] ?? TABS_BY_ROLE[role] ?? TABS_BY_ROLE.member;
-  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.learning ? LEARNING_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
+  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.learning ? LEARNING_TAB : null, ctx.reviews ? REVIEW_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
   if (!extra.length) return base;
   const tabs = [...base.slice(0, -1), ...extra, base.at(-1)!];
-  // A 360px bar holds six: My programmes gives way to My learning there and stays in Menu.
-  return tabs.length > 6 && ctx.learning ? tabs.filter((t) => t !== PROGRAMMES_TAB) : tabs;
+  // A 360px bar holds six: My programmes gives way to My learning or Review there and stays in Menu.
+  return tabs.length > 6 && (ctx.learning || ctx.reviews) ? tabs.filter((t) => t !== PROGRAMMES_TAB) : tabs;
 }
