@@ -7,5 +7,5 @@
 - [x] Labels and readers
 - [x] Paper completion, totals, averages, attendance reasons, quiz report
 - [x] Photo and profile, switched off
-- [ ] Guides, tours, three languages
-- [ ] Independent review, full checks, upgrade and way back at the final commit
+- [x] Guides, tours, three languages (Hindi and Bhoti words are drafts, no native speaker has checked them)
+- [x] Independent review, full checks, upgrade and way back at `af862f6e`; later commits change documentation only
