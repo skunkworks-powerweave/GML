@@ -232,7 +232,7 @@ const EDITOR = [
 
 const TRY = "Everything on the test site is invented. Do not type real names of teachers, children or schools.";
 const LIMITS = [
-  "The texts on the test site marked **DEMO, not approved content** are examples, not GML's teaching material.",
+  "The texts on the test site marked **(DRAFT)** wait for GML's approval.",
   "Hindi and Bhoti words on the buttons are drafts that no native speaker has checked yet.",
   "Links to other websites need the internet and are not part of GML.",
 ];
