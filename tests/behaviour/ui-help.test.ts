@@ -214,6 +214,16 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
   }
 });
 
+test("a page scrolled during a tour, so that the target is off the screen, does not take the caption with it", async () => {
+  const { captionPosition } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
+  for (const [vw, vh] of [[320, 640], [412, 839], [1280, 800]] as const)
+    for (const top of [-3000, -400, -120, vh - 10, vh + 60, vh + 230, vh + 3000])
+      for (const height of [44, 700]) {
+        const at = captionPosition({ left: 16, top, width: 200, height }, vw, vh);
+        assertInside(at, vw, vh, `${vw}x${vh}, target at y=${top}, ${height} high`);
+      }
+});
+
 /** Every anchor a step's selector names ("[data-help-anchor='a'], [data-help-anchor='b']"). */
 const stepAnchors = (target: string) => [...target.matchAll(/data-help-anchor='([^']+)'/g)].map((m) => m[1]!);
 

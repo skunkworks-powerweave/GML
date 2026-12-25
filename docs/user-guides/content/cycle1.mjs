@@ -10,7 +10,7 @@ export const TRAINER = [
       "Each person with one word for each task: **Not submitted**, **Submitted**, **Reviewed**, **Done**, **Acknowledged** or **Exempt**.",
       "You never see who has only started, and no unfinished text.",
     ],
-    shots: [["c-t-list", "Review: 1 the filters, 2 a person with the tasks."]],
+    shots: [["c-t-list", "Review: 1 the filters, 2 a task of one person."]],
   },
   {
     title: "Read what a person sent, and review it",

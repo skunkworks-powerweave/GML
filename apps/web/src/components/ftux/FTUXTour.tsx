@@ -159,12 +159,13 @@ export function captionPosition(
   };
   if (!rect) return sheet();
   const below = rect.top + rect.height + EDGE;
-  if (below + CAPTION_HEIGHT <= vh - EDGE) {
+  // The page can be scrolled during a tour. A target that is off the screen then takes the caption nowhere: the sheet stays.
+  if (below >= EDGE && below + CAPTION_HEIGHT <= vh - EDGE) {
     return { top: below, left: clampLeft(rect.left), width, maxHeight: vh - below - EDGE };
   }
   // No room below (the ? FAB, a bottom tab): above the target, not over it.
   const top = rect.top - CAPTION_HEIGHT - EDGE;
-  if (top >= EDGE) return { top, left: clampLeft(rect.left), width, maxHeight: CAPTION_HEIGHT };
+  if (top >= EDGE && top + CAPTION_HEIGHT <= vh - EDGE) return { top, left: clampLeft(rect.left), width, maxHeight: CAPTION_HEIGHT };
   return sheet();
 }
 

@@ -83,8 +83,8 @@ export const SHOTS = [
   { name: "c-a-quiz", who: "progadmin", go: quizSample, crop: [main], maxH: 1150, marks: ["input[name=file]", "[data-file-result] [data-line] td:last-child"] },
   { name: "c-a-check", who: "superadmin", go: checkedList, crop: ["[data-testid=onboarding-check]"], maxH: 620, marks: ["[data-testid=onboarding-check] tbody td:nth-child(4)", "[data-testid=onboarding-fingerprint]"] },
   { name: "c-a-code", who: "progadmin", go: cohortPerson("Cycle 1, Leh", "Invented First Day"), crop: ["[data-section=sign-in-code]"], pad: 20, maxH: 420, marks: ["[data-section=sign-in-code] button"] },
-  { name: "c-t-list", who: "trainerkargil", path: "/programmes/review", crop: [main], maxH: 620, marks: ["select[name='task']", tour("review-person")] },
-  { name: "c-t-review", who: "trainerkargil", go: reviewed("Submitted"), crop: [main], maxH: 700, marks: [`${main} h2`, inMain("button", "Mark as reviewed")] },
+  { name: "c-t-list", who: "trainerkargil", path: "/programmes/review", crop: [main], maxH: 620, marks: ["select[name='task']", `${tour("review-person")} a[href^='/programmes/review/']`] },
+  { name: "c-t-review", who: "trainerkargil", go: reviewed("Submitted"), crop: [main], maxH: 1000, marks: [`${main} h2`, `${tour("review-action")} summary`] },
 
   // ── Teacher ──
   { name: "t-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520, marks: [role("link", /^Continue/), text("What's next")] },
@@ -235,7 +235,9 @@ async function programmeQuiz(page) {
 /** The figures of the first cohort that has somebody in it: the filter only reads. */
 async function workbookProgress(page) {
   await page.goto("/admin/programmes/workbook/progress", { waitUntil: "networkidle" });
-  for (const id of await page.locator("select[name='cohort'] option").evaluateAll((all) => all.map((o) => o.value).filter(Boolean))) {
+  // The cohorts of cycle 1 first: the older demo cohorts have no task released.
+  const cycle1 = (all) => all.sort((a, b) => b.text.startsWith("Cycle 1") - a.text.startsWith("Cycle 1")).map((o) => o.value).filter(Boolean);
+  for (const id of cycle1(await page.locator("select[name='cohort'] option").evaluateAll((all) => all.map((o) => ({ value: o.value, text: o.text }))))) {
     await page.goto(`/admin/programmes/workbook/progress?cohort=${id}`, { waitUntil: "networkidle" });
     if (await page.locator("a[href*='#paper']").count()) return;
   }
@@ -334,9 +336,10 @@ async function chosenPhoto(page) {
   await page.locator("section[data-photo] canvas").waitFor();
   await page.setViewportSize({ width: 412, height: 1180 }); // the frame and the button in one picture
 }
-/** The paper work of the first person of the first cohort who still has something open. */
+/** The paper work of the first person in Leh who still has something open. */
 async function paperOf(page) {
   await workbookProgress(page);
+  await page.goto(`/admin/programmes/workbook/progress?cohort=${await page.locator("select[name='cohort'] option", { hasText: "Cycle 1, Leh" }).first().getAttribute("value")}`, { waitUntil: "networkidle" });
   const people = await page.locator("a[href*='#paper']").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   for (const href of people) {
     await page.goto(href, { waitUntil: "networkidle" });
@@ -479,7 +482,8 @@ async function shoot(shot) {
     }, shot.hideColumns);
   }
   await page.evaluate(scrub);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // A page tour has scrolled to what it points at: it stays there.
+  if (!shot.overlay) await page.evaluate(() => window.scrollTo(0, 0));
 
   const view = page.viewportSize();
   const sx = shot.overlay ? 0 : await page.evaluate(() => window.scrollX);
