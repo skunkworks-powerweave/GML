@@ -46,9 +46,12 @@ const inMain = (r, name) => (p) => p.locator(main).getByRole(r, { name }).first(
 const exact = (t) => (p) => p.locator(main).getByText(t, { exact: true }).first();
 
 /** name, who, path or go(page), marks, crop (locators to frame), maxH (css px), phone, overlay (keep viewport). */
+// GUIDES_LEARNER: who shows "My learning" on another stack. On the stack of cycle 1: asha.
+const learner = process.env.GUIDES_LEARNER ?? "stanzin2";
+
 export const SHOTS = [
   // ── Getting in ──
-  { name: "q-login", path: "/login", crop: ["form"], pad: 40, marks: ["input[type=email]", "input[type=password]", "button[type=submit]"] },
+  { name: "q-login", path: "/login", crop: ["form"], pad: 40, marks: ["input[name=email]", "input[type=password]", "button[type=submit]"] },
   { name: "q-welcome", who: "tashi", path: "/dashboard", welcome: true, overlay: true, crop: [".ftux-caption"], pad: 90, marks: [role("button", "Start my tour"), role("button", "Maybe later")] },
   { name: "q-help", who: "tsering", path: "/dashboard", act: openHelp, overlay: true, crop: ["[data-help-panel]"], maxH: 520, pad: 0, marks: [role("button", "Take a tour of this page"), role("button", "Restart my introduction"), role("button", "Report a problem or give feedback"), "[data-help-panel] summary"] },
   { name: "q-tour", who: "tsering", path: "/dashboard", act: startPageTour, overlay: true, crop: [".ftux-caption:has(.ftux-dots)", ".ftux-ring"], pad: 30, marks: [".ftux-caption button:has-text('Next')", ".ftux-caption button:has-text('Skip tour')"] },
@@ -63,15 +66,25 @@ export const SHOTS = [
   { name: "x-journey", who: "tashi", path: "/programmes", crop: [text("My programmes"), (p) => p.locator(main).getByText("Open", { exact: true }).nth(2)], pad: 30, maxH: 660 },
 
   // ── The ASCEND workbook (Quick Start and the three workbook guides). Invented demo content only; opening an activity writes nothing. ──
-  { name: "w-learning", who: "stanzin2", path: "/programmes/learn", crop: [main], maxH: 620, marks: ["[data-module] h2 a", "[data-tour='learn-notes']"] },
-  { name: "w-activity", who: "stanzin2", go: firstActivity, crop: [main], maxH: 620, marks: ["h1", "[data-part], [data-tour='learn-start']"] },
-  { name: "w-notes", who: "stanzin2", path: "/programmes/notes", crop: [main], maxH: 520 },
+  { name: "w-learning", who: learner, path: "/programmes/learn", crop: [main], maxH: 620, marks: ["[data-module] h2 a", "[data-tour='learn-notes']"] },
+  { name: "w-activity", who: learner, go: firstActivity, crop: [main], maxH: 620, marks: ["h1", "[data-part], [data-tour='learn-start']"] },
+  { name: "w-notes", who: learner, path: "/programmes/notes", crop: [main], maxH: 520 },
   { name: "w-assessments", who: "stanzin2", path: "/programmes/assessments", crop: [main], maxH: 400, marks: ["[data-assessment] h2", "[data-assessment] a.btn"] },
   { name: "w-a-quiz", who: "progadmin", go: programmeQuiz, crop: [main], maxH: 620, marks: ["fieldset[data-q] textarea", "fieldset[data-q] input[type='checkbox']"] },
   { name: "w-a-release", who: "progadmin", go: workbookActivity, crop: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()], pad: 60, maxH: 620, marks: ["#releases select[name='cohortId']", (p) => p.locator("#releases button[type='submit']").last()] },
-  { name: "w-a-progress", who: "progadmin", go: workbookProgress, crop: [main], maxH: 620, marks: ["select[name='cohort']", `${main} table th`] },
+  { name: "w-a-progress", who: "progadmin", go: workbookProgress, crop: [main], maxH: 1000, marks: ["select[name='cohort']", `${main} table th`] },
   { name: "w-e-editor", who: "progadmin", go: workbookActivity, crop: [tour("workbook-editor")], maxH: 900, marks: [`${tour("workbook-editor")} input[type="checkbox"]`, `${tour("workbook-editor")} select`] },
   { name: "w-e-publish", who: "progadmin", go: workbookActivity, crop: [tour("workbook-publish")], maxH: 620, marks: [`${tour("workbook-publish")} h2`] },
+
+  // ── ASCEND Cycle 1 (spec 175): the stack of cycle 1 has these people ──
+  { name: "c-p-start", path: "/login/start", crop: ["form"], pad: 40, marks: ["input[name=username]", "input[name=code]", "button[type=submit]"] },
+  { name: "c-p-photo", who: "asha", phone: true, go: chosenPhoto, crop: ["section[data-photo]"], maxH: 760, marks: ["section[data-photo] canvas", "section[data-photo] .btn-primary"] },
+  { name: "c-a-paper", who: "progadmin", go: paperOf, crop: ["#paper"], maxH: 1000, marks: ["#paper fieldset", "#paper input[name=seen]", "#paper button[type=submit]"] },
+  { name: "c-a-quiz", who: "progadmin", go: quizSample, crop: [main], maxH: 1150, marks: ["input[name=file]", "[data-file-result] [data-line] td:last-child"] },
+  { name: "c-a-check", who: "superadmin", go: checkedList, crop: ["[data-testid=onboarding-check]"], maxH: 620, marks: ["[data-testid=onboarding-check] tbody td:nth-child(4)", "[data-testid=onboarding-fingerprint]"] },
+  { name: "c-a-code", who: "progadmin", go: cohortPerson("Cycle 1, Leh", "Invented First Day"), crop: ["[data-section=sign-in-code]"], pad: 20, maxH: 420, marks: ["[data-section=sign-in-code] button"] },
+  { name: "c-t-list", who: "trainerkargil", path: "/programmes/review", crop: [main], maxH: 620, marks: ["select[name='task']", tour("review-person")] },
+  { name: "c-t-review", who: "trainerkargil", go: reviewed("Submitted"), crop: [main], maxH: 700, marks: [`${main} h2`, inMain("button", "Mark as reviewed")] },
 
   // ── Teacher ──
   { name: "t-home", who: "tsering", path: "/dashboard", crop: [text("Open quizzes"), role("link", /^Continue/)], pad: 30, maxH: 520, marks: [role("link", /^Continue/), text("What's next")] },
@@ -219,12 +232,12 @@ async function programmeQuiz(page) {
   const row = page.locator("tbody tr").filter({ hasText: /invented check/i }).last();
   await page.goto(await row.locator("a").first().getAttribute("href"), { waitUntil: "networkidle" });
 }
-/** The figures of the first cohort that has any: the filter only reads. */
+/** The figures of the first cohort that has somebody in it: the filter only reads. */
 async function workbookProgress(page) {
   await page.goto("/admin/programmes/workbook/progress", { waitUntil: "networkidle" });
   for (const id of await page.locator("select[name='cohort'] option").evaluateAll((all) => all.map((o) => o.value).filter(Boolean))) {
     await page.goto(`/admin/programmes/workbook/progress?cohort=${id}`, { waitUntil: "networkidle" });
-    if (await page.locator(`${main} table`).count()) return;
+    if (await page.locator("a[href*='#paper']").count()) return;
   }
 }
 function subject(name) {
@@ -306,6 +319,59 @@ async function quizEditor(page) {
 async function cohort(page) {
   await page.goto(await hrefOf(page, "/admin/programmes", "ASCEND 0.1"), { waitUntil: "networkidle" });
 }
+/** A drawing in the frame. Nothing is saved. */
+async function chosenPhoto(page) {
+  await page.goto("/programmes/profile", { waitUntil: "networkidle" });
+  const drawing = await page.evaluate(() => {
+    const c = Object.assign(document.createElement("canvas"), { width: 900, height: 900 });
+    const g = c.getContext("2d");
+    const disc = (colour, x, y, r) => { g.fillStyle = colour; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    g.fillStyle = "#cfe3ea"; g.fillRect(0, 0, 900, 900);
+    disc("#8a5a3c", 450, 900, 300); disc("#d9a679", 450, 400, 170); disc("#3b2a22", 450, 290, 150); disc("#d9a679", 450, 430, 140);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator("[data-photo-input=choose]").setInputFiles({ name: "drawing.png", mimeType: "image/png", buffer: Buffer.from(drawing, "base64") });
+  await page.locator("section[data-photo] canvas").waitFor();
+  await page.setViewportSize({ width: 412, height: 1180 }); // the frame and the button in one picture
+}
+/** The paper work of the first person of the first cohort who still has something open. */
+async function paperOf(page) {
+  await workbookProgress(page);
+  const people = await page.locator("a[href*='#paper']").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  for (const href of people) {
+    await page.goto(href, { waitUntil: "networkidle" });
+    if (await page.locator("#paper input[name=seen]").count()) return;
+  }
+}
+/** The check of the invented sample. The LMS stores only that a file was checked. */
+async function quizSample(page) {
+  await page.goto("/admin/programmes/mel/quizzes", { waitUntil: "networkidle" });
+  if (!(await page.locator("button[value=sample]").count())) await page.locator("form[method=get] button[type=submit]").first().click();
+  await page.locator("button[value=sample]").click();
+  await page.locator("[data-file-result]").waitFor();
+}
+/** A list of invented people, checked and not applied (GUIDES_LIST: the file). */
+async function checkedList(page) {
+  await page.goto("/admin/programmes/onboarding", { waitUntil: "networkidle" });
+  await page.locator("select[name=cohortId]").selectOption({ index: 1 });
+  await page.locator("input[name=file]").setInputFiles(process.env.GUIDES_LIST);
+  await page.locator("[data-tour=onboarding-upload] button[type=submit]").click();
+  await page.locator("[data-testid=onboarding-check]").waitFor();
+}
+function cohortPerson(cohortName, name) {
+  return async (page) => {
+    await page.goto(await hrefOf(page, "/admin/programmes", cohortName), { waitUntil: "networkidle" });
+    await page.goto(await page.locator("a[href^='/admin/programmes/participants/']").filter({ hasText: name }).first().getAttribute("href"), { waitUntil: "networkidle" });
+  };
+}
+/** The first task of the review list with one of these words. */
+function reviewed(...words) {
+  return async (page) => {
+    await page.goto("/programmes/review", { waitUntil: "networkidle" });
+    const links = page.locator("[data-tour='review-person'] li, [data-tour='review-person'] tr").filter({ hasText: new RegExp(words.join("|")) }).locator("a[href^='/programmes/review/']");
+    await page.goto(await links.first().getAttribute("href"), { waitUntil: "networkidle" });
+  };
+}
 const userBlock = (page, name) => page.locator("[data-testid='admin-user-row']").filter({ hasText: name }).first();
 function userRow(name) {
   return async (page) => {
@@ -359,7 +425,7 @@ async function pageFor({ who, phone, chrome }) {
   if (who) {
     const a = account(who);
     await page.goto("/login");
-    await page.locator('input[type="email"]').fill(a.email);
+    await page.locator('input[name="email"]').fill(a.email);
     await page.locator('input[type="password"]').fill(a.password);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 });

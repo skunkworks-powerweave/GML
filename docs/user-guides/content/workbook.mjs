@@ -1,8 +1,11 @@
-// The three guides to the ASCEND workbook (spec 174): participants, programme administrators, content editors.
+// The four guides to the ASCEND workbook (spec 174, 175): trainers, participants, programme administrators, content editors.
 // Bold words are the words on the screen (locales/en/workbook.json and workbookAdmin.json).
 // Items have the form of tests.mjs: where, what to do, what you should see, one picture.
 
+import { ADMIN_PEOPLE, PARTICIPANT_SIGN_IN, TRAINER } from "./cycle1.mjs";
+
 const PARTICIPANT = [
+  ...PARTICIPANT_SIGN_IN,
   {
     title: "Find your workbook",
     reach: "**My learning** in the menu, or the workbook card on **My programmes**.",
@@ -80,6 +83,7 @@ const PARTICIPANT = [
 ];
 
 const ADMIN = [
+  ...ADMIN_PEOPLE,
   {
     title: "Release one activity to a cohort",
     reach: "**Programmes** > **Workbook**, then the activity.",
@@ -255,6 +259,7 @@ const WHO_READS = (k) =>
   );
 
 export const WORKBOOK_GUIDES = [
+  { file: "GML_Workbook_Guide_Trainer.pdf", title: "GML Workbook Guide for Trainers", render: guide("Workbook Guide for Trainers", "Read the work of your cohort, and say that you have read it.", TRAINER, undefined, ["You see names, but no phone numbers, e-mail addresses or usernames."]) },
   { file: "GML_Workbook_Guide_Participant.pdf", title: "GML Workbook Guide for Participants", render: guide("Workbook Guide for Participants", "Read, watch, think and write, at your own pace.", PARTICIPANT, WHO_READS) },
   {
     file: "GML_Workbook_Guide_Administrator.pdf",
