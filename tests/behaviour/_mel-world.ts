@@ -42,6 +42,7 @@ export async function melWorld(c: Client, label: string) {
     f.defer(`DELETE FROM ascend_survey_responses WHERE enrolment_id IN (SELECT id FROM programme_enrolments WHERE ascend_participant_id = $1)`, [participant]);
     f.defer(`DELETE FROM ascend_survey_answers WHERE response_id IN (SELECT r.id FROM ascend_survey_responses r JOIN programme_enrolments e ON e.id = r.enrolment_id WHERE e.ascend_participant_id = $1)`, [participant]);
     f.defer(`DELETE FROM ascend_consent_submissions WHERE participant_id = $1`, [participant]);
+    f.defer(`DELETE FROM ascend_sign_in_codes WHERE participant_id = $1`, [participant]);
     f.defer(`UPDATE consent_documents SET supersedes_id = NULL WHERE participant_id = $1`, [participant]);
     f.defer(`DELETE FROM consent_documents WHERE participant_id = $1`, [participant]);
     return { user, participant, enrolment, cohort: cohortId, name: `${name} Person ${t}` };

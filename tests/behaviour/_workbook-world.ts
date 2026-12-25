@@ -71,6 +71,7 @@ export async function workbookWorld(c: Client, label: string) {
     `DELETE FROM workbook_notes WHERE activity_id IN ${activities}`,
     `DELETE FROM workbook_progress WHERE activity_id IN ${activities}`,
     `DELETE FROM assignment_submissions WHERE id IN ${attempts}`,
+    `DELETE FROM workbook_reviews WHERE activity_id IN ${activities}`,
     `DELETE FROM assignment_submission_files WHERE submission_id IN ${attempts}`,
     `DELETE FROM approvals WHERE item_type = 'assignment_submission' AND item_id IN ${attempts}`,
     `DELETE FROM notifications WHERE entity_id IN (SELECT a.id::text FROM approvals a WHERE a.item_type = 'assignment_submission' AND a.item_id IN ${attempts})`,
