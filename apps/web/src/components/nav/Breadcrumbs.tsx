@@ -128,8 +128,8 @@ const CRUMB_KEY: Record<string, string> = {
   workbook: "workbook",
   media: "media",
   "cohort-workbook": "cohortWorkbook",
-  // A trainer's review list. shortcut: it reads "Progress"; give it its own crumb.review with the next bundle edit.
-  review: "progress",
+  // a trainer's review list
+  review: "review",
   module: "module",
   learn: "learn",
   notes: "notes",

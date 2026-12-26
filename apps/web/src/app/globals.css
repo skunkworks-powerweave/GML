@@ -163,6 +163,13 @@ input, textarea, select { font-family: inherit; }
 @layer base {
   a { color: var(--indigo); text-decoration: none; }
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  /* A field that brings no style of its own still shows where to type: Tailwind takes every edge away. */
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea {
+    padding: 6px 10px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-2);
+    background-color: var(--card-hi);
+  }
 }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 

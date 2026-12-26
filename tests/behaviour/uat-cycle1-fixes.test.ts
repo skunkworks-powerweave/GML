@@ -96,6 +96,20 @@ test("I-03: a trainer finds the task texts from Review, only while the switch is
     assert.ok(!(await page({ id, role: "member" }, "programmes/review")).includes(link));
     process.env.WORKBOOK_TRAINER_ACCESS = "on";
     assert.ok((await page({ id, role: "member" }, "programmes/review")).includes(link));
+
+    // Module by module: a position counts inside its module only.
+    const second = await x.insert("workbook_modules", { programme_id: ASCEND, code: `N${Date.now() % 1e7}`, position: 2, content: { title: { en: "Invented second module" }, outcomes: [] } });
+    const [other, own] = [await x.workbook("submit"), await x.workbook("submit")];
+    await x.c.query("UPDATE workbook_activities SET module_id = $2 WHERE id = $1", [other.activity, second]);
+    await x.c.query("UPDATE workbook_releases SET position = CASE WHEN id = $1 THEN 1 ELSE 9 END WHERE id = ANY($2)", [other.release, [other.release, own.release]]);
+    try {
+      const { trainerActivities } = await import("../../apps/web/src/lib/workbook/admin-view.ts");
+      const order = (await trainerActivities((await appDb()) as never, id))!.map((a) => a.activityId);
+      assert.ok(order.indexOf(own.activity) >= 0 && order.indexOf(own.activity) < order.indexOf(other.activity), "the first module first");
+    } finally {
+      await x.c.query("UPDATE workbook_activities SET module_id = $2 WHERE id = $1", [other.activity, x.module]);
+      await x.c.query("DELETE FROM workbook_modules WHERE id = $1", [second]);
+    }
   }));
 
 test("I-05: the answer to a form stands in the card of that form, once", { skip }, () =>

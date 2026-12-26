@@ -155,9 +155,12 @@ export async function trainerActivities(db: Db, userId: string) {
     .where(and(eq(programmeStaff.userId, userId), inArray(programmeStaff.staffRole, ["trainer", "indigenous_trainer"])))
     .limit(1);
   if (!role) return null;
+  // Module by module, as a participant sees them: a position counts inside its module.
   const releases = await releaseRows(db)
+    .innerJoin(workbookActivities, eq(workbookActivities.id, workbookReleases.activityId))
+    .innerJoin(workbookModules, eq(workbookModules.id, workbookActivities.moduleId))
     .where(eq(workbookReleases.programmeId, ASCEND_PROGRAMME_ID))
-    .orderBy(...byCohort, asc(workbookReleases.position), asc(workbookReleases.id));
+    .orderBy(...byCohort, asc(workbookModules.position), asc(workbookReleases.position), asc(workbookActivities.code));
   const mine = [];
   // shortcut: one access check for each release; a single query when there are many cohorts.
   for (const r of releases) {
