@@ -162,7 +162,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, child
             style={{ display: "flex", gap: 6, alignItems: "center" }}
           >
             <input type="hidden" name="userId" value={user.id} />
-            <select name="role" aria-label={t("setRole")} defaultValue={user.role} style={control}>
+            <select name="role" aria-label={t("createUser.role")} defaultValue={user.role} style={control}>
               {assignable.map((r) => (
                 <option key={r} value={r}>
                   {t(`roles.${r}`)}
