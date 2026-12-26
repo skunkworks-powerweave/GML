@@ -374,6 +374,26 @@ test("the LMS Guide: four named tabs and no Ask tab; it opens on This page, with
   }
 });
 
+test("a participant's Guide offers her own topics only, on every way through it", async () => {
+  const { m, restore } = await openGuide("/repo/schools", "member");
+  try {
+    const with_ = (attr: string) => hostElements(m.rerender()).filter((e) => attr in e.props);
+    const titles = (attr: string) => with_(attr).map((e) => textOf(e.props.children && (e.props.children as unknown[])[0]));
+    const mine = ["Finding your way around", "Forgot your password or username?"];
+    assert.deepEqual(titles("data-help-page-row"), mine, "this page: never the school's topic");
+    (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+    assert.deepEqual(titles("data-help-row"), mine);
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)!.props.onChange as (e: unknown) => void)({ target: { value: "password" } });
+    assert.deepEqual(titles("data-help-result"), [mine[1]], "not the teachers' article about a sign-in link");
+    (with_("data-help-result")[0]!.props.onClick as () => void)();
+    assert.deepEqual(with_("data-help-related").map((e) => textOf(e)), [mine[0]]);
+    (with_("data-help-related")[0]!.props.onClick as () => void)();
+    assert.deepEqual(with_("data-help-related").length, 0, "the topics after it belong to the teachers");
+  } finally {
+    restore();
+  }
+});
+
 test("the LMS Guide's walkthroughs are the viewer's role's, each linking to a page; the helpdesk tab is the real contact card", async () => {
   const { WALKTHROUGHS } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
   for (const [role, group] of [["teacher", "teacher"], ["super_admin", "admin"], ["programme_admin", "admin"]] as const) {

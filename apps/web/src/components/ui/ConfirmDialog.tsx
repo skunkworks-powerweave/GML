@@ -3,6 +3,7 @@
 // The one "are you sure?" box, for actions that change other people's records or cannot be taken back.
 // The native <dialog> traps focus and closes on Escape; Cancel comes first, so it has the focus and
 // Enter cancels. Words: the "confirm" namespace, one { title, body, ok } per action.
+// `who`: the person it is about, so that nobody answers yes for the wrong one.
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { useTranslations } from "next-intl";
@@ -10,7 +11,7 @@ import type messages from "@/i18n/locales/en.json";
 
 export type ConfirmKey = Exclude<keyof (typeof messages)["confirm"], "cancel">;
 
-export function ConfirmDialog({ action, onClose, onConfirm }: { action: ConfirmKey; onClose: () => void; onConfirm: () => void }) {
+export function ConfirmDialog({ action, who, onClose, onConfirm }: { action: ConfirmKey; who?: string; onClose: () => void; onConfirm: () => void }) {
   const t = useTranslations("confirm");
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -29,8 +30,13 @@ export function ConfirmDialog({ action, onClose, onConfirm }: { action: ConfirmK
   };
 
   return (
-    <dialog ref={ref} className="confirm-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} onCancel={close}>
+    <dialog ref={ref} className="confirm-dialog" aria-labelledby={`${id}-title`} aria-describedby={who ? `${id}-who ${id}-body` : `${id}-body`} onCancel={close}>
       <h2 id={`${id}-title`}>{t(`${action}.title`)}</h2>
+      {who ? (
+        <p id={`${id}-who`} data-confirm-who style={{ fontWeight: 600, color: "var(--ink)", overflowWrap: "anywhere" }}>
+          {who}
+        </p>
+      ) : null}
       <p id={`${id}-body`}>{t(`${action}.body`)}</p>
       <div>
         <button type="button" className="btn" data-confirm-cancel onClick={close}>

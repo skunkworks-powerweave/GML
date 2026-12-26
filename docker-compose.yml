@@ -196,6 +196,8 @@ services:
       WORKBOOK_TRAINER_ACCESS: ${WORKBOOK_TRAINER_ACCESS:-off}
       # `on` shows the optional photo of an ASCEND participant (.env.example). Off until GML approves the notice.
       ASCEND_PHOTO: ${ASCEND_PHOTO:-off}
+      # The PDF guides behind Help, "Download my user guide": the files of docker/guides (README.md there).
+      UAT_GUIDES_DIR: /etc/gml/guides
       TZ: ${TZ:-Asia/Kolkata}
       # POSTGRES CONNECTIONS, BUDGETED. The session pooler admits as many
       # clients as its pool size -- 15 by default -- and every open connection
@@ -216,6 +218,7 @@ services:
       SUPABASE_CA_CERT: /etc/gml/supabase-ca.crt
     volumes:
       - ./docker/supabase-ca.crt:/etc/gml/supabase-ca.crt:ro
+      - ./docker/guides:/etc/gml/guides:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

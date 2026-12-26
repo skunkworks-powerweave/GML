@@ -19,7 +19,7 @@ import type { Chapter, Cue } from "@/lib/workbook/media";
 import { addMediaAction, approveMediaAction, captionsAction, chaptersAction, offlineAction, transcriptAction, withdrawMediaAction } from "../actions";
 import { chapterLines } from "../chapters";
 import { FileUpload } from "./file-upload";
-import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
+import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, type SearchParams } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -199,7 +199,7 @@ export default async function WorkbookMediaPage({ searchParams }: { searchParams
         {!list.length ? (
           <EmptyState icon="film" title={t("media.empty")} />
         ) : (
-          <div className="card" style={{ ...WRAP, padding: 0 }} data-tour="workbook-media-list">
+          <div className="card gml-wide" style={{ padding: 0 }} data-tour="workbook-media-list">
             <table className="t">
               <thead>
                 <tr>

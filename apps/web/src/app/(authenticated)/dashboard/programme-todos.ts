@@ -77,6 +77,8 @@ async function assignmentTodos(t: Translate, userId: string): Promise<ProgrammeT
     const open = e.status === "active" || e.status === "paused";
     for (const k of e.tasks) {
       const last = k.latest;
+      // Seen finished on paper: nothing left to ask, unless a trainer has sent the digital work back.
+      if (k.onPaper && last?.status !== "changes_requested") continue;
       // The same task can sit in two of her enrolments (a programme-wide one).
       const id = `task:${e.enrolmentId}:${k.assignmentId}`;
       // A workbook task is done on its activity's page (`k.href`); an optional one says so.

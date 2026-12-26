@@ -912,13 +912,15 @@
       "enrolments": "Enrolments",
       "sessions": "Sessions held",
       "attendance": "Attended of possible",
-      "tasks": "Required tasks done",
+      "tasks": "Tasks that count for the certificate",
       "phaseStatus": "Phase status"
     },
     "attended": "{attended} of {possible}",
     "tasks": "{done} of {required}",
     "noPhase": "No phases",
-    "empty": "No programme, cohort or phase matches these filters."
+    "empty": "No programme, cohort or phase matches these filters.",
+    "noTasks": "None set",
+    "taskNote": "Workbook tasks never count for the certificate, so they are not in this table. You find them under <link>Workbook, Progress</link>."
   },
   "programmes": {
     "onboardLink": "Onboard participants"

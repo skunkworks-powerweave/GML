@@ -62,6 +62,12 @@ export default async function ReviewListPage({ searchParams }: { searchParams: P
         ) : (
           <p style={{ margin: 0, fontWeight: 600 }}>{progress.cohort.label}</p>
         )}
+        {/* The switch of /programmes/cohort-workbook, which is otherwise not found. */}
+        {process.env.WORKBOOK_TRAINER_ACCESS === "on" ? (
+          <Link href="/programmes/cohort-workbook" className="btn" style={{ minHeight: 44, justifySelf: "start" }} data-read-tasks>
+            {t("readTasks")}
+          </Link>
+        ) : null}
         <form method="get" data-tour="review-filters" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end" }}>
           <input type="hidden" name="cohort" value={wanted} />
           <label style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 4, fontSize: 13, flex: "1 1 220px", minWidth: 0 }}>

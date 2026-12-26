@@ -18,7 +18,6 @@ export const NOTE = { margin: 0, fontSize: 12, color: "var(--ink-3)" } as const;
 export const FIELD = { display: "grid", gap: 3, fontSize: 12, color: "var(--ink-2)", minWidth: 0 } as const;
 export const CONTROL = { minHeight: 44, maxWidth: "100%" } as const;
 export const ROW = { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" } as const;
-export const WRAP = { overflowX: "auto" } as const;
 
 /** Back to `path`, which may carry its own query, saying what happened. */
 export function back(path: string, result: AdminResult<object>, notice: string, hash = ""): never {

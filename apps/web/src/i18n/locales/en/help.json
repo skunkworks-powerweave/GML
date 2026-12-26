@@ -176,7 +176,9 @@
       "testing": "Testing guide (PDF)",
       "report": "Report a problem or give feedback",
       "none": "There is no tour for this page.",
-      "failed": "That did not work. Please try again."
+      "failed": "That did not work. Please try again.",
+      "who": "Who does what (PDF)",
+      "trainer": "Guide for trainers (PDF)"
     },
     "feedback": {
       "legend": "How did this page go?",
@@ -498,6 +500,11 @@
       "title": "Cohort",
       "short": "A group of teachers who go through the programme together — they meet monthly online.",
       "long": "Your cohort is the group of teachers in your phase who came in around the same time. You attend cohort sessions together once a month, share lessons, and learn from each other."
+    },
+    "password_code": {
+      "title": "Forgot your password or username?",
+      "short": "Call the programme team. You get a new one-time code and choose a new password yourself.",
+      "long": "Nobody at GML can see your password. Call the programme team. They check that it is really you and give you a new one-time code. On the sign-in page press “First time here? Use your code”. Type your username and the code, and choose a new password. A code works once, and for three days. Your answers and notes stay as they are."
     }
   }
 }

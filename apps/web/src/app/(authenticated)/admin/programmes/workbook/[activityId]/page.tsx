@@ -29,7 +29,7 @@ import { useVersion as giveVersion } from "@/lib/workbook/release";
 import { archiveActivityAction, releaseAction, reopenAction, stopAction, updateReleaseAction, useVersionAction } from "../actions";
 import { startDraftAction } from "../editor-actions";
 import { Preview } from "../Preview";
-import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
+import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, type SearchParams } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -473,7 +473,7 @@ export default async function WorkbookActivityAdminPage({ params, searchParams }
             {!changes.length ? (
               <p style={NOTE}>{t("activity.noChanges")}</p>
             ) : (
-              <div style={WRAP} tabIndex={0}>
+              <div className="gml-wide" tabIndex={0}>
                 <table className="t" data-compare>
                   <thead>
                     <tr>

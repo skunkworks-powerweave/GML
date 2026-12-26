@@ -1,6 +1,6 @@
 // /admin/programmes/reports — the programmes in figures (spec 172, R7: AR-02):
 // one row per programme, cohort and phase -- enrolments by status, sessions
-// held, attendance, required tasks done, and the phase's status counts --
+// held, attendance, tasks that count for the certificate, and the phase's status counts --
 // filtered by programme, cohort, district and zone, with the same rows as a CSV
 // (/api/admin/programmes/reports). The figures are lib/programmes/progress.ts's
 // added up (lib/programmes/reports.ts), so they agree with the cohort pages.
@@ -59,6 +59,9 @@ export default async function ProgrammeReportsPage({
         <Link href="/admin/programmes" className="btn btn-sm btn-ghost" style={{ marginBottom: 6 }}>{t("cohort.back")}</Link>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("report.title")}</h1>
         <p style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("report.note")}</p>
+        <p style={{ fontSize: 13, marginTop: 4 }}>
+          {t.rich("report.taskNote", { link: (words) => <Link href="/admin/programmes/workbook/progress">{words}</Link> })}
+        </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>
         {/* A plain GET form: works with no JavaScript on a slow link. */}
@@ -110,13 +113,13 @@ export default async function ProgrammeReportsPage({
         {rows.length === 0 ? (
           <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("report.empty")}</p>
         ) : (
-          <div className="card card-hi" style={{ overflowX: "auto" }}>
-            <table className="t" data-testid="programme-report">
+          <div className="card card-hi gml-wide" tabIndex={0} role="region" aria-label={t("report.title")}>
+            <table className="t gml-uploads-table gml-labelled" data-testid="programme-report">
               <thead>
                 <tr>
-                  <th rowSpan={2}>{t("report.col.programme")}</th>
-                  <th rowSpan={2}>{t("report.col.cohort")}</th>
-                  <th rowSpan={2}>{t("report.col.phase")}</th>
+                  <th rowSpan={2} data-stick="1">{t("report.col.programme")}</th>
+                  <th rowSpan={2} data-stick="2">{t("report.col.cohort")}</th>
+                  <th rowSpan={2} data-stick="3">{t("report.col.phase")}</th>
                   <th colSpan={ENROLMENT_STATUSES.length}>{t("report.col.enrolments")}</th>
                   <th rowSpan={2}>{t("report.col.sessions")}</th>
                   <th rowSpan={2}>{t("report.col.attendance")}</th>
@@ -135,17 +138,19 @@ export default async function ProgrammeReportsPage({
               <tbody>
                 {shown(rows).map(({ row: r, cohort, sessions, phase }) => (
                   <tr key={`${r.cohortId}:${r.phaseId ?? ""}`} data-cohort-id={r.cohortId} data-phase-id={r.phaseId ?? undefined}>
-                    <td>{r.programme}</td>
-                    <td><Link href={`/admin/programmes/cohorts/${r.cohortId}`}>{r.cohort}</Link></td>
-                    <td>{r.phase ?? t("report.noPhase")}</td>
+                    <td data-stick="1" data-label={t("report.col.programme")}>{r.programme}</td>
+                    <td data-stick="2" data-label={t("report.col.cohort")}><Link href={`/admin/programmes/cohorts/${r.cohortId}`}>{r.cohort}</Link></td>
+                    <td data-stick="3" data-label={t("report.col.phase")}>{r.phase ?? t("report.noPhase")}</td>
                     {ENROLMENT_STATUSES.map((s) => (
-                      <td key={s} className="mono">{cohort ? r.enrolments[s] : "—"}</td>
+                      <td key={s} className="mono" data-label={`${t("report.col.enrolments")}: ${t(`cohort.status.${s}`)}`} data-none={cohort ? undefined : ""}>{cohort ? r.enrolments[s] : "—"}</td>
                     ))}
-                    <td className="mono">{sessions ? r.sessionsHeld : "—"}</td>
-                    <td className="mono">{sessions ? t("report.attended", { attended: r.attended, possible: r.possible }) : "—"}</td>
-                    <td className="mono">{cohort ? t("report.tasks", { done: r.tasksDone, required: r.tasksRequired }) : "—"}</td>
+                    <td className="mono" data-label={t("report.col.sessions")} data-none={sessions ? undefined : ""}>{sessions ? r.sessionsHeld : "—"}</td>
+                    <td className="mono" data-label={t("report.col.attendance")} data-none={sessions ? undefined : ""}>{sessions ? t("report.attended", { attended: r.attended, possible: r.possible }) : "—"}</td>
+                    <td className="mono" data-label={t("report.col.tasks")} data-none={cohort ? undefined : ""}>
+                      {!cohort ? "—" : r.tasksRequired ? t("report.tasks", { done: r.tasksDone, required: r.tasksRequired }) : t("report.noTasks")}
+                    </td>
                     {PHASE_STATUSES.map((s) => (
-                      <td key={s} className="mono">{phase ? r.phaseStatus[s] : "—"}</td>
+                      <td key={s} className="mono" data-label={`${t("report.col.phaseStatus")}: ${t(`cohort.phase.${s}`)}`} data-none={phase ? undefined : ""}>{phase ? r.phaseStatus[s] : "—"}</td>
                     ))}
                   </tr>
                 ))}

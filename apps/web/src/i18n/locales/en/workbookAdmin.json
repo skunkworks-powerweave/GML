@@ -677,7 +677,8 @@
       "already_reviewed": "This has already been reviewed. Only the first one is kept."
     },
     "onPaper": "Done on paper, confirmed on {date}.",
-    "doneOf": "{done} of {assigned} tasks done"
+    "doneOf": "{done} of {assigned} tasks done",
+    "readTasks": "Read the tasks and films"
   },
   "quiz": {
     "title": "ASCEND quiz results",

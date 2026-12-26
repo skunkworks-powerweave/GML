@@ -87,6 +87,15 @@ test("guides: fixed names only, the role's own for 'mine', nothing without a sig
       for (const doc of ["secret.txt", "../secret.txt", "GML_Guide_Super_Admin.pdf", "complete", ""]) {
         assert.equal((await get(doc)).status, 404, doc);
       }
+      // The trainer's guide is offered to whoever reviews a cohort, whatever the role.
+      writeFileSync(join(dir, "GML_Who_Does_What.pdf"), "%PDF-who");
+      writeFileSync(join(dir, "GML_Guide_ASCEND_Trainer.pdf"), "%PDF-trainer");
+      assert.deepEqual((await helpConfig())!.guides, ["who", "quick", "mine"]);
+      const ascend = "00000000-0000-0000-0000-000000000102";
+      const cohort = await f.row("cohorts", { programme_id: ascend, code: `G${Date.now() % 1e7}`, label: "Invented cohort" });
+      await f.row("programme_staff", { user_id: teacher, programme_id: ascend, cohort_id: cohort, staff_role: "trainer", reviews_submissions: true });
+      assert.deepEqual((await helpConfig())!.guides, ["who", "quick", "mine", "trainer"]);
+      assert.equal(await (await get("trainer")).text(), "%PDF-trainer");
       signIn(null);
       assert.equal((await get("quick")).status, 401);
       assert.equal(await pageTour("/dashboard"), null, "no tour text for a visitor");

@@ -264,14 +264,14 @@
   "login": {
     "error": {
       "missing_fields": "Enter your username or e-mail, and your password.",
-      "invalid_credentials": "Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator.",
+      "invalid_credentials": "Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator. If you have a one-time code, press “First time here? Use your code” below.",
       "inactive": "This account is not active. Contact your programme administrator.",
       "email_not_confirmed": "This email address has not been confirmed yet. Ask your programme administrator to confirm it.",
       "rate_limited": "Too many sign-in attempts. Wait a few minutes and try again.",
       "unavailable": "Sign-in is temporarily unavailable. Try again in a few minutes.",
       "link_expired": "That sign-in or reset link has expired or was already used. Request a new one, or sign in with your password.",
       "link_invalid": "That link is not valid. Request a new one, or sign in with your password.",
-      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team.",
+      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team. If you have a one-time code, press “First time here? Use your code” below.",
       "busy": "Many people are signing in right now, so your password was not checked. Try again in a moment."
     },
     "hero": "A learning system designed for the long road from Leh to Drass.",

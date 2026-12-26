@@ -680,6 +680,28 @@ table.t tbody tr:hover td:first-child { border-left: 2px solid var(--teal); padd
 table.t tbody tr td:first-child { border-left: 2px solid transparent; }
 table.t tbody tr.selected { background: var(--teal-tint-2); }
 table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-size: 0.92em; }
+/* A wide table that scrolls inside its own box: the headings stay at the top, and what names a row (its th, or the
+   columns marked data-stick) stays at the left. */
+.gml-wide { overflow-x: auto; overflow-y: auto; max-height: 75vh; }
+.gml-wide > table.t > thead { position: sticky; top: 0; z-index: 2; }
+.gml-wide > table.t > thead th { position: static; }
+.gml-wide > table.t > tbody > tr > th[scope="row"], .gml-wide > table.t > * > tr > [data-stick] { position: sticky; left: 0; z-index: 1; background: var(--card-hi); }
+.gml-wide > table.t > thead > tr > :first-child { position: sticky; left: 0; z-index: 1; background: #f9fafb; }
+.gml-wide > table.t > thead > tr + tr > :first-child:not([data-stick]) { position: static; }
+.gml-wide > table.t > thead > tr > [data-stick] { background: #f9fafb; }
+.gml-wide [data-stick] { box-sizing: border-box; min-width: 130px; max-width: 130px; overflow-wrap: anywhere; }
+.gml-wide > table.t > * > tr > [data-stick="2"] { left: 130px; }
+.gml-wide > table.t > * > tr > [data-stick="3"] { left: 260px; }
+@media (max-width: 768px) {
+  /* Room for the numbers beside a name. */
+  .gml-wide > table.t > tbody > tr > th[scope="row"] { min-width: 0 !important; width: 128px; max-width: 128px; }
+  /* A table with a label on every cell is a list of blocks here: nothing to scroll sideways. */
+  .gml-wide:has(> .gml-labelled) { max-height: none; }
+  .gml-wide > table.gml-labelled > tbody > tr { padding: 12px 14px; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-label] { display: flex; justify-content: space-between; gap: 12px; position: static; min-width: 0; max-width: none; text-align: right; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-label]::before { content: attr(data-label); color: var(--slate); text-align: left; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-none] { display: none; }
+}
 /* A cell that stays on one line on a desktop and may wrap on a phone. */
 @media (min-width: 769px) {
   .gml-nowrap-desk { white-space: nowrap; }

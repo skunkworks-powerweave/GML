@@ -169,7 +169,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, child
                 </option>
               ))}
             </select>
-            <SubmitButton action="userRole" disabled={rolePending} pendingLabel={t("userRow.saving")} style={{ ...control, cursor: "pointer" }}>
+            <SubmitButton action="userRole" who={user.name ?? user.email} disabled={rolePending} pendingLabel={t("userRow.saving")} style={{ ...control, cursor: "pointer" }}>
               {t("userRow.setRole")}
             </SubmitButton>
           </form>
@@ -186,6 +186,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, child
             <input type="hidden" name="active" value={user.active ? "false" : "true"} />
             <SubmitButton
               action={user.active ? "userDeactivate" : undefined}
+              who={user.name ?? user.email}
               disabled={activePending}
               pendingLabel={t("userRow.saving")}
               style={{ ...control, cursor: "pointer" }}

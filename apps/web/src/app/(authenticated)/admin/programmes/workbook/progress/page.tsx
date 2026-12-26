@@ -18,7 +18,7 @@ import { placeOptions } from "@/lib/rtt/scope";
 import { ascendCohorts, ascendModules, cohortAnswerActivities } from "@/lib/workbook/admin-view";
 import { COUNTS, REPORT_STATES, enrolmentCounts, filterQuery, progressCounts, progressFilter, progressRows, styleSummary, summarise, type Counted, type Figures, type Fraction } from "@/lib/workbook/metrics";
 import { confirmPaperAction, exemptAction, removeExemptionAction, removePaperAction } from "../actions";
-import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, WRAP, type SearchParams } from "../ui";
+import { CARD, CONTROL, FIELD, H2, NOTE, one, Result, ROW, type SearchParams } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +62,9 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
   ] as const;
   const query = filterQuery(filter).toString();
   const submit = { minHeight: 44 } as const;
+  // The answer to a posted form, beside that form: the redirect jumps to its card, far below the top of the page.
+  const said = <Result params={sp} />;
+  const saidAt = chosen ? "paper" : one(sp, "person") ? "top" : "people";
   const styleActivities = filter.cohortId ? await cohortAnswerActivities(db, filter.cohortId) : [];
   const styleActivity = styleActivities.find((a) => a.activityId === one(sp, "styles"));
   const styles = styleActivity ? await styleSummary(db, { cohortId: filter.cohortId!, activityId: styleActivity.activityId }) : null;
@@ -100,7 +103,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
   const name = (r: (typeof rows)[number]) => `${r.moduleCode} / ${r.activityCode} ${contentText(locale, r.reviewed).plain(r.title)}`;
   /** One table of the numbers: a line for each person, cohort or module. */
   const countTable = (caption: string, lines: { id: string; label: React.ReactNode; figures: Counted }[]) => (
-    <div style={WRAP} tabIndex={0}>
+    <div className="gml-wide" tabIndex={0}>
       <table className="t">
         <caption style={{ textAlign: "left", padding: "6px 0", fontWeight: 600 }}>{caption}</caption>
         <thead>
@@ -146,7 +149,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
         subtitle={t("progress.intro")}
       />
       <div className="page-body" style={{ display: "grid", gap: 14, minWidth: 0 }}>
-        <Result params={sp} />
+        {saidAt === "top" ? said : null}
 
         <form method="get" action={`${BASE}/progress`} className="card" style={{ ...CARD, ...ROW }} data-tour="workbook-filters">
           {select("cohort", t("progress.cohort"), filter.cohortId, cohorts.map((c) => [c.id, c.label]))}
@@ -211,6 +214,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
             <h2 style={H2}>
               {t("progress.paper")}: {chosen.name}
             </h2>
+            {said}
             <p style={NOTE}>{t("progress.paperNote")}</p>
             {offered.length ? (
               <form action={confirmPaperAction} style={{ display: "grid", gap: 8, justifyItems: "start" }}>
@@ -264,7 +268,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
           {!rows.length ? (
             <EmptyState title={t("progress.empty")} />
           ) : (
-            <div style={WRAP} tabIndex={0}>
+            <div className="gml-wide" tabIndex={0}>
               <table className="t" data-figures>
                 <thead>
                   <tr>
@@ -314,6 +318,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
 
         <section className="card" style={CARD} id="people">
           <h2 style={H2}>{t("progress.list")}</h2>
+          {saidAt === "people" ? said : null}
           {rows.length > LIST_LIMIT ? <p style={NOTE}>{t("progress.showing", { shown: LIST_LIMIT, total: rows.length })}</p> : null}
           <div>
             <a href={`/api/admin/programmes/workbook/export${query ? `?${query}` : ""}`} className="btn" style={submit} data-tour="workbook-export">
@@ -322,7 +327,7 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
             <p style={NOTE}>{t("progress.exportNote")}</p>
           </div>
           {rows.length ? (
-            <div style={WRAP} tabIndex={0}>
+            <div className="gml-wide" tabIndex={0}>
               <table className="t" data-people>
                 <thead>
                   <tr>

@@ -23,6 +23,8 @@ export type PanelSummary = {
 };
 type Props = {
   userId: string;
+  /** Who the account belongs to: the question before saving names them. */
+  name: string;
   roleLabel: string;
   eligible: boolean;
   summary: PanelSummary;
@@ -32,7 +34,7 @@ type Props = {
 
 const control: React.CSSProperties = { padding: "6px 8px", border: "1px solid var(--line-2)", borderRadius: 6, background: "var(--card-hi)", fontSize: 12 };
 
-export function MembershipPanel({ userId, roleLabel, eligible, summary, cohorts, profiles }: Props) {
+export function MembershipPanel({ userId, name, roleLabel, eligible, summary, cohorts, profiles }: Props) {
   const t = useTranslations("mel.client.membership");
   const [state, action, pending] = useActionState<UserActionState | undefined, FormData>(setAscendMembershipAction, undefined);
   const open = summary.ascend?.enrolment && ["active", "paused"].includes(summary.ascend.enrolment.status);
@@ -133,7 +135,7 @@ export function MembershipPanel({ userId, roleLabel, eligible, summary, cohorts,
           )}
           {answer === "yes" && !a ? <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-3)" }}>{t("profileHelp")}</p> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <SubmitButton action={answer === "yes" ? "ascendAdd" : "ascendWithdraw"} disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
+            <SubmitButton action={answer === "yes" ? "ascendAdd" : "ascendWithdraw"} who={a?.enrolment && answer === "no" ? `${name}, ${a.enrolment.cohortLabel}` : name} disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
               {pending ? t("saving") : t("save")}
             </SubmitButton>
             {state?.error ? (

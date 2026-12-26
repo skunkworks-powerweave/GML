@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { desc, gte, lt, sql } from "drizzle-orm";
 import { db } from "@gml/db";
@@ -217,13 +216,14 @@ export default async function AuditViewer({
             {t("audit.exportTooLarge", { cap: AUDIT_EXPORT_ROW_CAP.toLocaleString(intl) })}
           </span>
         ) : (
-          <Link
+          // A plain link: a prefetch would download, and audit, the export.
+          <a
             href={exportHref}
             download
             className="ml-auto rounded-md border border-neutral-300 px-3 py-1.5 text-sm text-neutral-900 hover:bg-neutral-50"
           >
             {t("audit.exportCsv")}
-          </Link>
+          </a>
         )}
       </form>
 

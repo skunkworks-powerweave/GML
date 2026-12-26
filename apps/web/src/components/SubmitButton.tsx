@@ -18,11 +18,13 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
   pendingLabel?: string;
   /** Which question to ask before sending; a key of the "confirm" messages. */
   action?: ConfirmKey;
+  /** The person the question is about; shown in the box. */
+  who?: string;
 };
 
 const never = () => () => {};
 
-export function SubmitButton({ children, pendingLabel, disabled, action, onClick, ...rest }: Props) {
+export function SubmitButton({ children, pendingLabel, disabled, action, who, onClick, ...rest }: Props) {
   const { pending } = useFormStatus();
   const tAction = useTranslations("action");
   const ref = useRef<HTMLButtonElement>(null);
@@ -51,7 +53,7 @@ export function SubmitButton({ children, pendingLabel, disabled, action, onClick
         {pending ? (pendingLabel ?? tAction("saving")) : children}
       </button>
       {asking && action ? (
-        <ConfirmDialog action={action} onClose={() => setAsking(false)} onConfirm={() => ref.current?.form?.requestSubmit(ref.current)} />
+        <ConfirmDialog action={action} who={who} onClose={() => setAsking(false)} onConfirm={() => ref.current?.form?.requestSubmit(ref.current)} />
       ) : null}
     </>
   );

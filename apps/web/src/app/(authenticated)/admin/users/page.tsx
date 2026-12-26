@@ -138,6 +138,7 @@ export default async function AdminUsersPage() {
               {summaries && summaries.get(u.id) && (ASCEND_LOGIN_ROLES.includes(u.role as RoleName) || summaries.get(u.id)!.ascend) ? (
                 <MembershipPanel
                   userId={u.id}
+                  name={u.name ?? u.email}
                   roleLabel={t.has(`client.roles.${u.role}`) ? t(`client.roles.${u.role}`) : u.role}
                   eligible={u.active && !u.deletedAt && ASCEND_LOGIN_ROLES.includes(u.role as RoleName)}
                   summary={summaries.get(u.id)!}

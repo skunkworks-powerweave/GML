@@ -418,7 +418,7 @@ test("the page shows the report's rows and filters, and only admins open it", { 
         r.phase ?? "No phases",
         ...dash(cohort, [r.enrolments.active, r.enrolments.paused, r.enrolments.withdrawn, r.enrolments.completed, r.enrolments.not_completed].map(String)),
         ...dash(sessions, [String(r.sessionsHeld), `${r.attended} of ${r.possible}`]),
-        ...dash(cohort, [`${r.tasksDone} of ${r.tasksRequired}`]),
+        ...dash(cohort, [r.tasksRequired ? `${r.tasksDone} of ${r.tasksRequired}` : "None set"]),
         ...dash(phased, [r.phaseStatus.not_started, r.phaseStatus.in_progress, r.phaseStatus.completed, r.phaseStatus.incomplete, r.phaseStatus.exempt].map(String)),
       ]);
       if (r.workflow === "rtt") assert.ok(!sessions && !phased, "RTT rows never show session or phase figures");
@@ -427,6 +427,13 @@ test("the page shows the report's rows and filters, and only admins open it", { 
     const ours = new Set(rows.map((r) => r.cohortId));
     assert.equal([...cells.keys()].filter((k) => ours.has(k.split(":")[0]!)).length, rows.length, "one table row for each of the world's report rows");
     assert.match(html, new RegExp(`href="/admin/programmes/cohorts/${w.cA1}"`), "a cohort opens its page");
+    assert.match(html, /href="\/admin\/programmes\/workbook\/progress"/, "the workbook's tasks are not counted here: the way to them");
+    // UAT I-10: programme, cohort and phase stay in view, and on a phone every figure carries its heading.
+    const line = new RegExp(`<tr data-cohort-id="${w.cA1}"[\\s\\S]*?</tr>`).exec(html)![0];
+    const tds = line.match(/<td\b[^>]*>/g)!;
+    assert.equal(tds.length, 16);
+    assert.ok(tds.every((d) => /data-label="[^"]+"/.test(d)), line);
+    assert.deepEqual(tds.map((d) => /data-stick="(\d)"/.exec(d)?.[1]).filter(Boolean), ["1", "2", "3"]);
 
     // A filtered view: the same rows as the library gives, the form keeps the choice, the CSV link carries it.
     const filtered = shown(await open(admin, { district: w.d2, programme: w.pA }));
@@ -508,7 +515,7 @@ test("the CSV: the page's rows, admins only, byte order mark, audited with its f
     const lines = bytes.subarray(3).toString("utf8").trim().split(/\r?\n/);
     assert.equal(
       lines[0],
-      "programme,cohort,phase,enrolments_active,enrolments_paused,enrolments_withdrawn,enrolments_completed,enrolments_not_completed,sessions_held,attended,possible,required_tasks_done,required_tasks,phase_not_started,phase_in_progress,phase_completed,phase_incomplete,phase_exempt",
+      "programme,cohort,phase,enrolments_active,enrolments_paused,enrolments_withdrawn,enrolments_completed,enrolments_not_completed,sessions_held,attended,possible,certificate_tasks_done,certificate_tasks,phase_not_started,phase_in_progress,phase_completed,phase_incomplete,phase_exempt",
     );
     // The same rows the page shows for that filter: A's two cohorts in district 2, each in both phases.
     const rows = await report({ programme: w.pA, district: w.d2 });
