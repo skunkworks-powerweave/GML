@@ -60,7 +60,7 @@ export default async function ProgrammeReportsPage({
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("report.title")}</h1>
         <p style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("report.note")}</p>
         <p style={{ fontSize: 13, marginTop: 4 }}>
-          {t.rich("report.taskNote", { link: (words) => <Link href="/admin/programmes/workbook/progress">{words}</Link> })}
+          {t.rich("report.taskNote", { link: (words) => <Link href="/admin/programmes/workbook/progress" style={{ textDecoration: "underline" }}>{words}</Link> })}
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>

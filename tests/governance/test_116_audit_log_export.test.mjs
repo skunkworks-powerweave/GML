@@ -123,14 +123,15 @@ test("spec 116 — dynamic=force-dynamic and locked workspace imports", () => {
   assert.match(src, /from\s+"next\/server"/);
 });
 
-test("spec 116 — /admin/audit page wires an Export CSV Link to the API route", () => {
+test("spec 116 — /admin/audit page wires a plain Export CSV link to the API route", () => {
   assert.ok(existsSync(resolve(root, PAGE_PATH)), `${PAGE_PATH} must exist`);
   const src = read(PAGE_PATH);
-  assert.match(src, /from\s+"next\/link"/);
   // computed href targets the export endpoint
   assert.match(src, /\/api\/admin\/audit\/export/);
-  // rendered as a Link with download attribute
-  assert.match(src, /<Link[\s\S]*?download[\s\S]*?>/);
+  // a plain link with the download attribute. Never next/link: it fetches ahead, and
+  // each fetch downloads the log and writes an audit.bulk_export row nobody asked for
+  assert.match(src, /<a\s[^>]*href=\{exportHref\}[^>]*\bdownload\b[^>]*>/);
+  assert.doesNotMatch(src, /<Link[^>]*exportHref/);
   // the rendered button label keeps the JSX prototype's "Export" verb; the
   // words are in the admin bundle (audit.exportCsv), the page reads the key
   assert.ok(readsKey(src, "audit.exportCsv"), "the export link reads admin.audit.exportCsv");

@@ -115,13 +115,13 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, child
   return (
     <div
       style={{
-        border: "1px solid var(--line)",
+        // Dashed, not faded: faded words of a switched-off login were too pale to read.
+        border: `1px ${user.active && !user.deleted ? "solid" : "dashed"} var(--line-2)`,
         borderRadius: "var(--r-2, 8px)",
         padding: "12px 14px",
         background: "var(--card)",
         display: "grid",
         gap: 10,
-        opacity: user.active && !user.deleted ? 1 : 0.62,
       }}
       data-testid="admin-user-row"
       data-user-active={String(user.active)}
@@ -162,7 +162,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, child
             style={{ display: "flex", gap: 6, alignItems: "center" }}
           >
             <input type="hidden" name="userId" value={user.id} />
-            <select name="role" defaultValue={user.role} style={control}>
+            <select name="role" aria-label={t("setRole")} defaultValue={user.role} style={control}>
               {assignable.map((r) => (
                 <option key={r} value={r}>
                   {t(`roles.${r}`)}
