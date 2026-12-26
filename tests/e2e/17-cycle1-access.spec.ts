@@ -15,6 +15,7 @@ const CODE = words("en/programmes").client.signInCode;
 const LOGIN = words("en").login;
 const HOME = words("en/home");
 const MEL = words("en/mel");
+const CARD = MEL.client.membership;
 const COHORT = "Automatic checks (leave alone)";
 const run = Date.now().toString(36);
 const people = [
@@ -285,6 +286,35 @@ test("renewal by a super admin: the old password ends at once, the new code open
   await expect(phone.locator("body")).toContainText(LOGIN.renewed.title);
   await shot(phone, "cycle1-renewed-360");
   await phone.context().close();
+});
+
+test("the membership card: the answer stays as chosen, and the person comes back into the same cohort", async ({ browser }) => {
+  const page = await fresh(browser);
+  await signIn(page, "superadmin");
+  await page.goto("/admin/users");
+  const card = page.getByTestId("admin-user-row").filter({ hasText: people[0]!.name }).getByTestId("membership-panel");
+  const [yes, no] = [card.getByRole("radio", { name: CARD.yes, exact: true }), card.getByRole("radio", { name: CARD.no, exact: true })];
+  const save = card.getByRole("button", { name: CARD.save });
+  await no.check();
+  await pressAndConfirm(save);
+  await expect(card.getByRole("alert")).toContainText(MEL.membership.error.reason_required);
+  await expect(no).toBeChecked();
+  await card.getByLabel(CARD.reason).fill("Invented reason");
+  await pressAndConfirm(save); // the box is not ticked yet: the reason must survive the refusal
+  await expect(card.getByRole("alert")).toContainText(MEL.membership.error.confirm_required);
+  await expect(card.getByLabel(CARD.reason)).toHaveValue("Invented reason");
+  await card.getByRole("checkbox").check();
+  await pressAndConfirm(save);
+  await expect(card.getByRole("status")).toContainText(MEL.membership.ok.withdrawn);
+  await expect(no).toBeChecked();
+  await yes.check();
+  await expect(card.getByLabel(CARD.cohort).locator("option:checked")).toHaveText(COHORT);
+  await save.click();
+  await expect(page.locator("[data-confirm-who]")).toHaveText(`${people[0]!.name}, ${COHORT}`);
+  await page.locator("[data-confirm-ok]").click();
+  await expect(card.getByRole("status")).toContainText(MEL.membership.ok.reopened);
+  await expect(yes).toBeChecked();
+  await page.context().close();
 });
 
 test("a teacher who also takes part: signs in as always, has both kinds of learning, and gets no code", async ({ browser }) => {
