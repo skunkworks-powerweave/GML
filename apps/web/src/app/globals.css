@@ -682,7 +682,8 @@ table.t tbody tr.selected { background: var(--teal-tint-2); }
 table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-size: 0.92em; }
 /* A wide table that scrolls inside its own box: the headings stay at the top, and what names a row (its th, or the
    columns marked data-stick) stays at the left. */
-.gml-wide { overflow-x: auto; overflow-y: auto; max-height: 75vh; }
+.gml-wide { overflow-x: auto; overflow-y: auto; max-height: 75vh; scroll-padding: 110px 0 0 200px; }
+.gml-wide:has([data-stick="3"]) { scroll-padding-left: 400px; }
 .gml-wide > table.t > thead { position: sticky; top: 0; z-index: 2; }
 .gml-wide > table.t > thead th { position: static; }
 .gml-wide > table.t > tbody > tr > th[scope="row"], .gml-wide > table.t > * > tr > [data-stick] { position: sticky; left: 0; z-index: 1; background: var(--card-hi); }
@@ -694,9 +695,12 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 .gml-wide > table.t > * > tr > [data-stick="3"] { left: 260px; }
 @media (max-width: 768px) {
   /* Room for the numbers beside a name. */
-  .gml-wide > table.t > tbody > tr > th[scope="row"] { min-width: 0 !important; width: 128px; max-width: 128px; }
+  .gml-wide > table.t > tbody > tr > th[scope="row"] { min-width: 128px !important; width: 128px; max-width: 128px; }
+  .gml-wide { scroll-padding-left: 136px; }
   /* A table with a label on every cell is a list of blocks here: nothing to scroll sideways. */
-  .gml-wide:has(> .gml-labelled) { max-height: none; }
+  .gml-wide:has(> .gml-labelled) { max-height: none; scroll-padding: 0; }
+  /* Out of sight as in every stacked list; the rule above for the headings of a wide table is the stronger one. */
+  .gml-wide > table.gml-labelled > thead { position: absolute; }
   .gml-wide > table.gml-labelled > tbody > tr { padding: 12px 14px; }
   .gml-wide > table.gml-labelled > tbody > tr > td[data-label] { display: flex; justify-content: space-between; gap: 12px; position: static; min-width: 0; max-width: none; text-align: right; }
   .gml-wide > table.gml-labelled > tbody > tr > td[data-label]::before { content: attr(data-label); color: var(--slate); text-align: left; }

@@ -142,8 +142,8 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const [tab, setTab] = useState<GuideTab>(initialTopic ? "topics" : "page");
   const [group, setGroup] = useState<ViewerGroup>(null);
   const groups = group === "member" ? MEMBER_HELP_GROUPS : HELP_GROUPS;
-  /** A participant is led to nothing outside her own topics. */
-  const offered = useCallback((k: string) => group !== "member" || MEMBER_HELP_GROUPS.some((g) => g.keys.includes(k)), [group]);
+  /** A participant is led to nothing outside her own topics, and nobody else to the one about her code. */
+  const offered = useCallback((k: string) => (group === "member" ? MEMBER_HELP_GROUPS.some((g) => g.keys.includes(k)) : k !== "password_code"), [group]);
   // Fetched the first time the panel opens; null until then.
   const entries = useHelpEntries(open);
   const [topic, setTopic] = useState<string | null>(initialTopic);

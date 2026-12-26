@@ -11,6 +11,7 @@ import { auth } from "@/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { saveFeedback, feedbackOn, FEEDBACK_KINDS } from "@/lib/uat/feedback";
 import { guideList, type GuideKey } from "@/lib/uat/guides";
+import { enrolmentStatuses } from "@/lib/workbook/access";
 import { reviewingCohorts } from "@/lib/workbook/review";
 import { tourForPath } from "./registry";
 
@@ -36,8 +37,11 @@ export async function pageTour(pathname: string): Promise<PageTourData | null> {
 export async function helpConfig(): Promise<{ owner: string; feedback: boolean; guides: GuideKey[] } | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
-  const trainer = await reviewingCohorts(db as never, session.user.id).then((c) => c.length > 0, () => false);
-  return { owner: ownerKey(session.user.id, session.user.role), feedback: feedbackOn(), guides: guideList(session.user.role, trainer) };
+  const [trainer, participant] = await Promise.all([
+    reviewingCohorts(db as never, session.user.id).then((c) => c.length > 0, () => false),
+    enrolmentStatuses(db, session.user.id).then((s) => s.length > 0, () => false),
+  ]);
+  return { owner: ownerKey(session.user.id, session.user.role), feedback: feedbackOn(), guides: guideList(session.user.role, { trainer, participant }) };
 }
 
 const Feedback = z.object({

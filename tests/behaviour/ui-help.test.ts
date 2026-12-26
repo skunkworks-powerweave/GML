@@ -394,6 +394,20 @@ test("a participant's Guide offers her own topics only, on every way through it"
   }
 });
 
+test("the topic about the one-time code is for participants: nobody else finds it by a search", async () => {
+  const { m, restore } = await openGuide("/repo/schools", "mentor");
+  try {
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)?.props.onChange as ((e: unknown) => void) | undefined)?.({ target: { value: "password" } });
+    (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)!.props.onChange as (e: unknown) => void)({ target: { value: "password" } });
+    const found = hostElements(m.rerender()).filter((e) => "data-help-result" in e.props).map((e) => textOf(e));
+    assert.ok(found.length > 0, "the search works");
+    assert.ok(!found.some((t) => t.includes("Forgot your password or username?")), found.join(" | "));
+  } finally {
+    restore();
+  }
+});
+
 test("the LMS Guide's walkthroughs are the viewer's role's, each linking to a page; the helpdesk tab is the real contact card", async () => {
   const { WALKTHROUGHS } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
   for (const [role, group] of [["teacher", "teacher"], ["super_admin", "admin"], ["programme_admin", "admin"]] as const) {

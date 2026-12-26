@@ -1066,3 +1066,22 @@ Wording made exactly true: 11 values above rewritten in en, hi and bo, 4 keys ad
 | `programmes` | `client.signInCode.given` | Write this down now, for this person only. It is shown only once. |
 | `programmes` | `client.signInCode.code` | Code |
 | `programmes` | `client.signInCode.until` | Works until {date} |
+
+## Strings changed after the owner's UAT of Cycle 1 (26 December 2026)
+
+The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K). Where a key stands in an earlier table, this English replaces it.
+
+| File | Key | Kind | English |
+|---|---|---|---|
+| (chrome) | `login.error.invalid_credentials` | changed | Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator. If you have a one-time code, press “First time here? Use your code” below. |
+| (chrome) | `login.error.invalid_username` | changed | Incorrect username or password. If you are sure both are right, call the programme team. If you have a one-time code, press “First time here? Use your code” below. |
+| `admin` | `report.col.tasks` | changed | Tasks that count for the certificate |
+| `admin` | `report.noTasks` | new | None set |
+| `admin` | `report.taskNote` | new | Workbook tasks never count for the certificate, so they are not in this table. You find them under <link>Workbook, Progress</link>. |
+| `help` | `client.tourMenu.who` | new | Who does what (PDF) |
+| `help` | `client.tourMenu.trainer` | new | Guide for trainers (PDF) |
+| `help` | `client.tourMenu.ascend` | new | Guide for ASCEND participants (PDF) |
+| `help` | `entries.password_code.title` | new | Forgot your password or username? |
+| `help` | `entries.password_code.short` | new | Call the programme team. You get a new one-time code, or a new password. |
+| `help` | `entries.password_code.long` | new | Nobody at GML can see your password. Call the programme team. They check that it is really you and give you a new one-time code. On the sign-in page press “First time here? Use your code”. Type your username and the code, and choose a new password. A code works once, and for three days. If you never had a code, for example as a trainer, they give you a new password instead. Your answers and notes stay as they are. |
+| `workbookAdmin` | `review.readTasks` | new | Read the tasks and films |

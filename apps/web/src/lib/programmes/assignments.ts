@@ -46,8 +46,8 @@ export type Task = {
   href: string | null;
   /** A workbook activity her cohort does not require. */
   optional: boolean;
-  /** Seen finished on paper: she may still hand it in, but nothing asks her to. */
-  onPaper: boolean;
+  /** Seen finished on paper, or not asked of her (exempt): nothing reminds her. After paper she may still hand it in. */
+  settled: boolean;
 };
 
 export type EnrolmentTasks = { enrolmentId: string; programmeName: string; cohortLabel: string; status: string; tasks: Task[] };
@@ -113,7 +113,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       ? (await participantWork(db, userId))
           .filter((w) => w.everOpened && modeOf(w))
           .sort(byPlace)
-          .map((w, place) => [`${w.enrolment.id}:${w.release.assignmentId}`, { place, href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) && !paperDone(w.progress), onPaper: Boolean(paperDone(w.progress)) }])
+          .map((w, place) => [`${w.enrolment.id}:${w.release.assignmentId}`, { place, href: activityHref(w.module.code, w.activity.code, w.enrolment.id), exempt: Boolean(w.progress?.exemptAt) && !paperDone(w.progress), settled: Boolean(paperDone(w.progress) || w.progress?.exemptAt) }])
       : [],
   );
 
@@ -136,7 +136,7 @@ export async function myTasks(db: Db, userId: string): Promise<EnrolmentTasks[]>
       nextAttempt: (last?.attempt ?? 0) + 1,
       href: workbook?.href ?? null,
       optional: r.required === false,
-      onPaper: workbook?.onPaper ?? false,
+      settled: workbook?.settled ?? false,
     });
     out.set(r.enrolmentId, section);
   }

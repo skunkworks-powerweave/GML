@@ -64,7 +64,7 @@ test("I-02: the question names the person it is about, also for a screen reader"
   assert.ok(JSON.stringify(m.rerender(), (k, v) => (k.startsWith("_") ? undefined : v)).includes('"who":"Invented Person"'));
 
   // Every question about one person is asked with a name.
-  const about = /action=(?:"(?:consent(?:Verify|Reject|Withdraw|Erase)|userRole)"|\{[^}]*"(?:ascendAdd|ascendWithdraw|userDeactivate)"[^}]*\})/g;
+  const about = /action=(?:"(?:consent(?:Verify|Reject|Withdraw|Erase)|userRole|completion(?:Cycle|Done|Not|Revoke))"|\{[^}]*"(?:ascendAdd|ascendWithdraw|userDeactivate)"[^}]*\})/g;
   let asked = 0;
   for (const f of tsx(SRC_DIR)) {
     const source = readFileSync(f, "utf8");
@@ -73,7 +73,7 @@ test("I-02: the question names the person it is about, also for a screen reader"
       assert.match(source.slice(at.index, at.index + at[0].length + 40), /\swho=\{/, `${f}: ${at[0]}`);
     }
   }
-  assert.equal(asked, 7, "consent four times, membership, role, deactivation");
+  assert.equal(asked, 11, "consent four times, membership, role, deactivation, completion four times");
 });
 
 function tsx(dir: string): string[] {
@@ -125,6 +125,11 @@ test("I-11: Home does not ask for work that was seen on paper; she may still ope
     await x.start(her, begun);
     await x.draft(her, begun);
     await x.start(her, returned);
+    // Begun, and then not asked of her any more: Home is silent about it too.
+    const excused = await x.workbook("submit");
+    await x.start(her, excused);
+    await x.draft(her, excused);
+    await c.query(`UPDATE workbook_progress SET exempt_at = now(), exempt_by_user_id = $3, exempt_reason = 'Invented', revision = revision + 1 WHERE enrolment_id = $1 AND activity_id = $2`, [her.enrolment, excused.activity, x.admin]);
     const db = await appDb();
     const { confirmPaper } = await import("../../apps/web/src/lib/workbook/release.ts");
     const seen = await confirmPaper(db, { id: x.admin, role: "programme_admin" }, { enrolmentId: her.enrolment, activityIds: [paper, begun, returned].map((w) => w.activity) });

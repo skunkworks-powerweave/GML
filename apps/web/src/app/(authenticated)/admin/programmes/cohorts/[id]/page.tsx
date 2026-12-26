@@ -96,7 +96,7 @@ export default async function CohortPage({
   const small = { fontSize: 12, padding: "4px 8px" };
   const formRow = { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const;
   /** A completion record, lapsed or not, and the form that revokes it. */
-  const recordLine = (c: CompletionRecord) => (
+  const recordLine = (c: CompletionRecord, name: string) => (
     <div data-completion-id={c.id} data-method={c.method} style={{ display: "grid", gap: 4 }}>
       <div style={{ color: "var(--lichen)" }}>
         {c.method === "auto"
@@ -112,7 +112,7 @@ export default async function CohortPage({
         <input type="hidden" name="cohortId" value={id} />
         <input type="hidden" name="completionId" value={c.id} />
         <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
-        <SubmitButton action="completionRevoke" className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
+        <SubmitButton action="completionRevoke" who={name} className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
       </form>
     </div>
   );
@@ -205,20 +205,20 @@ export default async function CohortPage({
                       ) : null}
                       {r.ownAdmin && !r.completion ? <div>{t("cohort.rule.ownAdmin")}</div> : null}
                       {r.revokedBefore && !r.completion ? <div>{t("cohort.rule.revokedBefore")}</div> : null}
-                      {r.completion ? recordLine(r.completion) : null}
+                      {r.completion ? recordLine(r.completion, e.name) : null}
                       {r.active && !r.closesEnrolment && !r.completion && e.status === "active" ? (
                         <form action={completionAction} style={formRow}>
                           <input type="hidden" name="cohortId" value={id} />
                           <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                           <input type="hidden" name="ruleId" value={r.ruleId} />
                           <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                          <SubmitButton action="completionCycle" name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
+                          <SubmitButton action="completionCycle" who={e.name} name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
                         </form>
                       ) : null}
                     </div>
                   );
                 })}
-                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule)}</div> : null}
+                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule, e.name)}</div> : null}
                 {open ? (
                   <>
                     {warnings.length ? (
@@ -232,8 +232,8 @@ export default async function CohortPage({
                       <input type="hidden" name="cohortId" value={id} />
                       <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                       <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                      <SubmitButton action="completionDone" name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
-                      <SubmitButton action="completionNot" name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
+                      <SubmitButton action="completionDone" who={e.name} name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
+                      <SubmitButton action="completionNot" who={e.name} name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
                     </form>
                   </>
                 ) : null}

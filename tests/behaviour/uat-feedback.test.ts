@@ -96,6 +96,12 @@ test("guides: fixed names only, the role's own for 'mine', nothing without a sig
       await f.row("programme_staff", { user_id: teacher, programme_id: ascend, cohort_id: cohort, staff_role: "trainer", reviews_submissions: true });
       assert.deepEqual((await helpConfig())!.guides, ["who", "quick", "mine", "trainer"]);
       assert.equal(await (await get("trainer")).text(), "%PDF-trainer");
+      // A trainer who signs in as a plain member takes no part in ASCEND; a teacher who takes part has both guides.
+      writeFileSync(join(dir, "GML_Guide_ASCEND_Participant.pdf"), "%PDF-participant");
+      const { guideList } = await import("../../apps/web/src/lib/uat/guides.ts");
+      assert.deepEqual(guideList("member", { trainer: true, participant: false }), ["who", "quick", "trainer"]);
+      assert.deepEqual(guideList("member", { trainer: false, participant: true }), ["who", "quick", "mine"]);
+      assert.deepEqual(guideList("teacher", { trainer: false, participant: true }), ["who", "quick", "mine", "ascend"]);
       signIn(null);
       assert.equal((await get("quick")).status, 401);
       assert.equal(await pageTour("/dashboard"), null, "no tour text for a visitor");

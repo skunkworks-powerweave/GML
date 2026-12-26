@@ -178,7 +178,8 @@
       "none": "There is no tour for this page.",
       "failed": "That did not work. Please try again.",
       "who": "Who does what (PDF)",
-      "trainer": "Guide for trainers (PDF)"
+      "trainer": "Guide for trainers (PDF)",
+      "ascend": "Guide for ASCEND participants (PDF)"
     },
     "feedback": {
       "legend": "How did this page go?",
@@ -503,8 +504,8 @@
     },
     "password_code": {
       "title": "Forgot your password or username?",
-      "short": "Call the programme team. You get a new one-time code and choose a new password yourself.",
-      "long": "Nobody at GML can see your password. Call the programme team. They check that it is really you and give you a new one-time code. On the sign-in page press “First time here? Use your code”. Type your username and the code, and choose a new password. A code works once, and for three days. Your answers and notes stay as they are."
+      "short": "Call the programme team. You get a new one-time code, or a new password.",
+      "long": "Nobody at GML can see your password. Call the programme team. They check that it is really you and give you a new one-time code. On the sign-in page press “First time here? Use your code”. Type your username and the code, and choose a new password. A code works once, and for three days. If you never had a code, for example as a trainer, they give you a new password instead. Your answers and notes stay as they are."
     }
   }
 }

@@ -1,4 +1,4 @@
-// GET /api/guide?doc=who|quick|mine|trainer|complete|testing -- a user guide PDF, for any
+// GET /api/guide?doc=who|quick|mine|ascend|trainer|complete|testing -- a user guide PDF, for any
 // signed-in user; "mine" is the signed-in role's own.
 
 import { readFile } from "node:fs/promises";
