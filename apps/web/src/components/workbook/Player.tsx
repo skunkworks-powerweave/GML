@@ -50,6 +50,8 @@ export type PlayerProps = {
   /** By media id. An id not here is treated as not available. */
   media: Record<string, PlayerMediaLine>;
   backHref: string;
+  /** Its words, where the way back is not My learning (a preview). */
+  backLabel?: string;
   /** The files of her latest attempt. Absent in a preview: nothing of files is offered. */
   uploads?: Upload[];
 };
@@ -687,7 +689,7 @@ export function Player(props: PlayerProps) {
           </button>
         ) : (
           <Link href={props.backHref} className="btn btn-ghost" style={BUTTON}>
-            {t("backLink")}
+            {props.backLabel ?? t("backLink")}
           </Link>
         )}
       </div>

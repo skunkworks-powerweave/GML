@@ -66,6 +66,7 @@ export async function Preview({
         notes={[]}
         media={media}
         backHref={backHref}
+        backLabel={t("trainer.back")}
       />
       {questions.length ? (
         <section className="card" style={{ padding: 14, display: "grid", gap: 8 }}>

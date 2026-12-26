@@ -5,7 +5,7 @@
 // participant?" form. The server decides everything again (membership-actions.ts);
 // this only offers what will be accepted.
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import { setAscendMembershipAction } from "./membership-actions";
 import type { UserActionState } from "./actions";
@@ -15,7 +15,7 @@ export type PanelSummary = {
   rtt: { teacherId: string | null; enrolmentStatus: string | null };
   ascend: null | {
     participantId: string;
-    enrolment: null | { status: string; cohortLabel: string };
+    enrolment: null | { status: string; cohortId: string; cohortLabel: string };
     consent: string;
     baseline: string;
     endline: string;
@@ -40,6 +40,10 @@ export function MembershipPanel({ userId, name, roleLabel, eligible, summary, co
   const open = summary.ascend?.enrolment && ["active", "paused"].includes(summary.ascend.enrolment.status);
   const [answer, setAnswer] = useState<"yes" | "no">(open ? "yes" : "no");
   const a = summary.ascend;
+  // Her own cohort, never simply the first of the list: after a withdrawal that would put her into another one.
+  const own = cohorts.find((c) => c.id === a?.enrolment?.cohortId)?.id ?? "";
+  const [cohortId, setCohortId] = useState(own);
+  const cohort = answer === "yes" ? cohorts.find((c) => c.id === cohortId)?.label : a?.enrolment?.cohortLabel;
 
   return (
     <section aria-label={t("heading")} data-testid="membership-panel" style={{ borderTop: "1px solid var(--line)", paddingTop: 10, display: "grid", gap: 8 }}>
@@ -71,7 +75,19 @@ export function MembershipPanel({ userId, name, roleLabel, eligible, summary, co
       <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-3)" }}>{t("rttNote")}</p>
 
       {eligible || a ? (
-        <form action={action} style={{ display: "grid", gap: 8 }} data-testid="membership-form">
+        <form
+          key={String(!!open)}
+          action={action}
+          // React empties a form after its action: "Yes" was shown again while "No" was meant, and a typed reason was lost.
+          // Sent like this it stays as it is; a saved change (the key) begins a new one.
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            startTransition(() => action(data));
+          }}
+          style={{ display: "grid", gap: 8 }}
+          data-testid="membership-form"
+        >
           <input type="hidden" name="userId" value={userId} />
           <fieldset style={{ border: 0, padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
             <legend style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{t("question")}</legend>
@@ -90,7 +106,7 @@ export function MembershipPanel({ userId, name, roleLabel, eligible, summary, co
               {cohorts.length ? (
                 <label style={{ display: "grid", gap: 3, fontSize: 12 }}>
                   {t("cohort")}
-                  <select name="cohortId" required defaultValue={a?.enrolment ? undefined : ""} style={control}>
+                  <select name="cohortId" required value={cohortId} onChange={(e) => setCohortId(e.target.value)} style={control}>
                     <option value="" disabled>
                       {t("chooseCohort")}
                     </option>
@@ -135,7 +151,7 @@ export function MembershipPanel({ userId, name, roleLabel, eligible, summary, co
           )}
           {answer === "yes" && !a ? <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-3)" }}>{t("profileHelp")}</p> : null}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <SubmitButton action={answer === "yes" ? "ascendAdd" : "ascendWithdraw"} who={a?.enrolment && answer === "no" ? `${name}, ${a.enrolment.cohortLabel}` : name} disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
+            <SubmitButton action={answer === "yes" ? "ascendAdd" : "ascendWithdraw"} who={cohort ? `${name}, ${cohort}` : name} disabled={pending || (answer === "yes" && !cohorts.length)} style={{ ...control, cursor: "pointer" }}>
               {pending ? t("saving") : t("save")}
             </SubmitButton>
             {state?.error ? (
