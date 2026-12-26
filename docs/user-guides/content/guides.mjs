@@ -289,73 +289,6 @@ const X = EXTRAS;
 const TEACHER_LEARNING = ids("1.01", "1.02", "1.04", "1.05", "1.06", "1.07", "1.08", "1.09", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17");
 const ASCEND = ids("2.01", "2.02", "2.03", "2.04", "2.05", "2.07", "2.06", "2.08");
 const EVERYDAY = ids("7.01", "7.02", "7.03", "7.04");
-const tests = (s) => `Your test numbers in the Testing Guide: ${s}.`;
-
-const teacher = userGuide(
-  "Guide for Teachers",
-  "Learn with RTT, keep your teaching records and follow your own progress.",
-  [
-    ["Your Home and your learning", TEACHER_LEARNING],
-    ["Your teaching, mentoring and observation", [X.teaching, X.myMentor, X.myObservation, byId["6.03"]]],
-    ["If you are also in ASCEND", ids("3.01", "3.02")],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("1.01 to 1.17, 7.01 to 7.04, 8.01 to 8.08 (also in ASCEND: 3.01 to 3.03)"),
-);
-
-const participant = userGuide(
-  "Guide for ASCEND Participants",
-  "Your journey: consent, baseline, sessions and tasks, endline.",
-  [
-    ["Your programme", ASCEND],
-    ["What you cannot open", ids("3.03")],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("2.01 to 2.08, 3.03, 7.01 to 7.04, 8.01 to 8.08"),
-);
-
-const mentor = userGuide(
-  "Guide for Mentors",
-  "Follow your mentees, record your meetings and give feedback.",
-  [
-    ["Mentoring", ids("6.01", "6.02")],
-    ["Observation and review", [X.review, byId["6.03"], { ...X.score, shots: X.score.shots.filter(([n]) => n !== "o-home") }]],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("6.01, 6.02, 7.01 to 7.04, 8.01 to 8.05"),
-);
-
-const observer = userGuide(
-  "Guide for Observers",
-  "Lead classroom observation cycles from nomination to sign-off.",
-  [
-    ["Observation", [byId["6.03"], X.score, X.review]],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("6.03, 7.01 to 7.04, 8.01 to 8.05"),
-);
-
-const admin = userGuide(
-  "Guide for Programme Administrators",
-  "Manage content, programmes, accounts and reports.",
-  [
-    ["Curriculum and content", ids("4.01", "4.02", "4.03", "4.04", "4.05")],
-    ["Programmes and people", [byId["4.06"], byId["4.07"], X.people]],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("4.01 to 4.07, 7.01 to 7.04, 8.01 to 8.05"),
-);
-
-const superAdmin = userGuide(
-  "Guide for the Super Administrator",
-  "For the project owner: accounts, programme membership, protection of records and the audit log.",
-  [
-    ["Accounts and protection", ids("5.01", "5.02", "5.03", "5.04")],
-    ["Content and programmes", [...ids("4.01", "4.02", "4.03", "4.04", "4.05", "4.06", "4.07"), X.people]],
-    ["Everyday use", EVERYDAY],
-  ],
-  tests("5.01 to 5.04, and any of 4, 7 and 8"),
-);
 
 // The complete guide: every activity once, by section, as instructions.
 const complete = userGuide(
@@ -430,11 +363,5 @@ export const GUIDES = [
   { file: "GML_Quick_Start_Guide.pdf", title: "GML Quick Start Guide", render: quick },
   { file: "GML_Complete_User_Guide.pdf", title: "GML Complete User Guide", render: complete },
   { file: "GML_UAT_Testing_Guide.pdf", title: "GML Testing Guide", render: testing },
-  { file: "GML_Guide_Teacher.pdf", title: "GML Guide for Teachers", render: teacher },
-  { file: "GML_Guide_ASCEND_Participant.pdf", title: "GML Guide for ASCEND Participants", render: participant },
-  { file: "GML_Guide_Mentor.pdf", title: "GML Guide for Mentors", render: mentor },
-  { file: "GML_Guide_Observer.pdf", title: "GML Guide for Observers", render: observer },
-  { file: "GML_Guide_Programme_Admin.pdf", title: "GML Guide for Programme Administrators", render: admin },
-  { file: "GML_Guide_Super_Admin.pdf", title: "GML Guide for the Super Administrator", render: superAdmin },
   ...WORKBOOK_GUIDES.map((g) => ({ ...g, render: (h) => g.render(kit(h)) })),
 ];

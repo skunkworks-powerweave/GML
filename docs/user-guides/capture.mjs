@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { roleShots } from "./content/role-shots.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(here, "../.."), "tests/e2e/package.json"));
@@ -45,7 +46,10 @@ const last = (t) => (p) => p.locator(main).getByText(t, { exact: false }).last()
 const inMain = (r, name) => (p) => p.locator(main).getByRole(r, { name }).first();
 const exact = (t) => (p) => p.locator(main).getByText(t, { exact: true }).first();
 
-/** name, who, path or go(page), marks, crop (locators to frame), maxH (css px), phone, overlay (keep viewport). */
+/**
+ * name, who, path or go(page), marks, crop (locators to frame), maxH (css px), phone, overlay (keep viewport), at (scroll
+ * this near the top of the screen; lift: how many px below it), open (folded parts to open), after(page).
+ */
 // GUIDES_LEARNER: who shows "My learning" on another stack. On the stack of cycle 1: asha.
 const learner = process.env.GUIDES_LEARNER ?? "stanzin2";
 
@@ -177,6 +181,8 @@ export const SHOTS = [
   { name: "s-delete", who: "superadmin", path: "/admin/data/rtt-lessons", crop: [tour("data-rows")], maxH: 420, marks: [tour("data-delete")] },
   { name: "s-audit", who: "superadmin", path: "/admin/audit", hideColumns: ["IP", "METADATA", "ENTITY"], crop: [`${main}`], maxH: 600, marks: [tour("audit-filters"), text("Export CSV")] },
 ];
+
+SHOTS.push(...roleShots({ main, tour, text, inMain, helpers: { hrefOf, subject, lesson, teachBack, cycle, unlock } }));
 
 async function openHelp(page) {
   await page.locator("[data-help-open]").first().click();
@@ -409,6 +415,9 @@ function scrub() {
   });
 }
 
+/** On a throwaway copy somebody may have no known password there: GUIDES_PASSWORD_AS names whose password was given to them. */
+const passwordOf = (a) => (typeof a.password === "string" ? a.password : account(process.env.GUIDES_PASSWORD_AS).password);
+
 const sessions = new Map();
 const browsers = new Map();
 async function browserFor(chrome) {
@@ -429,7 +438,7 @@ async function pageFor({ who, phone, chrome }) {
     const a = account(who);
     await page.goto("/login");
     await page.locator('input[name="email"]').fill(a.email);
-    await page.locator('input[type="password"]').fill(a.password);
+    await page.locator('input[type="password"]').fill(passwordOf(a));
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 });
   }
@@ -468,7 +477,13 @@ async function shoot(shot) {
   if (!shot.welcome) await page.addStyleTag({ content: HIDE_WELCOME });
   await page.addStyleTag({ content: "*{caret-color:transparent!important;scroll-behavior:auto!important}nextjs-portal{display:none!important}" });
   if (shot.tall || shot.width) await page.setViewportSize({ width: shot.width ?? 1100, height: shot.tall ? 1300 : 850 });
+  if (shot.open) await page.locator(shot.open).evaluateAll((all) => all.forEach((d) => (d.open = true)));
   if (shot.act) await shot.act(page);
+  if (shot.at) {
+    const top = (await locate(page, shot.at).boundingBox()).y;
+    await page.evaluate((y) => window.scrollBy(0, y), top - (shot.lift ?? 80));
+    await page.evaluate(scrub);
+  }
   await page.waitForTimeout(shot.wait ?? 500);
   if (shot.hideColumns) {
     await page.evaluate((names) => {
@@ -492,7 +507,7 @@ async function shoot(shot) {
   const marks = [];
   for (const [i, m] of (shot.marks ?? []).entries()) {
     const b = await box(page, m);
-    if (b) marks.push({ n: i + 1, x: b.x + sx, y: b.y + sy, w: b.width, h: b.height });
+    if (b) marks.push({ n: i + (shot.from ?? 1), x: b.x + sx, y: b.y + sy, w: b.width, h: b.height });
     else missing.push(i + 1);
   }
   const frames = [];
@@ -551,31 +566,32 @@ async function shoot(shot) {
   );
 
   const file = join(OUT, `${shot.name}.png`);
-  if (shot.phone) await page.screenshot({ path: file });
+  if (shot.phone && !shot.crop) await page.screenshot({ path: file });
   else await page.screenshot({ path: file, clip, fullPage: !shot.overlay });
   await page.evaluate(() => document.getElementById("guide-marks")?.remove());
   // A page tour left open would follow into the next shot.
   if (shot.act === startPageTour || shot.act === startPageTourPhone) await page.locator(".ftux-caption:has(.ftux-dots) button", { hasText: "Skip tour" }).click();
   if (shot.tall || shot.width) await page.setViewportSize(DESKTOP.viewport);
-  const size = shot.phone ? page.viewportSize() : { width: clip.width, height: clip.height };
+  if (shot.after) await shot.after(page);
+  const size = shot.phone && !shot.crop ? page.viewportSize() : { width: clip.width, height: clip.height };
   return { w: Math.round(size.width), h: Math.round(size.height), phone: Boolean(shot.phone), missing };
 }
 
 const manifestFile = join(OUT, "manifest.json");
-const manifest = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, "utf8")) : {};
 const only = process.argv.slice(2);
 let failed = 0;
 for (const shot of SHOTS) {
   if (only.length && !only.some((p) => shot.name.startsWith(p))) continue;
   try {
     const { missing, ...entry } = await shoot(shot);
-    manifest[shot.name] = entry;
+    // Read again each time: two runs may take different pictures at the same time.
+    const manifest = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, "utf8")) : {};
+    writeFileSync(manifestFile, JSON.stringify({ ...manifest, [shot.name]: entry }, null, 1));
     console.log(`${shot.name}  ${entry.w}x${entry.h}${missing.length ? `  MISSING ${missing.join(", ")}` : ""}`);
   } catch (e) {
     failed += 1;
     console.log(`${shot.name}  FAILED ${e.message.split("\n")[0]}`);
   }
-  writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
 }
 for (const b of browsers.values()) await b.close();
 if (failed) process.exitCode = 1;

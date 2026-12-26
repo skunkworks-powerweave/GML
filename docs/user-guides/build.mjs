@@ -1,10 +1,11 @@
-// Builds the thirteen PDFs from content/*.mjs and the screenshots.
+// Builds the PDFs from content/*.mjs and the screenshots.
 // Run: node docs/user-guides/build.mjs  (see README.md)
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { GUIDES } from "./content/guides.mjs";
+import { ROLE_BOOKS, ROLE_CSS } from "./role-layout.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../..");
@@ -112,6 +113,62 @@ function fitTests() {
   }
 }
 
+/** A picture of a role guide: how wide it may stand on its page. fitSheets makes it smaller where a page is full. */
+function rolePicture(name, { count, phonePage }) {
+  const m = manifest[name];
+  if (!m) return missing.add(name), { html: "", phone: false };
+  // A whole screen of a phone is tall; a part of one may be wider.
+  const tall = m.h / m.w > 1.5;
+  const w = m.phone ? (phonePage ? (count > 1 ? 43 : tall ? 60 : 74) : tall ? 48 : 58) : Math.min(126, m.w * 0.17);
+  return { phone: Boolean(m.phone), html: `<img src="${pathToFileURL(join(SCREENS, `${name}.png`)).href}" style="width:${w}mm" alt="">` };
+}
+
+/** Role guides: one sheet, one page. Says which sheet does not fit even with small pictures. */
+function fitSheets(room) {
+  const full = [];
+  for (const sheet of document.querySelectorAll(".sheet")) {
+    const pictures = [...sheet.querySelectorAll("img")].map((el) => [el, parseFloat(el.style.width)]);
+    for (let k = 0.98; k > 0.44 && sheet.offsetHeight > room; k -= 0.02) for (const [el, mm] of pictures) el.style.width = `${(mm * k).toFixed(1)}mm`;
+    if (sheet.offsetHeight > room) full.push(`${sheet.id} +${Math.round(sheet.offsetHeight - room)}px`);
+  }
+  return { full, sheets: document.querySelectorAll(".sheet").length };
+}
+
+async function buildRoles(browser, faces, secrets, books) {
+  const px = (mm) => (mm * 96) / 25.4;
+  const report = [];
+  const wrong = [];
+  for (const g of books) {
+    const s = g.size;
+    const page = await browser.newPage({ viewport: { width: Math.round(px(s.w - 2 * s.x)), height: 1000 } });
+    await page.emulateMedia({ media: "print" });
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(g.title)}</title><style>${faces}\n${ROLE_CSS}</style></head><body>${g.render({ md, picture: rolePicture })}</body></html>`;
+    check(g.file, html, secrets);
+    const src = join(HTML, g.file.replace(/\.pdf$/, ".html"));
+    writeFileSync(src, html);
+    await page.goto(pathToFileURL(src).href, { waitUntil: "load" });
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await page.evaluate(fitSheets, px(s.h - s.top - s.bottom) - 4);
+    const dead = await page.evaluate(() => [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((h) => !document.getElementById(h.slice(1))));
+    if (fit.full.length || dead.length) {
+      wrong.push(`${g.file}: too full: ${fit.full.join(", ") || "-"}; dead links: ${dead.join(", ") || "-"}`);
+      continue;
+    }
+    const pdf = await page.pdf({
+      path: join(OUT, g.file), width: `${s.w}mm`, height: `${s.h}mm`, printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>",
+      footerTemplate: `<div style="width:100%;font-family:Arial,sans-serif;font-size:8px;color:#4f5b70;padding:0 ${s.x}mm;display:flex;justify-content:space-between"><span>${esc(g.title)} &middot; invented people in all pictures</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      margin: { top: `${s.top}mm`, bottom: `${s.bottom}mm`, left: `${s.x}mm`, right: `${s.x}mm` }, outline: true, tagged: true,
+    });
+    // The numbers in the list are right only if each sheet became one page.
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
+    if (pages !== fit.sheets) throw new Error(`${g.file}: ${fit.sheets} sheets, ${pages} pages`);
+    report.push(`${g.file}  ${pages} pages  ${(pdf.length / 1e6).toFixed(1)} MB`);
+    await page.close();
+  }
+  if (wrong.length) throw new Error(wrong.join("\n"));
+  return report;
+}
+
 async function build() {
   const faces = fonts();
   const secrets = readSecrets();
@@ -119,10 +176,11 @@ async function build() {
   // Lay out as printed (A4 less the margins, 96 px per inch) so block heights can be measured.
   const page = await browser.newPage({ viewport: { width: 673, height: 1000 } });
   await page.emulateMedia({ media: "print" });
-  const report = [];
+  const picked = (g) => !only.length || only.some((o) => g.file.includes(o));
   // Name parts, to build some guides only: node docs/user-guides/build.mjs Quick
   const only = process.argv.slice(2);
-  for (const g of GUIDES.filter((g) => !only.length || only.some((o) => g.file.includes(o)))) {
+  const report = await buildRoles(browser, faces, secrets, ROLE_BOOKS.filter(picked));
+  for (const g of GUIDES.filter(picked)) {
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(g.title)}</title><style>${faces}\n${CSS}</style></head><body>${g.render({ md, shots, esc })}</body></html>`;
     check(g.file, html, secrets);
     const src = join(HTML, g.file.replace(/\.pdf$/, ".html"));
@@ -164,7 +222,7 @@ function readSecrets() {
     if (typeof v === "string" && /pass|email|secret|code|mentorship|observation|admin/i.test(k) && v.length >= 6) out.push(v);
   };
   // Both local copies: the owner's and the stakeholders'.
-  for (const root of ["D:/GML/lx/uat", "D:/GML/lx/stake", "D:/GML/ascend/uat"]) {
+  for (const root of ["D:/GML/lx/uat", "D:/GML/lx/stake", "D:/GML/ascend/uat", "D:/GML/ascend/cycle1/uat"]) {
     for (const f of ["state/accounts.json", "state/lx-accounts.json", "state/ascend-accounts.json", "remote/tester-accounts.json"]) {
       if (existsSync(`${root}/${f}`)) walk(JSON.parse(readFileSync(`${root}/${f}`, "utf8")));
     }

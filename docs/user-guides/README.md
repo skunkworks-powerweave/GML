@@ -1,7 +1,7 @@
 # User guides (PDF)
 
-Fourteen PDFs for testers and stakeholders, built from `content/` and from screenshots of a running
-test site. The app offers them under **Help > Download my user guide**
+PDFs for the people who use the platform and for testers, built from `content/` and from screenshots of a
+running test site. The app offers them under **Help > Download my user guide**
 (names: `apps/web/src/lib/uat/guides.ts`).
 
 ## Regenerate
@@ -26,6 +26,30 @@ The Help panel lists a guide only once its PDF exists, so on a first run capture
 | Intermediate HTML | `D:/GML/.tmp/guides/html/` (`GUIDES_TMP`) |
 
 `capture.mjs` takes name prefixes to retake a few shots, for example `capture.mjs t- a-403`.
+
+## The guide for each role
+
+Eight PDFs: who does what (2 pages), and one guide each for participant, trainer, Programme Admin, Super Admin,
+teacher, mentor and observer. One job on one page, in simple words. Texts: `content/roles.mjs`; pictures:
+`content/role-shots.mjs` (names begin with `g-`); the form of the pages: `role-layout.mjs`. The build stops if a link leads
+nowhere or a page is too full.
+
+The pictures need invented people with names that end in "Example", so they come from a throwaway copy of the test site,
+never from a site with real people:
+
+| Variable | Meaning |
+|---|---|
+| `GUIDES_MENTEE` | The participant whose page is shown |
+| `GUIDES_PASSWORD_AS` | Account key whose password the participant of the first day also has |
+| `GUIDES_LIST` | An invented CSV list for the pages about new people |
+| `GUIDES_HELP_PHONE` | Prints the help number on page 1 of the participants' and trainers' guides. Without it there is a line to write on |
+
+```bash
+node docs/user-guides/capture.mjs g-
+node docs/user-guides/build.mjs Who_Does GML_Guide_
+```
+
+On the server the PDFs lie in the folder that `UAT_GUIDES_DIR` names (`docker/guides`). The PDFs and pictures never go into Git.
 
 ## Quick Start and the ASCEND workbook guides
 
