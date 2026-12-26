@@ -161,6 +161,7 @@ test("refusals: a teacher has no curriculum admin, mentees list or someone else'
 const AXE = resolve(__dirname, "../../node_modules/.pnpm/axe-core@4.11.4/node_modules/axe-core/axe.min.js");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 type Violation = { id: string; impact: string | null; help: string; nodes: Array<{ target: unknown[] }> };
+/** After a click on a link, wait for the new address first: the scan starts at once and would measure the page before. */
 async function axeScan(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.addScriptTag({ path: AXE });
   const found = (await page.evaluate(async (tags) => {
@@ -182,9 +183,11 @@ test("accessibility: teacher pages (Home, hub, subject, lesson, assignments)", a
   await page.goto("/rtt");
   await axeScan(page, info, "teacher-hub");
   await page.locator('a[href*="/rtt/subject/"]').first().click();
+  await page.waitForURL(/\/rtt\/subject\//);
   await axeScan(page, info, "teacher-subject");
   await page.goto("/dashboard");
   await page.locator('a[href*="/lesson/"]').first().click(); // Continue: the lessons on the subject page sit in folded module boxes
+  await page.waitForURL(/\/lesson\//);
   await axeScan(page, info, "teacher-lesson");
   await page.goto("/programmes/assignments");
   await axeScan(page, info, "teacher-assignments");
@@ -402,10 +405,12 @@ test("accessibility: My record (with and without observation), the timeline, a r
   await axeScan(page, info, "my-record-timeline-open");
   await page.goto("/observation");
   await page.getByRole("link", { name: /OBS-LX-001/ }).first().click();
+  await page.waitForURL(/\/observation\/[0-9a-f-]{36}/);
   await axeScan(page, info, "observation-cycle-timeline");
   await page.goto("/rtt");
   await page.getByRole("link", { name: /Reading comprehension/ }).first().click();
   await page.getByRole("link", { name: "A short guide to reading aloud (PDF)" }).first().click();
+  await page.waitForURL(/\/reading\//);
   await axeScan(page, info, "reading-viewer");
   await page.goto("/dashboard");
   await page.locator('a[href*="/lesson/"]').first().click();
