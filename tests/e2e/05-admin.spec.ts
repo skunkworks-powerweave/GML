@@ -57,6 +57,9 @@ async function openCohort(page: Page, label: string): Promise<void> {
 /** One person's row on a cohort page. */
 const enrolmentRow = (page: Page, name: string) => page.locator("li[data-enrolment-id]").filter({ hasText: name });
 
+/** Only a Super Admin lets somebody into ASCEND, back into it, or opens a participant's login (spec 175, D2). */
+const ONLY_SUPER_ADMIN = /Only a Super Admin (lets somebody into ASCEND|sets its password|can do that)/;
+
 /** A Programmes-panel figure on Home for one programme. */
 async function homeFigure(page: Page, programme: string, key: string): Promise<number> {
   await page.goto(`/dashboard?programme=${programme}`);
@@ -199,7 +202,7 @@ test.describe.serial("Administrator journeys", () => {
     await expect(page.getByRole("alert").filter({ hasText: /enrols teachers, not ASCEND participants\. Choose the teacher instead\./ })).toBeVisible();
   });
 
-  test("progadmin: creates a new ASCEND participant in the grid and enrols her; the cohort, Home and her page agree", async ({ page }) => {
+  test("progadmin creates a new ASCEND participant in the grid and may not enrol her; superadmin does; the cohort, Home and her page agree", async ({ page, browser }) => {
     await signIn(page, "progadmin");
     await page.goto("/dashboard");
     const enrolled = await figure(page, "activeEnrolments");
@@ -223,12 +226,25 @@ test.describe.serial("Administrator journeys", () => {
     await expect(person).toContainText("Leh");
     await expect(person).toContainText("Ladakh");
 
-    await openTable(page, "Programme enrolments");
-    await page.locator('select[name="programmeId"]').first().selectOption({ label: "ASCEND" });
-    await page.locator('select[name="cohortId"]').first().selectOption({ label: "ASCEND · ASCEND 0.1" });
-    await page.locator('select[name="ascendParticipantId"]').first().selectOption({ label: PARTICIPANT.name });
-    await addRow(page);
-    await expect(page.locator("tbody tr").filter({ hasText: PARTICIPANT.name })).toHaveCount(1);
+    const enrol = async (p: Page) => {
+      await openTable(p, "Programme enrolments");
+      await p.locator('select[name="programmeId"]').first().selectOption({ label: "ASCEND" });
+      await p.locator('select[name="cohortId"]').first().selectOption({ label: "ASCEND · ASCEND 0.1" });
+      await p.locator('select[name="ascendParticipantId"]').first().selectOption({ label: PARTICIPANT.name });
+      await addRow(p);
+    };
+    await enrol(page);
+    await expect(page.getByRole("alert").filter({ hasText: ONLY_SUPER_ADMIN }).first()).toBeVisible();
+    await page.goto("/admin/data/programme-enrolments");
+    await expect(page.locator("tbody tr").filter({ hasText: PARTICIPANT.name })).toHaveCount(0);
+    const lead = await otherBrowser(browser);
+    try {
+      await signIn(lead.page, "superadmin");
+      await enrol(lead.page);
+      await expect(lead.page.locator("tbody tr").filter({ hasText: PARTICIPANT.name })).toHaveCount(1);
+    } finally {
+      await lead.close();
+    }
 
     // The cohort lists her, active, with Webinar 1 still to be marked for her.
     await page.goto("/admin/programmes");
@@ -334,11 +350,11 @@ test.describe.serial("Administrator journeys", () => {
     expect(by["Phuntsog Wangyal"]).toMatchObject({ designation: DESIGNATION });
   });
 
-  test("progadmin: turns Demo B completion on; marking Sonam present at the second session completes her automatically and Home counts it; revoking it with a reason reopens her", async ({ page }) => {
+  test("progadmin: turns Demo B completion on; marking Sonam present at the second session completes her automatically and Home counts it; superadmin alone revokes it, with a reason, which reopens her", async ({ page, browser }) => {
     await signIn(page, "progadmin");
     const completions = await homeFigure(page, ASCEND_ID, "completions");
     /** Sonam's block for the rule, on the demo B cohort page. */
-    const rule = () => enrolmentRow(page, "Sonam Dolkar").locator("[data-rule-id]").filter({ hasText: "Completion requirements: Demo B completion" });
+    const rule = (p = page) => enrolmentRow(p, "Sonam Dolkar").locator("[data-rule-id]").filter({ hasText: "Completion requirements: Demo B completion" });
 
     // Off, as seeded: the page says what it would decide, and nothing completes.
     await openCohort(page, DEMO_B);
@@ -372,12 +388,23 @@ test.describe.serial("Administrator journeys", () => {
     await expect(rule().locator('[data-method="auto"]')).toContainText(`Completed automatically on ${istToday()}`);
     expect(await homeFigure(page, ASCEND_ID, "completions")).toBe(completions + 1);
 
-    // Revoking needs a reason too; with one, her enrolment is open again and Home counts it no more.
+    // Revoking would let her into ASCEND again: this administrator reads who may, and has no form for it.
     await openCohort(page, DEMO_B);
-    const revoke = rule().locator("form").filter({ has: page.getByRole("button", { name: "Revoke completion" }) });
-    await revoke.getByLabel("Why it is revoked").fill("Marked present at session 2 by mistake: she joined the recording later.");
-    await pressAndConfirm(revoke.getByRole("button", { name: "Revoke completion" }));
-    await expect(page.getByRole("status").filter({ hasText: "Completion revoked." })).toBeVisible();
+    await expect(rule().getByTestId("revoke-super-admin-only")).toHaveText(ONLY_SUPER_ADMIN);
+    await expect(rule().getByRole("button", { name: "Revoke completion" })).toHaveCount(0);
+    // A Super Admin needs a reason too; with one, her enrolment is open again and Home counts it no more.
+    const lead = await otherBrowser(browser);
+    try {
+      await signIn(lead.page, "superadmin");
+      await openCohort(lead.page, DEMO_B);
+      const revoke = rule(lead.page).locator("form").filter({ has: lead.page.getByRole("button", { name: "Revoke completion" }) });
+      await revoke.getByLabel("Why it is revoked").fill("Marked present at session 2 by mistake: she joined the recording later.");
+      await pressAndConfirm(revoke.getByRole("button", { name: "Revoke completion" }));
+      await expect(lead.page.getByRole("status").filter({ hasText: "Completion revoked." })).toBeVisible();
+    } finally {
+      await lead.close();
+    }
+    await openCohort(page, DEMO_B);
     await expect(enrolmentRow(page, "Sonam Dolkar").locator(".chip").first()).toHaveText("Active");
     // The rule never records it again by itself.
     await expect(rule()).toContainText("A completion under this rule was revoked: record any new one by hand");
@@ -385,13 +412,13 @@ test.describe.serial("Administrator journeys", () => {
     expect(await homeFigure(page, ASCEND_ID, "completions")).toBe(completions);
   });
 
-  test("progadmin: onboards three rows to ASCEND 0.1 from a CSV: a new person, Phuntsog matched, a bad row refused; the same file again changes nothing", async ({ page }) => {
+  test("progadmin checks a CSV of three rows for ASCEND 0.1 and superadmin applies it: a new person, Phuntsog matched, a bad row refused; the same file again changes nothing", async ({ page, browser }) => {
     await signIn(page, "progadmin");
     await page.goto("/admin/programmes");
     await page.getByRole("link", { name: "Onboard participants" }).click();
     await expect(page).toHaveURL(/\/admin\/programmes\/onboarding$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Onboard participants");
-    await expect(page.getByTestId("onboarding-activation")).toContainText("New logins have no password anyone knows.");
+    await expect(page.getByTestId("onboarding-activation")).toContainText("Nobody knows the password of a new login.");
 
     // The sample downloads as the page shows it: a header of the file's columns, then example rows.
     const [sample] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download sample" }).click()]);
@@ -404,36 +431,49 @@ test.describe.serial("Administrator journeys", () => {
     // A new person with an e-mail; Phuntsog by his name and phone, no e-mail; a row with neither.
     const file = Buffer.from(
       [
-        "fullName,email,phone,institutionKind,institutionName,designation",
-        `${ONBOARDED.name},${ONBOARDED.email},${ONBOARDED.phone},institution,DIET Leh,Lecturer`,
-        "Phuntsog Wangyal,,+919419100022,na,,",
-        "Demo No Contact,,,na,,",
+        "fullName,email,phone,identityVerified,institutionKind,institutionName,designation",
+        `${ONBOARDED.name},${ONBOARDED.email},${ONBOARDED.phone},yes,institution,DIET Leh,Lecturer`,
+        "Phuntsog Wangyal,,+919419100022,yes,na,,",
+        "Demo No Contact,,,yes,na,,",
         "",
       ].join("\n"),
       "utf8",
     );
-    const upload = async () => {
-      await page.getByLabel("Cohort").selectOption({ label: "ASCEND · ASCEND 0.1" });
-      await page.getByLabel("CSV file").setInputFiles({ name: "onboarding.csv", mimeType: "text/csv", buffer: file });
-      await pressAndConfirm(page.getByRole("button", { name: "Onboard these people" }));
-      return page.getByTestId("onboarding-report");
+    /** Picks the cohort and the file and presses "Check only"; the check's number. */
+    const check = async (p: Page) => {
+      await p.goto("/admin/programmes/onboarding");
+      await p.locator('select[name="cohortId"]').selectOption({ label: "ASCEND · ASCEND 0.1" });
+      await p.locator('input[name="file"]').setInputFiles({ name: "onboarding.csv", mimeType: "text/csv", buffer: file });
+      await p.getByRole("button", { name: "Check only", exact: true }).click();
+      return p.getByTestId("onboarding-fingerprint").innerText();
     };
-    const line = (report: Locator, name: string) => report.locator("tr[data-outcome]").filter({ hasText: name });
+    const checked = (p: Page, name: string) => p.getByTestId("onboarding-check").locator("tr[data-state]").filter({ hasText: name });
 
-    const first = await upload();
-    await expect(first.getByRole("status")).toHaveText("1 created, 0 linked, 1 enrolled, 1 unchanged, 1 with errors");
-    await expect(line(first, ONBOARDED.name)).toHaveAttribute("data-outcome", "created_login");
-    await expect(line(first, ONBOARDED.name)).toContainText("Login created");
-    await expect(line(first, ONBOARDED.name)).toContainText("Enrolled in this cohort");
-    await expect(line(first, "Phuntsog Wangyal")).toHaveAttribute("data-outcome", "unchanged");
-    await expect(line(first, "Phuntsog Wangyal")).toContainText("Already in this cohort (Active)");
-    await expect(line(first, "Demo No Contact")).toHaveAttribute("data-outcome", "error");
-    await expect(line(first, "Demo No Contact")).toContainText("Give an email address or a phone number.");
+    const number = await check(page);
+    await expect(checked(page, ONBOARDED.name)).toHaveAttribute("data-state", "new");
+    await expect(checked(page, "Phuntsog Wangyal")).toHaveAttribute("data-state", "unchanged");
+    await expect(checked(page, "Phuntsog Wangyal")).toContainText("Already in this cohort (Active)");
+    await expect(checked(page, "Demo No Contact")).toHaveAttribute("data-state", "refused");
+    await expect(checked(page, "Demo No Contact")).toContainText("Give an email address or a phone number.");
+    await expect(page.getByTestId("onboarding-not-you")).toContainText("Only Super Admin can apply this list.");
+    await expect(page.getByRole("button", { name: /^Apply/ })).toHaveCount(0);
 
-    const again = await upload();
-    await expect(again.getByRole("status")).toHaveText("0 created, 0 linked, 0 enrolled, 2 unchanged, 1 with errors");
-    await expect(line(again, ONBOARDED.name)).toHaveAttribute("data-outcome", "unchanged");
-    await expect(line(again, "Phuntsog Wangyal")).toHaveAttribute("data-outcome", "unchanged");
+    const lead = await otherBrowser(browser);
+    try {
+      await signIn(lead.page, "superadmin");
+      expect(await check(lead.page), "the same file has the same number for the other administrator").toBe(number);
+      await pressAndConfirm(lead.page.getByRole("button", { name: "Apply this one row" }));
+      const report = lead.page.getByTestId("onboarding-report");
+      await expect(report.locator('tr[data-outcome="created_login"]')).toContainText(ONBOARDED.name);
+      await expect(checked(lead.page, ONBOARDED.name)).toHaveAttribute("data-state", "unchanged");
+
+      await check(lead.page);
+      await expect(checked(lead.page, ONBOARDED.name)).toHaveAttribute("data-state", "unchanged");
+      await expect(checked(lead.page, "Phuntsog Wangyal")).toHaveAttribute("data-state", "unchanged");
+      await expect(lead.page.getByRole("button", { name: "Nothing to apply" })).toBeDisabled();
+    } finally {
+      await lead.close();
+    }
 
     // She is enrolled once, with her profile as the file gave it, and a login that has never been used.
     await openCohort(page, "ASCEND 0.1");
@@ -449,7 +489,7 @@ test.describe.serial("Administrator journeys", () => {
     await expect(login.getByRole("link", { name: "Set a first password on Users" })).toHaveAttribute("href", "/admin/users");
   });
 
-  test("the onboarded person cannot sign in until progadmin sets a first password on Users; then she signs in and lands on Settings", async ({ page, browser }) => {
+  test("the onboarded person cannot sign in until superadmin sets a first password on Users, which progadmin may not; then she signs in and lands on Settings", async ({ page, browser }) => {
     const person = await otherBrowser(browser);
     try {
       // Nobody knows the password the onboarding gave her login.
@@ -459,14 +499,21 @@ test.describe.serial("Administrator journeys", () => {
       await person.page.locator('button[type="submit"]').click();
       await expect(person.page.getByRole("alert").filter({ hasText: "Incorrect email or password." })).toBeVisible();
 
-      await signIn(page, "progadmin");
-      await page.goto("/admin/users");
       const row = page.getByTestId("admin-user-row").filter({ hasText: ONBOARDED.email });
-      await expect(row).toContainText("Member");
-      await expect(row).toContainText("never signed in");
-      await row.getByRole("button", { name: "Set password" }).click();
-      await row.locator('input[name="password"]').fill(ONBOARDED.handover);
-      await row.getByRole("button", { name: "Save password" }).click();
+      const setPassword = async () => {
+        await page.goto("/admin/users");
+        await expect(row).toContainText("Member");
+        await expect(row).toContainText("never signed in");
+        await row.getByRole("button", { name: "Set password" }).click();
+        await row.locator('input[name="password"]').fill(ONBOARDED.handover);
+        await row.getByRole("button", { name: "Save password" }).click();
+      };
+      await signIn(page, "progadmin");
+      await setPassword();
+      await expect(row.getByRole("alert")).toContainText(ONLY_SUPER_ADMIN);
+      await signOut(page);
+      await signIn(page, "superadmin");
+      await setPassword();
       await expect(row.getByRole("status")).toContainText("Password set.");
 
       // The handed-over password works once, and only to choose her own.

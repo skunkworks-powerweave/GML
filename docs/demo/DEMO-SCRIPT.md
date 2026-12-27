@@ -175,7 +175,7 @@ so if asked:
    Programmes panel (ASCEND) counts both ASCEND groups, demo B too: Active 3,
    Cohorts running 2, Sessions held 3, Attendance 3 of 5, Completions 1.
 
-## 6. Automatic completion, live (5 min) — `progadmin`
+## 6. Automatic completion, live (5 min) — `progadmin`, `superadmin`
 
 Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 1 completed, present at the first of two held sessions, unmarked at the second.
@@ -187,9 +187,11 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 2. **All tables → Training sessions → Demo B session 2 → Take attendance**: Sonam
    present, **Save attendance**. Back on the cohort page: "Completed automatically
    on <today>", and Home's Completions goes up by 1.
-3. **Revoke completion**, with a reason: "Completion revoked."; her enrolment is
-   Active again, and Completions goes back. The rule now says a completion under
-   it was revoked, so any new one is recorded by hand.
+3. The programme admin reads there that only a Super Admin can take it back. As
+   `superadmin`, in another window: **Revoke completion**, with a reason:
+   "Completion revoked."; her enrolment is Active again, and Completions goes
+   back. The rule now says a completion under it was revoked, so any new one is
+   recorded by hand.
 
 ## 7. RTT: the indigenous trainer, a volunteer, the attendance (6 min) — `progadmin`, `rinchen`, `tsering`, `iqbal`, `karma`
 
@@ -284,17 +286,18 @@ it stays open to her although Kargil does not teach it.
    by 1. (Show her row only: that group page's session and attendance figures
    read 0 for RTT, a known fault waiting to be fixed.)
 4. **Bulk onboarding.** **Programmes → Onboard participants**: choose ASCEND 0.1
-   and press **Download sample**. Upload three rows: a new person with an
-   e-mail, Phuntsog (matched by his name and phone, no e-mail), and a row with
-   neither e-mail nor phone. The report reads "1 created, 0 linked, 1 enrolled,
-   1 unchanged, 1 with errors": the new person's row says "Login created" and
-   "Enrolled in this cohort", Phuntsog is found by his name and phone and left
-   unchanged ("Already in this cohort (Active)"), and the bad row is refused in
-   words ("Give an email address or a phone number."); uploading the same file
-   again changes nothing ("0 created, 0 linked, 0 enrolled, 2 unchanged, 1 with
-   errors"). The new person cannot sign in: nobody knows her password. On
-   **Users** (People & Accounts on Home), **Set password** on her account; she
-   signs in with it and lands on Settings to choose her own.
+   and press **Download sample**. Upload three rows, each with "yes" under
+   identityVerified: a new person with an e-mail, Phuntsog (matched by his name
+   and phone, no e-mail), and a row with neither e-mail nor phone. **Check only**
+   saves nothing and says "Ready", "Already in" ("Already in this cohort
+   (Active)") and "Refused" ("Give an email address or a phone number."), with a
+   check number. The programme admin goes no further: only a Super Admin applies
+   a list. As `superadmin`, the same file has the same number; **Apply this one
+   row** makes the login and enrols her, and the same file again has nothing to
+   apply. The new person cannot sign in: nobody knows her password. On **Users**
+   (People & Accounts on Home) the `superadmin` presses **Set password** on her
+   account, which a programme admin may not; she signs in with it and lands on
+   Settings to choose her own.
 5. **One login at a time** (`superadmin`). **People & Accounts → Create an
    account**: e-mail, full name, role Member and an initial password (type one or
    **Generate**; it is shown in plain text in the form so it can be read out or
