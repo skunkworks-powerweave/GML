@@ -36,7 +36,7 @@
     "signInFirst": "སྔོན་ལ་ནང་འཛུལ་གནང་རོགས།",
     "unknownSection": "ས་ཁོངས་ངོས་མ་ཟིན།",
     "enterPassword": "གསང་ཨང་འཇུག་རོགས།",
-    "tooManyAttempts": "ཚོད་ལྟ་མང་དྲགས་སོང་། སྐར་མ་ {minutes} རྗེས་སུ་ཡང་བསྐྱར་ཚོད་ལྟ་གནང་རོགས།",
+    "tooManyAttempts": "ཚོད་ལྟ་མང་དྲགས་སོང་། སྐར་མ་ {minutes, plural, other {{minutes}}} རྗེས་སུ་ཡང་བསྐྱར་ཚོད་ལྟ་གནང་རོགས།",
     "serviceUnavailable": "ཞབས་ཞུ་གནས་སྐབས་རིང་མི་འགྲུབ།",
     "notConfigured": "ས་ཁོངས་འདི་ད་དུང་སྒྲིག་འགོད་བྱས་མེད། འགན་འཛིན་ལ་འབྲེལ་བ་གནང་རོགས།",
     "wrongPassword": "གསང་ཨང་ནོར་འདུག"
@@ -53,7 +53,7 @@
     "notificationsLink": "བརྡ་ཐོ། →",
     "stats": {
       "activePairings": "ཞུགས་བཞིན་པའི་ཟུང་འབྲེལ།",
-      "mentorsHint": "ལམ་སྟོན་པ་ {count}",
+      "mentorsHint": "ལམ་སྟོན་པ་ {count, plural, other {{count}}}",
       "cyclesInFlight": "འཕྲོ་མུ་ཡོད་པའི་བལྟ་ཞིབ་སྐོར།",
       "thisTerm": "སློབ་དུས་འདིའི་ནང་།",
       "recentUploads": "ཉེ་ཆར་གྱི་འགྲེམས་སྤེལ། (ཆུ་ཚོད་ ༢༤)",

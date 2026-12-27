@@ -878,7 +878,7 @@
     "noModules": "No modules yet.",
     "noLessons": "No lessons yet.",
     "inactive": "Inactive",
-    "counts": "{modules} modules · {lessons} lessons · {readings} readings · {sessions} sessions",
+    "counts": "{modules, plural, one {{modules} module} other {{modules} modules}} · {lessons, plural, one {{lessons} lesson} other {{lessons} lessons}} · {readings, plural, one {{readings} reading} other {{readings} readings}} · {sessions, plural, one {{sessions} session} other {{sessions} sessions}}",
     "markedDone": "marked done by {count}",
     "readings": "Required readings",
     "back": "Back to curriculum",

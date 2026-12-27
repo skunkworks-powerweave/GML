@@ -591,7 +591,7 @@ const ADMIN = {
         id: "day", t: "Put in a training day",
         when: "A date is fixed.",
         do: [
-          "**All tables**, then **RTT Sessions**. ASCEND days are in this list too. Go to **Add new**.",
+          "**All tables**, then **Training sessions**. ASCEND days are in this list too. Go to **Add new**.",
           "Choose the programme **ASCEND** (1) and the cohort. (2)",
           "Type a number under **Seq**: 1 for the first day, 2 for the second.",
           "Type a title (3), choose the type, the date and the time. (4)",
@@ -604,7 +604,7 @@ const ADMIN = {
       {
         id: "attend", t: "Take attendance",
         when: "On the training day, or shortly after.",
-        do: ["**All tables**, then **RTT Sessions**.", "Find the day by its title. Move the table to the right and press **Take attendance**.", "Choose for each person **Present**, **Late**, **Absent** or **Excused**. (1)", "Press **Save attendance**."],
+        do: ["**All tables**, then **Training sessions**.", "Find the day by its title. Move the table to the right and press **Take attendance**.", "Choose for each person **Present**, **Late**, **Absent** or **Excused**. (1)", "Press **Save attendance**."],
         see: "A line that counts the marks. Each mark has your name and the time.",
         no: [["I don't know it for somebody", "Leave it open. It says **Not marked yet**. Then don't press **Mark all present**: it marks this person too."], ["What is the empty box? (2)", "It is only for corrections. See **Correct a wrong mark**."]],
         shots: ["g-a-sheet"],

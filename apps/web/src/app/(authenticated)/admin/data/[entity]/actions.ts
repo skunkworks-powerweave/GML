@@ -226,7 +226,7 @@ function submittedFields(formData: FormData, fields: readonly string[]): Record<
  * Build `fieldErrors` + summary `error` from a Zod safeParse failure.
  * Spec 114: surfaces per-field error messages for inline form display.
  */
-function shapeZodError(t: Translate, fields: Record<string, string>, issues: ZodIssue[]): AdminActionState {
+function shapeZodError(t: Translate, entity: AdminEntity, fields: Record<string, string>, issues: ZodIssue[]): AdminActionState {
   const fieldErrors: Record<string, string> = {};
   for (const issue of issues) {
     const k = String(issue.path[0] ?? "_root");
@@ -235,7 +235,7 @@ function shapeZodError(t: Translate, fields: Record<string, string>, issues: Zod
   const first = issues[0];
   return {
     ok: false,
-    error: first ? issueLine(t, first) : t("write.validationFailed"),
+    error: first ? issueLine(t, first, entity) : t("write.validationFailed"),
     fields,
     fieldErrors,
   };
@@ -262,7 +262,7 @@ export async function createRowAction(
   const echo = submittedFields(formData, entity.formFields);
   const parse = entity.formSchema.safeParse(raw);
   if (!parse.success) {
-    return shapeZodError(t, echo, parse.error.issues);
+    return shapeZodError(t, entity, echo, parse.error.issues);
   }
   // Blank columns the entity takes from another row (a student's school and
   // grade, from her class) are filled before its rules judge the row.
@@ -338,7 +338,7 @@ export async function updateRowAction(
   const echo = submittedFields(formData, entity.formFields);
   const parse = entity.formSchema.safeParse(raw);
   if (!parse.success) {
-    return shapeZodError(t, echo, parse.error.issues);
+    return shapeZodError(t, entity, echo, parse.error.issues);
   }
   // READ, GUARD, WRITE, in one transaction. This used to be a blind UPDATE by
   // id: it could not enforce a rule that depends on the row's current state

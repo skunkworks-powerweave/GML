@@ -36,7 +36,7 @@
     "signInFirst": "पहले साइन इन करें।",
     "unknownSection": "अज्ञात सेक्शन।",
     "enterPassword": "पासवर्ड दर्ज करें।",
-    "tooManyAttempts": "बहुत अधिक प्रयास हो गए। {minutes} मिनट बाद फिर कोशिश करें।",
+    "tooManyAttempts": "बहुत अधिक प्रयास हो गए। {minutes, plural, other {{minutes}}} मिनट बाद फिर कोशिश करें।",
     "serviceUnavailable": "सेवा अभी अस्थायी रूप से उपलब्ध नहीं है।",
     "notConfigured": "यह सेक्शन अभी सेट नहीं किया गया है। व्यवस्थापक से संपर्क करें।",
     "wrongPassword": "पासवर्ड ग़लत है।"
@@ -53,7 +53,7 @@
     "notificationsLink": "सूचनाएँ →",
     "stats": {
       "activePairings": "सक्रिय जोड़ियाँ",
-      "mentorsHint": "{count} मेंटर",
+      "mentorsHint": "{count, plural, other {{count}}} मेंटर",
       "cyclesInFlight": "चल रहे अवलोकन चक्र",
       "thisTerm": "इस टर्म में",
       "recentUploads": "हाल के अपलोड (24 घंटे)",

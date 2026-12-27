@@ -120,9 +120,9 @@ export async function openTable(page: Page, table: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(table);
 }
 
-/** An administrator opens a session's attendance sheet as the demo does: All tables, RTT Sessions, the session's Take attendance. */
+/** An administrator opens a session's attendance sheet as the demo does: All tables, Training sessions, the session's Take attendance. */
 export async function openSheet(page: Page, session: string): Promise<void> {
-  await openTable(page, "RTT Sessions");
+  await openTable(page, "Training sessions");
   await page.locator("tbody tr").filter({ hasText: session }).getByRole("link", { name: "Take attendance" }).click();
   await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(session);

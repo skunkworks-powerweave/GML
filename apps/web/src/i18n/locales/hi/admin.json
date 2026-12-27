@@ -878,7 +878,7 @@
     "noModules": "अभी कोई मॉड्यूल नहीं।",
     "noLessons": "अभी कोई पाठ नहीं।",
     "inactive": "निष्क्रिय",
-    "counts": "{modules} मॉड्यूल · {lessons} पाठ · {readings} पठन · {sessions} सत्र",
+    "counts": "{modules, plural, other {{modules}}} मॉड्यूल · {lessons, plural, other {{lessons}}} पाठ · {readings, plural, other {{readings}}} पठन · {sessions, plural, other {{sessions}}} सत्र",
     "markedDone": "{count} द्वारा पूर्ण चिह्नित",
     "readings": "आवश्यक पठन",
     "back": "पाठ्यक्रम पर वापस",

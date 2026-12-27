@@ -251,7 +251,10 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                       {kept}
                       <input type="hidden" name="enrolmentId" value={chosen.enrolmentId} />
                       <input type="hidden" name="activityId" value={r.activityId} />
-                      <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.takeBackReason")}: ${r.activityCode}`} placeholder={t("progress.takeBackReason")} style={{ ...CONTROL, width: 200 }} />
+                      <label style={FIELD}>
+                        {t("progress.takeBackReason")}
+                        <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.takeBackReason")}: ${r.activityCode}`} style={{ ...CONTROL, width: "100%" }} />
+                      </label>
                       <SubmitButton className="btn btn-sm" style={submit}>
                         {t("progress.takeBack")}
                       </SubmitButton>
@@ -385,7 +388,10 @@ export default async function WorkbookProgressPage({ searchParams }: { searchPar
                               {r.state === "exempt" ? (
                                 <span style={NOTE}>{r.exemptReason}</span>
                               ) : (
-                                <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.exemptReason")}: ${r.name}, ${r.activityCode}`} placeholder={t("progress.exemptReason")} style={{ ...CONTROL, width: 140 }} />
+                                <label style={{ ...FIELD, minWidth: 220 }}>
+                                  {t("progress.exemptReason")}
+                                  <input className="text" name="reason" required maxLength={240} aria-label={`${t("progress.exemptReason")}: ${r.name}, ${r.activityCode}`} style={{ ...CONTROL, width: "100%" }} />
+                                </label>
                               )}
                               <SubmitButton className="btn btn-sm" style={submit}>
                                 {t(r.state === "exempt" ? "progress.removeExempt" : "progress.exempt")}

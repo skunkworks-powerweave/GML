@@ -127,8 +127,15 @@
       "columns": {
         "rttSessionId": "དུས་ཚོད།",
         "teacherId": "དགེ་རྒན།",
+        "enrolmentId": "ASCEND ཞུགས་མི།",
         "status": "གནས་སྟངས།",
         "markedAt": "ཐོ་འགོད་བྱས་པ།"
+      },
+      "help": {
+        "teacherId": "ASCEND དུས་ཚོད་ཀྱི་ཚོགས་འཛུལ་འདིར་མིན་པར་ ཚོགས་འཛུལ་ཤོག་བྱང་ནང་བསྒྱུར་དགོས། “ཚོགས་འཛུལ་ཤོག་བྱང་” གནོན།"
+      },
+      "actions": {
+        "sheet": "ཚོགས་འཛུལ་ཤོག་བྱང་།"
       },
       "enum": {
         "status": {
@@ -140,7 +147,7 @@
       }
     },
     "rtt-sessions": {
-      "label": "RTT དུས་ཚོད།",
+      "label": "སྦྱོང་བརྡར་དུས་ཚོད།",
       "columns": {
         "title": "མགོ་མིང་།",
         "type": "རིགས།",
@@ -1209,6 +1216,7 @@
   },
   "zod": {
     "required": "ངེས་པར་དགོས།",
+    "number": "ཨང་གྲངས་ཤིག་འབྲི་རོགས།",
     "invalidType": "{expected} དགོས་ཀྱང་ {received} འབྱོར་འདུག",
     "invalidDate": "ཟླ་ཚེས་ནོར་འདུག",
     "invalidInput": "ནང་འཇུག་ནོར་འདུག",
@@ -1603,7 +1611,7 @@
     "empty": "ད་དུང་ SCORM ཐུམ་སྒྲིལ་གང་ཡང་མེད།",
     "active": "ཞུགས་བཞིན།",
     "withdrawn": "ཕྱིར་བསྡུས།",
-    "files": "ཡིག་ཆ་ {count} · {size}",
+    "files": "ཡིག་ཆ་ {count, plural, other {{count}}} · {size}",
     "learners": "སློབ་མ་ {count, plural, other {#}} · {finished} ལེགས་གྲུབ།",
     "tracking": {
       "back": "← SCORM ཐུམ་སྒྲིལ།",
@@ -1728,7 +1736,7 @@
       "parses": "✓ འགྲིག་འདུག{dirty, select, yes { · ཉར་ཚགས་བྱས་མེད།} other {}}",
       "save": "ཚོད་ལྟ་ཉར་ཚགས།",
       "discard": "བསྒྱུར་བཅོས་དོར།",
-      "saved": "ཉར་ཚགས་བྱས་ཟིན། · དྲི་བ་ {count}"
+      "saved": "ཉར་ཚགས་བྱས་ཟིན། · དྲི་བ་ {count, plural, other {{count}}}"
     },
     "newQuiz": {
       "open": "+ ཚོད་ལྟ་གསར་པ།",

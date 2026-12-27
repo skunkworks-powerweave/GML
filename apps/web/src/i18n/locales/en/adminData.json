@@ -127,8 +127,15 @@
       "columns": {
         "rttSessionId": "Session",
         "teacherId": "Teacher",
+        "enrolmentId": "ASCEND participant",
         "status": "Status",
         "markedAt": "Marked"
+      },
+      "help": {
+        "teacherId": "A mark of an ASCEND session is changed on the attendance sheet, not here: press Attendance sheet."
+      },
+      "actions": {
+        "sheet": "Attendance sheet"
       },
       "enum": {
         "status": {
@@ -140,7 +147,7 @@
       }
     },
     "rtt-sessions": {
-      "label": "RTT Sessions",
+      "label": "Training sessions",
       "columns": {
         "title": "Title",
         "type": "Type",
@@ -1209,6 +1216,7 @@
   },
   "zod": {
     "required": "Required",
+    "number": "Enter a number.",
     "invalidType": "Expected {expected}, received {received}",
     "invalidDate": "Invalid date",
     "invalidInput": "Invalid input",
@@ -1603,7 +1611,7 @@
     "empty": "No SCORM packages yet.",
     "active": "Active",
     "withdrawn": "Withdrawn",
-    "files": "{count} files · {size}",
+    "files": "{count, plural, one {{count} file} other {{count} files}} · {size}",
     "learners": "{count, plural, one {# learner} other {# learners}} · {finished} finished",
     "tracking": {
       "back": "← SCORM packages",
@@ -1728,7 +1736,7 @@
       "parses": "✓ parses{dirty, select, yes { · unsaved} other {}}",
       "save": "Save quiz",
       "discard": "Discard",
-      "saved": "Saved · {count} questions"
+      "saved": "Saved · {count, plural, one {{count} question} other {{count} questions}}"
     },
     "newQuiz": {
       "open": "+ New quiz",

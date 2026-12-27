@@ -5,7 +5,7 @@
 // The admin table was "Classroom sessions". The repository's menu item, its
 // page titles, the school, class, subject, outline and teacher pages' section
 // headings and the teacher's own pages said "Sessions" or "My sessions" -- next
-// to "RTT Sessions" (a training session) and a "Sessions attended" tile, which
+// to "RTT Sessions" (a training session, "Training sessions" since 27 December) and a "Sessions attended" tile, which
 // is ambiguous: a reader cannot tell a lesson in a classroom from a training
 // webinar. (Found in the 5 Oct 2026 QA of the admin flows.)
 //

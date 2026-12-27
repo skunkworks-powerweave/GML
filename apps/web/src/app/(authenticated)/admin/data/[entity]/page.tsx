@@ -653,7 +653,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           <p className="text-xs uppercase tracking-wide text-neutral-500">
             {t.rich("grid.crumb", {
               link: (chunks) => (
-                <Link href="/admin" className="hover:underline">
+                <Link href="/admin" className="underline">
                   {chunks}
                 </Link>
               ),
@@ -903,7 +903,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               {pageNum > 1 ? (
                 <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
               ) : (
-                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
+                <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.prev")}</span>
               )}
             </div>
             <div>{t("grid.page", { page: pageNum })}</div>
@@ -911,7 +911,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               {rows.length === PAGE_SIZE ? (
                 <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
               ) : (
-                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
+                <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.next")}</span>
               )}
             </div>
           </nav>
@@ -1031,14 +1031,14 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             {pageNum > 1 ? (
               <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
             ) : (
-              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
+              <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.prev")}</span>
             )}
           </div>
           <div>
             {rows.length === PAGE_SIZE ? (
               <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
             ) : (
-              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
+              <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.next")}</span>
             )}
           </div>
         </nav>

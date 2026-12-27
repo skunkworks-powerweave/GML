@@ -118,7 +118,7 @@
     "after": "बाद में",
     "archive": "गतिविधि संग्रहित करें",
     "restore": "गतिविधि वापस लाएँ",
-    "minutesNow": "लगभग {minutes} मिनट। यह जैसा अभी है वैसा ही दिखता है, चल रही रिलीज़ पर भी।",
+    "minutesNow": "लगभग {minutes, plural, other {{minutes}}} मिनट। यह जैसा अभी है वैसा ही दिखता है, चल रही रिलीज़ पर भी।",
     "table": "एक तालिका",
     "previewUnfinished": "अधूरी मदें नहीं दिखाई गई हैं।",
     "compareTwo": "इन दो की तुलना करें",
@@ -692,7 +692,7 @@
     "noPeople": "इस समूह में कोई प्रतिभागी नहीं है।",
     "person": "प्रतिभागी",
     "scored": "{state}, {score}%",
-    "attempts": "{result} ({n} प्रयास)",
+    "attempts": "{result} ({n, plural, other {{n}}} प्रयास)",
     "state": {
       "notTaken": "नहीं दी",
       "waiting": "शुरू की, भेजी नहीं",

@@ -878,7 +878,7 @@
     "noModules": "ཚན་ཁག་མེད།",
     "noLessons": "སློབ་ཚན་མེད།",
     "inactive": "མི་ལས་ཀ་བྱེད།",
-    "counts": "ཚན་ཁག་ {modules} · སློབ་ཚན་ {lessons} · ཀློག་དེབ་ {readings} · འདུ་ཚོགས་ {sessions}",
+    "counts": "ཚན་ཁག་ {modules, plural, other {{modules}}} · སློབ་ཚན་ {lessons, plural, other {{lessons}}} · ཀློག་དེབ་ {readings, plural, other {{readings}}} · འདུ་ཚོགས་ {sessions, plural, other {{sessions}}}",
     "markedDone": "{count} ཀྱིས་ཚར་བར་བཀོད།",
     "readings": "དགོས་ངེས་ཀྱི་ཀློག་དེབ།",
     "back": "སློབ་ཚན་ལ་ཕྱིར་ལོག",

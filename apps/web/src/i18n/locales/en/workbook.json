@@ -18,7 +18,7 @@
   "activity": {
     "required": "Required",
     "optional": "Optional",
-    "minutes": "About {minutes} minutes",
+    "minutes": "About {minutes, plural, one {{minutes} minute} other {{minutes} minutes}}",
     "due": "Due {date}",
     "opens": "Opens {date}",
     "parts": "{finished} of {total} parts done",

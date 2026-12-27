@@ -18,7 +18,7 @@
   "activity": {
     "required": "དགོས་ངེས།",
     "optional": "འདེམས་ཆོག",
-    "minutes": "སྐར་མ་ {minutes} ཙམ།",
+    "minutes": "སྐར་མ་ {minutes, plural, other {{minutes}}} ཙམ།",
     "due": "མཚམས་དུས། {date}",
     "opens": "{date} ལ་ཕྱེ་རྒྱུ།",
     "parts": "དུམ་བུ་ {total} ནང་ནས་ {finished} ཚར།",

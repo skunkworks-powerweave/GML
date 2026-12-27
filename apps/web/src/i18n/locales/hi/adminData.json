@@ -127,8 +127,15 @@
       "columns": {
         "rttSessionId": "सत्र",
         "teacherId": "शिक्षक",
+        "enrolmentId": "ASCEND प्रतिभागी",
         "status": "स्थिति",
         "markedAt": "दर्ज किया गया"
+      },
+      "help": {
+        "teacherId": "ASCEND सत्र की उपस्थिति यहाँ नहीं, उपस्थिति पत्रक पर बदली जाती है: “उपस्थिति पत्रक” दबाएँ।"
+      },
+      "actions": {
+        "sheet": "उपस्थिति पत्रक"
       },
       "enum": {
         "status": {
@@ -140,7 +147,7 @@
       }
     },
     "rtt-sessions": {
-      "label": "RTT सत्र",
+      "label": "प्रशिक्षण सत्र",
       "columns": {
         "title": "शीर्षक",
         "type": "प्रकार",
@@ -1209,6 +1216,7 @@
   },
   "zod": {
     "required": "आवश्यक",
+    "number": "कोई संख्या दर्ज करें।",
     "invalidType": "{expected} अपेक्षित था, {received} मिला",
     "invalidDate": "अमान्य तारीख़",
     "invalidInput": "अमान्य मान",
@@ -1603,7 +1611,7 @@
     "empty": "अभी कोई SCORM पैकेज नहीं।",
     "active": "सक्रिय",
     "withdrawn": "वापस लिया गया",
-    "files": "{count} फ़ाइलें · {size}",
+    "files": "{count, plural, one {{count} फ़ाइल} other {{count} फ़ाइलें}} · {size}",
     "learners": "{count, plural, one {# शिक्षार्थी} other {# शिक्षार्थी}} · {finished} ने पूरा किया",
     "tracking": {
       "back": "← SCORM पैकेज",
@@ -1728,7 +1736,7 @@
       "parses": "✓ सही है{dirty, select, yes { · सहेजा नहीं गया} other {}}",
       "save": "क्विज़ सहेजें",
       "discard": "बदलाव छोड़ें",
-      "saved": "सहेजा गया · {count} प्रश्न"
+      "saved": "सहेजा गया · {count, plural, other {{count}}} प्रश्न"
     },
     "newQuiz": {
       "open": "+ नया क्विज़",

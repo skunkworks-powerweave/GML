@@ -102,7 +102,7 @@ export function completionIndicators(p: EnrolmentProgress, tasks: RequiredTasks 
 }
 
 /** A live completion record. */
-export type CompletionRecord = { id: string; method: "auto" | "admin"; completedOn: string; reason: string | null; lapsedAt: Date | null };
+export type CompletionRecord = { id: string; method: "auto" | "admin"; completedOn: string; reason: string | null; lapsedAt: Date | null; closedEnrolment: boolean };
 
 /** One rule that applies to an enrolment, its figures as completion_rule_status counts them, and its live record. */
 export type RuleStatus = {
@@ -140,6 +140,7 @@ const record = (r: Record<string, unknown>): CompletionRecord | null =>
         completedOn: r.completed_on as string,
         reason: (r.reason as string | null) ?? null,
         lapsedAt: r.lapsed_at ? new Date(r.lapsed_at as string) : null,
+        closedEnrolment: r.closed_enrolment as boolean,
       }
     : null;
 
@@ -152,7 +153,7 @@ export async function completionStatus(db: Db, enrolmentIds: string[], now = new
     sql`SELECT s.*, cr.label, cr.active, cr.closes_enrolment, cr.min_attendance_pct,
           (SELECT coalesce(array_agg(p.label ORDER BY p.sequence), '{}') FROM phases p WHERE p.id = ANY (s.missing_phase_ids)) AS missing_phases,
           (SELECT coalesce(array_agg(a.title ORDER BY a.title), '{}') FROM assignments a WHERE a.id = ANY (s.missing_assignment_ids)) AS missing_tasks,
-          live.id AS completion_id, live.method, live.completed_on::text AS completed_on, live.reason, live.lapsed_at,
+          live.id AS completion_id, live.method, live.completed_on::text AS completed_on, live.reason, live.lapsed_at, live.closed_enrolment,
           EXISTS (SELECT 1 FROM enrolment_completions x WHERE x.enrolment_id = s.enrolment_id AND x.rule_id = s.rule_id AND x.revoked_at IS NOT NULL) AS revoked_before,
           EXISTS (SELECT 1 FROM users u WHERE u.id = coalesce(ap.user_id, t.user_id) AND u.role IN ('programme_admin', 'super_admin')) AS own_admin
         FROM public.completion_rule_status(${uuids(enrolmentIds)}, ${now}::timestamptz) s
@@ -187,6 +188,7 @@ export async function completionStatus(db: Db, enrolmentIds: string[], now = new
       completed_on: enrolmentCompletions.completedOn,
       reason: enrolmentCompletions.reason,
       lapsed_at: enrolmentCompletions.lapsedAt,
+      closed_enrolment: enrolmentCompletions.closedEnrolment,
     })
     .from(enrolmentCompletions)
     .where(and(inArray(enrolmentCompletions.enrolmentId, enrolmentIds), isNull(enrolmentCompletions.ruleId), isNull(enrolmentCompletions.revokedAt)));

@@ -135,6 +135,12 @@ for (const locale of LOCALES) {
       const line = issueLine(t, parsed.error!.issues[0]!);
       assert.ok(line.startsWith("name: "), line);
       assert.ok(line.includes(msg(locale, "adminData.zod.required")) && !line.includes("Required"), `${locale}: ${line}`);
+      // An empty number field: a plain sentence with the name the form shows (I-06 of the owner's UAT), not "received nan".
+      const session = ADMIN_ENTITIES["rtt-sessions"]!;
+      const empty = session.formSchema.safeParse({ sequence: "x", title: "Day 1", type: "webinar" }).error!.issues[0]!;
+      const plain = msg(locale, "adminData.zod.number");
+      assert.equal(issueLine(t, empty, session), `${msg(locale, "adminData.entities.rtt-sessions.columns.sequence")}: ${plain}`);
+      assert.equal(issueLine(t, empty), `sequence: ${plain}`, "a CSV report keeps the column's key");
       // An entity's own message is a key, said in the user's language.
       const phase = ADMIN_ENTITIES.phases!.formSchema.safeParse({ label: "P", sequence: 1, startDate: new Date("2026-10-01"), endDate: new Date("2026-09-01") });
       assert.equal(phase.success, false);

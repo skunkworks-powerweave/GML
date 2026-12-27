@@ -29,6 +29,8 @@ export const rttAttendanceEntity: AdminEntity = {
   displayColumns: [
     { key: "rttSessionId" },
     { key: "teacherId" },
+    // An ASCEND mark is kept for an enrolment, not a teacher: without this column nobody saw whose it was.
+    { key: "enrolmentId" },
     { key: "status" },
     { key: "markedAt" },
   ],
@@ -41,7 +43,9 @@ export const rttAttendanceEntity: AdminEntity = {
   // A mark typed into the grid says who took it and when, as one taken on
   // /attendance does.
   writeStamp: ({ userId }) => ({ markedByUserId: userId, markedAt: new Date() }),
-  describeRow: (r) => `rtt-attendance:${r.rttSessionId}/${r.teacherId}`,
+  describeRow: (r) => `rtt-attendance:${r.rttSessionId}/${r.teacherId ?? r.enrolmentId}`,
+  // The way to the sheet, the only place where an ASCEND mark is changed (guardMutation).
+  rowLinks: [{ key: "sheet", href: (r) => `/attendance/${String(r.rttSessionId)}`, show: (r) => r.enrolmentId != null }],
   guardMutation: async (_op, before, next, db) => {
     const sessions = [before, next].flatMap((r) => (typeof r?.rttSessionId === "string" ? [r.rttSessionId] : []));
     const [ascend] = await db

@@ -36,7 +36,7 @@
     "signInFirst": "Sign in first.",
     "unknownSection": "Unknown section.",
     "enterPassword": "Enter a password.",
-    "tooManyAttempts": "Too many attempts. Try again in {minutes} minutes.",
+    "tooManyAttempts": "Too many attempts. Try again in {minutes, plural, one {{minutes} minute} other {{minutes} minutes}}.",
     "serviceUnavailable": "Service temporarily unavailable.",
     "notConfigured": "Section not configured. Contact admin.",
     "wrongPassword": "Wrong password."
@@ -53,7 +53,7 @@
     "notificationsLink": "Notifications →",
     "stats": {
       "activePairings": "Active pairings",
-      "mentorsHint": "{count} mentors",
+      "mentorsHint": "{count, plural, one {{count} mentor} other {{count} mentors}}",
       "cyclesInFlight": "Cycles in flight",
       "thisTerm": "this term",
       "recentUploads": "Recent uploads (24h)",

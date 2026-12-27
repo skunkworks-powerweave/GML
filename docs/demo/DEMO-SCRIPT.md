@@ -117,7 +117,7 @@ so if asked:
 
 ## 3. Attendance: the administrator marks, the trainers read (6 min) 📱 — `progadmin`, then `stanzin` and `deachen`
 
-1. Programme admin, on the laptop: **All tables → RTT Sessions → Webinar 1 →
+1. Programme admin, on the laptop: **All tables → Training sessions → Webinar 1 →
    Take attendance** (ASCEND's sessions are in this table too; **Mark training
    attendance** lists RTT sessions only). On a phone the table's cards show no
    Take attendance: open **Edit row** and scroll to its foot instead. The sheet
@@ -184,7 +184,7 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
    yes, **Save changes**.
    On the cohort page her block no longer says automatic completion is off, and
    reads "Required sessions attended: 1 of 2", below the 80% the rule needs.
-2. **All tables → RTT Sessions → Demo B session 2 → Take attendance**: Sonam
+2. **All tables → Training sessions → Demo B session 2 → Take attendance**: Sonam
    present, **Save attendance**. Back on the cohort page: "Completed automatically
    on <today>", and Home's Completions goes up by 1.
 3. **Revoke completion**, with a reason: "Completion revoked."; her enrolment is
@@ -193,7 +193,7 @@ Cohort **ASCEND 0.1 demo B** has one participant, Sonam Dolkar (no login): Phase
 
 ## 7. RTT: the indigenous trainer, a volunteer, the attendance (6 min) — `progadmin`, `rinchen`, `tsering`, `iqbal`, `karma`
 
-1. Programme admin: **All tables → RTT Sessions → Reading comprehension: live
+1. Programme admin: **All tables → Training sessions → Reading comprehension: live
    webinar → Take attendance**: Tsering present, Fatima late, **Save attendance**.
 2. Rinchen: her teacher pages (**My teaching**, **RTT Training**) plus
    **Training**: the "Reading comprehension: live webinar" where she is the

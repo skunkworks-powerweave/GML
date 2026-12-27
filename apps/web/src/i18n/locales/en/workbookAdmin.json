@@ -118,7 +118,7 @@
     "after": "After",
     "archive": "Archive activity",
     "restore": "Restore activity",
-    "minutesNow": "About {minutes} minutes. This is shown as it is now, also on running releases.",
+    "minutesNow": "About {minutes, plural, one {{minutes} minute} other {{minutes} minutes}}. This is shown as it is now, also on running releases.",
     "table": "A table",
     "previewUnfinished": "Items that are not finished are left out.",
     "compareTwo": "Compare these two",
@@ -692,7 +692,7 @@
     "noPeople": "There is no participant in this cohort.",
     "person": "Participant",
     "scored": "{state}, {score}%",
-    "attempts": "{result} ({n} attempts)",
+    "attempts": "{result} ({n, plural, one {{n} attempt} other {{n} attempts}})",
     "state": {
       "notTaken": "Not taken",
       "waiting": "Started, not sent",

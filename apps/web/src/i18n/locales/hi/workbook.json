@@ -18,7 +18,7 @@
   "activity": {
     "required": "आवश्यक",
     "optional": "वैकल्पिक",
-    "minutes": "लगभग {minutes} मिनट",
+    "minutes": "लगभग {minutes, plural, other {{minutes}}} मिनट",
     "due": "अंतिम तिथि {date}",
     "opens": "{date} को खुलेगी",
     "parts": "{total} में से {finished} भाग पूरे",

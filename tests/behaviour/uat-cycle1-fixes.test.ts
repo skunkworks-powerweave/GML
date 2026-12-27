@@ -4,7 +4,7 @@
 // work done on paper, I-12 no link downloads in advance, I-13 a participant's
 // help. I-01 is in ui-login-errors, I-09 and I-10 in programme-reports.
 
-import { stubSupabaseServer, resetRequest, mount, hostElements, textOf, render, withAppRouter, SRC_DIR } from "./_ui.js";
+import { stubSupabaseServer, request, resetRequest, mount, hostElements, textOf, render, withAppRouter, SRC_DIR } from "./_ui.js";
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -199,4 +199,21 @@ test("audit of 27 December: without WhatsApp, nothing sends a teacher there, and
   } finally {
     for (const [k, v] of [["WHATSAPP_APP_SECRET", kept.secret], ["GML_WHATSAPP_NUMBER", kept.number]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+});
+
+test("I-08: a number of one reads right, in English and Hindi", async () => {
+  const { getTranslations } = await import("next-intl/server");
+  for (const [locale, one, two] of [
+    ["en", ["1 question still needs an answer.", "1 participant submitted both", "1 submitted on an earlier version of the questionnaire is"], ["2 questions still need an answer.", "2 participants submitted both", "2 submitted on an earlier version of the questionnaire are"]],
+    ["hi", ["1 प्रश्न का", "1 प्रतिभागी ने"], ["2 प्रश्नों के", "2 प्रतिभागियों ने"]],
+  ] as const) {
+    request.locale = locale;
+    const t = (await getTranslations()) as unknown as (key: string, values: object) => string;
+    for (const [count, starts] of [[1, one], [2, two]] as const)
+      ["mel.client.survey.leftToAnswer", "mel.dashboard.results.pairs", "mel.dashboard.results.otherVersion"].slice(0, starts.length).forEach((k, i) => assert.ok(t(k, { count }).startsWith(starts[i]!), `${locale} ${count}: ${t(k, { count })}`));
+  }
+  // The same fault elsewhere: a list's length before a noun that is always plural.
+  const strings = (o: unknown): string[] => (typeof o === "string" ? [o] : Object.values(o as object).flatMap(strings));
+  const fixed = strings(loadMessages("en")).filter((m) => !m.includes("plural") && /\{count\} (?:questions|participants|mentees|mentors|files|subjects|items|grades|pages|sessions)\b/.test(m));
+  assert.deepEqual(fixed, []);
 });

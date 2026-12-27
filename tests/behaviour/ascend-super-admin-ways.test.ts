@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { closeAppDb, form, outcome, signIn } from "./_server-actions.js";
+import { render, withAppRouter } from "./_ui.js";
 import { fixture, type Fixture } from "./_admin-fixture.js";
 import { DATABASE_URL, needsDatabase, tag } from "./_harness.js";
 import { ensureAuthSessionsTable, fakeGoTrue, type FakeGoTrue } from "./_fake_gotrue.ts";
@@ -228,6 +229,16 @@ test("the Users page, the participant page and the cohort page", { skip }, async
   };
   assert.equal(await act(pa, "completionAction", { enrolmentId: e, outcome: "completed", reason: "All done" }), "done=completed");
   const { id: completionId } = await one("SELECT id FROM enrolment_completions WHERE enrolment_id = $1", [e]);
+  // The page offers the form only to whom the action obeys; the other administrator reads why.
+  const shown = async (who: Who) => {
+    signIn(who);
+    const { default: Page } = await import("../../apps/web/src/app/(authenticated)/admin/programmes/cohorts/[id]/page.tsx");
+    const html = String(await render(withAppRouter(await Page({ params: Promise.resolve({ id: cohortA }), searchParams: Promise.resolve({}) }))));
+    return html.slice(html.indexOf(`data-completion-id="${completionId}"`)).split("</li>")[0]!;
+  };
+  const [forPa, forSa] = [await shown(pa), await shown(sa)];
+  assert.ok(forPa.includes("revoke-super-admin-only") && forPa.includes(words.admin.cohort.error.super_admin_only) && !forPa.includes('name="completionId"'), forPa);
+  assert.ok(forSa.includes('name="completionId"') && !forSa.includes("revoke-super-admin-only"), forSa);
   assert.equal(await act(pa, "revokeCompletionAction", { completionId, reason: "Too early" }), "error=super_admin_only");
   assert.deepEqual(await one("SELECT e.status, c.revoked_at FROM programme_enrolments e JOIN enrolment_completions c ON c.enrolment_id = e.id WHERE e.id = $1", [e]), { status: "completed", revoked_at: null });
   assert.equal((await refusals(pa, "completion_revoked")).length, 1);

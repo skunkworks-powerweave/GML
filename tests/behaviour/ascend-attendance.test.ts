@@ -188,6 +188,12 @@ test("the data table neither changes nor deletes an ASCEND mark; it still does f
     };
     const [mine, theirs] = [(await row(s))!, (await row(s2))!];
     signIn(w.admin);
+    // The row names the participant and leads to the sheet (I-07 of the owner's UAT: it showed nobody).
+    const { default: Grid } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/page.tsx");
+    const table = String(await render(withAppRouter(await Grid({ params: Promise.resolve({ entity: "rtt-attendance" }), searchParams: Promise.resolve({ "filter[rttSessionId]": s }) }))));
+    const cells = table.split("<tr").find((x) => x.includes(`edit=${mine.id}`)) ?? "";
+    assert.match(cells, /Anu[^<]* · ASCEND · /, table.slice(0, 400));
+    assert.ok(cells.includes(`href="/attendance/${s}"`), cells);
     const { deleteRowAction } = await grid();
     const gone = await outcome(() => deleteRowAction(form({ entitySlug: "rtt-attendance", rowId: mine.id })));
     assert.equal(gone.kind, "redirect", JSON.stringify(gone));

@@ -146,7 +146,7 @@
           },
           "training": {
             "title": "Training attendance",
-            "step1": "Add the training session under All tables, RTT Sessions.",
+            "step1": "Add the training session under All tables, Training sessions.",
             "step2": "Open RTT Training, then Training attendance.",
             "step3": "Pick the session, the teacher and the status."
           },

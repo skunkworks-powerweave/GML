@@ -18,7 +18,7 @@ import { notFound } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { ascendParticipants, cohorts, programmes } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, ascendParticipants, cohorts, programmes } from "@gml/db/schema";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
@@ -57,12 +57,12 @@ export default async function CohortPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ done?: string; error?: string }>;
 }) {
-  await requireRole(["programme_admin", "super_admin"]);
+  const session = await requireRole(["programme_admin", "super_admin"]);
   const id = uuidOrNotFound((await params).id);
   const sp = await searchParams;
   const t = await getTranslations("admin");
   const [cohort] = await db
-    .select({ label: cohorts.label, programme: programmes.name })
+    .select({ label: cohorts.label, programme: programmes.name, programmeId: cohorts.programmeId })
     .from(cohorts)
     .innerJoin(programmes, eq(programmes.id, cohorts.programmeId))
     .where(eq(cohorts.id, id))
@@ -95,8 +95,8 @@ export default async function CohortPage({
   const tot = progress.totals;
   const small = { fontSize: 12, padding: "4px 8px" };
   const formRow = { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const;
-  /** A completion record, lapsed or not, and the form that revokes it. */
-  const recordLine = (c: CompletionRecord, name: string) => (
+  /** A completion record, lapsed or not, and the form that revokes it; not for whom revokeCompletion would refuse (spec 175, D2). */
+  const recordLine = (c: CompletionRecord, e: { name: string; status: string }) => (
     <div data-completion-id={c.id} data-method={c.method} style={{ display: "grid", gap: 4 }}>
       <div style={{ color: "var(--lichen)" }}>
         {c.method === "auto"
@@ -108,12 +108,16 @@ export default async function CohortPage({
           {t("cohort.completion.lapsed", { date: dayOf(c.lapsedAt) })}
         </div>
       ) : null}
-      <form action={revokeCompletionAction} style={formRow}>
-        <input type="hidden" name="cohortId" value={id} />
-        <input type="hidden" name="completionId" value={c.id} />
-        <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
-        <SubmitButton action="completionRevoke" who={name} className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
-      </form>
+      {c.closedEnrolment && e.status === "completed" && cohort.programmeId === ASCEND_PROGRAMME_ID && session.user.role !== "super_admin" ? (
+        <div style={{ color: "var(--ink-3)" }} data-testid="revoke-super-admin-only">{t("cohort.error.super_admin_only")}</div>
+      ) : (
+        <form action={revokeCompletionAction} style={formRow}>
+          <input type="hidden" name="cohortId" value={id} />
+          <input type="hidden" name="completionId" value={c.id} />
+          <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
+          <SubmitButton action="completionRevoke" who={e.name} className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
+        </form>
+      )}
     </div>
   );
 
@@ -205,7 +209,7 @@ export default async function CohortPage({
                       ) : null}
                       {r.ownAdmin && !r.completion ? <div>{t("cohort.rule.ownAdmin")}</div> : null}
                       {r.revokedBefore && !r.completion ? <div>{t("cohort.rule.revokedBefore")}</div> : null}
-                      {r.completion ? recordLine(r.completion, e.name) : null}
+                      {r.completion ? recordLine(r.completion, e) : null}
                       {r.active && !r.closesEnrolment && !r.completion && e.status === "active" ? (
                         <form action={completionAction} style={formRow}>
                           <input type="hidden" name="cohortId" value={id} />
@@ -218,7 +222,7 @@ export default async function CohortPage({
                     </div>
                   );
                 })}
-                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule, e.name)}</div> : null}
+                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule, e)}</div> : null}
                 {open ? (
                   <>
                     {warnings.length ? (
