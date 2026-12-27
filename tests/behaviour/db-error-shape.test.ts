@@ -1,6 +1,6 @@
 // A failed query throws Postgres's own error: its code and constraint are where
 // the app's refusals look, and nothing that is logged carries the query's
-// values. drizzle 0.44 and later wraps it with them (packages/db/src/client.ts).
+// values. drizzle 0.44 and later wraps it with them (packages/db/src/plain-errors.ts).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

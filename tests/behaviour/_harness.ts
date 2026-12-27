@@ -18,6 +18,8 @@
 // Everything in this directory executes the thing it is testing.
 
 import { Client } from "pg";
+// A test with its own drizzle client gets the errors the app gets from its shared one.
+import "../../packages/db/src/plain-errors.ts";
 
 export const DATABASE_URL = process.env.DATABASE_URL;
 

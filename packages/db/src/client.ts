@@ -4,9 +4,8 @@
 
 import { readFileSync } from "node:fs";
 import { Pool, type PoolConfig } from "pg";
-import { DrizzleQueryError } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { PgPreparedQuery } from "drizzle-orm/pg-core";
+import "./plain-errors";
 import * as schema from "./schema";
 
 let _db: NodePgDatabase<typeof schema> | null = null;
@@ -177,27 +176,6 @@ export function getPool(): Pool {
   }
   return pool;
 }
-
-/**
- * A failed query throws Postgres's own error, with its code and constraint.
- *
- * Since 0.44 drizzle wraps it in a DrizzleQueryError whose message lists the
- * query's values, so every log line with an error's message would carry names,
- * telephone numbers and answers, and the refusals that read `err.code` would
- * not find it. There is no setting for this; drizzle keeps the one place where
- * it wraps out of its types. tests/behaviour/db-error-shape.test.ts fails if an
- * update of drizzle moves it.
- */
-type Prepared = { queryWithCache(...args: unknown[]): Promise<unknown> };
-const prepared = PgPreparedQuery.prototype as unknown as Prepared;
-const wrapping = prepared.queryWithCache;
-prepared.queryWithCache = async function (this: Prepared, ...args) {
-  try {
-    return await wrapping.apply(this, args);
-  } catch (err) {
-    throw err instanceof DrizzleQueryError && err.cause ? err.cause : err;
-  }
-};
 
 export function getDb(): NodePgDatabase<typeof schema> {
   if (!_db) _db = drizzle(getPool(), { schema });
