@@ -16,7 +16,7 @@
   "dependencies": {
     "@gml/db": "workspace:*",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.39.0",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.13.1",
     "@supabase/supabase-js": "^2.116.0",
     "@gml/shared": "workspace:*"

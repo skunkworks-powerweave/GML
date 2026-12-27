@@ -30,7 +30,7 @@
     "@gml/db": "workspace:*",
     "@gml/shared": "workspace:*",
     "pg": "^8.13.1",
-    "drizzle-orm": "^0.39.0",
+    "drizzle-orm": "^0.45.4",
     "@types/pg": "^8.11.10"
   }
 }

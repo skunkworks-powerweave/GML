@@ -92,7 +92,7 @@ export async function approveQuiz(db: Db, actor: Actor, quizId: string, note?: s
     });
   } catch (err) {
     // At most 1 MB of questions in a version (quiz_versions_questions_check).
-    if ((err as { cause?: { constraint?: string } }).cause?.constraint === "quiz_versions_questions_check") return { kind: "too_large" };
+    if ((err as { constraint?: string }).constraint === "quiz_versions_questions_check") return { kind: "too_large" };
     throw err;
   }
 }

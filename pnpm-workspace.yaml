@@ -31,4 +31,6 @@ overrides:
   # optional peers of server packages, which pnpm would then give them: React
   # Native into web, worker and db. The phone app uses neither edge.
   'drizzle-orm>expo-sqlite': '-'
+  # The same for gel, a database that nobody here uses: drizzle-kit has its own copy.
+  'drizzle-orm>gel': '-'
   'next>babel-plugin-react-compiler': '-'
