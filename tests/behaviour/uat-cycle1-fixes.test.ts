@@ -217,3 +217,14 @@ test("I-08: a number of one reads right, in English and Hindi", async () => {
   const fixed = strings(loadMessages("en")).filter((m) => !m.includes("plural") && /\{count\} (?:questions|participants|mentees|mentors|files|subjects|items|grades|pages|sessions)\b/.test(m));
   assert.deepEqual(fixed, []);
 });
+
+test("E-01: the table that also holds ASCEND's days has one name, in its title, in the line at the top and in the help", async () => {
+  const { buildCrumbs } = await import("../../apps/web/src/components/nav/Breadcrumbs.tsx");
+  for (const locale of ["en", "hi", "bo"] as const) {
+    const m = loadMessages(locale) as any;
+    const name = m.adminData.entities["rtt-sessions"].label as string;
+    assert.doesNotMatch(name, /RTT/, locale);
+    assert.equal(buildCrumbs("/admin/data/rtt-sessions", (k) => m.crumb[k]).at(-1)!.label, name, locale);
+    assert.ok(m.help.client.guide.walk.admin.training.step1.includes(name.replace(/།$/, "")), locale);
+  }
+});

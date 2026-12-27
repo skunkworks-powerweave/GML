@@ -65,6 +65,8 @@ const CRUMB_KEY: Record<string, string> = {
   "system-settings": "systemSettings",
   "transcode-jobs": "transcodeJobs",
   "whatsapp-log": "whatsappLog",
+  // The one table whose name is not its address: it holds the days of ASCEND too.
+  "rtt-sessions": "trainingSessions",
 
   // repo/* and rtt/*
   class: "class",
