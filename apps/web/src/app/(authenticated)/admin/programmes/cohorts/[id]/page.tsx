@@ -93,7 +93,8 @@ export default async function CohortPage({
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const tot = progress.totals;
-  const small = { fontSize: 12, padding: "4px 8px" };
+  // Wide enough for its own hint: a default input cut "Reason (required for either outcome)" (I-04).
+  const small = { fontSize: 12, padding: "4px 8px", width: 260, maxWidth: "100%" };
   const formRow = { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const;
   /** A completion record, lapsed or not, and the form that revokes it; not for whom revokeCompletion would refuse (spec 175, D2). */
   const recordLine = (c: CompletionRecord, e: { name: string; status: string }) => (
