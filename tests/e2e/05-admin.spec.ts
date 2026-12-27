@@ -21,7 +21,7 @@ const NEWBIE = { name: "Tenzin Demo Volunteer", email: `volunteer-${run}@demo.gm
 const PARTICIPANT = { name: `Demo New Participant ${run}`, phone: "+919419100077" };
 const TEACHER = { name: `Demo New Teacher ${run}`, phone: "+919419100066" };
 /** The person the onboarding file creates, and the first password the admin hands her. */
-const ONBOARDED = { name: `Demo Onboarded ${run}`, email: `onboarded-${run}@demo.gml.test`, phone: "+919419100088", handover: `Hand-${run}-Pw!4k` };
+const ONBOARDED = { name: `Demo Onboarded ${run}`, email: `onboarded-${run}@demo.gml.test`, phone: `+9194191${String(Date.now()).slice(-5)}`, handover: `Hand-${run}-Pw!4k` };
 const ASCEND_ID = "00000000-0000-0000-0000-000000000102";
 const RTT_ID = "00000000-0000-0000-0000-000000000101";
 const DEMO_B = "ASCEND 0.1 demo B";
@@ -58,7 +58,7 @@ async function openCohort(page: Page, label: string): Promise<void> {
 const enrolmentRow = (page: Page, name: string) => page.locator("li[data-enrolment-id]").filter({ hasText: name });
 
 /** Only a Super Admin lets somebody into ASCEND, back into it, or opens a participant's login (spec 175, D2). */
-const ONLY_SUPER_ADMIN = /Only a Super Admin (lets somebody into ASCEND|sets its password|can do that)/;
+const ONLY_SUPER_ADMIN = /Only a Super Admin (lets somebody into ASCEND|can do that)/;
 
 /** A Programmes-panel figure on Home for one programme. */
 async function homeFigure(page: Page, programme: string, key: string): Promise<number> {
@@ -486,7 +486,9 @@ test.describe.serial("Administrator journeys", () => {
     const login = page.locator('[data-section="login"]');
     await expect(login).toContainText(ONBOARDED.email);
     await expect(login).toContainText("Has never signed in");
-    await expect(login.getByRole("link", { name: "Set a first password on Users" })).toHaveAttribute("href", "/admin/users");
+    // She opens it herself with a one-time code; the way over Users is only offered where no code is given.
+    await expect(login.locator('[data-section="sign-in-code"]').getByRole("button").first()).toBeVisible();
+    await expect(login.getByRole("link", { name: "Set a first password on Users" })).toHaveCount(0);
   });
 
   test("the onboarded person cannot sign in until superadmin sets a first password on Users, which progadmin may not; then she signs in and lands on Settings", async ({ page, browser }) => {
@@ -500,20 +502,18 @@ test.describe.serial("Administrator journeys", () => {
       await expect(person.page.getByRole("alert").filter({ hasText: "Incorrect email or password." })).toBeVisible();
 
       const row = page.getByTestId("admin-user-row").filter({ hasText: ONBOARDED.email });
-      const setPassword = async () => {
-        await page.goto("/admin/users");
-        await expect(row).toContainText("Member");
-        await expect(row).toContainText("never signed in");
-        await row.getByRole("button", { name: "Set password" }).click();
-        await row.locator('input[name="password"]').fill(ONBOARDED.handover);
-        await row.getByRole("button", { name: "Save password" }).click();
-      };
       await signIn(page, "progadmin");
-      await setPassword();
-      await expect(row.getByRole("alert")).toContainText(ONLY_SUPER_ADMIN);
+      await page.goto("/admin/users");
+      await expect(row).toContainText("Member");
+      await expect(row).toContainText("never signed in");
+      await expect(row).toContainText("ASCEND participant: only a Super Admin sets the password");
+      await expect(row.getByRole("button", { name: "Set password" })).toHaveCount(0);
       await signOut(page);
       await signIn(page, "superadmin");
-      await setPassword();
+      await page.goto("/admin/users");
+      await row.getByRole("button", { name: "Set password" }).click();
+      await row.locator('input[name="password"]').fill(ONBOARDED.handover);
+      await row.getByRole("button", { name: "Save password" }).click();
       await expect(row.getByRole("status")).toContainText("Password set.");
 
       // The handed-over password works once, and only to choose her own.
