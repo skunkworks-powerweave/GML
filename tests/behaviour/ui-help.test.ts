@@ -73,7 +73,7 @@ test("D5: nothing the old mobile sheet said was lost when it became the panel", 
     [/WhatsApp/, "the WhatsApp upload path"],
     [/stable wi-?fi/i, "direct browser upload"],
     [/confidential/i, "the confidentiality rule"],
-    [/sign-in link/i, "what to do about a forgotten password"],
+    [/set a new password for you/i, "what to do about a forgotten password"],
   ] as const) {
     const hits = Object.keys(HELP).filter((k) => needle.test(`${text(k).title} ${text(k).short} ${text(k).long ?? ""}`));
     assert.ok(hits.length > 0, `the help dictionary must still explain ${why}`);
@@ -312,11 +312,12 @@ test("every first-run tour points only at navigation its own role has", async ()
 // help-entries-lazy); the walkthroughs are the viewer's role's.
 
 /** Mount the panel on `pathname`, for a shell that says the viewer is `role`, and open it. */
-async function openGuide(pathname: string, role: string | null) {
+async function openGuide(pathname: string, role: string | null, leftOut?: string) {
   const { HelpPanel, HELP_OPEN_EVENT } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
   // The articles, primed (help-entries-lazy.test.ts covers the real fetch).
   const { primeHelpEntries } = await import("../../apps/web/src/components/help/useHelpEntries.ts");
-  primeHelpEntries("en", (loadMessages("en").help as unknown as { entries: Record<string, { title: string; short: string; long?: string }> }).entries);
+  const { [leftOut ?? ""]: _, ...entries } = (loadMessages("en").help as unknown as { entries: Record<string, { title: string; short: string; long?: string }> }).entries;
+  primeHelpEntries("en", entries);
   const g = globalThis as Record<string, unknown>;
   const saved = { window: g.window, document: g.document, hadWindow: "window" in g, hadDocument: "document" in g };
   const win = Object.assign(new EventTarget(), { location: { pathname } });
@@ -384,13 +385,29 @@ test("a participant's Guide offers her own topics only, on every way through it"
     (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
     assert.deepEqual(titles("data-help-row"), mine);
     (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)!.props.onChange as (e: unknown) => void)({ target: { value: "password" } });
-    assert.deepEqual(titles("data-help-result"), [mine[1]], "not the teachers' article about a sign-in link");
+    assert.deepEqual(titles("data-help-result"), [mine[1]], "not the teachers' article about their password");
     (with_("data-help-result")[0]!.props.onClick as () => void)();
     assert.deepEqual(with_("data-help-related").map((e) => textOf(e)), [mine[0]]);
     (with_("data-help-related")[0]!.props.onClick as () => void)();
     assert.deepEqual(with_("data-help-related").length, 0, "the topics after it belong to the teachers");
   } finally {
     restore();
+  }
+});
+
+test("an article this deployment leaves out has no row, on This page or in the list of topics", async () => {
+  for (const leftOut of [undefined, "whatsapp_ingest"]) {
+    const { m, restore } = await openGuide("/uploads", "teacher", leftOut);
+    try {
+      const rows = (attr: string) => hostElements(m.rerender()).filter((e) => attr in e.props).map((e) => textOf(e));
+      const seen = (list: string[]) => list.filter((x) => /WhatsApp upload/.test(x)).length;
+      assert.equal(seen(rows("data-help-page-row")), leftOut ? 0 : 1);
+      (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+      assert.equal(seen(rows("data-help-row")), leftOut ? 0 : 2, "it stands in two groups");
+      assert.ok(rows("data-help-row").every((x) => x.trim()), "no row without words");
+    } finally {
+      restore();
+    }
   }
 });
 

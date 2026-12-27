@@ -445,7 +445,7 @@
     "upload": {
       "title": "Uploading from the browser",
       "short": "You can also upload a lesson video straight from this app — best on stable wifi.",
-      "long": "Direct browser upload works on a phone or a computer. It resumes if your connection drops, but a large video needs a steady link, so use stable wifi where you can. On a slow or patchy network, sending the video by WhatsApp is easier. Either way, your videos appear on your Uploads page within a few minutes."
+      "long": "Direct browser upload works on a phone or a computer. It resumes if your connection drops, but a large video needs a steady link, so use stable wifi where you can. Your videos appear on your Uploads page within a few minutes."
     },
     "navigation": {
       "title": "Finding your way around",
@@ -454,8 +454,8 @@
     },
     "password": {
       "title": "Forgot your password?",
-      "short": "Ask your programme admin to send you a sign-in link — it lets you in without the password.",
-      "long": "If you cannot sign in, ask your programme admin to send a sign-in link to your email address. Open the link on the device you want to use, then set a new password from Settings. The section gate password (for Observation, Mentorship and Admin) is different: your programme admin shares that one separately."
+      "short": "Ask your programme admin to set a new password for you.",
+      "long": "If you cannot sign in, ask your programme admin to set a new password for you. Sign in with it. Then the platform asks you to choose your own password. The section gate password (for Observation, Mentorship and Admin) is different: your programme admin shares that one separately."
     },
     "section_gate": {
       "title": "Section gate",

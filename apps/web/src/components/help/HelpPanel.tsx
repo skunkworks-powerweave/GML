@@ -142,10 +142,13 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const [tab, setTab] = useState<GuideTab>(initialTopic ? "topics" : "page");
   const [group, setGroup] = useState<ViewerGroup>(null);
   const groups = group === "member" ? MEMBER_HELP_GROUPS : HELP_GROUPS;
-  /** A participant is led to nothing outside her own topics, and nobody else to the one about her code. */
-  const offered = useCallback((k: string) => (group === "member" ? MEMBER_HELP_GROUPS.some((g) => g.keys.includes(k)) : k !== "password_code"), [group]);
   // Fetched the first time the panel opens; null until then.
   const entries = useHelpEntries(open);
+  /** A participant is led to nothing outside her own topics, nobody else to the one about her code, and nobody to an article this deployment leaves out (entries.ts). */
+  const offered = useCallback(
+    (k: string) => (!entries || k in entries) && (group === "member" ? MEMBER_HELP_GROUPS.some((g) => g.keys.includes(k)) : k !== "password_code"),
+    [group, entries],
+  );
   const [topic, setTopic] = useState<string | null>(initialTopic);
   const [query, setQuery] = useState("");
   const [ticketState, setTicketState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -310,7 +313,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     <HumanHelpCard waHref={waHref} mailHref={mailHref} onSendTicket={onSendTicket} ticketState={ticketState} />
   );
   const topicRow = (k: string, attrName: "data-help-row" | "data-help-page-row") =>
-    HELP[k] ? (
+    HELP[k] && offered(k) ? (
       <button
         key={k}
         type="button"

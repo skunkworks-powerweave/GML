@@ -42,7 +42,7 @@ test("the orientation the mobile sheet carried is in the help dictionary, in a b
   assert.match(text("whatsapp_ingest"), /WhatsApp/);
   assert.match(text("confidentiality"), /confidential/i);
   assert.match(text("upload"), /stable wifi/i, "direct browser upload guidance must survive");
-  assert.match(text("password"), /sign-in link/i, "the forgotten-password instruction must survive");
+  assert.match(text("password"), /set a new password for you/i, "the forgotten-password instruction must survive");
   assert.match(src, /id:\s*"start",\s*keys:\s*\["navigation", "whatsapp_ingest", "upload", "confidentiality", "password"\]/, "a Getting started group must list these first");
 });
 

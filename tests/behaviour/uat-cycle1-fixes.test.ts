@@ -176,3 +176,27 @@ test("I-13: a participant's help is about the one-time code and has nothing of l
     for (const code of ["invalid_username", "invalid_credentials"]) assert.ok(start.error[code]!.includes(start.start.link), `${locale}: ${code}`);
   }
 });
+
+test("audit of 27 December: without WhatsApp, nothing sends a teacher there, and no text promises a sign-in link", async () => {
+  const { helpEntries } = await import("../../apps/web/src/components/help/entries.ts");
+  const { HELP } = await import("../../apps/web/src/lib/help.ts");
+  const kept = { secret: process.env.WHATSAPP_APP_SECRET, number: process.env.GML_WHATSAPP_NUMBER };
+  const at = (o: unknown, path: string) => path.split(".").reduce<unknown>((x, k) => (x as Record<string, unknown>)[k], o) as string;
+  try {
+    for (const locale of ["en", "hi", "bo"] as const) {
+      delete process.env.WHATSAPP_APP_SECRET;
+      const off = await helpEntries(locale);
+      assert.deepEqual(Object.keys(HELP).filter((k) => !off[k]), ["whatsapp_ingest"], `${locale}: only this article is left out`);
+      for (const [k, e] of Object.entries(off)) assert.doesNotMatch(Object.values(e).join(" "), /WhatsApp|sign-in link|साइन-इन लिंक/i, `${locale}: ${k}`);
+      // These are shown with and without WhatsApp; where it is connected, the page has its own card for it.
+      const { video } = loadMessages(locale) as unknown as { video: unknown };
+      for (const p of ["uploads.intro", "uploads.recent.emptyHint", "actions.tooLarge", ...["library_unavailable", "too_large", "refused", "failed"].map((c) => `client.upload.error.${c}`)])
+        assert.doesNotMatch(at(video, p), /WhatsApp/, `${locale}: ${p}`);
+      process.env.WHATSAPP_APP_SECRET = "x";
+      process.env.GML_WHATSAPP_NUMBER = "+919999999999";
+      assert.ok((await helpEntries(locale)).whatsapp_ingest, `${locale}: with WhatsApp connected the article is there`);
+    }
+  } finally {
+    for (const [k, v] of [["WHATSAPP_APP_SECRET", kept.secret], ["GML_WHATSAPP_NUMBER", kept.number]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
