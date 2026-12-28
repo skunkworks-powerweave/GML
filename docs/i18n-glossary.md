@@ -8,7 +8,9 @@ person reads comes from a bundle. None is written into a component.
 - Page copy, one namespace per product area: `apps/web/src/i18n/locales/<locale>/<namespace>.json`
 
 **The Hindi and Bhoti were drafted by machine translation and have not yet
-been reviewed by native speakers.** Review them against this glossary. The
+been reviewed by native speakers.** On 28 December 2026
+all Hindi texts and the Bhoti texts of the participant's pages were compared with
+the English by computer, and clear faults were corrected; that is no native review. Review them against this glossary. The
 glossary exists so that one reviewer's correction is applied everywhere at
 once, and so that the same word is never translated two ways on two pages.
 
@@ -94,7 +96,9 @@ PDF, Q1–Q4, URLs, email addresses.
 | role | भूमिका | འགན་ཁུར། |
 | programme administrator | कार्यक्रम व्यवस्थापक | ལས་གཞིའི་འགན་འཛིན། |
 | section password / section gate | सेक्शन पासवर्ड / सेक्शन गेट | ས་ཁོངས་གསང་ཨང་། / ས་ཁོངས་སྒོ། |
-| audit log | ऑडिट लॉग | ཞིབ་བཤེར་ལོ་ཐོ། |
+| audit log / log | ऑडिट लॉग / लॉग | ཞིབ་བཤེར་ཟིན་ཐོ། / ཟིན་ཐོ། (ལོ་ཐོ། is only a calendar) |
+| revoke (a role, a completion; not "cancel") | निरस्त करें | |
+| withdrawn (a participant) | हट गया | |
 | settings | सेटिंग्स | སྒྲིག་འགོད། |
 | dashboard | डैशबोर्ड | མདུན་ངོས། |
 | inbox / notification | इनबॉक्स / सूचना | ཡིག་སྡུད། / བརྡ་ཐོ། |
@@ -157,6 +161,8 @@ PDF, Q1–Q4, URLs, email addresses.
   `adminData.validation.learnerGradeNotClass`) says "कक्षा संख्या" (grade number),
   because ग्रेड is this file's word for a marks grade (ग्रेड स्केल). Confirm that
   wording, or choose another, and use it for both.
+- **Bhoti upload འགྲེམས་སྤེལ།** is also the button "Publish", and **nominated འོས་བསྡུ།** also
+  means "election". Pick other words (perhaps ཡར་འཇུག and བདམས་ཟིན།) and replace them everywhere.
 - **Bhoti plurals**: CLDR gives Tibetan only the "other" plural form, so
   `{count, plural, …}` messages in `bo` have one branch. Check that the
   counted phrases read naturally.

@@ -324,7 +324,7 @@ export default async function CycleDetailPage({
             color: cycleError.tone === "warn" ? undefined : "var(--rust)",
             border:
               cycleError.tone === "warn"
-                ? "1px solid #ebb890"
+                ? "1px solid var(--amber)"
                 : "1px solid var(--rust)",
             borderRadius: "var(--r-2)",
             padding: 12,
