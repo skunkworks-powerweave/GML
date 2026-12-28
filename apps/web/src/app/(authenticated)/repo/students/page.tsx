@@ -170,7 +170,7 @@ export default async function RepoStudentsPage({ searchParams }: PageProps) {
           style={{
             padding: 14,
             background: "var(--saffron-soft)",
-            borderColor: "oklch(0.82 0.08 60)",
+            borderColor: "#ebb890",
             display: "flex",
             gap: 10,
             alignItems: "center",
