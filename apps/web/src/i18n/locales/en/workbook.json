@@ -21,7 +21,7 @@
     "minutes": "About {minutes, plural, one {{minutes} minute} other {{minutes} minutes}}",
     "due": "Due {date}",
     "opens": "Opens {date}",
-    "parts": "{finished} of {total} parts done",
+    "parts": "{finished} of {total} {total, plural, one {part} other {parts}} done",
     "reason": "Reason: {reason}",
     "next": "Do this next",
     "module": "Module {n}",

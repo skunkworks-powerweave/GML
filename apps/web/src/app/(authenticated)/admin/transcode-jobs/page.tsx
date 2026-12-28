@@ -47,6 +47,9 @@ import { retryTranscodeJobAction, dropTranscodeJobAction } from "./actions";
 import { loadSubmissionStates, verbsFor } from "./state";
 import { SubmitButton } from "@/components/SubmitButton";
 import { stampIst } from "@/lib/ist";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("transcodeJobs");
 
 export const dynamic = "force-dynamic";
 
@@ -261,7 +264,7 @@ export default async function TranscodeJobsAdminPage({
   const redisUnavailable = depth === null;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
       <header>
         <h1 className="text-2xl font-semibold">{t("transcodeJobs.title")}</h1>
         <p className="text-sm text-neutral-500">
@@ -493,7 +496,7 @@ export default async function TranscodeJobsAdminPage({
                           </form>
                         ) : null}
                         {!canRetry && !canDrop ? (
-                          <span className="text-neutral-400">
+                          <span className="text-neutral-600">
                             {superseded ? t("transcodeJobs.superseded") : "—"}
                           </span>
                         ) : null}
@@ -507,7 +510,7 @@ export default async function TranscodeJobsAdminPage({
         </table>
       </div>
 
-      <p className="text-xs text-neutral-400">
+      <p className="text-xs text-neutral-600">
         {t.rich("transcodeJobs.footer", {
           limit: PAGE_LIMIT,
           link: (chunks) => (
@@ -517,7 +520,7 @@ export default async function TranscodeJobsAdminPage({
           ),
         })}
       </p>
-    </main>
+    </div>
   );
 }
 

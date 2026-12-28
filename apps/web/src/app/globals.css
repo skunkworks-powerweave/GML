@@ -163,6 +163,8 @@ input, textarea, select { font-family: inherit; }
 @layer base {
   a { color: var(--indigo); text-decoration: none; }
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  /* A link inside a sentence is underlined: its colour alone does not show it to everybody. */
+  p > a:not([class]), footer > a:not([class]) { text-decoration: underline; text-underline-offset: 3px; }
   /* A field that brings no style of its own still shows where to type: Tailwind takes every edge away. */
   input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea {
     padding: 6px 10px;
@@ -397,6 +399,8 @@ input[type="checkbox"] { accent-color: var(--teal); }
 .gml-sidebar-heading { padding: 0 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #8c9ab3; }
 .gml-sidebar a:not([aria-current="page"]):hover { background: rgba(255, 255, 255, 0.08) !important; }
 .gml-sidebar a:hover { text-decoration: none; }
+.gml-nav-gate { color: #f0c88f; }
+.gml-sidebar [aria-current="page"] .gml-nav-gate { color: #7a4a08; }
 /* An icon keeps its size when a long label wraps beside it. */
 .gml-sidebar svg, .gml-topbar svg, .m-bottomnav svg { flex: none; }
 .gml-sidebar a:focus-visible, .gml-sidebar button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }

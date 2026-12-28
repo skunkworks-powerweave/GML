@@ -21,6 +21,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { ne } from "drizzle-orm";
+import { rttSubjects } from "@gml/db/schema";
 import { needsDatabase } from "./_harness.js";
 import { closeAppDb } from "./_server-actions.js";
 import { appDb } from "./_review-world.js";
@@ -230,6 +232,35 @@ test("scope: never a subject she is not shown or a retired one; she keeps what s
 
     // Staff are not learners: nothing to continue.
     for (const u of [w.admin, w.mentor, w.observer]) assert.equal(await nextActivity(appDb(), { id: u.id, role: u.role }), null, u.role);
+  } finally {
+    await w.cleanup();
+  }
+});
+
+test("subjects that hold nothing yet are not \"all done\"", { skip }, async () => {
+  const { nextActivity } = await lib();
+  const w = await rttWorld("lp-empty");
+  const undo = new Error("undo");
+  try {
+    const s = await w.subject({ zoneId: w.zoneId });
+    const m = await w.module(s, 1);
+    // Only this subject, inside a transaction that is taken back.
+    const only = async () => {
+      let got: unknown;
+      await appDb()
+        .transaction(async (tx) => {
+          await tx.update(rttSubjects).set({ active: false }).where(ne(rttSubjects.id, s));
+          got = await nextActivity(tx as never, viewerOf(w));
+          throw undo;
+        })
+        .catch((e) => assert.equal(e, undo));
+      return got;
+    };
+    assert.equal(await only(), null, "nothing to do and nothing done");
+    const L1 = await w.lesson(m, 1);
+    assert.ok(inSubject(await only(), s));
+    await tick(w, "rtt_lesson_id", L1);
+    assert.equal(await only(), "done");
   } finally {
     await w.cleanup();
   }

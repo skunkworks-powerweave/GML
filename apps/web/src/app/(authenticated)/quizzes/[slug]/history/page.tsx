@@ -135,7 +135,7 @@ export default async function QuizHistoryPage({ params, searchParams, assessment
   const canRetake = open && (attemptsLeft === null || attemptsLeft > 0);
 
   return (
-    <main>
+    <div>
       {historyError ? (
         <p
           role="alert"
@@ -367,6 +367,6 @@ export default async function QuizHistoryPage({ params, searchParams, assessment
           </QuizLink>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

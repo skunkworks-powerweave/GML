@@ -24,6 +24,9 @@ import { postingHistory, postingYearOptions } from "@/lib/teachers/postings";
 import { addEarlierAction, correctAction, transferAction } from "./actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import type { ConfirmKey } from "@/components/ui/ConfirmDialog";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("postings");
 
 export const dynamic = "force-dynamic";
 
@@ -154,7 +157,7 @@ export default async function TeacherPostingsPage({
   );
 
   return (
-    <main style={{ padding: "24px 28px", maxWidth: 1100, display: "grid", gap: 16 }}>
+    <div style={{ padding: "24px 28px", maxWidth: 1100, display: "grid", gap: 16 }}>
       <header>
         <div className="label">{t("eyebrow")}</div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{teacher.name}</h1>
@@ -277,6 +280,6 @@ export default async function TeacherPostingsPage({
           </Select>
         </div>
       </Card>
-    </main>
+    </div>
   );
 }

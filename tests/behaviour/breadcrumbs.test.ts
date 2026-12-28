@@ -44,7 +44,8 @@ const fill = (route: string) => route.replace(/\[([^\]]+)\]/g, (_, p: string) =>
 
 const ROUTES = pageRoutes();
 const PATTERNS = ROUTES.map((r) => new RegExp(`^${r.replace(/\[[^\]]+\]/g, "[^/]+")}$`));
-const isPage = (path: string) => PATTERNS.some((re) => re.test(path));
+// A folder with a fixed name wins over a [folder] beside it, also when it holds no page of its own: /admin/programmes/workbook/module.
+const isPage = (path: string) => ROUTES.includes(path) || (PATTERNS.some((re) => re.test(path)) && !ROUTES.some((r) => r.startsWith(`${path}/`)));
 
 test("F131: the route list the breadcrumbs link against is the app's real one", async () => {
   const { ROUTABLE } = await import("../../apps/web/src/components/nav/Breadcrumbs.tsx");
@@ -81,4 +82,6 @@ test("F131: the cases the audit reported", async () => {
   assert.equal(buildCrumbs(`/videos/${UUID}`, crumbs_en)[0].href, "/videos", "the Video library is a page");
   assert.equal(buildCrumbs(`/repo/class/${UUID}/learners`, crumbs_en)[2].href, `/repo/class/${UUID}`, "the class it belongs to is a page");
   assert.equal(buildCrumbs(`/repo/class/${UUID}/learners`, crumbs_en)[1].href, null, "/repo/class is not");
+  assert.equal(buildCrumbs(`/admin/programmes/workbook/module/${UUID}`, crumbs_en)[3].href, null, "/admin/programmes/workbook/module is not");
+  assert.equal(buildCrumbs(`/admin/programmes/workbook/${UUID}/preview`, crumbs_en)[3].href, `/admin/programmes/workbook/${UUID}`, "a task is");
 });

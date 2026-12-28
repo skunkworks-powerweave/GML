@@ -27,6 +27,9 @@ import { ADMIN_ENTITIES } from "@/admin/registry";
 import { entityLabel } from "@/admin/labels";
 import { getSystemSettings } from "@/lib/system-settings";
 import { Icon } from "@/components/nav/Icon";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("admin");
 
 export const dynamic = "force-dynamic";
 
@@ -142,7 +145,7 @@ export default async function AdminIndexPage() {
   );
 
   return (
-    <main className="page-body">
+    <div className="page-body">
       <header className="mb-6" data-testid="admin-home-header">
         <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.eyebrow", { year: academicYear })}
@@ -187,7 +190,7 @@ export default async function AdminIndexPage() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">{entityLabel(tData, entity)}</span>
                         <span className="block text-[12.5px]" style={SUBTITLE_STYLE}>
-                          {t("index.entityMeta", { slug, roles: entity.readRoles.map(roleLabel).join(", ") })}
+                          {t("index.entityMeta", { roles: entity.readRoles.map(roleLabel).join(", ") })}
                         </span>
                       </span>
                       <span className="inline-flex flex-none" style={CHEVRON_STYLE}>
@@ -429,6 +432,6 @@ export default async function AdminIndexPage() {
           </p>
         ) : null}
       </section>
-    </main>
+    </div>
   );
 }

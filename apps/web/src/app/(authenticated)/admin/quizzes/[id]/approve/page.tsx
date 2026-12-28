@@ -22,6 +22,9 @@ import { shownAs } from "@/lib/quizzes/versions";
 import { changesText } from "../changes-text";
 import { approveQuizAction } from "./actions";
 import { problemsNow } from "./problems";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("approve");
 
 export const dynamic = "force-dynamic";
 

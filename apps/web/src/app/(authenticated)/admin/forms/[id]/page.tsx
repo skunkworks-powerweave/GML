@@ -15,6 +15,9 @@ import type { Translate } from "@/admin/labels";
 import { requireRole } from "@/lib/guards";
 import { formEnumLabel } from "../labels";
 import { FormSchemaEditor, FormSchemaPreview } from "./parts";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("forms");
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +45,7 @@ export default async function AdminFormDetailPage({ params }: Props) {
   const titleFromSchema = extractTitle(row.schema) ?? t("forms.detail.fallbackTitle", { kind, audience });
 
   return (
-    <main style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 28px" }}>
+    <div style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 28px" }}>
       <header style={{ marginBottom: 18 }}>
         <Link
           href="/admin/forms"
@@ -134,7 +137,7 @@ export default async function AdminFormDetailPage({ params }: Props) {
         <FormSchemaEditor formId={row.id} initialSchema={pretty} initialVersion={row.version} />
         <FormSchemaPreview initialSchema={pretty} />
       </section>
-    </main>
+    </div>
   );
 }
 

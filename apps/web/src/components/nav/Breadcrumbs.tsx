@@ -323,7 +323,8 @@ export const ROUTABLE: readonly string[] = [
 const ROUTE_PATTERNS = ROUTABLE.map((r) => new RegExp(`^${r.replace(/\[[^\]]+\]/g, "[^/]+")}$`));
 
 function isPage(path: string): boolean {
-  return ROUTE_PATTERNS.some((re) => re.test(path));
+  // `/admin/programmes/workbook/module` fits `…/workbook/[activityId]` but is only the way to `…/module/[moduleId]`: no page.
+  return ROUTABLE.includes(path) || (ROUTE_PATTERNS.some((re) => re.test(path)) && !ROUTABLE.some((r) => r.startsWith(`${path}/`)));
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -16,6 +16,9 @@ import { toIstDate } from "@/admin/dates";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
 import { revokeCertificationAction } from "./actions";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("revoke");
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +96,7 @@ export default async function RevokeCertificationPage({
   const kind = (CERTIFICATION_KINDS as readonly string[]).includes(cert.kind) ? t(`kind.${cert.kind}`) : cert.kind;
 
   return (
-    <main style={{ padding: "24px 28px", maxWidth: 760, display: "grid", gap: 16 }}>
+    <div style={{ padding: "24px 28px", maxWidth: 760, display: "grid", gap: 16 }}>
       <header>
         <div className="label">{t("eyebrow")}</div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{holder}</h1>
@@ -150,6 +153,6 @@ export default async function RevokeCertificationPage({
           </form>
         </section>
       )}
-    </main>
+    </div>
   );
 }

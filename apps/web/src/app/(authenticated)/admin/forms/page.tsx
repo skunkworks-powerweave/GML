@@ -14,6 +14,9 @@ import { feedbackForms } from "@gml/db/schema";
 import type { Translate } from "@/admin/labels";
 import { requireRole } from "@/lib/guards";
 import { formEnumLabel } from "./labels";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("forms");
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +62,7 @@ export default async function AdminFormsIndexPage() {
   };
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <div className="label">{t("common.formsAndQuizzes")}</div>
         <div
@@ -184,6 +187,6 @@ export default async function AdminFormsIndexPage() {
           {t("forms.footer", { count: rows.length })}
         </p>
       </div>
-    </main>
+    </div>
   );
 }

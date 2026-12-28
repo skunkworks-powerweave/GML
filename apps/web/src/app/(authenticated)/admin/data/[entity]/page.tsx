@@ -47,6 +47,7 @@
 // grid.*), the entity's title, column headers and enum values
 // (adminData.entities.<slug>, admin/labels.ts). Row values are data.
 
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -248,6 +249,11 @@ function buildColumnFilter(
 
 /** The delete refusals the grid names by `?error=`; any other code is "unknown". */
 const GRID_ERRORS = ["still_referenced", "duplicate", "delete_failed"] as const;
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const entity = lookupOwn(ADMIN_ENTITIES, (await params).entity);
+  return entity ? { title: entityLabel((await getTranslations("adminData")) as unknown as Translate, entity) } : {};
+}
 
 export default async function AdminGridPage({ params, searchParams }: PageProps) {
   const { entity: slug } = await params;
@@ -638,7 +644,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       ));
 
   return (
-    <main className="page-body">
+    <div className="page-body">
       {gridError ? (
         <div
           role="alert"
@@ -1044,6 +1050,6 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
         </nav>
         </BulkSelectionProvider>
       </section>
-    </main>
+    </div>
   );
 }

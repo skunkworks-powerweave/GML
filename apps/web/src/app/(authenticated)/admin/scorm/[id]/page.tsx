@@ -26,6 +26,9 @@ import { packageSummary, packageTracking } from "@/lib/scorm/store";
 import { setScormPackageActiveAction } from "../actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { dateTimeIst } from "@/lib/ist";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("scorm");
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +46,7 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
   const role = (r: string) => ((ROLES as readonly string[]).includes(r) ? t(`scorm.tracking.role.${r}`) : r);
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <Link href="/admin/scorm" className="btn btn-sm btn-ghost">
           {t("scorm.tracking.back")}
@@ -128,6 +131,6 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
           </table>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

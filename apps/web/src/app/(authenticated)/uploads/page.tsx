@@ -56,6 +56,9 @@ import {
   type TargetDescription,
   type UploadTarget,
 } from "./context";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("uploads");
 
 export const dynamic = "force-dynamic";
 

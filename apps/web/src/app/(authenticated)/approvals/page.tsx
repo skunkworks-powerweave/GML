@@ -138,7 +138,7 @@ export default async function ApprovalsPage({
   };
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <h1 className="serif" style={{ fontSize: 32, marginTop: 0 }}>
           {t("queue.title")}
@@ -196,6 +196,6 @@ export default async function ApprovalsPage({
           </ul>
         )}
       </div>
-    </main>
+    </div>
   );
 }

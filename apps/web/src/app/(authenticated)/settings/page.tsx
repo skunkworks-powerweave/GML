@@ -16,6 +16,9 @@ import { userPrefs } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { resolveUiLocale } from "@/i18n/resolve";
 import { SettingsForm, type SettingsFormValues } from "./settings-form";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("settings");
 
 export const dynamic = "force-dynamic";
 

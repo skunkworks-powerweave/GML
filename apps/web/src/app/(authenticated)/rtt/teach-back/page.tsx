@@ -386,7 +386,7 @@ export default async function TeachBackQueuePage({
                 textDecoration: "none",
               }}
             >
-              {f.l} <span style={{ opacity: 0.6, marginLeft: 4 }}>{f.n}</span>
+              {f.l} <span style={{ fontWeight: 400, marginLeft: 4 }}>{f.n}</span>
             </Link>
           );
         })}

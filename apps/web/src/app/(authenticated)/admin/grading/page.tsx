@@ -34,7 +34,7 @@ export default async function GradingAdminPage({ searchParams }: { searchParams?
   const [scales, rubrics, observationScales] = await Promise.all([listScales(db), listRubrics(db), scaleOptions(db, "observation")]);
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <div className="label">{t("admin.eyebrow")}</div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{t("admin.title")}</h1>
@@ -164,6 +164,6 @@ export default async function GradingAdminPage({ searchParams }: { searchParams?
           </details>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

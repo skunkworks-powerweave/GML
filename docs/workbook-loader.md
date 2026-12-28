@@ -33,7 +33,7 @@ The command needs the development installation (Node 22.15 or newer; it runs fro
 
 A file cannot know the id of a media record, because an administrator makes it later. It writes a name instead: `"mediaId": "@eight-styles"`.
 
-- Without `--media eight-styles=<id>`, the block is left out of the draft and printed as `left out`. The file is skipped if that would leave a part empty or another block depends on it.
+- Without `--media eight-styles=<id>`, the block is left out of the draft and printed as `left out`. The file is skipped if that would leave a part empty, if only text blocks would be left of the whole task (a page that is a film and a sentence about it), or if another block depends on it.
 - With it, the block is in the draft. For an activity already published, this makes a new draft version.
 - A name no file uses, or an id that does not exist, stops the run before anything is written.
 

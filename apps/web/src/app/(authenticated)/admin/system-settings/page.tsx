@@ -38,6 +38,9 @@ import { recordAudit } from "@/lib/audit";
 import { lastAuditAt } from "@/admin/audit-lookups";
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_KEYS, type NotificationKind } from "@/lib/notification-kinds";
 import { stampIst } from "@/lib/ist";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("systemSettings");
 
 export const dynamic = "force-dynamic";
 
@@ -216,7 +219,7 @@ export default async function SystemSettingsPage({
   const enabledSet = new Set<string>(settings.notificationsEnabled ?? []);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
       {settingsError ? (
         <div
           role="alert"
@@ -327,7 +330,7 @@ export default async function SystemSettingsPage({
                   <span className="text-xs text-neutral-500">
                     {t(`systemSettings.notifications.kinds.${NOTIFICATION_KIND_KEYS[cat.key]}.hint`)}
                   </span>
-                  <code className="font-mono text-[10px] text-neutral-400">{cat.key}</code>
+                  <code className="font-mono text-[10px] text-neutral-600">{cat.key}</code>
                 </label>
               </li>
             ))}
@@ -411,6 +414,6 @@ export default async function SystemSettingsPage({
           })}
         </p>
       </section>
-    </main>
+    </div>
   );
 }

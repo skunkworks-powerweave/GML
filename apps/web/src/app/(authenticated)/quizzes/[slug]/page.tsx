@@ -150,7 +150,7 @@ export default async function QuizRunnerPage({
   const lost = (await searchParams)?.error === "not_found";
   if (lost && !(quiz?.active && (quiz.programmeId || !assessment) && (await quizShownTo(db, actor, quiz)))) {
     return (
-      <main>
+      <div>
         <p
           role="alert"
           data-testid="quiz-error"
@@ -171,7 +171,7 @@ export default async function QuizRunnerPage({
             {t(assessment ? "quiz.backAssessments" : "quiz.backDashboard")}
           </Link>
         </div>
-      </main>
+      </div>
     );
   }
   if (quiz && (quiz.programmeId || assessment)) {
@@ -189,14 +189,14 @@ export default async function QuizRunnerPage({
   if (started.kind === "time_expired" && started.closedNow) auditExpired(quiz, slug);
   if (started.kind === "practice") {
     return (
-      <main data-tour="quiz-runner">
+      <div data-tour="quiz-runner">
         <div className="page-header" style={{ paddingBottom: 0 }}>
           <QuizLink quiz={quiz} href="/dashboard" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, textDecoration: "none" }}>
             {t(quiz.programmeId ? "quiz.backAssessments" : "quiz.backDashboard")}
           </QuizLink>
         </div>
         <PracticeRunner slug={slug} title={quiz.title} versionId={started.versionId} questions={started.questions} checkAction={checkPracticeAnswer} />
-      </main>
+      </div>
     );
   }
   if (started.kind !== "ready") redirect(quizAddress(quiz, `/quizzes/${slug}/history?error=${started.kind}`));
@@ -232,7 +232,7 @@ export default async function QuizRunnerPage({
 
   if (device === "mobile") {
     return (
-      <main data-tour="quiz-runner">
+      <div data-tour="quiz-runner">
         <MobileQuizRunner
           key={runnerKey}
           slug={slug}
@@ -244,12 +244,12 @@ export default async function QuizRunnerPage({
           serverNowMs={attempt?.serverNowMs ?? null}
           submitAction={submitQuizAttempt}
         />
-      </main>
+      </div>
     );
   }
 
   return (
-    <main data-tour="quiz-runner">
+    <div data-tour="quiz-runner">
       <div className="page-header" style={{ paddingBottom: 0 }}>
         <QuizLink
           quiz={quiz}
@@ -271,6 +271,6 @@ export default async function QuizRunnerPage({
         serverNowMs={attempt?.serverNowMs ?? null}
         submitAction={submitQuizAttempt}
       />
-    </main>
+    </div>
   );
 }

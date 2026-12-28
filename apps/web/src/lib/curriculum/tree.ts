@@ -9,8 +9,8 @@
 //
 // Test: tests/behaviour/curriculum-admin.test.ts.
 
-import { asc, sql } from "drizzle-orm";
-import { phases, rttLessons, rttModules, rttReadings, rttSubjects, terms } from "@gml/db/schema";
+import { asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { phases, programmes, rttLessons, rttModules, rttReadings, rttSubjects, terms } from "@gml/db/schema";
 import type { Db } from "@/lib/visibility";
 
 export type LessonNode = { id: string; sequence: number; title: string; done: number };
@@ -30,7 +30,8 @@ async function doneCounts(db: Db) {
 
 export async function curriculumTree(db: Db): Promise<PhaseNode[]> {
   const [phaseRows, termRows, subjectRows, moduleRows, lessonRows, readingRows, sessionRows, done] = await Promise.all([
-    db.select().from(phases).orderBy(asc(phases.sequence)),
+    // Not the modules of a tracking programme (ASCEND): those hold no terms and have a page of their own.
+    db.select(getTableColumns(phases)).from(phases).innerJoin(programmes, eq(programmes.id, phases.programmeId)).where(eq(programmes.workflow, "rtt")).orderBy(asc(phases.sequence)),
     db.select().from(terms).orderBy(asc(terms.sequence)),
     db.select().from(rttSubjects).orderBy(asc(rttSubjects.name)),
     db.select().from(rttModules).orderBy(asc(rttModules.sequence), asc(rttModules.id)),

@@ -39,12 +39,12 @@ export default async function WorkbookModuleAdminPage({ params, searchParams }: 
   if (!view) notFound();
   const sp = await searchParams;
   const t = await getTranslations("workbookAdmin");
-  const { say } = contentText(await getLocale());
+  const { say, plain } = contentText(await getLocale());
 
   const href = `${BASE}/module/${view.id}`;
   const live = view.activities.filter((a) => !a.archived);
   const releasable = live.filter((a) => a.latest);
-  const name = (a: (typeof view.activities)[number]) => `${a.code} ${a.title ? say(a.title) : ""}`.trim();
+  const name = (a: (typeof view.activities)[number]) => `${a.code} ${a.title ? plain(a.title) : ""}`.trim();
   const hidden = <input type="hidden" name="moduleId" value={view.id} />;
   const refused = view.activities.find((a) => a.id === one(sp, "at"));
 

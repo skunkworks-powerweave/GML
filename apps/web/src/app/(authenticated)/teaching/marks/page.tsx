@@ -76,7 +76,7 @@ export default async function MarksPage() {
   if (reader) {
     const rows = await allAssessments(db);
     return (
-      <main>
+      <div>
         <div className="page-header">
           <div className="label">{t("marks.eyebrow")}</div>
           <h1 style={h1Style}>{t("marks.titleAll")}</h1>
@@ -87,14 +87,14 @@ export default async function MarksPage() {
         <div className="page-body">
           {list(rows, true)}
         </div>
-      </main>
+      </div>
     );
   }
 
   const me = await myTeacher(db, actor);
   if (!me) {
     return (
-      <main>
+      <div>
         <div className="page-header">
           <div className="label">{t("marks.eyebrow")}</div>
           <h1 style={h1Style}>{t("marks.title")}</h1>
@@ -104,7 +104,7 @@ export default async function MarksPage() {
             {t("marks.notLinked")}
           </p>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -122,7 +122,7 @@ export default async function MarksPage() {
   const firstSubject = links.find((l) => l.subjectId)?.subjectId ?? "";
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <div className="label">{t("marks.eyebrow")}</div>
         <h1 style={h1Style}>{t("marks.title")}</h1>
@@ -219,6 +219,6 @@ export default async function MarksPage() {
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

@@ -7,6 +7,7 @@
 // A refusal carries a code (`error`) and a sentence in the user's language
 // (`message`, adminData.quizzes.save); the payload's key names in it are code.
 
+import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
@@ -385,4 +386,12 @@ export async function saveQuizSchema(
   });
 
   return { ok: true, questionCount };
+}
+
+/** "Switch on" and "Switch off" on the quiz's page. A refusal (removed or changed meanwhile) shows as the state the page then has. */
+export async function switchQuizAction(formData: FormData): Promise<void> {
+  const quizId = String(formData.get("quizId") ?? "");
+  if (!isUuid(quizId)) return;
+  await saveQuizSchema(quizId, JSON.stringify({ active: formData.get("active") === "yes" }));
+  revalidatePath(`/admin/quizzes/${quizId}`);
 }

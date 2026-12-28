@@ -98,7 +98,7 @@ export default async function GatePage({
             </div>
             <div>
               <div className="label">{tGate("title")}</div>
-              <h2 className="serif" style={{ fontSize: 18, letterSpacing: "-0.01em" }}>{title}</h2>
+              <h1 className="serif" style={{ fontSize: 18, letterSpacing: "-0.01em" }}>{title}</h1>
             </div>
           </div>
 

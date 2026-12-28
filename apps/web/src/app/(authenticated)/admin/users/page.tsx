@@ -22,6 +22,9 @@ import { UserRow } from "./user-row";
 import { MembershipPanel } from "./membership-panel";
 import { ASCEND_LOGIN_ROLES } from "@/admin/entities/ascend-participants";
 import { assignableCohorts, membershipSummaries, unlinkedProfiles } from "@/lib/mel/membership";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("users");
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +90,7 @@ export default async function AdminUsersPage() {
   const activeCount = rows.filter((r) => r.active && !r.deletedAt).length;
 
   return (
-    <main style={{ padding: "24px 28px", maxWidth: 1100 }}>
+    <div style={{ padding: "24px 28px", maxWidth: 1100 }}>
       <header style={{ marginBottom: 20 }}>
         <div className="label">{t("users.eyebrow")}</div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{t("users.title")}</h1>
@@ -162,6 +165,6 @@ export default async function AdminUsersPage() {
           </p>
         </section>
       ) : null}
-    </main>
+    </div>
   );
 }

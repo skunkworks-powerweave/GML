@@ -100,7 +100,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           });
 
   const body = (
-    <main>
+    <div>
       <div className="page-header">
         <Link href="/teaching/marks" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, marginLeft: -8 }}>
           {t("marks.back")}
@@ -294,7 +294,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           </>
         ) : null}
       </div>
-    </main>
+    </div>
   );
 
   return (await getDeviceType()) === "mobile" ? (

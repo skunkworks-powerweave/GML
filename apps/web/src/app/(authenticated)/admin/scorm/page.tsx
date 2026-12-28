@@ -17,6 +17,9 @@ import { formatBytes } from "@/lib/scorm/format";
 import { SCORM_LIMITS } from "@/lib/scorm/package";
 import { packageSummaries } from "@/lib/scorm/store";
 import { UploadScormForm } from "./upload-form";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("scorm");
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +46,7 @@ export default async function ScormAdminPage() {
     : [];
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <div className="label">{t("scorm.section")}</div>
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: "4px 0 0" }}>{t("scorm.title")}</h1>
@@ -110,6 +113,6 @@ export default async function ScormAdminPage() {
           </table>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

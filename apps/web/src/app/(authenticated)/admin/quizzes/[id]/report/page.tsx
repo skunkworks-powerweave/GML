@@ -12,6 +12,9 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { questionReport } from "@/lib/quizzes/report";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("report");
 
 export const dynamic = "force-dynamic";
 

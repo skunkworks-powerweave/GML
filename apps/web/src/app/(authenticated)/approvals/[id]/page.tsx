@@ -74,7 +74,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
   const section: React.CSSProperties = { padding: 16, display: "grid", gap: 12 };
 
   const body = (
-    <main>
+    <div>
       <div className="page-header">
         {device === "mobile" ? null : (
           <Link href="/approvals" style={{ fontSize: 13 }}>
@@ -206,7 +206,7 @@ export default async function ApprovalRequestPage({ params }: { params: Promise<
           </ol>
         </section>
       </div>
-    </main>
+    </div>
   );
 
   return device === "mobile" ? (

@@ -353,7 +353,7 @@ function FilterPill({
       className={`chip ${active ? "chip-saffron" : ""}`}
       style={{ textDecoration: "none", cursor: "pointer", fontWeight: active ? 600 : undefined }}
     >
-      {label} <span style={{ opacity: 0.6, marginLeft: 4 }}>{count}</span>
+      {label} <span style={{ fontWeight: 400, marginLeft: 4 }}>{count}</span>
     </Link>
   );
 }

@@ -28,6 +28,9 @@ import { requireRole } from "@/lib/guards";
 import { recordAudit } from "@/lib/audit";
 import { RotateControls } from "./rotate-controls";
 import { toIstDate } from "@/admin/dates";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("gates");
 
 export const dynamic = "force-dynamic";
 
@@ -170,7 +173,7 @@ export default async function AdminGatesPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <header>
         <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("gates.eyebrow")}
@@ -254,6 +257,6 @@ export default async function AdminGatesPage() {
           );
         })}
       </div>
-    </main>
+    </div>
   );
 }

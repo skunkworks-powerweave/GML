@@ -56,6 +56,11 @@ export default async function OnboardingPage() {
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         <p data-testid="onboarding-activation" style={{ margin: 0, fontSize: 13 }}>{t("onboarding.activation")}</p>
+        {options.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13 }}>
+            {t("cohort.none")} <Link href="/admin/data/cohorts">{t("cohort.makeLink")}</Link>
+          </p>
+        ) : null}
         <OnboardingForm
           cohorts={options.map((o) => ({ id: o.id, label: `${o.programme} · ${o.cohort}` }))}
           sample={ONBOARDING_SAMPLE}
