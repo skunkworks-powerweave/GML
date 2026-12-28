@@ -156,7 +156,7 @@ export default async function SettingsPage() {
         >
           {t.rich("footer", {
             link: (chunks) => (
-              <a href="/admin">
+              <a href="/admin" style={{ color: "var(--indigo)" }}>
                 {chunks}
               </a>
             ),
