@@ -115,9 +115,9 @@
       "session": "དུས་ཚོད།",
       "date": "ཟླ་ཚེས།"
     },
-    "lessonsDone": "སློབ་ཁྲིད་ {done}/{total}",
-    "readingsDone": "ཀློག་དེབ་ {done}/{total}",
-    "quizzesPassed": "ཚོད་ལྟ་ {passed}/{total} ཐོན།",
+    "lessonsDone": "{total, plural, other {སློབ་ཁྲིད་}} {done}/{total}",
+    "readingsDone": "{total, plural, other {ཀློག་དེབ་}} {done}/{total}",
+    "quizzesPassed": "{total, plural, other {ཚོད་ལྟ་}} {passed}/{total} ཐོན།",
     "noModulesTitle": "སློབ་ཚན་འདིར་ SCORM ལེ་ཚན་མེད།",
     "modulesCompleted": "ལེ་ཚན་ {done}/{total} ལེགས་གྲུབ།",
     "noAttendanceTitle": "སློབ་ཚན་འདིའི་ནང་ད་དུང་ཁྱེད་ཀྱི་ཚོགས་འཛུལ་བཀོད་མེད།",

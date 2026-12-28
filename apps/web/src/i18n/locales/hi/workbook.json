@@ -21,7 +21,7 @@
     "minutes": "लगभग {minutes, plural, other {{minutes}}} मिनट",
     "due": "अंतिम तिथि {date}",
     "opens": "{date} को खुलेगी",
-    "parts": "{total} में से {finished} भाग पूरे",
+    "parts": "{total} में से {finished} {total, plural, other {भाग}} पूरे",
     "reason": "कारण: {reason}",
     "next": "आगे यह करें",
     "module": "मॉड्यूल {n}",

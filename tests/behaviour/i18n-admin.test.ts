@@ -265,7 +265,8 @@ test("/admin/system-settings is Bhoti, and a refused save says why in Bhoti", { 
         ["བསྒྱུར་བཅོས་ཉར་ཚགས།", "Save changes"],
         ["གྲབས་ཉར་དང་སླར་གསོའི་གནས་སྟངས།", "Backup & restore status"],
       ]);
-      const alert = elements(raw, "div").find((d) => attr(d.open, "data-testid") === "settings-error");
+      // From the alert on: elements() does not look inside a div for another div, and the page itself is one.
+      const alert = elements(raw.slice(raw.indexOf('<div role="alert"')), "div").find((d) => attr(d.open, "data-testid") === "settings-error");
       assert.ok(alert, "the refusal is shown");
       speaks(decodeEntities(alert.text), [
         ["གང་ཡང་ཉར་ཚགས་བྱས་མེད།", "Nothing was saved."],

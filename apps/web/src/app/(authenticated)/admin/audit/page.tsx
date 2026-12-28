@@ -230,7 +230,7 @@ export default async function AuditViewer({
         )}
       </form>
 
-      <div data-tour="audit-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="audit-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white" tabIndex={0}>
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>

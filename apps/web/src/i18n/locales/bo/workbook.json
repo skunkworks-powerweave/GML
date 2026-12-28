@@ -21,7 +21,7 @@
     "minutes": "སྐར་མ་ {minutes, plural, other {{minutes}}} ཙམ།",
     "due": "མཚམས་དུས། {date}",
     "opens": "{date} ལ་ཕྱེ་རྒྱུ།",
-    "parts": "དུམ་བུ་ {total} ནང་ནས་ {finished} ཚར།",
+    "parts": "{total, plural, other {དུམ་བུ་}} {total} ནང་ནས་ {finished} ཚར།",
     "reason": "རྒྱུ་མཚན། {reason}",
     "next": "རྗེས་མར་འདི་བྱོས།",
     "module": "ལེ་ཚན་ {n}",

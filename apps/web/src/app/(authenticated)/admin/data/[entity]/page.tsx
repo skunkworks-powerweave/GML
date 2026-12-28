@@ -934,7 +934,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           {/* Spec 157: sticky bulk-action toolbar — only visible when ≥1 row is
               selected, and only to a role that may delete. */}
           {canMutate ? <BulkDeleteToolbar entitySlug={slug} warning={deleteText ?? undefined} /> : null}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
           <table className="min-w-full text-sm">
             <thead className="gml-grid-head border-b border-neutral-200 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
               <tr>

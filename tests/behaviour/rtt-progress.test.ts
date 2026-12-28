@@ -187,7 +187,7 @@ test("F36: a teacher sees her own attendance on the subject page and her progres
     assert.ok(at >= 0, `her subject is on /rtt/progress: ${mine.slice(0, 400)}`);
     const row = mine.slice(at, at + 200);
     assert.match(row, /1\/2 lessons/);
-    assert.match(row, /0\/1 readings/);
+    assert.match(row, /0\/1 reading(?!s)/, "one reading, in the singular");
     assert.match(row, /1\/2 quizzes passed/);
     assert.match(row, /1\/2 sessions attended/);
   } finally {
