@@ -67,6 +67,7 @@ export default async function GatePage({
         style={{
           minHeight: "100dvh",
           display: "flex",
+          flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
           padding: 32,
