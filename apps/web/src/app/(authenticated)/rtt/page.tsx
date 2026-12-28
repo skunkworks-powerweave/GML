@@ -11,6 +11,10 @@ import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { listOpenAssessments } from "@/lib/rtt/assessments";
 import { keptRttSubjects, placeLabel, placeOptions, rttScope } from "@/lib/rtt/scope";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { rollUp } from "@/lib/learning/progress";
+import { myTasks } from "@/lib/programmes/assignments";
+import { progressBySubject } from "@/lib/rtt/progress";
 import { PlacePicker } from "./place-picker";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +76,13 @@ export default async function RttIndexPage({
   // to-do led nowhere. A learner's list: to staff it would be every quiz in
   // the programme, under "you have not taken yet".
   const openAssessments = scope.isStaff ? [] : await listOpenAssessments(db, viewer);
+  // Her own counts per subject (lib/rtt/progress.ts), for the bars and chips on the cards. Staff have none.
+  const progressOf = new Map(
+    (scope.isStaff ? [] : await progressBySubject(db, viewer.id, scope.subjectWhere)).map((r) => [r.subjectId, r]),
+  );
+
+  // The assignments of her enrolments (/programmes/assignments serves a teacher, but nothing led there): a link only when she has some.
+  const hasAssignments = scope.isStaff ? false : (await myTasks(db, viewer.id)).some((e) => e.tasks.length > 0);
 
   return (
     <div>
@@ -92,7 +103,7 @@ export default async function RttIndexPage({
             page. Two finished features reachable only by someone who already
             knew the URL, which in practice means nobody. /rtt is where they
             belong: it is the section root for everything RTT. */}
-        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }} data-tour="rtt-links">
           <Link href="/rtt/online/synchronous" className="btn btn-sm">
             {t("hub.webinarsLink")}
           </Link>
@@ -104,6 +115,16 @@ export default async function RttIndexPage({
               ? t("hub.progressResultsLink")
               : t("hub.myProgressLink")}
           </Link>
+          {hasAssignments ? (
+            <Link href="/programmes/assignments" className="btn btn-sm btn-ghost">
+              {t("hub.assignmentsLink")}
+            </Link>
+          ) : null}
+          {viewer.role === "teacher" ? (
+            <Link href="/record" className="btn btn-sm btn-ghost">
+              {t("hub.recordLink")}
+            </Link>
+          ) : null}
           {/* Only for the roles the queue admits (its READ_ROLES): shown to
               everyone, it sent teachers -- this hub's main audience -- to
               /forbidden. */}
@@ -161,7 +182,7 @@ export default async function RttIndexPage({
             {/* Phase strip. The card minimum is min(100%, 260px), as on the
                 self-paced units, so a card never overflows a narrow phone's
                 column (F11). */}
-            <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 14 }}>
+            <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 14 }} data-tour="rtt-phases">
               {phaseRows.map((p) => {
                 const phaseTerms = termRows.filter((t) => t.phaseId === p.id).sort((a, b) => a.sequence - b.sequence);
                 const phaseSubjectCount = subjectRows.filter((s) =>
@@ -201,7 +222,7 @@ export default async function RttIndexPage({
               const phaseTerms = termRows.filter((t) => t.phaseId === p.id).sort((a, b) => a.sequence - b.sequence);
               if (phaseTerms.length === 0) return null;
               return (
-                <section key={`phase-${p.id}`} style={{ display: "grid", gap: 12 }}>
+                <section key={`phase-${p.id}`} style={{ display: "grid", gap: 12 }} data-tour="rtt-subjects">
                   <div className="label">{p.label}</div>
                   {phaseTerms.map((term) => {
                     const termSubjects = subjectRows.filter((s) => s.termId === term.id);
@@ -209,6 +230,14 @@ export default async function RttIndexPage({
                       <div key={term.id} style={{ display: "grid", gap: 10 }}>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                           <span className="chip chip-indigo">{term.name}</span>
+                          {(() => {
+                            const roll = rollUp(termSubjects.flatMap((s) => progressOf.get(s.id) ?? []));
+                            return roll.lessonsTotal > 0 ? (
+                              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+                                {t("hub.rollUp", { done: roll.lessonsDone, total: roll.lessonsTotal })}
+                              </span>
+                            ) : null;
+                          })()}
                           {termSubjects.length === 0 ? (
                             <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("hub.noSubjects")}</span>
                           ) : null}
@@ -240,6 +269,33 @@ export default async function RttIndexPage({
                                     <div style={{ fontFamily: "var(--serif)", fontSize: 20, marginTop: 8, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
                                       {s.name}
                                     </div>
+                                    {(() => {
+                                      const pr = progressOf.get(s.id);
+                                      if (!pr) return null;
+                                      return (
+                                        <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                                          {pr.lessonsTotal > 0 ? (
+                                            <ProgressBar
+                                              done={pr.lessonsDone}
+                                              total={pr.lessonsTotal}
+                                              label={t("subject.barLabel", { name: s.name })}
+                                              text={t("subject.lessonsDoneOf", { done: pr.lessonsDone, total: pr.lessonsTotal })}
+                                            />
+                                          ) : null}
+                                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                            {pr.quizzesTotal > 0 ? (
+                                              <span className="chip">{t("hub.chipAssessments", { done: pr.quizzesPassed, total: pr.quizzesTotal })}</span>
+                                            ) : null}
+                                            {pr.modulesTotal > 0 ? (
+                                              <span className="chip">{t("hub.chipScorm", { done: pr.modulesCompleted, total: pr.modulesTotal })}</span>
+                                            ) : null}
+                                            {pr.sessionsMarked > 0 ? (
+                                              <span className="chip">{t("hub.chipSessions", { done: pr.sessionsPresent, total: pr.sessionsMarked })}</span>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
                                     {kept.has(s.id) ? (
                                       <span className="chip chip-indigo" style={{ marginTop: 8 }} data-testid="kept-subject">
                                         {t("hub.keptSubject")}

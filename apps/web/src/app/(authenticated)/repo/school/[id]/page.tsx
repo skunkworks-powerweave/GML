@@ -24,6 +24,7 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { getDeviceType } from "@/lib/device";
 import { MobileDetailFrame } from "@/components/shells";
 import { districtLabel, enumLabel, type RepoTranslator } from "@/components/repo/repo-i18n";
+import { toIstDate } from "@/admin/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -235,7 +236,7 @@ export default async function RepoSchoolDetailPage({
       <section className="page-body grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Left column — Classes + Recent sessions */}
         <div style={{ display: "grid", gap: 16 }}>
-          <SectionCard
+          <SectionCard tour="school-classes"
             title={t("school.classesTitle", { count: classRows.length })}
             sub={t("school.classesSub")}
           >
@@ -293,7 +294,7 @@ export default async function RepoSchoolDetailPage({
             )}
           </SectionCard>
 
-          <SectionCard
+          <SectionCard tour="school-sessions"
             title={t("school.sessionsTitle", { count: sessionRows.length })}
             sub={t("common.mostRecentFirst")}
           >
@@ -360,7 +361,7 @@ export default async function RepoSchoolDetailPage({
 
         {/* Right column — Details + Teachers list */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="school-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("common.code")}>
                 <span className="mono">{school.code}</span>
@@ -379,30 +380,35 @@ export default async function RepoSchoolDetailPage({
               <KVRow label={t("school.onboarded")}>
                 <span className="mono">
                   {school.createdAt
-                    ? new Date(school.createdAt).toISOString().slice(0, 10)
+                    ? toIstDate(new Date(school.createdAt))
                     : "—"}
                 </span>
               </KVRow>
               <KVRow label={t("common.learners")}>
-                <Link
-                  // /repo/school/<id>/learners has never existed -- the only learners
-                  // sub-route is under /repo/class/<id>. /repo/students already takes a
-                  // ?school= filter, which is exactly this view.
-                  href={`/repo/students?school=${school.id}`}
-                  style={{
-                    fontSize: 12,
-                    color: "var(--indigo)",
-                    textDecoration: "none",
-                    fontWeight: 500,
-                  }}
-                >
-                  {t("school.viewRoster")}
-                </Link>
+                {/* The roster answers only these roles (spec 054). */}
+                {["teacher", "programme_admin", "super_admin"].includes(actor.role) ? (
+                  <Link
+                    // /repo/school/<id>/learners has never existed -- the only learners
+                    // sub-route is under /repo/class/<id>. /repo/students already takes a
+                    // ?school= filter, which is exactly this view.
+                    href={`/repo/students?school=${school.id}`}
+                    style={{
+                      fontSize: 12,
+                      color: "var(--indigo)",
+                      textDecoration: "none",
+                      fontWeight: 500,
+                    }}
+                  >
+                    {t("school.viewRoster")}
+                  </Link>
+                ) : (
+                  "—"
+                )}
               </KVRow>
             </div>
           </SectionCard>
 
-          <SectionCard
+          <SectionCard tour="school-teachers"
             title={t("school.teachersTitle", { count: teacherRows.length })}
             sub={t("school.teachersSub")}
           >
@@ -496,13 +502,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <div className="card card-hi" style={{ overflow: "hidden" }}>
+    <div data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header
         style={{
           padding: "12px 16px",

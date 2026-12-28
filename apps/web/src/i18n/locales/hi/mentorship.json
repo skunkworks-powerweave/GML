@@ -4,6 +4,22 @@
   "audience": "{audience, select, mentor {मेंटर} mentee {मेंटी} other {{audience}}}",
   "pairingStatus": "{status, select, active {सक्रिय} review {समीक्षाधीन} paused {रुकी हुई} ended {समाप्त} complete {पूर्ण} other {{status}}}",
   "videoStatus": "{status, select, received {प्राप्त} queued {कतार में} transcoding {वीडियो प्रोसेसिंग} ready {तैयार} failed {विफल} review_pending {समीक्षा लंबित} reviewed {समीक्षित} other {{status}}}",
+  "attention": {
+    "metaTitle": "ध्यान देने योग्य मेंटी",
+    "title": "ध्यान देने योग्य मेंटी",
+    "intro": "आपके सक्रिय मेंटी, जिनसे पहले बात करना ज़रूरी है वे पहले: किसी ने शुरू नहीं किया, या {days} दिनों से कुछ नहीं। यह केवल पाठ, पठन, क्विज़ और SCORM दिखाता है।",
+    "back": "जोड़ियों पर वापस",
+    "none": "आपका कोई सक्रिय मेंटी नहीं है।",
+    "neverStarted": "शुरू नहीं किया",
+    "idle": "{days} दिनों से कुछ नहीं",
+    "noLogin": "अभी लॉगिन नहीं",
+    "lastActive": "अंतिम सक्रियता {date}",
+    "noActivity": "अभी कोई सीखने की गतिविधि नहीं।",
+    "noLessons": "उनके विषयों में अभी करने के लिए कोई पाठ नहीं।",
+    "barLabel": "{name} द्वारा पूर्ण चिह्नित पाठ",
+    "lessonsDone": "{total} में से {done} पाठ पूर्ण चिह्नित",
+    "link": "ध्यान देने योग्य मेंटी"
+  },
   "list": {
     "metaTitle": "जोड़ियाँ",
     "eyebrow": "मेंटरशिप",

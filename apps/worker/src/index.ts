@@ -55,13 +55,16 @@ import {
   type QueueTx,
   type ReapedJob,
 } from "@gml/db/queue";
-import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits } from "@gml/db/scripts/retention";
+import { deleteOldNotifications, pruneExpiredGateGrants, pruneRateLimits, pruneScormLaunches, pruneSignInCodes, pruneSyncMutations } from "@gml/db/scripts/retention";
 import { sweepProgrammeCompletion } from "@gml/db/scripts/completion";
-import { repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
+import { makeOfflineCopy, queueOfflineCopies, removeUnnamedCopies, repairReapedTranscodes, repairStrandedTranscodes, sweepStaleScratch, transcode480p } from "./transcode.js";
 import { reconcileStalledUploads } from "./reconcile-uploads.js";
 import { fetchWhatsAppMedia, repairReapedWhatsAppFetch, runWhatsAppReply } from "./whatsapp-fetch.js";
 import type { WhatsAppFetchPayload, WhatsAppReplyPayload } from "@gml/shared/whatsapp/fetch-job";
 import { log } from "./log.js";
+import { letGoEndedPhotos, removeUnusedPhotos } from "./photos.js";
+import { writeReminders } from "./reminders.js";
+import { queuePushes, sendPush, type PushJob } from "./push.js";
 
 export type TranscodeJobInput = {
   videoSubmissionId: string;
@@ -122,8 +125,8 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-/** Dispatch a claimed job to its handler. Throws whatever the handler throws. */
-async function handle(job: ClaimedJob): Promise<void> {
+/** Dispatch a claimed job to its handler. Throws whatever the handler throws. A Date: run it again then. */
+async function handle(job: ClaimedJob, now: Date): Promise<Date | void> {
   switch (job.name) {
     case "transcode":
       // The same test fail() uses to decide between a retry and the DLQ.
@@ -131,6 +134,10 @@ async function handle(job: ClaimedJob): Promise<void> {
         finalAttempt: job.attempts >= job.maxAttempts,
         signal: stopping.signal,
       });
+      break;
+    // The one MP4 a phone keeps, on the transcode queue: one ffmpeg at a time.
+    case "offline_copy":
+      await makeOfflineCopy(job.payload as { mediaId: string }, { signal: stopping.signal });
       break;
     // A WhatsApp video the webhook accepted and recorded; see
     // whatsapp-fetch.ts. It throws on failure so runJob() records it for a
@@ -163,6 +170,15 @@ async function handle(job: ClaimedJob): Promise<void> {
       // removed an expired one unless the gate was rotated. Idempotent too.
       const g = await pruneExpiredGateGrants(undefined, db);
       log.info("retention: expired gate grants purged", { count: g });
+      // What phones sent more than 60 days ago: no phone may send it again.
+      const s = await pruneSyncMutations(db);
+      log.info("retention: old phone changes forgotten", { count: s });
+      // Modules opened from a phone, a day old: hashes of tickets and cookies that open nothing any more.
+      const l = await pruneScormLaunches(db);
+      log.info("retention: old lesson openings removed", { count: l });
+      // One-time codes that ended unused three months ago (spec 175).
+      const k = await pruneSignInCodes(db);
+      log.info("retention: old sign-in codes removed", { count: k });
       // Programme completion (spec 172, AP-J): what no write announces, such
       // as a required session's time passing. Last and in its own try, so a
       // failure here neither undoes nor retries the purges above: it is
@@ -176,6 +192,9 @@ async function handle(job: ClaimedJob): Promise<void> {
       }
       break;
     }
+    // One inbox row to one phone; see push.ts. Put off while it is night in India.
+    case "push":
+      return sendPush(job.payload as unknown as PushJob, now);
     default:
       throw new Error(`unknown job name: ${job.name}`);
   }
@@ -207,9 +226,10 @@ const OUTCOME_WRITE_ATTEMPTS = 3;
  * recorded as a failure.
  *
  * Exported so tests/behaviour can run real claimed jobs through the dispatch.
- * `lockedBy` is the claim's locked_by, which release() matches on.
+ * `lockedBy` is the claim's locked_by, which release() matches on. `now` is
+ * what the quiet hours of a push are judged by.
  */
-export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
+export async function runJob(job: ClaimedJob, lockedBy: string, now: Date = new Date()): Promise<void> {
   const hb = setInterval(() => {
     void heartbeat(db, job.id, LEASE_SECONDS).catch((err) =>
       log.warn("heartbeat failed", { job: job.id, err: String(err) }),
@@ -219,8 +239,9 @@ export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
   hb.unref?.();
 
   let failure: { err: unknown } | null = null;
+  let later: Date | void = undefined;
   try {
-    await handle(job);
+    later = await handle(job, now);
   } catch (err) {
     failure = { err };
   } finally {
@@ -233,6 +254,9 @@ export async function runJob(job: ClaimedJob, lockedBy: string): Promise<void> {
       if (interrupted) {
         const released = await release(db, job.id, lockedBy);
         log.warn("job interrupted by shutdown; handed back to the queue", { id: job.id, name: job.name, released });
+      } else if (failure === null && later) {
+        await release(db, job.id, lockedBy, later);
+        log.info("job put off", { id: job.id, name: job.name, until: later.toISOString() });
       } else if (failure === null) {
         await succeed(db, job.id);
         log.info("job succeeded", { id: job.id, name: job.name, attempt: job.attempts });
@@ -388,6 +412,40 @@ async function housekeeping(): Promise<void> {
       }
     } catch (err) {
       log.error("stranded transcode repair failed", { err: String(err) });
+    }
+    // Reminders that only time brings, then the pushes that follow from the
+    // inbox. Each its own try, for the same reason.
+    try {
+      const written = await writeReminders();
+      if (written > 0) log.info("wrote reminders", { count: written });
+    } catch (err) {
+      log.error("could not write reminders", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const queued = await queuePushes();
+      if (queued > 0) log.info("queued pushes", { count: queued });
+    } catch (err) {
+      log.error("could not queue pushes", { err: boundedError(String(err), 500) });
+    }
+    // Videos that may now be kept on a phone. Its own try, for the same reason.
+    try {
+      const queued = await queueOfflineCopies();
+      if (queued > 0) log.info("queued copies for phones", { count: queued });
+    } catch (err) {
+      log.error("could not queue copies for phones", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const removed = await removeUnnamedCopies();
+      if (removed > 0) log.info("removed copies that no record names", { count: removed });
+    } catch (err) {
+      log.error("could not remove old copies for phones", { err: boundedError(String(err), 500) });
+    }
+    try {
+      const ended = await letGoEndedPhotos();
+      const removed = await removeUnusedPhotos();
+      if (ended + removed > 0) log.info("removed photos of participants", { ended, removed });
+    } catch (err) {
+      log.error("could not remove photos of participants", { err: boundedError(String(err), 500) });
     }
     const pruned = await pruneFinished(db);
     if (pruned > 0) log.info("pruned finished jobs", { count: pruned });

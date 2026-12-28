@@ -96,6 +96,7 @@ type Row = {
 
 const ID = randomUUID(); // no row has it
 let video = ""; // a `generic` video nobody submitted: administrators only, until the user's own upload or a context grants it
+let captioned = ""; // that video's approved media record, with one caption
 let db: Client;
 let sessionTag = "";
 
@@ -190,6 +191,46 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/programmes/reports" }),
   },
   {
+    // The module completion report (counts of logins, no names). Administrators only.
+    file: "api/admin/curriculum/completion/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/curriculum/completion" }),
+  },
+  {
+    // MEL M5: the pseudonymous questionnaire and tracking CSV. Administrators only; GET is the only method it has.
+    file: "api/admin/programmes/mel/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/programmes/mel/export?set=tracking" }),
+  },
+  {
+    file: "api/admin/programmes/workbook/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: "/api/admin/programmes/workbook/export" }),
+  },
+  {
+    // The question report of a quiz version, and the named results of a programme quiz (spec 174, D9). GET only.
+    file: "api/admin/quizzes/[id]/report/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: `/api/admin/quizzes/${ID}/report/export`, params: { id: ID } }),
+  },
+  {
+    file: "api/admin/quizzes/[id]/results/export/route.ts",
+    method: "GET",
+    who: ADMINS,
+    call: () => ({ url: `/api/admin/quizzes/${ID}/results/export`, params: { id: ID } }),
+  },
+  {
+    // Local UAT only (404 unless UAT_FEEDBACK_DIR is set): every tester's feedback, so super admin alone.
+    file: "api/admin/uat-feedback/route.ts",
+    method: "GET",
+    who: SUPER,
+    call: () => ({ url: "/api/admin/uat-feedback" }),
+  },
+  {
     file: "api/admin/system-settings/route.ts",
     method: "GET",
     who: SUPER,
@@ -202,6 +243,48 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/admin/system-settings", ...asJson({}) }), // an empty patch writes nothing
   },
   ...stubs("api/admin/system-settings/route.ts", ["POST", "DELETE", "PATCH"], () => ({ url: "/api/admin/system-settings" })),
+
+  // ── /api/app/v1 (the phone app) ──────────────────────────────────────────────
+  // Switched off (APP_API is not set here), so not there for anybody. A session cookie opens none of them even when it is
+  // on: they take a bearer token only. Who may do what with one: tests/behaviour/app-api-access.test.ts.
+  ...(
+    [
+      ["session/route.ts", "POST", () => ({ url: "/api/app/v1/session", ...asJson({}) })],
+      ["session/route.ts", "DELETE", () => ({ url: "/api/app/v1/session" })],
+      ["bootstrap/route.ts", "GET", () => ({ url: "/api/app/v1/bootstrap" })],
+      ["versions/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/versions/${ID}`, params: { id: ID } })],
+      ["media/[id]/download/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/download`, params: { id: ID } })],
+      ["media/[id]/file/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/file`, params: { id: ID } })],
+      ["media/[id]/play/route.ts", "GET", () => ({ url: `/api/app/v1/media/${ID}/play`, params: { id: ID } })],
+      ["sync/route.ts", "POST", () => ({ url: "/api/app/v1/sync", ...asJson({}) })],
+      ["devices/route.ts", "POST", () => ({ url: "/api/app/v1/devices", ...asJson({}) })],
+      ["devices/route.ts", "DELETE", () => ({ url: "/api/app/v1/devices", ...asJson({}) })],
+      ["files/route.ts", "POST", () => ({ url: "/api/app/v1/files" })],
+      ["files/[id]/route.ts", "DELETE", () => ({ url: `/api/app/v1/files/${ID}`, params: { id: ID } })],
+      ["quizzes/[slug]/start/route.ts", "POST", () => ({ url: "/api/app/v1/quizzes/none/start", params: { slug: "none" } })],
+      ["quizzes/[slug]/submit/route.ts", "POST", () => ({ url: "/api/app/v1/quizzes/none/submit", params: { slug: "none" }, ...asJson({}) })],
+      ["quizzes/[slug]/result/[submissionId]/route.ts", "GET", () => ({ url: `/api/app/v1/quizzes/none/result/${ID}`, params: { slug: "none", submissionId: ID } })],
+      ["rtt/route.ts", "GET", () => ({ url: "/api/app/v1/rtt" })],
+      ["rtt/subjects/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/subjects/${ID}`, params: { id: ID } })],
+      ["rtt/lessons/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/lessons/${ID}`, params: { id: ID } })],
+      ["rtt/lessons/[id]/play/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/lessons/${ID}/play`, params: { id: ID } })],
+      ["rtt/lessons/[id]/download/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/lessons/${ID}/download`, params: { id: ID } })],
+      ["rtt/readings/[id]/file/route.ts", "GET", () => ({ url: `/api/app/v1/rtt/readings/${ID}/file`, params: { id: ID } })],
+      ["rtt/media/route.ts", "GET", () => ({ url: "/api/app/v1/rtt/media" })],
+      ["notifications/route.ts", "GET", () => ({ url: "/api/app/v1/notifications" })],
+      ["notifications/read/route.ts", "POST", () => ({ url: "/api/app/v1/notifications/read", ...asJson({}) })],
+      ["survey/[kind]/route.ts", "GET", () => ({ url: "/api/app/v1/survey/baseline", params: { kind: "baseline" } })],
+      ["survey/[kind]/route.ts", "POST", () => ({ url: "/api/app/v1/survey/baseline", params: { kind: "baseline" }, ...asJson({}) })],
+      ["consent/route.ts", "GET", () => ({ url: "/api/app/v1/consent" })],
+      ["consent/route.ts", "POST", () => ({ url: "/api/app/v1/consent", ...asJson({}) })],
+      ["reviews/route.ts", "GET", () => ({ url: "/api/app/v1/reviews" })],
+      ["reviews/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/reviews/${ID}`, params: { id: ID } })],
+      ["reviews/[id]/decision/route.ts", "POST", () => ({ url: `/api/app/v1/reviews/${ID}/decision`, params: { id: ID }, ...asJson({}) })],
+      ["documents/[id]/route.ts", "GET", () => ({ url: `/api/app/v1/documents/${ID}`, params: { id: ID } })],
+      ["progress/route.ts", "GET", () => ({ url: "/api/app/v1/progress" })],
+      ["scorm/[id]/ticket/route.ts", "POST", () => ({ url: `/api/app/v1/scorm/${ID}/ticket`, params: { id: ID } })],
+    ] as [string, Method, () => Call][]
+  ).map(([file, method, call]): Row => ({ file: `api/app/v1/${file}`, method, who: [], call, signedOut: { status: 404 }, denied: { status: 404 } })),
 
   // ── /api/audit ───────────────────────────────────────────────────────────────
   {
@@ -242,6 +325,13 @@ const EXPECTED: Row[] = [
     method: "POST",
     who: ANY,
     call: () => ({ url: "/api/documents" }),
+  },
+  {
+    // Any signed-in role reaches it; who may see THIS picture or PDF is lib/workbook/files.ts. tests/behaviour/workbook-files.test.ts.
+    file: "api/workbook/file/[mediaId]/route.ts",
+    method: "GET",
+    who: ANY,
+    call: () => ({ url: `/api/workbook/file/${ID}`, params: { mediaId: ID } }),
   },
 
   // ── /api/form-drafts: a draft belongs to the caller whatever the role ───────────
@@ -318,6 +408,31 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/auth/confirm" }),
   },
 
+  // The window the phone app opens for a SCORM module (WP 7.5): no website session is asked for or accepted. The
+  // ticket or the window's own cookie is the credential (tests/behaviour/scorm-app.test.ts).
+  {
+    file: "api/scorm/open/route.ts",
+    method: "GET",
+    who: "public",
+    answers: { status: 410 }, // no ticket
+    call: () => ({ url: "/api/scorm/open" }),
+  },
+  ...stubs("api/scorm/open/route.ts", ["HEAD"], () => ({ url: "/api/scorm/open" })),
+  {
+    file: "api/scorm/app/[id]/content/[...path]/route.ts",
+    method: "GET",
+    who: "public",
+    answers: { status: 401, json: { error: "unauthenticated" } },
+    call: () => ({ url: `/api/scorm/app/${ID}/content/index.html`, params: { id: ID, path: ["index.html"] } }),
+  },
+  {
+    file: "api/scorm/app/[id]/attempts/route.ts",
+    method: "POST",
+    who: "public",
+    answers: { status: 401, json: { error: "unauthenticated" } },
+    call: () => ({ url: `/api/scorm/app/${ID}/attempts`, params: { id: ID }, ...asJson({}) }),
+  },
+
   // ── /api/helpdesk, /api/notifications, /api/user-prefs: the caller's own, whatever the role ──
   {
     file: "api/helpdesk/tickets/route.ts",
@@ -361,12 +476,27 @@ const EXPECTED: Row[] = [
     call: () => ({ url: "/api/user-prefs", ...asJson({}) }),
   },
 
+  // ── /api/guide ─────────────────────────────────────────────────────────────────
+  {
+    // Local UAT only: the user-guide PDFs, fixed names, the caller's own role for "mine" (tests/behaviour/uat-feedback.test.ts).
+    file: "api/guide/route.ts",
+    method: "GET",
+    who: ANY,
+    call: () => ({ url: "/api/guide?doc=quick" }),
+  },
+
   // ── /api/media, /api/videos ────────────────────────────────────────────────────
   {
     file: "api/media/pdf/[id]/route.ts",
     method: "GET",
     who: LEGACY, // a member has no RTT reading material until BQ-40 grants it
     call: () => ({ url: `/api/media/pdf/${ID}`, params: { id: ID } }),
+  },
+  {
+    file: "api/media/reading/[id]/route.ts",
+    method: "GET",
+    who: LEGACY, // a member has no RTT content; a reading outside the viewer's RTT scope is a 404 (tests/behaviour/rtt-reading-pdf.test.ts)
+    call: () => ({ url: `/api/media/reading/${ID}`, params: { id: ID } }),
   },
   {
     // Object-level: the fixture video is a `generic` one nobody submitted, which only an administrator may open.
@@ -376,6 +506,14 @@ const EXPECTED: Row[] = [
     who: ADMINS,
     denied: { status: 404 },
     call: () => ({ url: `/api/media/playlist/${video}`, params: { id: video } }),
+  },
+  {
+    // The same permission as the playlist: a media record of that video, which only an administrator may open here.
+    file: "api/media/captions/[id]/route.ts",
+    method: "GET",
+    who: ADMINS,
+    denied: { status: 404 },
+    call: () => ({ url: `/api/media/captions/${captioned}`, params: { id: captioned } }),
   },
   {
     file: "api/videos/[id]/event/route.ts",
@@ -541,6 +679,8 @@ before(async () => {
     status: "stored",
   });
   video = await f.row("video_submissions", { file_id: file, source: "direct", status: "queued", context_type: "generic" });
+  const captions = JSON.stringify({ en: [{ start: 0, end: 1, text: "Invented" }] });
+  captioned = await f.row("learning_media", { kind: "video", video_submission_id: video, title: sessionTag, rights_status: "approved", captions });
 });
 
 after(async () => {

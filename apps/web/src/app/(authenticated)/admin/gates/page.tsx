@@ -27,6 +27,7 @@ import {
 import { requireRole } from "@/lib/guards";
 import { recordAudit } from "@/lib/audit";
 import { RotateControls } from "./rotate-controls";
+import { toIstDate } from "@/admin/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -186,7 +187,7 @@ export default async function AdminGatesPage() {
             ? rotatorById.get(g.latest.rotatedByUserId) ?? "—"
             : "—";
           return (
-            <article
+            <article data-tour="gate-card"
               key={g.slug}
               className="flex flex-col gap-3 rounded-lg border border-neutral-200 bg-white p-4"
               data-gate-slug={g.slug}
@@ -206,7 +207,7 @@ export default async function AdminGatesPage() {
                   </dt>
                   <dd className="font-mono">
                     {g.latest?.rotatedAt
-                      ? g.latest.rotatedAt.toISOString().slice(0, 10)
+                      ? toIstDate(g.latest.rotatedAt)
                       : t("gates.never")}
                   </dd>
                 </div>

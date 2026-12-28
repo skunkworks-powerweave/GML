@@ -66,3 +66,7 @@ backups/
 supabase/.temp/
 .envrc
 .npmrc
+
+# The user guides (docker/guides/README.md): their pictures show the ASCEND workbook, which may not be published.
+docker/guides/*
+!docker/guides/README.md

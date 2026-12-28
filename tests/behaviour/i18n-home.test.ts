@@ -128,8 +128,14 @@ test("the first-run tour speaks the reader's language (a client component, mount
   const en = home("en");
   for (const locale of LOCALES) {
     const m = mount(FTUXTour as (p: unknown) => unknown, { role: "mentor", ftuxSeenAt: null, whatsapp: true }, { intl: locale });
-    const all = textOf(m.tree);
     const t = home(locale);
+    // The welcome comes first; "Start my tour" opens the steps.
+    shows(textOf(m.tree), locale, t("client.tour.welcome.title"), en("client.tour.welcome.title"), "the welcome");
+    const start = hostElements(m.tree).find((el) => el.type === "button" && textOf(el) === t("client.tour.welcome.start"));
+    assert.ok(start, `${locale}: the welcome offers to start`);
+    (start.props.onClick as () => void)();
+    m.rerender();
+    const all = textOf(m.tree);
     shows(all, locale, t("client.tour.steps.mentees.title"), en("client.tour.steps.mentees.title"), "the first step's title");
     shows(all, locale, t("client.tour.progress", { step: 1, total: 5 }), "Tour · step", "the step counter");
     shows(all, locale, t("client.tour.skip"), en("client.tour.skip"), "the Skip button");

@@ -9,6 +9,7 @@
 // language ourselves (user_prefs, via i18n/resolve.ts) and render an inline
 // provider for the (small) interactive sub-tree.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import { getTranslations } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
 import { clientMessages, LOCALE_FONT_FAMILY } from "@/i18n/config";
@@ -115,6 +116,7 @@ export default async function GatePage({
             }}
           />
         </div>
+        <PublicHelp page="gate" />
       </main>
     </NextIntlClientProvider>
   );

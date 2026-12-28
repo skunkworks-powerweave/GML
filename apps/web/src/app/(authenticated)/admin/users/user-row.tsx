@@ -11,6 +11,7 @@ import {
 } from "./actions";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
+import { SubmitButton } from "@/components/SubmitButton";
 
 type Props = {
   user: {
@@ -27,6 +28,10 @@ type Props = {
   roleLabel: string;
   actorRole: RoleName;
   isSelf: boolean;
+  /** The login of an ASCEND participant, seen by a programme admin: only switching it off is offered. */
+  ascendLogin: boolean;
+  /** An extra panel for the row (the Super Admin's programme membership). */
+  children?: React.ReactNode;
 };
 
 const ROLE_VALUES: RoleName[] = [
@@ -64,7 +69,7 @@ function Feedback({ state }: { state: UserActionState | undefined }) {
   return null;
 }
 
-export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
+export function UserRow({ user, roleLabel, actorRole, isSelf, ascendLogin, children }: Props) {
   const [roleState, roleForm, rolePending] = useActionState<UserActionState | undefined, FormData>(
     setRoleAction,
     undefined,
@@ -110,13 +115,13 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
   return (
     <div
       style={{
-        border: "1px solid var(--line)",
+        // Dashed, not faded: faded words of a switched-off login were too pale to read.
+        border: `1px ${user.active && !user.deleted ? "solid" : "dashed"} var(--line-2)`,
         borderRadius: "var(--r-2, 8px)",
         padding: "12px 14px",
         background: "var(--card)",
         display: "grid",
         gap: 10,
-        opacity: user.active && !user.deleted ? 1 : 0.62,
       }}
       data-testid="admin-user-row"
       data-user-active={String(user.active)}
@@ -147,6 +152,8 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
 
       {canManage ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          {ascendLogin ? <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("userRow.ascendHint")}</span> : null}
+          {ascendLogin ? null : (
           <form
             action={(fd: FormData) => {
               setLastSubmitted("role");
@@ -155,18 +162,20 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
             style={{ display: "flex", gap: 6, alignItems: "center" }}
           >
             <input type="hidden" name="userId" value={user.id} />
-            <select name="role" defaultValue={user.role} style={control}>
+            <select name="role" aria-label={t("createUser.role")} defaultValue={user.role} style={control}>
               {assignable.map((r) => (
                 <option key={r} value={r}>
                   {t(`roles.${r}`)}
                 </option>
               ))}
             </select>
-            <button type="submit" disabled={rolePending} style={{ ...control, cursor: "pointer" }}>
-              {rolePending ? t("userRow.saving") : t("userRow.setRole")}
-            </button>
+            <SubmitButton action="userRole" who={user.name ?? user.email} disabled={rolePending} pendingLabel={t("userRow.saving")} style={{ ...control, cursor: "pointer" }}>
+              {t("userRow.setRole")}
+            </SubmitButton>
           </form>
+          )}
 
+          {ascendLogin && !user.active ? null : (
           <form
             action={(fd: FormData) => {
               setLastSubmitted("active");
@@ -175,15 +184,19 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
           >
             <input type="hidden" name="userId" value={user.id} />
             <input type="hidden" name="active" value={user.active ? "false" : "true"} />
-            <button
-              type="submit"
+            <SubmitButton
+              action={user.active ? "userDeactivate" : undefined}
+              who={user.name ?? user.email}
               disabled={activePending}
+              pendingLabel={t("userRow.saving")}
               style={{ ...control, cursor: "pointer" }}
             >
-              {activePending ? t("userRow.saving") : user.active ? t("userRow.deactivate") : t("userRow.reactivate")}
-            </button>
+              {user.active ? t("userRow.deactivate") : t("userRow.reactivate")}
+            </SubmitButton>
           </form>
+          )}
 
+          {ascendLogin ? null : (
           <button
             type="button"
             onClick={() => setShowPw((v) => !v)}
@@ -191,6 +204,7 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
           >
             {showPw ? t("userRow.cancel") : t("userRow.setPassword")}
           </button>
+          )}
         </div>
       ) : (
         <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
@@ -255,6 +269,8 @@ export function UserRow({ user, roleLabel, actorRole, isSelf }: Props) {
           </span>
         </form>
       ) : null}
+
+      {children}
 
       {/* The state of the form the user ACTUALLY last submitted -- see
           lastSubmitted above for why `??` was wrong here. */}

@@ -10,9 +10,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { db } from "@gml/db";
 import { auth } from "@/auth";
 import { navFor } from "@/config/nav";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
+import { enrolmentStatuses } from "@/lib/workbook/access";
+import { reviewingCohorts } from "@/lib/workbook/review";
 import { Icon } from "@/components/nav/Icon";
 import type { RoleName } from "@gml/shared/auth/roles";
 
@@ -28,14 +31,16 @@ export default async function MenuPage() {
   const tSection = await getTranslations("navSection");
   const training = await actorTrainingContext(session.user.id).then((ctx) => ctx.staffIds.length > 0, () => false);
   const programmes = await actorIsParticipant(session.user.id).catch(() => false);
-  const sections = navFor(role, { training, programmes });
+  const learning = await enrolmentStatuses(db, session.user.id).then((s) => s.length > 0, () => false);
+  const reviews = await reviewingCohorts(db as never, session.user.id).then((c) => c.length > 0, () => false);
+  const sections = navFor(role, { training, programmes, learning, reviews });
 
   return (
     <div>
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontWeight: 500, fontSize: 30, lineHeight: 1.15, color: "var(--navy)" }}>{tNav("menu")}</h1>
       </div>
-      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 760 }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 760 }} data-tour="menu-list">
         {sections.map((section) => {
           const sectionLabel = tSection(section.section);
           return (

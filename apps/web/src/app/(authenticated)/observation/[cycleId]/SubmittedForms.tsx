@@ -7,6 +7,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { isStageKind, type SubmittedFormView } from "@/lib/observation/forms";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { dateTimeIst } from "@/lib/ist";
 
 export async function SubmittedForms({ forms }: { forms: SubmittedFormView[] }) {
   const t = await getTranslations("observation");
@@ -32,7 +33,7 @@ export async function SubmittedForms({ forms }: { forms: SubmittedFormView[] }) 
           <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 6 }}>
             {by(f)} ·{" "}
             <span className="mono">
-              {new Date(f.submittedAt).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short" })}
+              {dateTimeIst(f.submittedAt, intl)}
             </span>
           </div>
           {f.entries.length > 0 ? (
@@ -41,7 +42,7 @@ export async function SubmittedForms({ forms }: { forms: SubmittedFormView[] }) 
                 <div key={`${e.label}-${i}`}>
                   <dt className="label" style={{ fontSize: 10 }}>{e.label}</dt>
                   {/* pre-wrap keeps the line breaks the submitter typed. */}
-                  <dd style={{ margin: 0, fontSize: 13, color: "var(--ink-2)", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                  <dd style={{ margin: 0, fontSize: 13, color: "var(--ink-2)", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {e.value}
                   </dd>
                 </div>

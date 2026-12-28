@@ -15,7 +15,7 @@
 //   - anything else is shown as zod wrote it.
 
 import { defaultErrorMap, type ZodIssue } from "zod";
-import type { Translate } from "./labels";
+import { fieldLabel, type Translate } from "./labels";
 
 /** zod's own English for `issue`, to tell its defaults from an entity's message. */
 function zodDefault(issue: ZodIssue): string {
@@ -31,9 +31,12 @@ const mode = (issue: Bound) => (issue.exact ? "exact" : issue.inclusive ? "inclu
 function translatedDefault(t: Translate, issue: ZodIssue): string | null {
   switch (issue.code) {
     case "invalid_type":
+      // An empty number field arrives as NaN: "Expected number, received nan" told nobody what to do.
       return issue.received === "undefined"
         ? t("zod.required")
-        : t("zod.invalidType", { expected: issue.expected, received: issue.received });
+        : issue.expected === "number"
+          ? t("zod.number")
+          : t("zod.invalidType", { expected: issue.expected, received: issue.received });
     case "invalid_date":
       return t("zod.invalidDate");
     case "custom":
@@ -75,7 +78,8 @@ export function issueMessage(t: Translate, issue: ZodIssue): string {
   return translatedDefault(t, issue) ?? own;
 }
 
-/** `field: message` for an issue, as the form's summary and the importer's row report say it. */
-export function issueLine(t: Translate, issue: ZodIssue): string {
-  return t("fieldMessage", { field: issue.path.join("."), message: issueMessage(t, issue) });
+/** `field: message` for an issue. The form's summary names the field as the form does (entity); the importer's row report by its column. */
+export function issueLine(t: Translate, issue: ZodIssue, entity?: Parameters<typeof fieldLabel>[1]): string {
+  const [field] = issue.path;
+  return t("fieldMessage", { field: entity && typeof field === "string" ? fieldLabel(t, entity, field) : issue.path.join("."), message: issueMessage(t, issue) });
 }

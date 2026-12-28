@@ -7,13 +7,20 @@
 //   3. `quiz_submissions` carries the per-user attempts (answers + score).
 //
 // Scope rule (CHECK constraint): a quiz is bound to exactly one of
-// `subject_id` (curriculum subject) or `rtt_subject_id` (RTT training unit).
-// The two domains stay distinct — same rule formDrafts uses for
+// `subject_id` (curriculum subject), `rtt_subject_id` (RTT training unit) or,
+// since migration 0055, `programme_id` (a programme such as ASCEND).
+// The domains stay distinct — same rule formDrafts uses for
 // template_id vs observation_cycle_id.
+//
+// Marked assessments (migration 0055 and _post/032, spec 174): `quiz_questions`
+// is what the editor works on; a row of `quiz_versions` is an approved copy of
+// it, which an attempt points at. A quiz without versions works from its rows,
+// as every quiz did before.
 
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -21,6 +28,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -30,6 +38,7 @@ import { users } from "./identity";
 import { subjects } from "./subjects";
 import { rttSubjects } from "./rtt";
 import { gradingScales } from "./grading";
+import { programmes } from "./programmes";
 
 export const quizzes = pgTable(
   "quizzes",
@@ -42,6 +51,8 @@ export const quizzes = pgTable(
     // succeed -- it failed as a CHECK violation the admin grid cannot explain.
     subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "restrict" }),
     rttSubjectId: uuid("rtt_subject_id").references(() => rttSubjects.id, { onDelete: "restrict" }),
+    // Migration 0055. That the programme's workflow is `tracking` is checked by the application.
+    programmeId: uuid("programme_id").references(() => programmes.id, { onDelete: "restrict" }),
     passThreshold: smallint("pass_threshold").notNull().default(60),
     // Migration 0043: the scale a result's grade comes from (NULL = the default
     // quiz scale, if any). Pass/fail still comes from passThreshold.
@@ -62,17 +73,16 @@ export const quizzes = pgTable(
     // quiz learners have been retaking would lock people out of an assessment
     // they were told they could retry.
     maxAttempts: smallint("max_attempts"),
+    // Migration 0055: answered with the explanation at once; the application stores no attempt and no result.
+    practice: boolean("practice").notNull().default(false),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (t) => [
-    // Exactly one of subject_id / rtt_subject_id must be non-null (scope is single).
-    check(
-      "quizzes_one_scope",
-      sql`(${t.subjectId} IS NOT NULL AND ${t.rttSubjectId} IS NULL)
-          OR (${t.subjectId} IS NULL AND ${t.rttSubjectId} IS NOT NULL)`,
-    ),
+    // Exactly one of subject_id / rtt_subject_id / programme_id must be non-null (scope is single).
+    check("quizzes_one_scope", sql`num_nonnulls(${t.subjectId}, ${t.rttSubjectId}, ${t.programmeId}) = 1`),
+    check("quizzes_practice_unlimited", sql`NOT ${t.practice} OR (${t.maxAttempts} IS NULL AND ${t.timeLimitSeconds} IS NULL)`),
     check(
       "quizzes_pass_threshold_range",
       sql`${t.passThreshold} BETWEEN 0 AND 100`,
@@ -91,6 +101,7 @@ export const quizzes = pgTable(
     ),
     index("quizzes_subject_idx").on(t.subjectId),
     index("quizzes_rtt_subject_idx").on(t.rttSubjectId),
+    index("quizzes_programme_idx").on(t.programmeId),
   ],
 );
 
@@ -105,10 +116,15 @@ export const quizQuestions = pgTable(
     options: jsonb("options").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     // 0-based index into `options`.
     correctIndex: smallint("correct_index").notNull(),
+    // Migration 0055. NULL: one right answer, `correct_index`. Set: several, all of them in order,
+    // `correct_index` being the first (quiz_question_answers in _post/032).
+    correctIndexes: smallint("correct_indexes").array(),
+    marks: smallint("marks").notNull().default(1),
     explanation: text("explanation"),
   },
   (t) => [
     uniqueIndex("quiz_questions_quiz_sequence_uq").on(t.quizId, t.sequence),
+    check("quiz_questions_marks_range", sql`${t.marks} BETWEEN 1 AND 20`),
   ],
 );
 
@@ -118,8 +134,49 @@ export type QuizQuestionSnapshot = {
   prompt: string;
   options: string[];
   correctIndex: number;
+  /** Absent on a copy made before migration 0055: one right answer, one mark. */
+  correctIndexes?: number[] | null;
+  marks?: number;
   explanation: string | null;
 };
+
+/** One question of an approved version. */
+export type QuizVersionQuestion = Required<QuizQuestionSnapshot>;
+
+// ── quiz_versions (migration 0055) ───────────────────────────────────────────
+//
+// An approved copy of a quiz's questions: who approved it, when, and exactly what. Attempts point at it, so a later
+// edit of quiz_questions changes neither what a running attempt is asked nor how it is scored. _post/032: a version
+// never changes, and goes only with its quiz.
+export const quizVersions = pgTable(
+  "quiz_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quizId: uuid("quiz_id").notNull().references(() => quizzes.id, { onDelete: "cascade" }),
+    versionNo: integer("version_no").notNull(),
+    // The questions in order, with the ids of their quiz_questions rows, their marks and their keys. Never sent to
+    // somebody taking the quiz.
+    questions: jsonb("questions").$type<QuizVersionQuestion[]>().notNull(),
+    passThreshold: smallint("pass_threshold").notNull(),
+    practice: boolean("practice").notNull(),
+    contentSha256: varchar("content_sha256", { length: 64 }).notNull(),
+    note: varchar("note", { length: 500 }),
+    approvedByUserId: uuid("approved_by_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("quiz_versions_quiz_no_uq").on(t.quizId, t.versionNo),
+    // Target of the composite keys that keep an attempt's version inside its quiz.
+    unique("quiz_versions_id_quiz_uq").on(t.id, t.quizId),
+    check("quiz_versions_no_check", sql`${t.versionNo} >= 1`),
+    check("quiz_versions_pass_threshold_range", sql`${t.passThreshold} BETWEEN 0 AND 100`),
+    check(
+      "quiz_versions_questions_check",
+      sql`CASE WHEN jsonb_typeof(${t.questions}) = 'array' THEN jsonb_array_length(${t.questions}) >= 1 AND octet_length(${t.questions}::text) <= 1048576 ELSE false END`,
+    ),
+    check("quiz_versions_sha_check", sql`${t.contentSha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
 
 export const quizSubmissions = pgTable(
   "quiz_submissions",
@@ -142,6 +199,8 @@ export const quizSubmissions = pgTable(
     // stayed as it was. The result page reads this; NULL only on a row written
     // before the column existed and not backfilled.
     questionSnapshot: jsonb("question_snapshot").$type<QuizQuestionSnapshot[]>(),
+    // The version it was scored against; NULL: the quiz's rows (migration 0055). Never changes (_post/032).
+    versionId: uuid("version_id"),
     // Percentage correct (0-100).
     score: smallint("score").notNull(),
     passed: boolean("passed").notNull(),
@@ -151,6 +210,7 @@ export const quizSubmissions = pgTable(
     check("quiz_submissions_score_range", sql`${t.score} BETWEEN 0 AND 100`),
     index("quiz_submissions_user_idx").on(t.userId, t.submittedAt),
     index("quiz_submissions_quiz_idx").on(t.quizId, t.submittedAt),
+    foreignKey({ columns: [t.versionId, t.quizId], foreignColumns: [quizVersions.id, quizVersions.quizId], name: "quiz_submissions_version_fk" }),
   ],
 );
 
@@ -158,6 +218,7 @@ export type Quiz = typeof quizzes.$inferSelect;
 export type NewQuiz = typeof quizzes.$inferInsert;
 export type QuizQuestion = typeof quizQuestions.$inferSelect;
 export type NewQuizQuestion = typeof quizQuestions.$inferInsert;
+export type QuizVersion = typeof quizVersions.$inferSelect;
 export type QuizSubmission = typeof quizSubmissions.$inferSelect;
 export type NewQuizSubmission = typeof quizSubmissions.$inferInsert;
 
@@ -179,6 +240,9 @@ export const quizAttempts = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     quizId: uuid("quiz_id").notNull().references(() => quizzes.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    // The version she is asked, written when the attempt opens; NULL: the quiz's rows, because it had no version then
+    // (migration 0055). Never changes (_post/032).
+    versionId: uuid("version_id"),
     startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     submissionId: uuid("submission_id").references(() => quizSubmissions.id, { onDelete: "set null" }),
     closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
@@ -195,6 +259,7 @@ export const quizAttempts = pgTable(
     uniqueIndex("quiz_attempts_one_open_uq")
       .on(t.userId, t.quizId)
       .where(sql`closed_at IS NULL`),
+    foreignKey({ columns: [t.versionId, t.quizId], foreignColumns: [quizVersions.id, quizVersions.quizId], name: "quiz_attempts_version_fk" }),
   ],
 );
 

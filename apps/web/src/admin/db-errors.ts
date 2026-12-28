@@ -31,6 +31,8 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   teacher_postings_no_overlap: "dbError.postingOverlap",
   teacher_postings_one_open_uq: "dbError.postingOneOpen",
   teacher_postings_years_check: "dbError.postingYears",
+  // Migration 0055: a practice quiz has no cap on tries and no clock.
+  quizzes_practice_unlimited: "dbError.quizPracticeLimited",
   // Migration 0047: certifications, programme staff, session duties, observations, sessions, attendance.
   certifications_kind_check: "dbError.certificationKind",
   certifications_teacher_check: "dbError.certificationTeacher",
@@ -69,6 +71,9 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   ascend_participants_language_check: "dbError.participantLanguage",
   ascend_participants_kind_check: "dbError.participantKind",
   ascend_participants_user_uq: "dbError.participantLoginTaken",
+  // _post/033 (spec 175): raised by triggers under their own names.
+  ascend_login_fixed: "dbError.participantLoginFixed",
+  ascend_access_id_kept: "dbError.participantUsernameKept",
   ascend_participants_school_fk: "dbError.participantSchoolZone",
   ascend_participants_zone_fk: "dbError.participantZoneDistrict",
   ascend_participants_district_fk: "dbError.participantDistrictState",
@@ -101,6 +106,8 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
   completion_rule_items_assignment_fk: "dbError.completionItemLink",
   completion_rule_items_session_fk: "dbError.completionItemLink",
   enrolment_completions_enrolment_fk: "dbError.enrolmentHasCompletion",
+  // _post/030 (spec 174): a constraint trigger, so it is catalogued like a constraint.
+  workbook_assignment_agrees: "dbError.workbookTask",
 };
 
 /**
@@ -111,6 +118,7 @@ export const CONSTRAINT_MESSAGES: Record<string, string> = {
  * rule's general sentence.
  */
 export const TRIGGER_RULES: Record<string, { fallback: string; reasons: ReadonlyArray<readonly [RegExp, string]> }> = {
+  quiz_programme_approved: { fallback: "dbError.quizNotApproved", reasons: [] },
   session_staff_consistent: {
     fallback: "dbError.dutyRefused",
     reasons: [
@@ -149,6 +157,9 @@ export const TRIGGER_RULES: Record<string, { fallback: string; reasons: Readonly
   // _post/022: a task and an enrolment are fixed once records were made under them (one reason each).
   assignment_keeps_submissions: { fallback: "dbError.assignmentKeepsRules", reasons: [] },
   programme_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
+  // _post/030 (spec 174): an enrolment with workbook records is not handed on or deleted.
+  workbook_enrolment_person_fixed: { fallback: "dbError.enrolmentHasRecords", reasons: [] },
+  workbook_enrolment_kept: { fallback: "dbError.workbookEnrolmentKept", reasons: [] },
   training_observation_consistent: {
     fallback: "dbError.observationRefused",
     reasons: [[/cannot change/, "dbError.observationSubmitted"]],

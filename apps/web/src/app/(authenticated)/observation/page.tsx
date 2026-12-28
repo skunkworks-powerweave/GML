@@ -169,7 +169,7 @@ export default async function ObservationListPage({
             </p>
           </div>
           {canNominate ? (
-            <Link
+            <Link data-tour="observation-nominate"
               href="/observation/new"
               className="btn btn-primary"
               style={{ textDecoration: "none", whiteSpace: "nowrap" }}
@@ -187,7 +187,7 @@ export default async function ObservationListPage({
           minmax(0, 1fr) because an `auto` track grows to the table's
           min-content width even while the table scrolls inside its card. */}
       <div className="page-body" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
-        <div
+        <div data-tour="observation-filters"
           className="card"
           style={{ display: "flex", padding: 10, gap: 16, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -240,7 +240,7 @@ export default async function ObservationListPage({
           </div>
         </div>
 
-        <div className="card">
+        <div data-tour="observation-table" className="card">
           {rows.length === 0 ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--ink-3)" }}>
               {t("list.empty")}

@@ -28,11 +28,16 @@ export type QuizScopeOption = { id: string; label: string };
 export function NewQuizForm({
   startOpen = false,
   subjects,
+  programmes = [],
 }: {
   startOpen?: boolean;
   subjects: QuizScopeOption[];
+  /** The tracked programmes (ASCEND), for a quiz of a programme. */
+  programmes?: QuizScopeOption[];
 }) {
   const [open, setOpen] = useState(startOpen);
+  // A programme chosen: the quiz is the programme's, and no RTT subject goes with it.
+  const [programmeId, setProgrammeId] = useState("");
   const [state, formAction, pending] = useActionState<CreateQuizState, FormData>(
     createQuizAction,
     undefined,
@@ -80,12 +85,27 @@ export function NewQuizForm({
         <input name="passThreshold" type="number" min={1} max={100} defaultValue={60} style={field} />
       </label>
 
+      {programmes.length > 0 ? (
+        <label style={{ display: "grid", gap: 3, fontSize: 11, color: "var(--ink-2)" }}>
+          {t("newQuiz.programme")}
+          <select name="programmeId" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)} style={field}>
+            <option value="">{t("newQuiz.noProgramme")}</option>
+            {programmes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          {programmeId ? <span style={{ fontSize: 10, color: "var(--ink-3)" }}>{t("newQuiz.programmeHelp")}</span> : null}
+        </label>
+      ) : null}
+
       {/* Required because the database requires it: quizzes_one_scope refuses
-          a quiz bound to no subject, and without this field every create
+          a quiz bound to nothing, and without this field every create
           failed with a generic "try again". */}
       <label style={{ display: "grid", gap: 3, fontSize: 11, color: "var(--ink-2)" }}>
         {t("newQuiz.subject")}
-        <select name="rttSubjectId" required defaultValue="" style={field} disabled={subjects.length === 0}>
+        <select name="rttSubjectId" required={!programmeId} defaultValue="" style={field} disabled={subjects.length === 0 || Boolean(programmeId)}>
           <option value="" disabled>
             {t("newQuiz.chooseSubject")}
           </option>
@@ -95,7 +115,7 @@ export function NewQuizForm({
             </option>
           ))}
         </select>
-        {subjects.length === 0 ? (
+        {subjects.length === 0 && !programmeId ? (
           <span style={{ fontSize: 10, color: "var(--rust)" }}>
             {t.rich("newQuiz.noSubjects", {
               link: (chunks) => <Link href="/admin/data/rtt-subjects">{chunks}</Link>,
@@ -111,7 +131,7 @@ export function NewQuizForm({
       ) : null}
 
       <div style={{ display: "flex", gap: 6 }}>
-        <button type="submit" className="btn btn-sm" disabled={pending || subjects.length === 0}>
+        <button type="submit" className="btn btn-sm" disabled={pending || (subjects.length === 0 && !programmeId)}>
           {pending ? t("newQuiz.creating") : t("newQuiz.create")}
         </button>
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>

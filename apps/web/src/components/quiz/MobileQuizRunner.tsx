@@ -40,15 +40,19 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useSwipe } from "@/lib/use-swipe";
+import { sent } from "@/lib/quizzes/answers";
 import { PickedMark } from "./PickedMark";
 import { useQuizAnswers } from "./answer-drafts";
 import { loadLatencyMs } from "./deadline";
 import { TIME_UP_NOTHING_SENT, timeWarning } from "./time-warning";
+import { ConfirmButton } from "@/components/ui/ConfirmDialog";
 
 export type MobileQuizRunnerQuestion = {
   id: string;
   prompt: string;
   options: string[];
+  /** Several right answers (spec 174): every one of them is to be picked. */
+  multiple?: boolean;
 };
 
 export type MobileQuizRunnerProps = {
@@ -162,10 +166,10 @@ export function MobileQuizRunner({
       }
       setNothingSent(false);
       submittedRef.current = true;
-      const answers = questionsRef.current.map((qq) => ({
+      const answers = sent(questionsRef.current.map((qq) => ({
         questionId: qq.id,
         selectedIndex: live[qq.id] === undefined ? null : live[qq.id],
-      }));
+      })));
       submitAction(slug, attemptId, answers).catch((e: unknown) => {
         setServerErr((e as Error).message);
         submittedRef.current = false; // a manual Submit may retry
@@ -256,10 +260,10 @@ export function MobileQuizRunner({
     // 0-second boundary we want exactly one server action, not two.
     if (submittedRef.current) return;
     submittedRef.current = true;
-    const answers = questions.map((qq) => ({
+    const answers = sent(questions.map((qq) => ({
       questionId: qq.id,
       selectedIndex: selected[qq.id] === undefined ? null : selected[qq.id],
-    }));
+    })));
     setServerErr(null);
     startTransition(async () => {
       try {
@@ -435,12 +439,14 @@ export function MobileQuizRunner({
           {q.prompt}
         </h2>
 
+        {q.multiple ? <p style={{ margin: "8px 0 0", fontSize: 13 }}>{t("chooseSeveral")}</p> : null}
+
         <div
           data-testid="mobile-quiz-options"
           style={{ display: "grid", gap: 10, marginTop: 22 }}
         >
           {q.options.map((opt, i) => {
-            const isSel = selection === i;
+            const isSel = [selection].flat().includes(i);
             return (
               <button
                 key={i}
@@ -457,7 +463,7 @@ export function MobileQuizRunner({
                   padding: "14px 14px",
                   minHeight: 56,
                   background: isSel ? "var(--saffron)" : "var(--card-hi)",
-                  color: isSel ? "var(--paper)" : "var(--ink)",
+                  color: "var(--ink)", // on the saffron too: white on it is 2.4:1
                   border:
                     "1px solid " + (isSel ? "var(--saffron)" : "var(--line)"),
                   borderRadius: 10,
@@ -477,7 +483,7 @@ export function MobileQuizRunner({
                     minWidth: 28,
                     borderRadius: "50%",
                     background: isSel ? "var(--paper)" : "var(--paper-3)",
-                    color: isSel ? "var(--saffron)" : "var(--ink-3)",
+                    color: isSel ? "var(--ink)" : "var(--ink-3)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -569,19 +575,19 @@ export function MobileQuizRunner({
             {t("next")}
           </button>
         ) : (
-          <button
-            type="button"
+          <ConfirmButton
+            action="quizSubmit"
             className="btn btn-primary"
             data-testid="mobile-quiz-submit"
             disabled={selection === undefined || isPending}
-            onClick={onSubmit}
+            onConfirm={onSubmit}
             style={{
               flex: 1.6,
               minHeight: 48,
             }}
           >
             {isPending ? t("submitting") : t("submit")}
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </div>

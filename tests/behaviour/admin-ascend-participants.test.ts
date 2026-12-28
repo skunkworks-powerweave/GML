@@ -332,7 +332,7 @@ test("a CSV names school, State and login, takes the designation as text, report
       const w = await places(f, t);
       const login = await f.user("member", "leader");
       const email = (await c.query(`SELECT email FROM users WHERE id = $1`, [login])).rows[0].email as string;
-      as(w.admin, "programme_admin");
+      as(w.sadmin, "super_admin"); // a file that links a login is a super admin's (spec 175, D2)
       const header = "fullName,phone,institutionKind,institutionName,school,designation,state,roleJoinedYear,preferredTrainingLanguage,userId";
       const file = [
         header,
@@ -351,7 +351,10 @@ test("a CSV names school, State and login, takes the designation as text, report
         `Kavita ${t},,na,,,${"D".repeat(121)},,,,`,
       ].join("\n");
       for (const locale of ["en", "hi", "bo"] as const) {
+        // A participant with a username is never deleted (_post/033): this connection only.
+        await c.query("SET session_replication_role = replica");
         await c.query(`DELETE FROM ascend_participants WHERE full_name LIKE $1`, [`% ${t}`]);
+        await c.query("RESET session_replication_role");
         request.locale = locale;
         const r = await importCsv("ascend-participants", file);
         assert.equal(r.inserted, 3, `${locale}: ${JSON.stringify(r)}`);
@@ -376,6 +379,8 @@ test("a CSV names school, State and login, takes the designation as text, report
           { full_name: `Norbu ${t}`, phone: null, institution_kind: "institution", school_id: null, institution_name: "DIET Kargil", zone_id: null, district_id: null, state_id: w.state, designation: null, designation_id: null, user_id: null, role_joined_year: 2019 },
           { full_name: `Pema ${t}`, phone: null, institution_kind: "na", school_id: null, institution_name: null, zone_id: null, district_id: null, state_id: null, designation: `Deputy Director ${t}`, designation_id: null, user_id: null, role_joined_year: null },
         ], `${locale}: the good lines, named and placed`);
+        const named = (await c.query(`SELECT full_name FROM ascend_participants WHERE full_name LIKE $1 AND access_id ~ '^[a-z]+-[0-9]{3}$'`, [`% ${t}`])).rows;
+        assert.deepEqual(named, [{ full_name: `Dolma ${t}` }], `${locale}: a username for the linked login only`);
       }
       // The whole file again: the three people are reported as already there, each by its line.
       request.locale = "en";

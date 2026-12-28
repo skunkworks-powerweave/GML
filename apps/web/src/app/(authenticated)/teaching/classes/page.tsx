@@ -49,7 +49,7 @@ export default async function MyClassesPage() {
         back={{ href: "/teaching", text: t("hub.title") }}
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <Card title={t("classes.listTitle", { count: links.length })}>
+        <Card id="tour-classes-list" title={t("classes.listTitle", { count: links.length })}>
           {links.length === 0 ? (
             <Empty>{t("classes.empty")}</Empty>
           ) : (
@@ -87,7 +87,7 @@ export default async function MyClassesPage() {
           )}
         </Card>
 
-        <Card title={t("classes.addTitle")} sub={t("classes.addSub")}>
+        <Card id="tour-classes-add" title={t("classes.addTitle")} sub={t("classes.addSub")}>
           <ActionForm action={addClassAction}>
             <div style={fieldGrid}>
               <Field label={t("fields.grade")}>

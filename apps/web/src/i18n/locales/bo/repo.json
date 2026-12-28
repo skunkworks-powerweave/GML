@@ -156,7 +156,7 @@
     "intro": "སླེ་དང་ཀར་གིལ་རྫོང་ཁག་གི་{count, plural, other {སློབ་གྲྭ་ #}}། ཐིག་ཕྲེང་གང་རུང་ལ་མནན་ནས་དེའི་འཛིན་གྲྭ། དགེ་རྒན། དུས་ཚོད་བཅས་ལ་གཟིགས་རོགས།",
     "searchLabel": "མིང་ཐོག་ནས་སློབ་གྲྭ་འཚོལ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་སློབ་གྲྭ་མེད།",
-    "cardCounts": "དགེ་རྒན་ {teachers} · འཛིན་གྲྭ་ {classes} · དུས་ཚོད་ {sessions}",
+    "cardCounts": "དགེ་རྒན་ {teachers, plural, other {{teachers}}} · འཛིན་གྲྭ་ {classes, plural, other {{classes}}} · དུས་ཚོད་ {sessions, plural, other {{sessions}}}",
     "cardCountsPlural": "{teachers, plural, other {དགེ་རྒན་ #}} · {classes, plural, other {འཛིན་གྲྭ་ #}} · {sessions, plural, other {དུས་ཚོད་ #}}"
   },
   "teachers": {
@@ -167,7 +167,7 @@
     "allSchools": "སློབ་གྲྭ་ཚང་མ།",
     "allPhases": "དུས་རིམ་ཚང་མ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་དགེ་རྒན་མེད།",
-    "cardCounts": "དུས་ཚོད་ {sessions} · བལྟ་ཞིབ་སྐོར་ {cycles}",
+    "cardCounts": "དུས་ཚོད་ {sessions, plural, other {{sessions}}} · བལྟ་ཞིབ་སྐོར་ {cycles, plural, other {{cycles}}}",
     "obsCycles": "བལྟ་ཞིབ་སྐོར།"
   },
   "mentors": {
@@ -178,7 +178,7 @@
     "export": "CSV ཕབ་ལེན།",
     "searchLabel": "མིང་ཐོག་ནས་ལམ་སྟོན་པ་འཚོལ།",
     "empty": "ད་དུང་ལམ་སྟོན་པ་གཅིག་ཀྱང་མེད།",
-    "menteeCount": "ལམ་སྟོན་མི་ {count}"
+    "menteeCount": "ལམ་སྟོན་མི་ {count, plural, other {{count}}}"
   },
   "subjects": {
     "metaTitle": "སློབ་ཚན།",
@@ -189,7 +189,7 @@
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་སློབ་ཚན་མེད།",
     "grades": "འཛིན་རིམ།",
     "gradesRange": "འཛིན་རིམ་ {min}–{max}",
-    "cardCounts": "སྡོམ་གཞི་ {outlines} · དུས་ཚོད་ {sessions} · ཀློག་དེབ་ {readings}"
+    "cardCounts": "སྡོམ་གཞི་ {outlines, plural, other {{outlines}}} · དུས་ཚོད་ {sessions, plural, other {{sessions}}} · ཀློག་དེབ་ {readings, plural, other {{readings}}}"
   },
   "outlines": {
     "metaTitle": "སློབ་ཚན་གྱི་སྡོམ་གཞི།",
@@ -197,8 +197,8 @@
     "intro": "སློབ་ཚན་དང་འཛིན་རིམ་རེ་རེའི་སློབ་དུས་ཀྱི་ཚན་པ། སྡོམ་གཞི་རེ་རེའི་ནང་སློབ་སྦྱོང་གི་གྲུབ་འབྲས། གཟའ་འཁོར་རེའི་སློབ་ཁྲིད། དེ་ལྟར་སྤེལ་བའི་དུས་ཚོད་བཅས་ཡོད།",
     "searchLabel": "མིང་ཐོག་ནས་སྡོམ་གཞི་འཚོལ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་སྡོམ་གཞི་མེད།",
-    "cardMeta": "འཛིན་རིམ་ {grade} · སློབ་དུས་ {term} · དུས་ཚོད་ {sessions}",
-    "cardMetaWeeks": "འཛིན་རིམ་ {grade} · སློབ་དུས་ {term} · དུས་ཚོད་ {sessions} · གཟའ་འཁོར་ {weeks}",
+    "cardMeta": "འཛིན་རིམ་ {grade} · སློབ་དུས་ {term} · དུས་ཚོད་ {sessions, plural, other {{sessions}}}",
+    "cardMetaWeeks": "འཛིན་རིམ་ {grade} · སློབ་དུས་ {term} · དུས་ཚོད་ {sessions, plural, other {{sessions}}} · གཟའ་འཁོར་ {weeks, plural, other {{weeks}}}",
     "openColumn": "ཁ་ཕྱེ།"
   },
   "sessions": {
@@ -239,7 +239,7 @@
     "intro": "ལག་དེབ། སྲིད་ཇུས་ཡིག་ཆ། སློབ་ཁྲིད་དཔེ་གཞི། ཉིན་རེའི་ལས་རིམ། ལས་ཤོག་བཅས།",
     "searchLabel": "མིང་ཐོག་ནས་ཀློག་ཡིག་འཚོལ།",
     "empty": "འདེམས་སྒྲུག་འདི་དང་མཐུན་པའི་ཀློག་དེབ་མེད།",
-    "cardMeta": "{owner} · ཤོག་ངོས་ {pages}"
+    "cardMeta": "{owner} · ཤོག་ངོས་ {pages, plural, other {{pages}}}"
   },
   "school": {
     "metaTitle": "སློབ་གྲྭ།",
@@ -263,8 +263,8 @@
   "class": {
     "metaTitle": "འཛིན་གྲྭ།",
     "label": "འཛིན་གྲྭ། · {code}",
-    "summary": "{sections, plural, other {ཚན་པ་ #}} ནང་སློབ་ཕྲུག་ {students}།",
-    "summaryTeacher": "{sections, plural, other {ཚན་པ་ #}} ནང་སློབ་ཕྲུག་ {students}། འཛིན་གྲྭའི་དགེ་རྒན་ {teacher}།",
+    "summary": "{sections, plural, other {ཚན་པ་ #}} ནང་སློབ་ཕྲུག་ {students, plural, other {{students}}}།",
+    "summaryTeacher": "{sections, plural, other {ཚན་པ་ #}} ནང་སློབ་ཕྲུག་ {students, plural, other {{students}}}། འཛིན་གྲྭའི་དགེ་རྒན་ {teacher}།",
     "mobileTitle": "འཛིན་རིམ་ {grade} · {code}",
     "subjectsTitle": "སློབ་ཚན། ({count})",
     "subjectsSub": "འཛིན་རིམ་འདིར་སློབ་ཁྲིད་བྱེད།",
@@ -292,7 +292,7 @@
     "back": "← སློབ་ཚན།",
     "label": "མཛོད་ཁང་། · སློབ་ཚན།",
     "grades": "འཛིན་རིམ་ {grades}། གཞི་རིམ་འཛིན་རིམ་ལ་ FLN དང་མཐུན། འཛིན་རིམ་མཐོ་བར་ SCERT སྒྲོམ་གཞི།",
-    "gradesCount": "འཛིན་རིམ་ {grades} (འཛིན་རིམ་ {count})། གཞི་རིམ་འཛིན་རིམ་ལ་ FLN དང་མཐུན། འཛིན་རིམ་མཐོ་བར་ SCERT སྒྲོམ་གཞི།",
+    "gradesCount": "འཛིན་རིམ་ {grades} (འཛིན་རིམ་ {count, plural, other {{count}}})། གཞི་རིམ་འཛིན་རིམ་ལ་ FLN དང་མཐུན། འཛིན་རིམ་མཐོ་བར་ SCERT སྒྲོམ་གཞི།",
     "outlinesTitle": "སློབ་ཚན་གྱི་སྡོམ་གཞི། ({count})",
     "outlinesSub": "འཛིན་རིམ་དང་སློབ་དུས་ལྟར།",
     "noOutlines": "ད་དུང་སྡོམ་གཞི་གཅིག་ཀྱང་མེད།",
@@ -323,7 +323,7 @@
     "noSessions": "ད་དུང་འཛིན་གྲྭའི་དུས་ཚོད་སྤེལ་མེད།",
     "readingSub": "སློབ་ཚན་དང་འབྲེལ་བའི་ཀློག་དེབ།",
     "noReadings": "སློབ་ཚན་འདིར་ཀློག་དེབ་སྦྲེལ་མེད།",
-    "readingPages": "{kind} · ཤོག་ངོས་ {pages}"
+    "readingPages": "{kind} · ཤོག་ངོས་ {pages, plural, other {{pages}}}"
   },
   "session": {
     "metaTitle": "འཛིན་གྲྭའི་དུས་ཚོད།",
@@ -338,7 +338,7 @@
     "notesTopic": "<b>བརྗོད་གཞི།</b> — {topic}",
     "notesLesson": "<b>སློབ་གཞིའི་སློབ་ཁྲིད།</b> — སློབ་ཁྲིད་ {sequence}: {title}།",
     "notesLessonWeek": "<b>སློབ་གཞིའི་སློབ་ཁྲིད།</b> — སློབ་ཁྲིད་ {sequence}: {title} (གཟའ་འཁོར་ {week})།",
-    "notesAttendance": "<b>ཚོགས་འཛུལ།</b> — སློབ་མ་ {attendance} ཚོགས་ཡོད།",
+    "notesAttendance": "<b>ཚོགས་འཛུལ།</b> — སློབ་མ་ {attendance, plural, other {{attendance}}} ཚོགས་ཡོད།",
     "notesAttendancePending": "<b>ཚོགས་འཛུལ།</b> — དུས་ཚོད་ལེགས་གྲུབ་རྗེས་ཚོགས་འཛུལ་ཐོ་འགོད་བྱེད།",
     "noNotes": "དུས་ཚོད་འདིར་སློབ་ཁྲིད་ཀྱི་ཟིན་བྲིས་མེད།",
     "cycleTitle": "འབྲེལ་བའི་བལྟ་ཞིབ་སྐོར།",

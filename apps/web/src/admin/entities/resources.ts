@@ -28,7 +28,9 @@ export const resourcesEntity: AdminEntity = {
     kind: z.enum(["Policy","Guide","Handbook","Worksheet","Template","Routine","Calendar","Checklist","Lab-guide","Rubric","Other"]),
     owner: z.string().max(120).optional().nullable(),
     pages: z.coerce.number().int().min(1).optional().nullable(),
-    fileKey: z.string().optional().nullable(),
+    // Never a reading's PDF: those are served only to the subject's own scope (/api/media/reading/[id]), and a
+    // resource is programme-wide, so naming one here would republish it past that check.
+    fileKey: z.string().refine((k) => !k.startsWith("rtt-readings/"), "validation.resourceFileKey").optional().nullable(),
     externalUrl: z.string().url().optional().nullable(),
     tags: z.array(z.string()).default([]),
     active: z.boolean().default(true),

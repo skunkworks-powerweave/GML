@@ -148,7 +148,7 @@ export default async function RepoResourcesIndexPage({
         {/* Spec 158 — name search bar. Inline above the filter pills so it
             sits at the top of the card just like the other repo indexes.
             Preserves the active kind filter via hidden input. */}
-        <form
+        <form data-tour="resources-search"
           method="GET"
           action="/repo/resources"
           className="card"
@@ -184,7 +184,7 @@ export default async function RepoResourcesIndexPage({
             <span className="chip">{t("common.shown", { count: rows.length })}</span>
           </div>
         </form>
-        <section style={{ display: "flex", gap: 6, marginBottom: 16, flexWrap: "wrap" }}>
+        <section data-tour="resources-kinds" style={{ display: "flex", gap: 6, marginBottom: 16, flexWrap: "wrap" }}>
           <FilterPill
             href={qFilter ? `/repo/resources?q=${encodeURIComponent(qFilter)}` : "/repo/resources"}
             active={!kindFilter}
@@ -245,7 +245,7 @@ export default async function RepoResourcesIndexPage({
             })}
           />
         ) : null}
-        <div className="card" style={device === "mobile" ? { display: "none", overflow: "hidden" } : { overflow: "hidden" }} aria-hidden={device === "mobile"}>
+        <div data-tour="resources-list" className="card" style={device === "mobile" ? { display: "none", overflow: "hidden" } : { overflow: "hidden" }} aria-hidden={device === "mobile"}>
           {rows.length === 0 ? (
             <div style={{ padding: 32, color: "var(--ink-3)", fontSize: 13 }}>
               {t("resources.empty")}

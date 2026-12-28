@@ -285,6 +285,40 @@ export function hlsEncodeArgs(input: string, outDir: string, probe: Probe): stri
 }
 
 /**
+ * The one MP4 a phone keeps (spec 174, plan F11): the 360p rung's settings in a
+ * single file whose index comes first, so it plays before it is all read. The
+ * source's metadata is left out: a phone's recording can say where it was made.
+ */
+export function offlineEncodeArgs(input: string, output: string, probe: Probe): string[] {
+  const rung = LADDER[1];
+  const toneMap = toneMapFilters(probe);
+  return [
+    ...QUIET,
+    "-y",
+    "-i", input,
+    "-map", "0:v:0",
+    "-map", "0:a:0?", // a source without sound is copied without it
+    "-map_metadata", "-1",
+    "-map_chapters", "-1",
+    "-vf", [...toneMap, `${boundedScale(rung.short)}:out_range=tv`, "format=yuv420p"].join(","),
+    "-c:v", "libx264",
+    "-profile:v", "high",
+    "-preset", "veryfast",
+    "-crf", "26",
+    "-maxrate", rung.maxrate,
+    "-bufsize", rung.bufsize,
+    ...(toneMap.length > 0
+      ? ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+      : []),
+    "-c:a", "aac",
+    "-ac", "1",
+    "-b:a", rung.audio,
+    "-movflags", "+faststart",
+    output,
+  ];
+}
+
+/**
  * Whether a failed hlsEncodeArgs() run failed because the source has no audio
  * stream for its `-map 0:a:0`. The old single encode left stream selection to
  * ffmpeg, which skips a missing audio stream quietly; the ladder maps it by

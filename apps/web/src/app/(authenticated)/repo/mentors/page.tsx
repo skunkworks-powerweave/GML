@@ -136,7 +136,7 @@ export default async function RepoMentorsIndexPage({
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {/* Spec 158 — name search bar. Native HTML GET form so the URL is
             shareable; no client component required. */}
-        <form
+        <form data-tour="mentors-search"
           method="GET"
           action="/repo/mentors"
           className="card"
@@ -194,7 +194,7 @@ export default async function RepoMentorsIndexPage({
             })}
           />
         ) : null}
-        <div className="card card-hi" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
+        <div data-tour="mentors-table" className="card card-hi" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
           <table className="t">
             <thead>
               <tr>

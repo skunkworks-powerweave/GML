@@ -166,7 +166,7 @@ export default async function NominateCyclePage({
             {t.rich("nominate.code", { code: nextCode, mono: (chunks) => <span className="mono">{chunks}</span> })}
           </div>
 
-          <label style={{ display: "grid", gap: 4 }}>
+          <label data-tour="nominate-teacher" style={{ display: "grid", gap: 4 }}>
             <span style={labelText}>{t("nominate.teacher")}</span>
             <select name="teacherId" required defaultValue="" style={field}>
               <option value="" disabled>
@@ -181,7 +181,7 @@ export default async function NominateCyclePage({
             </select>
           </label>
 
-          <label style={{ display: "grid", gap: 4 }}>
+          <label data-tour="nominate-observer" style={{ display: "grid", gap: 4 }}>
             <span style={labelText}>{t("nominate.observer")}</span>
             <select name="observerId" required defaultValue="" style={field}>
               <option value="" disabled>
@@ -196,7 +196,7 @@ export default async function NominateCyclePage({
             </select>
           </label>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+          <div data-tour="nominate-kind" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
             <label style={{ display: "grid", gap: 4 }}>
               <span style={labelText}>{t("nominate.kind")}</span>
               <select name="kind" required defaultValue="" style={field}>
@@ -214,7 +214,7 @@ export default async function NominateCyclePage({
             </label>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+          <div data-tour="nominate-topic" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
             <label style={{ display: "grid", gap: 4 }}>
               <span style={labelText}>{t("nominate.subject")}</span>
               <select name="subjectId" defaultValue="" style={field}>
@@ -233,7 +233,7 @@ export default async function NominateCyclePage({
           </div>
 
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <button type="submit" className="btn btn-primary" disabled={missing !== null}>
+            <button data-tour="nominate-submit" type="submit" className="btn btn-primary" disabled={missing !== null}>
               {t("nominate.submit")}
             </button>
             <span style={{ fontSize: 12, color: "var(--ink-3)" }}>

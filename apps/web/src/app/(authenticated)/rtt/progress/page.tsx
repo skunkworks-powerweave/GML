@@ -94,7 +94,7 @@ export default async function RttProgressPage({
           {mine.length === 0 ? (
             <p style={{ color: "var(--ink-3)" }}>{t("progress.noSubjects")}</p>
           ) : (
-            <div className="card card-hi" style={{ overflowX: "auto" }}>
+            <div className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-table">
               <table className="t">
                 <thead>
                   <tr>
@@ -138,7 +138,7 @@ export default async function RttProgressPage({
               </table>
             </div>
           )}
-          <p style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 10 }}>
+          <p style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 10 }} data-tour="progress-note">
             {t("progress.footnote")}
           </p>
         </div>
@@ -196,7 +196,7 @@ export default async function RttProgressPage({
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         <PlacePicker basePath="/rtt/progress" options={places} place={scope.place} keep={{ subject: subjectId }} />
         {/* A plain GET form: works with no JavaScript on a slow link. */}
-        <form method="get" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
+        <form method="get" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }} data-tour="progress-filter">
           {scope.place ? <input type="hidden" name="district" value={scope.place.districtId} /> : null}
           {scope.place?.zoneId ? <input type="hidden" name="zone" value={scope.place.zoneId} /> : null}
           <label style={{ display: "grid", gap: 3, fontSize: 11, color: "var(--ink-2)" }}>
@@ -215,7 +215,7 @@ export default async function RttProgressPage({
           </button>
         </form>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }}>
+        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-quiz">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.quizResults")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -261,7 +261,7 @@ export default async function RttProgressPage({
           {results.more ? <More t={t} /> : null}
         </section>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }}>
+        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-activity">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.scormModules")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -309,7 +309,7 @@ export default async function RttProgressPage({
           {modules.more ? <More t={t} /> : null}
         </section>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }}>
+        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-attendance">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.attendance")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>

@@ -1,7 +1,7 @@
 {
   "metaTitle": "My programmes",
   "title": "My programmes",
-  "intro": "Your enrolments, sessions and progress. The course itself is taught outside this system; here we only record that you took part.",
+  "intro": "Your enrolments, sessions and progress. When your programme opens its workbook, you will find it here too.",
   "profileLink": "My profile",
   "tasksLink": "My tasks",
   "noEnrolments": "You are not enrolled in a cohort yet. An administrator enrols you.",
@@ -31,6 +31,21 @@
     "exempt": "Exempt"
   },
   "completedOn": "Completed {date}",
+  "journey": {
+    "heading": "Your ASCEND journey",
+    "label": "Your ASCEND journey: steps from enrolment to completion",
+    "enrolled": "Enrolled",
+    "sessions": "Sessions and phases",
+    "completion": "Completion",
+    "phasesDone": "{done} of {total} phases",
+    "status": {
+      "not_completed": "Not completed",
+      "withdrawn": "Withdrawn",
+      "active": "Active",
+      "paused": "Paused",
+      "completed": "Completed"
+    }
+  },
   "completion": {
     "heading": "Completion",
     "attendance": "Required sessions attended: {attended} of {required} ({pct}%), at least {min}% needed",
@@ -123,6 +138,11 @@
     }
   },
   "attempt": {
+    "counter": "{count} of {max} characters",
+    "tooLong": "Your answer is too long. Make it shorter and save again.",
+    "changedElsewhere": "Your draft was changed on another device. Nothing was written over it. Your words are still in the box. Saving again keeps what is in the box.",
+    "otherVersion": "The other version",
+    "useOther": "Use the other version",
     "metaTitle": "My attempt",
     "back": "← My tasks",
     "instructions": "The task",
@@ -155,6 +175,7 @@
     "fields": {
       "name": "Name",
       "hindiName": "Name in Hindi",
+      "username": "Username",
       "phone": "Phone",
       "institution": "Where you work",
       "zone": "Zone",
@@ -218,6 +239,101 @@
         "rate_limited": "Too many attempts. Please wait a few minutes.",
         "unknown": "The file could not be added. Please try again."
       }
+    },
+    "signInCode": {
+      "title": "One-time code",
+      "username": "Username",
+      "usernameLater": "Comes with the first code",
+      "state": {
+        "open": "A code is open until {date}.",
+        "in_use": "The code is being used right now.",
+        "expired": "The last code ran out on {date}.",
+        "used": "The last code was used on {date}.",
+        "uncertain": "A code was used on {date}. Nobody knows whether the new password was saved.",
+        "cancelled": "The last code was cancelled on {date}."
+      },
+      "why": {
+        "no_login": "No login is linked to this participant.",
+        "not_simple": "This login has another role too, so it gets no code. Super Admin sets its password on the Users page.",
+        "inactive": "This login or this participant is switched off.",
+        "unconfirmed": "The e-mail address of this login is not confirmed.",
+        "used": "This login has been used. Only Super Admin can renew it.",
+        "left": "This participant is in no cohort, or has left the programme. Only Super Admin can renew the login.",
+        "unknown": "The records of the sign-in service cannot be read right now. Load this page again in a few minutes.",
+        "forbidden": "Only Super Admin, or whoever gave the code, can do this.",
+        "in_use": "The code is being used right now. Try again in two minutes.",
+        "none": "There is no open code.",
+        "unavailable": "That did not work, because a service did not answer. Try again in a few minutes.",
+        "unfinished": "There is no new code, because the sign-in service did not answer clearly. The old password may still work. Press the button again."
+      },
+      "help": {
+        "first": "The participant uses the code on the sign-in page to choose a password. It works once, within 72 hours. You see it only once. A new code ends the old one.",
+        "renewal": "For a lost phone or a forgotten password. First make sure who is asking. The old password stops working at once and every device is signed out, even before the new code is used."
+      },
+      "give": {
+        "first": "Give a one-time code",
+        "renewal": "Renew this sign-in"
+      },
+      "cancel": "Cancel the code",
+      "cancelled": "The code was cancelled.",
+      "given": "Write this down now, for this person only. It is shown only once.",
+      "code": "Code",
+      "until": "Works until {date}"
+    },
+    "photo": {
+      "title": "Add your photo, if you like",
+      "yours": "Your photo",
+      "notice": "Only you and the programme team can see it. You can remove it at any time. A backup may keep a removed photo for some time.",
+      "alt": "Your photo",
+      "preview": "This is how your photo will look",
+      "move": "Move the picture with your finger, or use the three sliders.",
+      "zoom": "Size",
+      "x": "Left and right",
+      "y": "Up and down",
+      "take": "Take photo",
+      "choose": "Choose photo",
+      "save": "Save photo",
+      "saving": "Saving",
+      "cancel": "Cancel",
+      "remove": "Remove photo",
+      "later": "Later",
+      "never": "No, thank you",
+      "saved": "Your photo is saved.",
+      "removed": "Your photo is removed.",
+      "error": {
+        "not_a_photo": "This file cannot be used. Choose another photo.",
+        "too_large": "This photo is too large. Choose another one.",
+        "too_many": "You have changed your photo many times. Try again in an hour.",
+        "storage": "This did not work. Try again in a moment."
+      }
     }
+  },
+  "workbookCard": {
+    "continue": "Continue",
+    "done": "All released activities done",
+    "waiting": "Nothing to do just now",
+    "open": "Open workbook",
+    "empty": "Your workbook will appear here when it opens"
+  },
+  "assessments": {
+    "metaTitle": "Assessments",
+    "title": "Assessments",
+    "intro": "Quizzes of your programme. They do not count towards anything.",
+    "back": "My programmes",
+    "none": "There is no assessment for you now.",
+    "open": "Open assessments",
+    "take": "Take the quiz",
+    "practise": "Practise",
+    "results": "Results",
+    "practice": "Practice. Nothing is saved.",
+    "notTaken": "Not taken yet",
+    "attemptsAllowed": "{count, plural, one {You have # attempt.} other {You have # attempts in all.}}",
+    "timeLimit": "{minutes, plural, one {You have # minute. The time starts when you open the quiz.} other {You have # minutes. The time starts when you open the quiz.}}",
+    "passed": "{count, plural, one {# attempt} other {# attempts}}, passed",
+    "notPassed": "{count, plural, one {# attempt} other {# attempts}}, not passed yet"
+  },
+  "staffPhoto": {
+    "alt": "Photo of {name}",
+    "remove": "Remove this photo"
   }
 }

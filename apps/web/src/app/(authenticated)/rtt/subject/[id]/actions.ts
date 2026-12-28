@@ -1,6 +1,8 @@
 "use server";
 
-// Mark an RTT lesson or reading done (or not) for the signed-in learner.
+// Mark an RTT lesson or reading done (or not) for the signed-in learner, and
+// keep her place in a lesson video. What is written and who may: lib/rtt/tick.ts,
+// which the phone's sync uses too.
 //
 // The subject page had no completion state at all (F36): "Resume" always went
 // to module 1 and nothing a learner did was kept. rtt_progress holds one row
@@ -11,12 +13,11 @@
 
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
 import { db } from "@gml/db";
-import { rttLessons, rttModules, rttProgress, rttReadings, rttSubjects } from "@gml/db/schema";
+import { MAX_PLACE_SECONDS } from "@gml/shared/api-contracts/app/sync";
 import { auth } from "@/auth";
 import { isUuid } from "@/lib/ids";
-import { rttScope } from "@/lib/rtt/scope";
+import { savePlace, setTick, shownItem } from "@/lib/rtt/tick";
 
 export async function markProgressAction(formData: FormData): Promise<void> {
   const session = await auth();
@@ -28,51 +29,30 @@ export async function markProgressAction(formData: FormData): Promise<void> {
   const done = formData.get("done") === "true";
   if ((kind !== "lesson" && kind !== "reading") || !isUuid(itemId)) notFound();
 
-  // Resolve the item to its subject (and a lesson to its module, for the
-  // anchor). An id of the wrong kind resolves to nothing.
-  let subjectId: string;
-  let back: string;
-  if (kind === "lesson") {
-    const [row] = await db
-      .select({ subjectId: rttModules.rttSubjectId, sequence: rttModules.sequence })
-      .from(rttLessons)
-      .innerJoin(rttModules, eq(rttModules.id, rttLessons.rttModuleId))
-      .where(eq(rttLessons.id, itemId))
-      .limit(1);
-    if (!row) notFound();
-    subjectId = row.subjectId;
-    back = `/rtt/subject/${subjectId}?open=${row.sequence}#module-${row.sequence}`;
-  } else {
-    const [row] = await db
-      .select({ subjectId: rttReadings.rttSubjectId })
-      .from(rttReadings)
-      .where(eq(rttReadings.id, itemId))
-      .limit(1);
-    if (!row) notFound();
-    subjectId = row.subjectId;
-    back = `/rtt/subject/${subjectId}#readings`;
-  }
-
-  // Only on a subject she is shown (lib/rtt/scope.ts), as the page is.
-  const scope = await rttScope(db, { id: userId, role: session.user.role });
-  const [shown] = await db
-    .select({ id: rttSubjects.id })
-    .from(rttSubjects)
-    .where(and(eq(rttSubjects.id, subjectId), scope.subjectWhere))
-    .limit(1);
-  if (!shown) notFound();
-
-  const item = kind === "lesson" ? { rttLessonId: itemId } : { rttReadingId: itemId };
-  const column = kind === "lesson" ? rttProgress.rttLessonId : rttProgress.rttReadingId;
-  if (done) {
-    // A second tick (a double tap, a resubmitted form) is the same fact, not
-    // an error: the partial unique indexes make it a no-op.
-    await db.insert(rttProgress).values({ userId, ...item }).onConflictDoNothing();
-  } else {
-    await db.delete(rttProgress).where(and(eq(rttProgress.userId, userId), eq(column, itemId)));
-  }
+  // Only on a subject she is shown, as the page is. An id of the wrong kind resolves to nothing.
+  const item = await shownItem(db, { id: userId, role: session.user.role }, kind, itemId);
+  if (!item) notFound();
+  const { subjectId } = item;
+  // The lesson page asks to come back to itself (the path is built here, never taken from the form).
+  const back =
+    kind === "reading"
+      ? `/rtt/subject/${subjectId}#readings`
+      : formData.get("from") === "lesson"
+        ? `/rtt/subject/${subjectId}/lesson/${itemId}`
+        : `/rtt/subject/${subjectId}?open=${item.module}#module-${item.module}`;
+  // False: the item was deleted between the lookup and the write; there is nothing to tick.
+  if (!(await setTick(db, userId, kind, itemId, done))) notFound();
 
   revalidatePath(`/rtt/subject/${subjectId}`);
   revalidatePath("/rtt/progress");
   redirect(back);
+}
+
+/** Where the player of a lesson video says she is. It answers nothing and changes nothing on the page. */
+export async function saveLessonPlaceAction(lessonId: string, seconds: number): Promise<void> {
+  const session = await auth();
+  if (!session?.user?.id) return;
+  if (!isUuid(lessonId) || !Number.isFinite(seconds) || seconds < 0 || seconds > MAX_PLACE_SECONDS) return;
+  if (!(await shownItem(db, { id: session.user.id, role: session.user.role }, "lesson", lessonId))) return;
+  await savePlace(db, session.user.id, lessonId, Math.floor(seconds));
 }

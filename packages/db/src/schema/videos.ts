@@ -35,7 +35,8 @@ export const files = pgTable(
     sizeBytes: integer("size_bytes"),
     checksumSha256: varchar("checksum_sha256", { length: 64 }),
     originalFilename: text("original_filename"),
-    // kind: video_original | hls_master | hls_segment | poster | pdf | attachment
+    // kind: video_original | hls_master | hls_segment | poster | pdf | attachment |
+    // video_offline (the one MP4 the phone app downloads; learning_media.offline_file_id names it, _post/031)
     kind: varchar("kind", { length: 24 }).notNull(),
     status: varchar("status", { length: 16 }).notNull().default("uploading"),
     ownerUserId: uuid("owner_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -49,7 +50,7 @@ export const files = pgTable(
     index("files_owner_idx").on(t.ownerUserId, t.createdAt),
     check(
       "files_kind_check",
-      sql`${t.kind} IN ('video_original','hls_master','hls_segment','poster','pdf','attachment')`,
+      sql`${t.kind} IN ('video_original','hls_master','hls_segment','poster','pdf','attachment','video_offline')`,
     ),
     check(
       "files_status_check",

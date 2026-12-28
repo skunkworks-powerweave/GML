@@ -26,6 +26,8 @@ import { auth } from "@/auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { revokeAllSessions, type RevokeResult } from "@/lib/supabase/sessions";
 import { recordAudit, noteAuditDegraded } from "@/lib/audit";
+import { cancelCodes, tellOwner } from "@/lib/ascend/sign-in-codes";
+import { isAscendLogin, onlySuperAdmin } from "@/lib/ascend/super-admin-only";
 import { isRoleName, type RoleName } from "@gml/shared/auth/roles";
 import { createAuthLogin, rollbackNewAccount, upsertProfile } from "@/lib/accounts";
 import { MUST_CHANGE_PASSWORD } from "@/lib/password-policy";
@@ -111,6 +113,15 @@ async function canActOn(
     return { ok: false, error: t("adminOnly") };
   }
   return { ok: true, targetRole };
+}
+
+/**
+ * What opens the login of an ASCEND participant is a Super Admin's, in any status of the participation (spec 175, D2):
+ * whoever signs in with it reads the private notes. Switching the login off stays with both administrators.
+ */
+async function ascendRefusal(actor: Actor, targetId: string, way: string): Promise<string | null> {
+  if (!(await isAscendLogin(db, targetId)) || (await onlySuperAdmin(actor, way, targetId))) return null;
+  return (await messages()).t("ascendSuperAdminOnly");
 }
 
 /**
@@ -255,6 +266,8 @@ export async function setRoleAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = await ascendRefusal(actor, targetId, "login_role");
+  if (refused) return { error: refused };
 
   const result = await db.transaction(async (tx) => {
     if (permitted.targetRole === "super_admin" && role !== "super_admin") {
@@ -328,6 +341,8 @@ export async function setActiveAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = active ? await ascendRefusal(actor, targetId, "login_switched_on") : null;
+  if (refused) return { error: refused };
 
   const result = await db.transaction(async (tx) => {
     if (!active && permitted.targetRole === "super_admin") {
@@ -355,9 +370,10 @@ export async function setActiveAction(
     //   3. ban -- refuses a fresh sign-in even with the correct password,
     //      so they cannot simply log back in.
     //
-    // Residual exposure is the access token already in their browser, which
-    // cannot be recalled and dies at its own expiry. That is the honest bound,
-    // and it is why the token lifetime matters.
+    // The application refuses their next request, because their session is gone
+    // (auth.ts). Residual exposure is Supabase Storage, which takes an upload
+    // with the access token already in their browser until it expires. That is
+    // the honest bound, and it is why the token lifetime matters.
     revoked = await revokeAllSessions(targetId);
   }
   // Applied on deactivation, lifted on reactivation -- without the lift, a
@@ -500,6 +516,10 @@ export async function setPasswordAction(
 
   const permitted = await canActOn(actor, targetId);
   if (!permitted.ok) return { error: permitted.error };
+  const refused = await ascendRefusal(actor, targetId, "login_password");
+  if (refused) return { error: refused };
+  // First, so that nobody can undo this password with a one-time code that is still open.
+  if (!(await cancelCodes(targetId, actor.id))) return { error: (await getTranslations("programmes"))("client.signInCode.why.in_use") };
 
   const admin = supabaseAdmin();
   // Marked for change, as at creation: until the holder chooses their own, the
@@ -526,6 +546,7 @@ export async function setPasswordAction(
     metadata: { role: permitted.targetRole, ...sessionsOutcome(revoked) },
   });
   if (!wrote) noteAuditDegraded("admin/users/setPasswordAction");
+  if (await isAscendLogin(db, targetId)) await tellOwner(targetId);
 
   revalidatePath("/admin/users");
   return {

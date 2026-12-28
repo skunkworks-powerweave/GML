@@ -74,7 +74,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ entity: string
   await recordAudit({
     action: "resource.pdf.uploaded",
     entityType: "resource",
-    metadata: { fileKey, bytes: bytes.byteLength, field },
+    metadata: { fileKey, bytes: bytes.byteLength, field, entity: entity.slug },
   });
   return NextResponse.json({ fileKey, bytes: bytes.byteLength }, { status: 201 });
 }

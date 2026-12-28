@@ -66,12 +66,18 @@ import { recordAudit } from "@/lib/audit";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { getActiveGrant } from "@/lib/gates";
 import { countOpenAssessments } from "@/lib/rtt/assessments";
+import { menteeAttention } from "@/lib/learning/attention";
+import { recentFeedback, upcomingSessions } from "@/lib/learning/home";
+import { nextActivity } from "@/lib/learning/progress";
 import { pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
 import { programmePanel } from "@/lib/programmes/panel";
 import { greetingKey, PROGRAMME_TIME_ZONE } from "./greeting";
 import { FieldMapSection } from "./FieldMap";
 import { ProgrammesPanel } from "./ProgrammesPanel";
+import { HomeLearning } from "./HomeLearning";
 import { programmeTodos } from "./programme-todos";
+import { PhotoCard } from "@/components/ascend/PhotoCard";
+import { WorkbookCard } from "../programmes/WorkbookCard";
 // A teacher's own records (teaching-records design): the "My teaching" card.
 import { myTeachingCard } from "../teaching/_components/MyTeachingCard";
 import { Icon } from "@/components/nav/Icon";
@@ -580,6 +586,13 @@ async function getMentorTodos(t: Translate, userId: string): Promise<TodoRow[]> 
       href: `/mentorship`,
     });
   }
+  // Mentees with no learning for 30 days, or none ever (lib/learning/attention.ts). A mentee is a pairing:
+  // mentorship data, so only while that section is unlocked. A failed read leaves the row out.
+  if (mentorshipOpen) {
+    const rows = await menteeAttention(db, { id: userId, role: "mentor" }).catch(() => null);
+    const flagged = (rows ?? []).filter((r) => r.flags.length > 0).length;
+    if (flagged > 0) todos.push({ text: t("todos.menteesAttention", { count: flagged }), href: "/mentorship/attention" });
+  }
   if (!obsOpen) todos.push(unlockRow(t, "observation"));
   if (!mentorshipOpen) todos.push(unlockRow(t, "mentorship"));
   return todos;
@@ -751,6 +764,15 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     todos = [...(await getTeacherTodos(t, session.user.id)), ...(await programmeTodos(t, session.user.id, when).catch(() => []))];
   }
 
+  // Where "Continue learning" leads: the next lesson, reading, quiz or SCORM module she can open
+  // (lib/learning/progress.ts). A failure falls back to the old card, which links to /rtt.
+  const next = role === "teacher" ? await nextActivity(db, { id: session.user.id, role }).catch(() => null) : null;
+
+  // Her own next fortnight and latest feedback (lib/learning/home.ts); a failed read leaves the cards out, not Home broken.
+  const learner = role === "teacher" || role === "member";
+  const homeSessions = learner ? await upcomingSessions(db, { id: session.user.id, role }, new Date()).catch(() => []) : [];
+  const homeFeedback = learner ? await recentFeedback(db, session.user.id).catch(() => []) : [];
+
   // Best-effort dashboard view audit (does not block render on failure).
   void recordAudit({
     action: "dashboard.viewed",
@@ -864,7 +886,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
         {/* One card, the counts side by side inside it -- none for a role with no counts (a member). */}
         {stats.length ? (
-          <section className="card card-hi" style={{ padding: "14px 20px" }}>
+          <section className="card card-hi" style={{ padding: "14px 20px" }} data-tour="home-counts">
             <div
               style={{
                 display: "grid",
@@ -888,9 +910,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           </section>
         ) : null}
 
+        {/* A participant's workbook (spec 174): nothing for anyone without one. */}
+        {learner ? <WorkbookCard userId={session.user.id} /> : null}
+        {learner ? <PhotoCard userId={session.user.id} /> : null}
+
         {/* Stacked below 768 px: an inline "1.4fr 1fr" held on a phone too. */}
         <section className="gml-home-band grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <article className="card card-hi">
+          <article className="card card-hi" data-tour="home-tasks">
             <header style={{ padding: "18px 20px 12px" }}>
               <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>
                 {role === "teacher" ? tDash("whatsNext") : tDash("today")}
@@ -913,11 +939,15 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           {/* Stretched, so its one card ends level with the to-do card. */}
           <div style={{ display: "grid", gap: 18, alignContent: "stretch", minWidth: 0 }}>
             {role === "teacher" ? (
-              <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} />
+              <ContinueLearning t={t} title={currentPhase?.label ?? tNav("rttTraining")} button={tRtt("result.continue")} next={next} />
             ) : null}
             {role === "super_admin" || role === "programme_admin" ? <AdminQuickActions t={t} tNav={tNav} tDash={tDash} /> : null}
           </div>
         </section>
+
+        {learner && (role === "teacher" || homeSessions.length > 0 || homeFeedback.length > 0) ? (
+          <HomeLearning t={t} sessions={homeSessions} feedback={homeFeedback} when={when} />
+        ) : null}
 
         {panel ? <ProgrammesPanel t={t} panel={panel} /> : null}
 
@@ -1068,7 +1098,7 @@ function AdminQuickActions({ t, tNav, tDash }: { t: Translate; tNav: Translate; 
     { href: "/admin", icon: "grid", label: tNav("allTables") },
   ];
   return (
-    <article className="card card-hi">
+    <article className="card card-hi" data-tour="home-quick">
       <header style={{ padding: "18px 20px 6px" }}>
         <h2 style={{ fontFamily: "var(--serif)", fontSize: 21, fontWeight: 500, color: "var(--navy)" }}>{t("quick.label")}</h2>
       </header>
@@ -1130,15 +1160,36 @@ function AdminQuickActions({ t, tNav, tDash }: { t: Translate; tNav: Translate; 
 }
 
 /** The navy "Continue learning" card: the current RTT phase, and the way back in. */
-function ContinueLearning({ t, title, button }: { t: Translate; title: string; button: string }) {
+const NEXT_KEY = { lesson: "nextLesson", reading: "nextReading", quiz: "nextQuiz", scorm: "nextScorm" } as const;
+
+function ContinueLearning({
+  t,
+  title,
+  button,
+  next,
+}: {
+  t: Translate;
+  title: string;
+  button: string;
+  next: Awaited<ReturnType<typeof nextActivity>>;
+}) {
+  const target = next && next !== "done" ? next : null;
+  // "done" is not "100% complete": it says only that nothing is left to open in the subjects she is shown.
+  const heading = target ? target.title : next === "done" ? t("continue.allDone") : title;
+  const sub = target
+    ? `${t(`continue.${NEXT_KEY[target.kind]}`)} · ${t("continue.inSubject", { subject: target.subjectName })}`
+    : next === "done"
+      ? t("continue.allDoneHint")
+      : null;
   return (
     <article
+      data-tour="home-continue"
       style={{
         position: "relative",
         overflow: "hidden",
         display: "grid",
         // Continue sits at the bottom when the band is taller than the card.
-        gridTemplateRows: "auto auto 1fr",
+        gridTemplateRows: sub ? "auto auto auto 1fr" : "auto auto 1fr",
         gap: 10,
         padding: "18px 20px 20px",
         borderRadius: 12,
@@ -1149,13 +1200,14 @@ function ContinueLearning({ t, title, button }: { t: Translate; title: string; b
       <div style={{ fontSize: 11.5, letterSpacing: "0.12em", textTransform: "uppercase", color: "#afc0db" }}>{t("continue.label")}</div>
       {/* The current phase's label is data (the phases table), shown as stored. */}
       <div style={{ fontFamily: "var(--serif)", fontSize: 24, fontWeight: 500, lineHeight: 1.2, overflowWrap: "anywhere" }}>
-        {title}
+        {heading}
       </div>
+      {sub ? <div style={{ fontSize: 13, color: "#afc0db", position: "relative" }}>{sub}</div> : null}
       <svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", height: 90, pointerEvents: "none" }}>
         <path d="M0 70 L60 40 L100 58 L170 18 L230 60 L290 34 L350 62 L400 44 L400 90 L0 90 Z" fill="rgba(255,255,255,0.05)" />
       </svg>
       <div style={{ position: "relative", marginTop: 6, alignSelf: "end" }}>
-        <Link href="/rtt" className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
+        <Link href={target?.href ?? "/rtt"} className="btn" style={{ background: "#ffffff", color: "var(--navy)", borderColor: "#ffffff" }}>
           {button}
           <Icon name="arrow" size={16} stroke={1.8} />
         </Link>

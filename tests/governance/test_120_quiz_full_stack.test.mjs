@@ -125,7 +125,8 @@ test("spec 120 — quiz runner page is a server component with submit action", (
   assert.match(src, /export async function submitQuizAttempt/);
   // Loads quiz by slug and grades the attempt.
   assert.match(src, /eq\(quizzes\.slug,\s*slug\)/);
-  assert.match(src, /quiz_submissions|quizSubmissions/);
+  // The submission is written by the function the website and the phone share.
+  assert.match(read("apps/web/src/lib/quizzes/submit.ts"), /insert\(quizSubmissions\)/);
   // Audit on submit.
   assert.match(src, /recordAudit\(/);
   assert.match(src, /quiz\.submit/);

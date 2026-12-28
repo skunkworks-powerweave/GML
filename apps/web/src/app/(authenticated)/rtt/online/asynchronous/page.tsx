@@ -18,6 +18,7 @@ import { resources, rttSubjects, videoSubmissions } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { rttScope } from "@/lib/rtt/scope";
+import { ADMIN_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,7 @@ export default async function RttOnlineAsynchronousPage({
   // Tab strip: every active RTT subject the viewer is shown -- for a teacher,
   // those of her own district and zone (lib/rtt/scope.ts).
   const scope = await rttScope(db, { id: session.user.id, role: session.user.role });
+  const canAdmin = hasAnyRole(session.user.role, ADMIN_ROLES);
   const subjectRows = await db
     .select({
       id: rttSubjects.id,
@@ -215,7 +217,7 @@ export default async function RttOnlineAsynchronousPage({
       </header>
 
       {/* Subject tab strip */}
-      <nav
+      <nav data-tour="async-filter"
         aria-label={t("async.filterLabel")}
         style={{
           display: "flex",
@@ -246,7 +248,7 @@ export default async function RttOnlineAsynchronousPage({
           280 px minimum overflows any column narrower than that (a small
           phone, or this page inside the usual page padding) and widens the
           page (F11). */}
-      <section
+      <section data-tour="async-cards"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
@@ -274,6 +276,7 @@ export default async function RttOnlineAsynchronousPage({
                   })
                 : t("async.empty")}
             </div>
+            {canAdmin ? (
             <div style={{ fontSize: 11, color: "var(--ink-4)" }}>
               {t.rich("async.emptyHint", {
                 link: (chunks) => (
@@ -283,6 +286,7 @@ export default async function RttOnlineAsynchronousPage({
                 ),
               })}
             </div>
+            ) : null}
           </div>
         ) : (
           cards.map((c) => <Card key={c.cardKey} item={c} />)

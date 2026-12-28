@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { rttLessons } from "@gml/db/schema";
-import type { AdminEntity } from "../types";
+import { lessonVideoRow } from "../../lib/rtt/lesson-video";
+import type { AdminDb, AdminEntity, AdminMessage } from "../types";
+import { neverDeletedWithProgress } from "./rtt-progress-guard";
 
 // RTT lessons — the steps inside a module.
 //
@@ -10,10 +12,25 @@ import type { AdminEntity } from "../types";
 // lessons (a native <details> disclosure, no client JavaScript), and this is
 // the table they are authored in.
 //
-// `videoId` is left out: it "lands with spec 036" and carries no foreign key
-// today, so a free-text box would store ids that point at nothing.
+// `videoId` is the lesson's video: the id of a `generic` video an ADMINISTRATOR uploaded through the
+// existing pipeline (/uploads, context "general"), not one that came from WhatsApp. It has no foreign
+// key, so `validate` checks it (lib/rtt/lesson-video.ts) -- never a mentorship recording, an observation
+// clip, a teach-back, a teacher's private upload or an unmatched WhatsApp clip, which every teacher would
+// otherwise be shown. Teachers play it on the lesson page and nowhere else; the playlist route re-checks
+// every request.
 //
 // Test: tests/behaviour/admin-entities.test.ts.
+async function lessonVideoRule(
+  db: AdminDb,
+  row: Record<string, unknown>,
+  before?: Record<string, unknown>,
+): Promise<Record<string, AdminMessage> | null> {
+  const id = typeof row.videoId === "string" ? row.videoId : null;
+  // Judge only a video being attached or changed: one stored long ago must not block an unrelated edit.
+  if (!id || id === (before?.videoId ?? null)) return null;
+  return (await lessonVideoRow(db, id)) ? null : { videoId: { key: "validation.lessonVideo" } };
+}
+
 export const rttLessonsEntity: AdminEntity = {
   slug: "rtt-lessons",
   table: rttLessons,
@@ -30,12 +47,16 @@ export const rttLessonsEntity: AdminEntity = {
     title: z.string().trim().min(2).max(240),
     // Shown to teachers as plain text (whitespace preserved), never as markup.
     bodyMd: z.string().max(20000).optional().nullable(),
+    videoId: z.string().uuid().optional().nullable(),
   }),
-  formFields: ["rttModuleId", "sequence", "title", "bodyMd"],
+  formFields: ["rttModuleId", "sequence", "title", "bodyMd", "videoId"],
+  validate: lessonVideoRule,
   // A module's lessons re-uploaded after a partial import (csv.ts): the same title at the same
   // position under the same parent is the same row. The title leads because it is
   // what tells the rows of one parent apart, so a file of thousands is not
   // compared against itself in one lump.
   duplicateKey: ["title", "rttModuleId", "sequence"],
+  // A lesson any teacher has marked done is never deleted (rtt-progress-guard.ts).
+  guardMutation: neverDeletedWithProgress("lesson"),
   describeRow: (r) => `rtt-lesson:${r.title ?? r.id}`,
 };

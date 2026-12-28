@@ -3,13 +3,18 @@ import { and, eq, inArray, notInArray, or, type SQL } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@gml/db";
 import {
+  learningMedia,
   mentorMeetings,
   mentorPairings,
   observationCycles,
   sessions,
   videoSubmissions,
+  workbookReleases,
+  workbookVersionMedia,
 } from "@gml/db/schema";
 import { LEGACY_ROLES, hasAnyRole } from "@gml/shared/auth/roles";
+import { lessonVideoAccess, lessonVideoRow } from "./rtt/lesson-video";
+import { modeOf, participantWork, trainerWorkbookAccess } from "./workbook/access";
 import {
   activeGrant,
   cycleVisibility,
@@ -19,6 +24,7 @@ import {
   pairingVisibility,
   teacherIdFor as teacherIdIn,
   type Actor,
+  type Db,
 } from "./visibility";
 
 /**
@@ -293,7 +299,54 @@ export async function assertCanAccessVideo(actor: Actor, videoId: string) {
       break;
   }
 
+  // Deliberate widenings, for a `generic` video only, so none can open any other context: one an
+  // RTT lesson carries, for whoever is shown that lesson's subject (lib/rtt/lesson-video.ts), and one
+  // the ASCEND workbook shows her, as a participant or as a trainer of the cohort (below).
+  if (
+    video.contextType === "generic" &&
+    ((await lessonVideoAccess(db, actor, video.id)) || (await workbookVideoAccess(db, actor.id, video.id)) || (await workbookTrainerVideoAccess(db, actor.id, video.id)))
+  )
+    return video;
+
   notFound();
+}
+
+/**
+ * May `userId` play this video because the workbook shows it to her? Only through a media record with approved rights, in the
+ * version of an activity she sees now as a participant who works on it or reads it (a withdrawn enrolment plays nothing), and
+ * only a video fit to be learning material (the lesson-video rule: generic, uploaded by an administrator, not from WhatsApp).
+ */
+export async function workbookVideoAccess(db: Db, userId: string, videoSubmissionId: string): Promise<boolean> {
+  if (!isUuid(userId) || !isUuid(videoSubmissionId)) return false;
+  const uses = await db
+    .select({ versionId: workbookVersionMedia.versionId })
+    .from(learningMedia)
+    .innerJoin(workbookVersionMedia, eq(workbookVersionMedia.mediaId, learningMedia.id))
+    .where(and(eq(learningMedia.videoSubmissionId, videoSubmissionId), eq(learningMedia.rightsStatus, "approved")));
+  if (!uses.length || !(await lessonVideoRow(db, videoSubmissionId))) return false;
+  const versions = new Set(uses.map((u) => u.versionId));
+  // Who may play it needs no content, so no definition is read.
+  return (await participantWork(db, userId)).some((w) => {
+    const mode = modeOf(w);
+    return mode !== null && mode !== "own" && versions.has(w.versionId);
+  });
+}
+
+/**
+ * Approval C: may `userId` play this video as a trainer? Only with the setting on, a trainer's role live today for a cohort
+ * whose release shows it (trainerWorkbookAccess), approved rights and a video fit to be material.
+ */
+export async function workbookTrainerVideoAccess(db: Db, userId: string, videoSubmissionId: string): Promise<boolean> {
+  if (process.env.WORKBOOK_TRAINER_ACCESS !== "on" || !isUuid(userId) || !isUuid(videoSubmissionId)) return false;
+  const releases = await db
+    .select({ activityId: workbookReleases.activityId, cohortId: workbookReleases.cohortId })
+    .from(learningMedia)
+    .innerJoin(workbookVersionMedia, eq(workbookVersionMedia.mediaId, learningMedia.id))
+    .innerJoin(workbookReleases, eq(workbookReleases.versionId, workbookVersionMedia.versionId))
+    .where(and(eq(learningMedia.videoSubmissionId, videoSubmissionId), eq(learningMedia.rightsStatus, "approved")));
+  if (!releases.length || !(await lessonVideoRow(db, videoSubmissionId))) return false;
+  for (const r of releases) if (await trainerWorkbookAccess(db, userId, r.activityId, r.cohortId)) return true;
+  return false;
 }
 
 /**

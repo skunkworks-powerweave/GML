@@ -24,6 +24,8 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { formatDuration, statusChip, statusLabel, type RttTranslate } from "@/lib/scorm/format";
 import { packageSummary, packageTracking } from "@/lib/scorm/store";
 import { setScormPackageActiveAction } from "../actions";
+import { SubmitButton } from "@/components/SubmitButton";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +39,7 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
   const tScorm = (await getTranslations("rtt")) as unknown as RttTranslate;
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const when = (d: Date | null) =>
-    // i18n-ignore: an IANA time zone id
-    d ? d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "—";
+    d ? dateTimeIst(d, intl) : "—";
   const role = (r: string) => ((ROLES as readonly string[]).includes(r) ? t(`scorm.tracking.role.${r}`) : r);
 
   return (
@@ -59,22 +60,22 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
         <p style={{ color: "var(--ink-3)", marginTop: 4 }}>
           {t("scorm.learners", { count: pkg.learners, finished: String(pkg.finished) })}
         </p>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div data-tour="scorm-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/scorm/${pkg.id}`} className="btn btn-sm">
             {t("scorm.tracking.openAsLearner")}
           </Link>
           <form action={setScormPackageActiveAction}>
             <input type="hidden" name="id" value={pkg.id} />
             <input type="hidden" name="active" value={pkg.active ? "false" : "true"} />
-            <button type="submit" className="btn btn-sm btn-ghost">
+            <SubmitButton action={pkg.active ? "scormWithdraw" : undefined} className="btn btn-sm btn-ghost">
               {pkg.active ? t("scorm.tracking.withdraw") : t("scorm.tracking.restore")}
-            </button>
+            </SubmitButton>
           </form>
         </div>
       </div>
 
       <div className="page-body">
-        <div className="card card-hi" style={{ overflowX: "auto" }}>
+        <div data-tour="scorm-learners" className="card card-hi" style={{ overflowX: "auto" }}>
           <table className="t">
             <thead>
               <tr>

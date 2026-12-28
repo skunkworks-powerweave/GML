@@ -159,7 +159,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
         {/* Main column */}
         <div style={{ display: "grid", gap: 16 }}>
           {/* Learning outcomes */}
-          <SectionCard
+          <SectionCard tour="outline-outcomes"
             title={t("outline.outcomesTitle")}
             sub={t("outline.outcomesSub")}
           >
@@ -192,7 +192,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
           </SectionCard>
 
           {/* Lessons */}
-          <SectionCard title={t("outline.lessonsTitle", { count: lessons.length })}>
+          <SectionCard tour="outline-lessons" title={t("outline.lessonsTitle", { count: lessons.length })}>
             {lessons.length === 0 ? (
               <div style={{ padding: 20, color: "var(--ink-3)", fontSize: 13 }}>
                 {t("outline.noLessons")}
@@ -226,7 +226,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
           </SectionCard>
 
           {/* Sessions delivered */}
-          <SectionCard title={t("outline.sessionsTitle", { count: sessionsRows.length })}>
+          <SectionCard tour="outline-sessions" title={t("outline.sessionsTitle", { count: sessionsRows.length })}>
             {sessionsRows.length === 0 ? (
               <div style={{ padding: 20, color: "var(--ink-3)", fontSize: 13 }}>
                 {t("outline.noSessions")}
@@ -286,7 +286,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
 
         {/* Sidebar */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="outline-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("common.subject")}>{subject?.name ?? "—"}</KVRow>
               <KVRow label={t("common.grade")}>{outline.grade}</KVRow>
@@ -313,7 +313,7 @@ export default async function RepoOutlineDetailPage({ params }: { params: Promis
             </div>
           </SectionCard>
 
-          <SectionCard title={t("common.readingMaterial")} sub={t("outline.readingSub")}>
+          <SectionCard tour="outline-reading" title={t("common.readingMaterial")} sub={t("outline.readingSub")}>
             <div style={{ padding: 4 }}>
               {readings.length === 0 ? (
                 <div style={{ padding: 16, color: "var(--ink-3)", fontSize: 13 }}>
@@ -372,13 +372,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <section className="card card-hi" style={{ overflow: "hidden" }}>
+    <section data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header style={{ padding: "12px 16px 8px", borderBottom: "1px solid var(--line)" }}>
         <div style={{ fontFamily: "var(--serif)", fontSize: 16 }}>{title}</div>
         {sub ? <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{sub}</div> : null}

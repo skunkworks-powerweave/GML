@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { count, eq } from "drizzle-orm";
-import { ASSIGNMENT_KINDS, assignmentSubmissions, assignments, cohorts, phases, programmes } from "@gml/db/schema";
+import { ASSIGNMENT_KINDS, assignmentSubmissions, assignments, cohorts, phases, programmes, workbookReleases } from "@gml/db/schema";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 import { touches } from "../rules";
 import { cohortHeldByOnRule } from "./completion-rule-items";
@@ -14,7 +14,9 @@ import { cohortHeldByOnRule } from "./completion-rule-items";
 // has an attempt its review rule, cohort and programme are fixed (_post/022,
 // DB-9; db-errors.ts says it): close the task and set a new one. While an ON
 // completion rule lists it, its cohort is fixed too (completion-rule-items.ts).
-// Test: tests/behaviour/admin-assignments.test.ts.
+// A workbook task (spec 174) is read-only here and in the CSV import: the
+// workbook changes it together with its release.
+// Test: tests/behaviour/admin-assignments.test.ts, workbook-old-routes.test.ts.
 
 async function assignmentRules(
   db: AdminDb,
@@ -42,6 +44,12 @@ async function assignmentRules(
   return Object.keys(problems).length ? problems : null;
 }
 
+/** A workbook task is one a release owns (_post/030): only the workbook writes it and its attempts. */
+export async function isWorkbookTask(db: Pick<AdminDb, "select">, assignmentId: string): Promise<boolean> {
+  const [release] = await db.select({ id: workbookReleases.id }).from(workbookReleases).where(eq(workbookReleases.assignmentId, assignmentId)).limit(1);
+  return !!release;
+}
+
 /**
  * A task someone has attempted keeps its record: close it (active off) instead. One an ON
  * completion rule lists keeps its cohort, judged here in the write's transaction, so a CSV line
@@ -53,6 +61,7 @@ async function heldTask(
   next: Record<string, unknown> | undefined,
   db: AdminDb,
 ): Promise<AdminMessage | null> {
+  if (await isWorkbookTask(db, String(before.id))) return { key: "dbError.workbookTask" };
   if (op !== "delete") return cohortHeldByOnRule(db, "assignmentId", before, next!);
   const [found] = await db.select({ n: count() }).from(assignmentSubmissions).where(eq(assignmentSubmissions.assignmentId, String(before.id)));
   return found && found.n > 0 ? { key: "guard.assignmentHasAttempts", values: { count: found.n } } : null;

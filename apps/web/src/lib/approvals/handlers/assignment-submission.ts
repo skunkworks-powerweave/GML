@@ -5,7 +5,9 @@
 //             answer, a link or a file, of a task that needs review. The
 //             draft becomes submitted INSIDE the approval's transaction
 //             (onSubmit), so an attempt is never submitted without its review
-//             request, and a second tab's submit finds no draft.
+//             request, and a second tab's submit finds no draft. A workbook
+//             attempt (spec 174) instead only while lib/workbook/submit.ts is
+//             sending it: it has a submit key.
 //   decide    programme admins and super admins; and a trainer or indigenous
 //             trainer whose live role in the attempt's programme (or cohort)
 //             has "Reviews submissions" ticked (spec 172, AP-E;
@@ -20,6 +22,7 @@
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { approvals, ascendParticipants, assignmentSubmissions, assignments, programmeEnrolments, teachers, users } from "@gml/db/schema";
+import { isWorkbookTask } from "@/admin/entities/assignments";
 import { ownAttempt } from "@/lib/assignments";
 import { isReviewer, reviewableSubmissionIds, reviewersOf } from "@/lib/programmes/review";
 import type { ApprovalHandler, ItemSummary } from "../types";
@@ -45,13 +48,10 @@ export const assignmentSubmissionHandler: ApprovalHandler = {
 
   async canSubmit(db, actor, itemId) {
     const attempt = await ownAttempt(db as never, actor.id, itemId);
-    return (
-      !!attempt &&
-      attempt.status === "draft" &&
-      attempt.enrolmentOpen &&
-      attempt.requiresReview &&
-      (!!attempt.body?.trim() || !!attempt.linkUrl || attempt.files > 0)
-    );
+    if (!attempt || attempt.status !== "draft" || !attempt.enrolmentOpen || !attempt.requiresReview) return false;
+    // A workbook attempt is sent by submitWorkbookAttempt alone: it sets the key in the transaction that asks, and no draft keeps one past it.
+    if (await isWorkbookTask(db as never, attempt.assignmentId)) return attempt.keyed;
+    return !!attempt.body?.trim() || !!attempt.linkUrl || attempt.files > 0;
   },
 
   async onSubmit(tx, itemId) {

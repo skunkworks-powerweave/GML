@@ -156,7 +156,7 @@
     "intro": "लेह और कारगिल ज़िलों के {count, plural, other {# विद्यालय}}। किसी भी पंक्ति पर क्लिक करके उसकी कक्षाएँ, शिक्षक और सत्र देखें।",
     "searchLabel": "नाम से विद्यालय खोजें",
     "empty": "इस फ़िल्टर से कोई विद्यालय नहीं मिला।",
-    "cardCounts": "{teachers} शिक्षक · {classes} कक्षाएँ · {sessions} सत्र",
+    "cardCounts": "{teachers, plural, other {{teachers}}} शिक्षक · {classes, plural, one {{classes} कक्षा} other {{classes} कक्षाएँ}} · {sessions, plural, other {{sessions}}} सत्र",
     "cardCountsPlural": "{teachers, plural, one {# शिक्षक} other {# शिक्षक}} · {classes, plural, =0 {# कक्षाएँ} one {# कक्षा} other {# कक्षाएँ}} · {sessions, plural, one {# सत्र} other {# सत्र}}"
   },
   "teachers": {
@@ -167,7 +167,7 @@
     "allSchools": "सभी विद्यालय",
     "allPhases": "सभी चरण",
     "empty": "इस फ़िल्टर से कोई शिक्षक नहीं मिला।",
-    "cardCounts": "{sessions} सत्र · {cycles} अवलोकन चक्र",
+    "cardCounts": "{sessions, plural, other {{sessions}}} सत्र · {cycles, plural, other {{cycles}}} अवलोकन चक्र",
     "obsCycles": "अवलोकन चक्र"
   },
   "mentors": {
@@ -178,7 +178,7 @@
     "export": "CSV डाउनलोड करें",
     "searchLabel": "नाम से मेंटर खोजें",
     "empty": "अभी कोई मेंटर नहीं है।",
-    "menteeCount": "{count} मेंटी"
+    "menteeCount": "{count, plural, other {{count}}} मेंटी"
   },
   "subjects": {
     "metaTitle": "विषय",
@@ -189,7 +189,7 @@
     "empty": "इस फ़िल्टर से कोई विषय नहीं मिला।",
     "grades": "कक्षाएँ",
     "gradesRange": "कक्षा {min}–{max}",
-    "cardCounts": "{outlines} रूपरेखाएँ · {sessions} सत्र · {readings} पठन सामग्री"
+    "cardCounts": "{outlines, plural, one {{outlines} रूपरेखा} other {{outlines} रूपरेखाएँ}} · {sessions, plural, other {{sessions}}} सत्र · {readings, plural, other {{readings}}} पठन सामग्री"
   },
   "outlines": {
     "metaTitle": "पाठ्यक्रम रूपरेखाएँ",
@@ -197,8 +197,8 @@
     "intro": "हर विषय × कक्षा के लिए टर्म-स्तर की इकाइयाँ। हर रूपरेखा में अधिगम परिणाम, साप्ताहिक पाठ और उसके अनुसार लिए गए सत्र होते हैं।",
     "searchLabel": "नाम से रूपरेखा खोजें",
     "empty": "इस फ़िल्टर से कोई रूपरेखा नहीं मिली।",
-    "cardMeta": "कक्षा {grade} · टर्म {term} · {sessions} सत्र",
-    "cardMetaWeeks": "कक्षा {grade} · टर्म {term} · {sessions} सत्र · {weeks} सप्ताह",
+    "cardMeta": "कक्षा {grade} · टर्म {term} · {sessions, plural, other {{sessions}}} सत्र",
+    "cardMetaWeeks": "कक्षा {grade} · टर्म {term} · {sessions, plural, other {{sessions}}} सत्र · {weeks, plural, other {{weeks}}} सप्ताह",
     "openColumn": "खोलें"
   },
   "sessions": {
@@ -239,7 +239,7 @@
     "intro": "पुस्तिकाएँ, नीति दस्तावेज़, पाठ टेम्पलेट, दिनचर्याएँ और वर्कशीट।",
     "searchLabel": "नाम से संसाधन खोजें",
     "empty": "इस फ़िल्टर से कोई पठन सामग्री नहीं मिली।",
-    "cardMeta": "{owner} · {pages} पृष्ठ"
+    "cardMeta": "{owner} · {pages, plural, other {{pages}}} पृष्ठ"
   },
   "school": {
     "metaTitle": "विद्यालय",
@@ -263,8 +263,8 @@
   "class": {
     "metaTitle": "कक्षा",
     "label": "कक्षा · {code}",
-    "summary": "{sections, plural, =0 {# सेक्शन} one {# सेक्शन} other {# सेक्शन}} में {students} विद्यार्थी।",
-    "summaryTeacher": "{sections, plural, =0 {# सेक्शन} one {# सेक्शन} other {# सेक्शन}} में {students} विद्यार्थी। कक्षा शिक्षक {teacher}।",
+    "summary": "{sections, plural, =0 {# सेक्शन} one {# सेक्शन} other {# सेक्शन}} में {students, plural, other {{students}}} विद्यार्थी।",
+    "summaryTeacher": "{sections, plural, =0 {# सेक्शन} one {# सेक्शन} other {# सेक्शन}} में {students, plural, other {{students}}} विद्यार्थी। कक्षा शिक्षक {teacher}।",
     "mobileTitle": "कक्षा {grade} · {code}",
     "subjectsTitle": "विषय ({count})",
     "subjectsSub": "इस कक्षा में पढ़ाए जाते हैं",
@@ -292,7 +292,7 @@
     "back": "← विषय",
     "label": "रिपॉज़िटरी · विषय",
     "grades": "कक्षा {grades}। बुनियादी कक्षाओं के लिए FLN के अनुरूप; ऊँची कक्षाओं के लिए SCERT ढाँचा।",
-    "gradesCount": "कक्षा {grades} ({count} कक्षाएँ)। बुनियादी कक्षाओं के लिए FLN के अनुरूप; ऊँची कक्षाओं के लिए SCERT ढाँचा।",
+    "gradesCount": "कक्षा {grades} ({count, plural, one {{count} कक्षा} other {{count} कक्षाएँ}})। बुनियादी कक्षाओं के लिए FLN के अनुरूप; ऊँची कक्षाओं के लिए SCERT ढाँचा।",
     "outlinesTitle": "पाठ्यक्रम रूपरेखाएँ ({count})",
     "outlinesSub": "कक्षा और टर्म के अनुसार",
     "noOutlines": "अभी कोई रूपरेखा नहीं है।",
@@ -323,7 +323,7 @@
     "noSessions": "अभी कोई कक्षा सत्र नहीं लिया गया है।",
     "readingSub": "विषय से जुड़ी पठन सामग्री",
     "noReadings": "इस विषय के लिए कोई पठन सामग्री टैग नहीं है।",
-    "readingPages": "{kind} · {pages} पृष्ठ"
+    "readingPages": "{kind} · {pages, plural, other {{pages}}} पृष्ठ"
   },
   "session": {
     "metaTitle": "कक्षा सत्र",
@@ -338,7 +338,7 @@
     "notesTopic": "<b>प्रकरण</b> — {topic}",
     "notesLesson": "<b>पाठ्यक्रम का पाठ</b> — पाठ {sequence}: {title}।",
     "notesLessonWeek": "<b>पाठ्यक्रम का पाठ</b> — पाठ {sequence}: {title} (सप्ताह {week})।",
-    "notesAttendance": "<b>उपस्थिति</b> — {attendance} शिक्षार्थी उपस्थित",
+    "notesAttendance": "<b>उपस्थिति</b> — {attendance, plural, other {{attendance}}} शिक्षार्थी उपस्थित",
     "notesAttendancePending": "<b>उपस्थिति</b> — सत्र पूरा होने पर उपस्थिति दर्ज होती है।",
     "noNotes": "इस सत्र के लिए कोई पाठ टिप्पणी दर्ज नहीं है।",
     "cycleTitle": "जुड़ा हुआ अवलोकन चक्र",

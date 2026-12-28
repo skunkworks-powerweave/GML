@@ -4,6 +4,22 @@
   "audience": "{audience, select, mentor {ལམ་སྟོན་པ།} mentee {ལམ་སྟོན་མི།} other {{audience}}}",
   "pairingStatus": "{status, select, active {ཞུགས་བཞིན།} review {བསྐྱར་ཞིབ་འོག} paused {མཚམས་འཇོག་ཡོད།} ended {མཇུག་རྫོགས།} complete {ལེགས་གྲུབ།} other {{status}}}",
   "videoStatus": "{status, select, received {འབྱོར་ཟིན།} queued {གྲལ་རིམ་ནང་།} transcoding {བརྙན་ཕབ་བཟོ་བཅོས།} ready {གྲ་སྒྲིག་ཟིན།} failed {མ་ཐུབ།} review_pending {ཞིབ་འཇུག་སྒུག་བཞིན།} reviewed {ཞིབ་འཇུག་བྱས་ཟིན།} other {{status}}}",
+  "attention": {
+    "metaTitle": "དོ་སྣང་དགོས་པའི་སློབ་མ།",
+    "title": "དོ་སྣང་དགོས་པའི་སློབ་མ།",
+    "intro": "ཁྱེད་ཀྱི་ལས་ཀ་བྱེད་པའི་སློབ་མ། གཉིས་ལ་སྔར་གླེང་དགོས་པ་སྔོན་དུ། སུས་ཀྱང་མ་འགོ་བཙུགས། ཡང་ན་ཉིན་ {days} རིང་ཅི་ཡང་མེད། འདིས་སློབ་ཚན། ཀློག་དེབ། དྲི་བ། SCORM ཁོ་ན་སྟོན།",
+    "back": "ཟུང་འབྲེལ་ལ་ཕྱིར་ལོག",
+    "none": "ཁྱེད་ལ་ལས་ཀ་བྱེད་པའི་སློབ་མ་མེད།",
+    "neverStarted": "མ་འགོ་བཙུགས།",
+    "idle": "ཉིན་ {days} རིང་ཅི་ཡང་མེད།",
+    "noLogin": "ད་དུང་ནང་འཛུལ་མེད།",
+    "lastActive": "མཐའ་མའི་ལས་འགུལ་ {date}",
+    "noActivity": "ད་དུང་སློབ་གཉེར་གྱི་ལས་འགུལ་མེད།",
+    "noLessons": "ཁོང་གི་ཚན་པར་སློབ་ཚན་མེད།",
+    "barLabel": "{name} ཀྱིས་ཚར་བར་བཀོད་པའི་སློབ་ཚན།",
+    "lessonsDone": "སློབ་ཚན་ {total} ནང་ {done} ཚར།",
+    "link": "དོ་སྣང་དགོས་པའི་སློབ་མ།"
+  },
   "list": {
     "metaTitle": "ཟུང་འབྲེལ།",
     "eyebrow": "ལམ་སྟོན།",

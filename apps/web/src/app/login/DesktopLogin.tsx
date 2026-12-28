@@ -21,12 +21,15 @@ import type { LoginShellProps } from "./shell-props";
 import { EmailLinkForm } from "./email-link-form";
 import { LoginLanguagePicker } from "./language-picker";
 import { LoginError } from "./login-error";
+import { useSent } from "./use-sent";
 
 export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps) {
   const [state, formAction, pending] = useActionState<LoginState | undefined, FormData>(
     loginAction,
     {},
   );
+  const [sent, keep] = useSent();
+  const kept = state?.error === "busy" ? sent : null; // nobody looked at it: pressing again is all there is to do
   const [mode, setMode] = useState<"password" | "magic">("password");
   const tAction = useTranslations("action");
   const tLanguage = useTranslations("language");
@@ -203,16 +206,20 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
           </div>
 
           {mode === "password" || !emailEnabled ? (
-            <form action={formAction} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <form action={formAction} onSubmit={keep} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {/* proxy.ts captured the page the user actually wanted; carry it
                   through the POST so loginAction can send them back there. */}
               <input type="hidden" name="from" value={from} />
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{t("email")}</span>
+                <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>{t("identifier")}</span>
                 <input
                   name="email"
-                  type="email"
-                  autoComplete="email"
+                  defaultValue={kept?.email}
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   required
                   style={{
                     padding: "9px 11px",
@@ -232,6 +239,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
                 </div>
                 <input
                   name="password"
+                  defaultValue={kept?.password}
                   type="password"
                   autoComplete="current-password"
                   required
@@ -265,6 +273,11 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
           ) : (
             <EmailLinkForm />
           )}
+
+          {/* An ASCEND participant with a one-time code (spec 175). */}
+          <p style={{ marginTop: 18, fontSize: 13, textAlign: "center" }}>
+            <Link href="/login/start" data-testid="start-link">{t("start.link")}</Link>
+          </p>
 
           {/* Someone without a login asks for one; a programme admin decides
               it on /approvals. */}

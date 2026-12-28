@@ -18,7 +18,7 @@ import { notFound } from "next/navigation";
 import { eq, inArray } from "drizzle-orm";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { ascendParticipants, cohorts, programmes } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, ascendParticipants, cohorts, programmes } from "@gml/db/schema";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
 import { requireRole } from "@/lib/guards";
@@ -47,6 +47,7 @@ const ERRORS = new Set([
   "not_live",
   "other_open",
   "rule_not_applicable",
+  "super_admin_only",
 ]);
 
 export default async function CohortPage({
@@ -56,12 +57,12 @@ export default async function CohortPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ done?: string; error?: string }>;
 }) {
-  await requireRole(["programme_admin", "super_admin"]);
+  const session = await requireRole(["programme_admin", "super_admin"]);
   const id = uuidOrNotFound((await params).id);
   const sp = await searchParams;
   const t = await getTranslations("admin");
   const [cohort] = await db
-    .select({ label: cohorts.label, programme: programmes.name })
+    .select({ label: cohorts.label, programme: programmes.name, programmeId: cohorts.programmeId })
     .from(cohorts)
     .innerJoin(programmes, eq(programmes.id, cohorts.programmeId))
     .where(eq(cohorts.id, id))
@@ -92,10 +93,11 @@ export default async function CohortPage({
   const done = sp.done && DONE.has(sp.done) ? sp.done : null;
   const error = sp.error && ERRORS.has(sp.error) ? sp.error : null;
   const tot = progress.totals;
-  const small = { fontSize: 12, padding: "4px 8px" };
+  // Wide enough for its own hint: a default input cut "Reason (required for either outcome)" (I-04).
+  const small = { fontSize: 12, padding: "4px 8px", width: 260, maxWidth: "100%" };
   const formRow = { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const;
-  /** A completion record, lapsed or not, and the form that revokes it. */
-  const recordLine = (c: CompletionRecord) => (
+  /** A completion record, lapsed or not, and the form that revokes it; not for whom revokeCompletion would refuse (spec 175, D2). */
+  const recordLine = (c: CompletionRecord, e: { name: string; status: string }) => (
     <div data-completion-id={c.id} data-method={c.method} style={{ display: "grid", gap: 4 }}>
       <div style={{ color: "var(--lichen)" }}>
         {c.method === "auto"
@@ -107,12 +109,16 @@ export default async function CohortPage({
           {t("cohort.completion.lapsed", { date: dayOf(c.lapsedAt) })}
         </div>
       ) : null}
-      <form action={revokeCompletionAction} style={formRow}>
-        <input type="hidden" name="cohortId" value={id} />
-        <input type="hidden" name="completionId" value={c.id} />
-        <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
-        <SubmitButton className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
-      </form>
+      {c.closedEnrolment && e.status === "completed" && cohort.programmeId === ASCEND_PROGRAMME_ID && session.user.role !== "super_admin" ? (
+        <div style={{ color: "var(--ink-3)" }} data-testid="revoke-super-admin-only">{t("cohort.error.super_admin_only")}</div>
+      ) : (
+        <form action={revokeCompletionAction} style={formRow}>
+          <input type="hidden" name="cohortId" value={id} />
+          <input type="hidden" name="completionId" value={c.id} />
+          <input name="reason" required maxLength={240} aria-label={t("cohort.completion.revokeReason")} placeholder={t("cohort.completion.revokeReason")} style={small} />
+          <SubmitButton action="completionRevoke" who={e.name} className="btn btn-sm">{t("cohort.completion.revoke")}</SubmitButton>
+        </form>
+      )}
     </div>
   );
 
@@ -126,7 +132,7 @@ export default async function CohortPage({
           {t("cohort.totals", { enrolments: tot.enrolments, withdrawn: tot.withdrawn, held: tot.sessions.held, attended: tot.attended, possible: tot.possible })}
         </p>
         {/* A plain link: a prefetch would download, and audit, the report. */}
-        <a href={`/api/admin/programmes/cohorts/${id}/report`} className="btn btn-sm" style={{ marginTop: 6 }}>
+        <a data-tour="cohort-download" href={`/api/admin/programmes/cohorts/${id}/report`} className="btn btn-sm" style={{ marginTop: 6 }}>
           {t("cohort.download")}
         </a>
         <a href={`/api/admin/programmes/cohorts/${id}/allocation`} className="btn btn-sm" style={{ marginTop: 6, marginInlineStart: 6 }}>
@@ -134,14 +140,14 @@ export default async function CohortPage({
         </a>
         <form action={recheckAction} style={{ display: "inline", marginInlineStart: 6 }}>
           <input type="hidden" name="cohortId" value={id} />
-          <SubmitButton className="btn btn-sm" style={{ marginTop: 6 }}>{t("cohort.recheck")}</SubmitButton>
+          <SubmitButton action="completionCheck" className="btn btn-sm" style={{ marginTop: 6 }}>{t("cohort.recheck")}</SubmitButton>
         </form>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 12 }}>
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`cohort.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`cohort.error.${error}`)}</p> : null}
         {progress.enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("cohort.empty")}</p> : null}
-        <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        <ul data-tour="cohort-people" className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {progress.enrolments.map((e, i) => {
             const req = tasks.get(e.enrolmentId);
             const warnings = completionIndicators(e, req);
@@ -197,42 +203,42 @@ export default async function CohortPage({
                       ) : null}
                       {r.phases.required ? <div>{t("cohort.rule.phases", { done: r.phases.done, required: r.phases.required })}</div> : null}
                       {r.tasks.required ? <div>{t("cohort.rule.tasks", { done: r.tasks.done, required: r.tasks.required })}</div> : null}
-                      {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
+                      {missing.length ? <div style={{ color: "var(--amber-text)" }}>{t("cohort.rule.outstanding", { items: missing.join(", ") })}</div> : null}
                       {/* The dry run promises only what turning the rule on does: the sweep completes an active enrolment, never one revoked under it before. */}
                       {r.met && !r.completion && !r.ownAdmin ? (
                         <div>{r.active || e.status !== "active" || r.revokedBefore ? t("cohort.rule.met") : t("cohort.rule.wouldComplete")}</div>
                       ) : null}
                       {r.ownAdmin && !r.completion ? <div>{t("cohort.rule.ownAdmin")}</div> : null}
                       {r.revokedBefore && !r.completion ? <div>{t("cohort.rule.revokedBefore")}</div> : null}
-                      {r.completion ? recordLine(r.completion) : null}
+                      {r.completion ? recordLine(r.completion, e) : null}
                       {r.active && !r.closesEnrolment && !r.completion && e.status === "active" ? (
                         <form action={completionAction} style={formRow}>
                           <input type="hidden" name="cohortId" value={id} />
                           <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                           <input type="hidden" name="ruleId" value={r.ruleId} />
                           <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                          <SubmitButton name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
+                          <SubmitButton action="completionCycle" who={e.name} name="outcome" value="completed" className="btn btn-sm">{t("cohort.completion.recordCycle")}</SubmitButton>
                         </form>
                       ) : null}
                     </div>
                   );
                 })}
-                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule)}</div> : null}
+                {status?.noRule ? <div style={{ fontSize: 11 }}>{recordLine(status.noRule, e)}</div> : null}
                 {open ? (
                   <>
                     {warnings.length ? (
-                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: "var(--saffron)" }} data-testid="indicators">
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: "var(--amber-text)" }} data-testid="indicators">
                         {warnings.map((w) => (
                           <li key={w.key}>{w.key === "consent" ? t(`cohort.indicator.consent.${w.state}`) : t(`cohort.indicator.${w.key}`, { count: w.count })}</li>
                         ))}
                       </ul>
                     ) : null}
-                    <form action={completionAction} style={formRow}>
+                    <form data-tour="cohort-decide" action={completionAction} style={formRow}>
                       <input type="hidden" name="cohortId" value={id} />
                       <input type="hidden" name="enrolmentId" value={e.enrolmentId} />
                       <input name="reason" required maxLength={240} aria-label={t("cohort.reason")} placeholder={t("cohort.reason")} style={small} />
-                      <SubmitButton name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
-                      <SubmitButton name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
+                      <SubmitButton action="completionDone" who={e.name} name="outcome" value="completed" className="btn btn-sm btn-primary">{t("cohort.complete")}</SubmitButton>
+                      <SubmitButton action="completionNot" who={e.name} name="outcome" value="not_completed" className="btn btn-sm">{t("cohort.notComplete")}</SubmitButton>
                     </form>
                   </>
                 ) : null}
@@ -240,7 +246,7 @@ export default async function CohortPage({
             );
           })}
         </ul>
-        <section className="card" data-section="allocation">
+        <section data-tour="cohort-allocation" className="card" data-section="allocation">
           <h2 className="label" style={{ padding: "12px 14px 0" }}>{t("cohort.allocation.title")}</h2>
           {allocation.sessions.length === 0 ? (
             <p style={{ margin: 0, padding: "8px 14px 12px", fontSize: 13, color: "var(--ink-3)" }}>{t("cohort.allocation.noSessions")}</p>

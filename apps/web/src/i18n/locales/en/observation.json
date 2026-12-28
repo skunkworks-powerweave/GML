@@ -248,5 +248,36 @@
       "subject": "Your post-observation form was sent back for changes",
       "body": "{comment}\n\nOpen the cycle to revise the form; the Observation section asks for its password first."
     }
+  },
+  "timeline": {
+    "title": "Lifecycle",
+    "label": "Observation lifecycle for {code}",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "step": {
+      "nominated": "Nominated",
+      "scheduled": "Scheduled",
+      "pre": "Pre-observation form",
+      "observed": "Observation and rubric",
+      "post": "Reflection",
+      "signoff": "Sign-off"
+    },
+    "state": {
+      "done": "Done",
+      "current": "Next",
+      "todo": "Waiting",
+      "attention": "Needs attention"
+    },
+    "on": "On {date}",
+    "notYet": "Not yet",
+    "by": "By {name}",
+    "planned": "Planned for {date}",
+    "evidence": "{count, plural, =0 {No video evidence yet} one {# video added} other {# videos added}}",
+    "decision": {
+      "pending": "Waiting for a decision",
+      "approved": "Approved",
+      "changes_requested": "Sent back with a comment",
+      "rejected": "Rejected"
+    }
   }
 }

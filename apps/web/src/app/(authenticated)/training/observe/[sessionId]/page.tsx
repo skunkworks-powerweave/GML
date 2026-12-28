@@ -138,11 +138,11 @@ export default async function ObserveTrainingPage({
                       <textarea name={f} rows={3} maxLength={4000} defaultValue={obs?.[f] ?? ""} />
                     </label>
                   ))}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  <div data-tour="observe-actions" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                     <SubmitButton name="intent" value="save" className="btn">
                       {t("observe.save")}
                     </SubmitButton>
-                    <SubmitButton name="intent" value="submit" className="btn btn-primary">
+                    <SubmitButton action="trainingObservation" name="intent" value="submit" className="btn btn-primary">
                       {t("observe.submit")}
                     </SubmitButton>
                     <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("observe.submitHint")}</span>

@@ -30,7 +30,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
     "bcryptjs": "^2.4.3",
-    "drizzle-orm": "^0.39.0",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.13.1"
   },
   "devDependencies": {

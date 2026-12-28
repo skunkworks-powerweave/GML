@@ -365,6 +365,55 @@
       "when": 1792753875451,
       "tag": "0051_programme_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797282862007,
+      "tag": "0052_ascend_mel",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797970808307,
+      "tag": "0053_ascend_workbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797994103208,
+      "tag": "0054_app_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798032342916,
+      "tag": "0055_quiz_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798040458859,
+      "tag": "0056_rtt_and_tasks_on_phone",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798046937555,
+      "tag": "0057_scorm_launches",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798187883645,
+      "tag": "0058_ascend_cycle1",
+      "breakpoints": true
     }
   ]
 }

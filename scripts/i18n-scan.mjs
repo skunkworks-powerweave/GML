@@ -47,7 +47,9 @@ const roots = targets.length
   : ["app", "components", "admin", "config", "lib"].map((d) => join(WEB, "src", d));
 
 // API routes answer machines (JSON codes), not people.
-const SKIP_DIR = /[\\/](api|node_modules|\.next)([\\/]|$)/;
+// lib/tour/defs holds translated text itself (en, hi, bo on every step, held to all three by
+// tests/behaviour/tour-coverage.test.ts), so it is skipped like the bundles are.
+const SKIP_DIR = /[\\/](api|node_modules|lib[\\/]tour[\\/]defs|\.next)([\\/]|$)/;
 
 function files(p, out = []) {
   const s = statSync(p);

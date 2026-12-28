@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { Pool, type PoolConfig } from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import "./plain-errors";
 import * as schema from "./schema";
 
 let _db: NodePgDatabase<typeof schema> | null = null;

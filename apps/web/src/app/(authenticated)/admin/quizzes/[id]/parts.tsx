@@ -23,6 +23,12 @@ type SaveState =
 
 export function QuizSchemaEditor({ quizId, initialJson }: Props) {
   const [text, setText] = useState(initialJson);
+  // The form above saves the same quiz: without this, the old text here would undo that save.
+  const [from, setFrom] = useState(initialJson);
+  if (from !== initialJson) {
+    setFrom(initialJson);
+    setText(initialJson);
+  }
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -62,6 +68,7 @@ export function QuizSchemaEditor({ quizId, initialJson }: Props) {
 
   return (
     <div
+      data-tour="quiz-editor"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",

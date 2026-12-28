@@ -313,7 +313,7 @@ test("a refusal by Storage's access policy is not reported as an expired session
       /session|sign in/i,
       "the token was fine; telling the teacher to sign in again sends them round a loop that cannot succeed",
     );
-    assert.match(result.message, /WhatsApp/, "the fallback that still works must be named");
+    assert.doesNotMatch(result.message, /WhatsApp/, "WhatsApp may not be connected here: the page offers it itself where it is");
     assert.match(result.message, /admin/i, "a refused upload is a deployment fault; the teacher has to be told who can fix it");
   } finally {
     await storage.close();

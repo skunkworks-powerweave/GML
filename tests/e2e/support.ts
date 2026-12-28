@@ -43,7 +43,7 @@ export async function signIn(page: Page, key: Key): Promise<void> {
 /** The same, for a login that is not in the demo cast (one the journey created itself). */
 export async function signInWith(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(email);
+  await page.locator('input[name="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login(\?|$)/);
@@ -59,7 +59,8 @@ export async function signInWith(page: Page, email: string, password: string): P
 export async function skipTour(page: Page): Promise<void> {
   await page.locator("nav a[href], aside a[href]").first().waitFor().catch(() => undefined);
   if ((await page.locator(".ftux-root").count()) === 0) return;
-  const skip = page.getByRole("button", { name: /skip tour/i });
+  // The welcome card says "Maybe later"; a tour already under way says "Skip tour".
+  const skip = page.getByRole("button", { name: /maybe later|skip tour/i });
   await skip.waitFor({ state: "visible", timeout: 10_000 });
   const saved = page.waitForResponse((r) => r.url().includes("/api/user-prefs") && r.request().method() === "PUT", { timeout: 10_000 }).catch(() => null);
   await skip.click();
@@ -86,6 +87,12 @@ export async function unlockSection(page: Page, slug: "observation" | "mentorshi
 }
 
 /** The hrefs of every link in the app's navigation (sidebar, phone tabs, menus). */
+/** Press a button that asks "are you sure?", and say yes. */
+export async function pressAndConfirm(button: Locator): Promise<void> {
+  await button.click();
+  await button.page().locator("[data-confirm-ok]").click();
+}
+
 export async function navHrefs(page: Page): Promise<string[]> {
   return page.$$eval("nav a[href], aside a[href]", (els) => [...new Set(els.map((e) => e.getAttribute("href") ?? ""))]);
 }
@@ -113,9 +120,9 @@ export async function openTable(page: Page, table: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(table);
 }
 
-/** An administrator opens a session's attendance sheet as the demo does: All tables, RTT Sessions, the session's Take attendance. */
+/** An administrator opens a session's attendance sheet as the demo does: All tables, Training sessions, the session's Take attendance. */
 export async function openSheet(page: Page, session: string): Promise<void> {
-  await openTable(page, "RTT Sessions");
+  await openTable(page, "Training sessions");
   await page.locator("tbody tr").filter({ hasText: session }).getByRole("link", { name: "Take attendance" }).click();
   await expect(page).toHaveURL(/\/attendance\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(session);

@@ -27,7 +27,7 @@ import { MARKING_ORDER, markingSession, PROGRAMME_TIME_ZONE, sessionRoster } fro
 import { placeLabel } from "@/lib/rtt/scope";
 import type { AttendanceStatus } from "@/lib/rtt/progress";
 import type { VisibleParticipant } from "@/lib/programmes/visibility";
-import { cohortRoster, cohortSession, maxMinutes, takesMinutes } from "@/lib/training/attendance";
+import { cohortRoster, cohortSession, maxMinutes, REASON_LIMIT, takesMinutes } from "@/lib/training/attendance";
 import { SheetForm, SheetInput } from "./sheet-form";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +62,7 @@ export default async function AttendanceSessionPage({
   const except = actor.user.id;
   const sp = await searchParams;
   const t = await getTranslations("rtt");
+  const tt = await getTranslations("training");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
 
   // An RTT session, whose subject's place decides the roster, or a cohort's,
@@ -106,7 +107,7 @@ export default async function AttendanceSessionPage({
 
   // The roster: radios for an admin, each row's mark for a reader.
   const card = (
-    <section className="card card-hi">
+    <section data-tour="attendance-roster" className="card card-hi">
       <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
         <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t(cohort ? "marking.rosterTitleCohort" : "marking.rosterTitle", { count: roster.length })}</h2>
         <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -171,6 +172,18 @@ export default async function AttendanceSessionPage({
                     />
                   </label>
                 ) : null}
+                {cohort?.ascend && r.status ? (
+                  <label style={{ display: "grid", gap: 4, fontSize: 12, color: "var(--ink-2)", maxWidth: 420 }}>
+                    {tt("correction.label")}
+                    <SheetInput
+                      type="text"
+                      name={`reason:${r.key}`}
+                      maxLength={REASON_LIMIT}
+                      autoComplete="off"
+                      style={{ minHeight: 44, padding: "8px 10px", border: "1px solid var(--line-2)", borderRadius: 8, background: "var(--card-hi)", fontSize: 13 }}
+                    />
+                  </label>
+                ) : null}
                 {stamp(r)}
               </fieldset>
             ) : (
@@ -229,6 +242,12 @@ export default async function AttendanceSessionPage({
           </p>
         ) : null}
 
+        {canEdit && cohort?.ascend ? (
+          <p role="note" style={{ margin: 0, fontSize: 12, color: "var(--ink-2)" }}>
+            {tt("correction.note")}
+          </p>
+        ) : null}
+
         <p style={{ margin: 0, fontSize: 12, color: "var(--ink-2)" }} data-testid="attendance-tally">
           {t("marking.tally", tally)}
         </p>
@@ -241,7 +260,7 @@ export default async function AttendanceSessionPage({
           <SheetForm style={{ display: "grid", gap: 12 }}>
             <input type="hidden" name="rttSessionId" value={session.id} />
             {card}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <div data-tour="attendance-save" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <SubmitButton name="intent" value="save" className="btn btn-primary">
                 {t("marking.save")}
               </SubmitButton>

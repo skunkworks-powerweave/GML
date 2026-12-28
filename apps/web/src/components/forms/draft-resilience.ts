@@ -285,6 +285,9 @@ export function hasLocalCopies(): boolean {
   }
 }
 
+/** Said to every open page when sign-out clears the device: an event here, a storage key for a moment in the other tabs. */
+export const COPIES_CLEARED = "gml-copies-cleared";
+
 /**
  * Remove every device copy, for sign-out (SignOutButton). A copy is otherwise
  * removed only when a save lands (or a newer one supersedes it on the next
@@ -299,7 +302,10 @@ export function clearAllLocalCopies(): void {
   if (!s) return;
   try {
     for (const k of allLocalCopyKeys(s)) s.removeItem(k);
+    s.setItem(COPIES_CLEARED, "1");
+    s.removeItem(COPIES_CLEARED);
   } catch {
     // Blocked storage: nothing can be read from it either.
   }
+  window.dispatchEvent?.(new Event(COPIES_CLEARED));
 }

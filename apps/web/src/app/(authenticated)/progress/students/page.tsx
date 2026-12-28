@@ -61,7 +61,7 @@ export default async function ProgressOverviewPage({ searchParams }: { searchPar
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         <RuleNote t={t} />
 
-        <div style={{ display: "grid", gap: 8 }}>
+        <div data-tour="progress-filter" style={{ display: "grid", gap: 8 }}>
           <PlacePicker basePath="/progress/students" options={options} place={place} />
           <form method="GET" action="/progress/students" style={{ ...wrapRow, alignItems: "flex-end" }}>
             {place ? <input type="hidden" name={place.zoneId ? "zone" : "district"} value={place.zoneId ?? place.districtId} /> : null}
@@ -94,7 +94,7 @@ export default async function ProgressOverviewPage({ searchParams }: { searchPar
         ) : null}
 
         {overview.schools.map((school) => (
-          <Card
+          <Card id={`tour-progress-school-${school.id}`}
             key={school.id}
             title={school.name}
             sub={t("progress.admin.schoolSub", { code: school.code, district: school.districtName, zone: school.zoneName })}

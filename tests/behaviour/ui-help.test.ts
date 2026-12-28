@@ -73,7 +73,7 @@ test("D5: nothing the old mobile sheet said was lost when it became the panel", 
     [/WhatsApp/, "the WhatsApp upload path"],
     [/stable wi-?fi/i, "direct browser upload"],
     [/confidential/i, "the confidentiality rule"],
-    [/sign-in link/i, "what to do about a forgotten password"],
+    [/set a new password for you/i, "what to do about a forgotten password"],
   ] as const) {
     const hits = Object.keys(HELP).filter((k) => needle.test(`${text(k).title} ${text(k).short} ${text(k).long ?? ""}`));
     assert.ok(hits.length > 0, `the help dictionary must still explain ${why}`);
@@ -146,6 +146,15 @@ function tourAt(vw: number, vh: number, anchors: Record<string, Box>) {
   return { restore };
 }
 
+/** Past the welcome card: "Start my tour", and the steps are showing. */
+function startTour(m: { tree: unknown; rerender: () => void }) {
+  const start = hostElements(m.tree).find((e) => e.type === "button" && /Start my tour/.test(textOf(e)));
+  assert.ok(start, "the welcome offers to start the tour");
+  (start.props.onClick as () => void)();
+  m.rerender(); // the steps are set; the effect measures the first target
+  m.rerender(); // ...and the measured rect is drawn
+}
+
 function caption(tree: unknown): { style: Record<string, number>; next?: () => void } {
   const els = hostElements(tree);
   const cap = els.find((e) => e.props.className === "ftux-caption");
@@ -170,6 +179,8 @@ test("F128: on a phone with no tour target, the caption and its Next button are 
     try {
       const m = mount(FTUXTour as (p: unknown) => unknown, { role: "mentor", ftuxSeenAt: null }, { effects: true, intl: "en" });
       m.rerender();
+      assertInside(caption(m.tree).style, vw, vh, `${vw}x${vh}, welcome`);
+      startTour(m);
       assertInside(caption(m.tree).style, vw, vh, `${vw}x${vh}, step 1`);
       m.unmount();
     } finally {
@@ -186,6 +197,7 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
     const env = tourAt(vw, vh, { [steps[steps.length - 1].target]: fab });
     try {
       const m = mount(FTUXTour as (p: unknown) => unknown, { role: "mentor", ftuxSeenAt: null }, { effects: true, intl: "en" });
+      startTour(m);
       for (let s = 1; s < steps.length; s += 1) {
         caption(m.tree).next!();
         m.rerender(); // the step changes; its effect measures the target
@@ -200,6 +212,16 @@ test("F128: a target at the bottom right (the ? FAB) keeps the caption on screen
       env.restore();
     }
   }
+});
+
+test("a page scrolled during a tour, so that the target is off the screen, does not take the caption with it", async () => {
+  const { captionPosition } = await import("../../apps/web/src/components/ftux/FTUXTour.tsx");
+  for (const [vw, vh] of [[320, 640], [412, 839], [1280, 800]] as const)
+    for (const top of [-3000, -400, -120, vh - 10, vh + 60, vh + 230, vh + 3000])
+      for (const height of [44, 700]) {
+        const at = captionPosition({ left: 16, top, width: 200, height }, vw, vh);
+        assertInside(at, vw, vh, `${vw}x${vh}, target at y=${top}, ${height} high`);
+      }
 });
 
 /** Every anchor a step's selector names ("[data-help-anchor='a'], [data-help-anchor='b']"). */
@@ -290,11 +312,12 @@ test("every first-run tour points only at navigation its own role has", async ()
 // help-entries-lazy); the walkthroughs are the viewer's role's.
 
 /** Mount the panel on `pathname`, for a shell that says the viewer is `role`, and open it. */
-async function openGuide(pathname: string, role: string | null) {
+async function openGuide(pathname: string, role: string | null, leftOut?: string) {
   const { HelpPanel, HELP_OPEN_EVENT } = await import("../../apps/web/src/components/help/HelpPanel.tsx");
   // The articles, primed (help-entries-lazy.test.ts covers the real fetch).
   const { primeHelpEntries } = await import("../../apps/web/src/components/help/useHelpEntries.ts");
-  primeHelpEntries("en", (loadMessages("en").help as unknown as { entries: Record<string, { title: string; short: string; long?: string }> }).entries);
+  const { [leftOut ?? ""]: _, ...entries } = (loadMessages("en").help as unknown as { entries: Record<string, { title: string; short: string; long?: string }> }).entries;
+  primeHelpEntries("en", entries);
   const g = globalThis as Record<string, unknown>;
   const saved = { window: g.window, document: g.document, hadWindow: "window" in g, hadDocument: "document" in g };
   const win = Object.assign(new EventTarget(), { location: { pathname } });
@@ -347,6 +370,56 @@ test("the LMS Guide: four named tabs and no Ask tab; it opens on This page, with
     const rows = hostElements(tree).filter((e) => "data-help-page-row" in e.props);
     assert.ok(rows.length >= 1);
     assert.match(textOf(rows[0]!), /School/i);
+  } finally {
+    restore();
+  }
+});
+
+test("a participant's Guide offers her own topics only, on every way through it", async () => {
+  const { m, restore } = await openGuide("/repo/schools", "member");
+  try {
+    const with_ = (attr: string) => hostElements(m.rerender()).filter((e) => attr in e.props);
+    const titles = (attr: string) => with_(attr).map((e) => textOf(e.props.children && (e.props.children as unknown[])[0]));
+    const mine = ["Finding your way around", "Forgot your password or username?"];
+    assert.deepEqual(titles("data-help-page-row"), mine, "this page: never the school's topic");
+    (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+    assert.deepEqual(titles("data-help-row"), mine);
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)!.props.onChange as (e: unknown) => void)({ target: { value: "password" } });
+    assert.deepEqual(titles("data-help-result"), [mine[1]], "not the teachers' article about their password");
+    (with_("data-help-result")[0]!.props.onClick as () => void)();
+    assert.deepEqual(with_("data-help-related").map((e) => textOf(e)), [mine[0]]);
+    (with_("data-help-related")[0]!.props.onClick as () => void)();
+    assert.deepEqual(with_("data-help-related").length, 0, "the topics after it belong to the teachers");
+  } finally {
+    restore();
+  }
+});
+
+test("an article this deployment leaves out has no row, on This page or in the list of topics", async () => {
+  for (const leftOut of [undefined, "whatsapp_ingest"]) {
+    const { m, restore } = await openGuide("/uploads", "teacher", leftOut);
+    try {
+      const rows = (attr: string) => hostElements(m.rerender()).filter((e) => attr in e.props).map((e) => textOf(e));
+      const seen = (list: string[]) => list.filter((x) => /WhatsApp upload/.test(x)).length;
+      assert.equal(seen(rows("data-help-page-row")), leftOut ? 0 : 1);
+      (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+      assert.equal(seen(rows("data-help-row")), leftOut ? 0 : 2, "it stands in two groups");
+      assert.ok(rows("data-help-row").every((x) => x.trim()), "no row without words");
+    } finally {
+      restore();
+    }
+  }
+});
+
+test("the topic about the one-time code is for participants: nobody else finds it by a search", async () => {
+  const { m, restore } = await openGuide("/repo/schools", "mentor");
+  try {
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)?.props.onChange as ((e: unknown) => void) | undefined)?.({ target: { value: "password" } });
+    (tabsOf(m.rerender())[1]!.props.onClick as () => void)();
+    (hostElements(m.rerender()).find((e) => "data-help-search" in e.props)!.props.onChange as (e: unknown) => void)({ target: { value: "password" } });
+    const found = hostElements(m.rerender()).filter((e) => "data-help-result" in e.props).map((e) => textOf(e));
+    assert.ok(found.length > 0, "the search works");
+    assert.ok(!found.some((t) => t.includes("Forgot your password or username?")), found.join(" | "));
   } finally {
     restore();
   }

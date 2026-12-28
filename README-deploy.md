@@ -96,13 +96,12 @@ it is off.
 **b) Set the access-token lifetime.** Authentication → Sessions → *Access token
 (JWT) expiry*. The default is 3600 s. **Set it to 900 s.**
 
-This is the window a deactivated user keeps working. Deactivation kills their
-refresh tokens and bans the account immediately, but the access token already in
-their browser cannot be revoked — it simply expires. One hour of residual access
-for someone you have just removed is a long time; 15 minutes is not. (For the
-two administrator roles there is no such window: the application re-checks an
-administrator's role and status on every request, so a demoted or deactivated
-administrator loses admin access at once.)
+Deactivation kills a user's refresh tokens and bans the account immediately, and
+the application refuses their next request: it asks every time whether the session
+still exists, and re-checks an administrator's role and status. Supabase itself
+does not ask. Its Storage accepts an upload with the access token already in their
+browser until that token expires. One hour of that for someone you have just
+removed is a long time; 15 minutes is not.
 
 **c) Raise the Storage upload limit.** Storage → Settings → *Upload file size
 limit*. The default is 50 MB on every plan, and it binds before the 2 GB bucket
@@ -213,17 +212,25 @@ reauthentication only when the session setting the password is more than
 age, so the setting never triggers. Leave it on anyway. It costs nothing, and
 it applies if (e) is ever relaxed.
 
-**g) Raise Supabase's sign-in rate limit.** Authentication → Rate Limits →
-*sign-ups and sign-ins*: **300** per 5 minutes.
+**g) Read Supabase's sign-in limits, and change nothing without a measurement.**
+Authentication → Rate Limits. The limit that matters here is *token refreshes*
+(150 per 5 minutes per IP address). Password sign-ins and session renewals share
+it: 30 at once, then one more every two seconds. *Sign-ups and sign-ins* (30 per
+5 minutes) does not count password sign-ins, so raising it changes nothing.
+Measured on 25 December 2026 with Supabase Auth v2.196.0: of 70 sign-ins at once
+30 passed and 40 were refused, and 30 renewals right after them were all refused.
+The hosted project may run another version: write down the values it shows.
 
-Every sign-in reaches Supabase from this server, so its per-IP limit (30 by
-default) is one bucket for the whole deployment: a training room of teachers
-signing in at once, or one person guessing passwords, would lock everyone out.
-The application does the real throttling itself, per account and per client
-address (10 failed attempts at one account from one address, 100 failed
-attempts from one address, per 15 minutes; a successful sign-in is given back
-once it completes, so it does not use up the limit). The Supabase limit only
-needs to sit above the whole deployment's legitimate peak.
+Every sign-in reaches Supabase from this server, so this is one bucket for the
+whole deployment. 35 people who sign in within a minute are fine. When 70 go on
+at the same second, the last one waits about 80 seconds. The application says
+that the service is busy and tries again; it signs nobody out for it. Raise the
+limit only if a training day shows that this wait is a problem.
+
+The application throttles guessing itself, per account and per client address
+(10 failed attempts at one account from one address, 100 failed attempts from
+one address, per 15 minutes; a successful sign-in is given back once it
+completes, so it does not use up the limit).
 
 ### 2.3 Optional: outbound email
 
@@ -664,9 +671,10 @@ without a super_admin.
 
 Deactivating an account does three things: sets the profile inactive (the hook
 then refuses to mint tokens), ends the user's sessions on every device, and bans
-the auth user so the correct password no longer works. Residual access is the
-access token already in their browser — hence §2.2b. Demoting an administrator
-also ends their sessions, and their admin access stops at once.
+the auth user so the correct password no longer works. The application refuses
+their next request; Storage accepts an upload with the access token already in
+their browser until it expires — hence §2.2b. Demoting an administrator also ends
+their sessions, and their admin access stops at once.
 
 ### Consent forms: the retention gate (spec 172, AP-G)
 
@@ -684,6 +692,26 @@ DR bucket. Exporting participants' data to CSV or Excel does not remove the
 privacy duties that come with it: a download is still personal data, and the
 retention deletion does not reach it. The runbook is docs/operations.md,
 "Consent form retention".
+
+### ASCEND participants: username, one-time code, photo (spec 175)
+
+A participant's login has a real, confirmed e-mail address behind it, as every
+other login has. In front of it stands a username such as `river-000`. An
+administrator hands over a one-time code on the participant's page; it is shown
+once, lasts 72 hours and works once, and the participant chooses the password.
+After that only a super admin can renew the sign-in. No code and no password is
+in a log, a download or the audit list.
+
+- `GML_HELPDESK_PHONE` is shown on the public "Forgot your password?" page.
+- `ASCEND_PHOTO` and `ASCEND_PHOTO_RETENTION` stay unset until GML has approved
+  the notice and the period in writing. The backup keeps a copy of a deleted
+  photo, because it never removes files.
+- `WORKBOOK_TRAINER_ACCESS=on` lets trainers read the published tasks and films
+  of their own cohorts. Their review of sent answers does not depend on it.
+- **An older version of the application is less strict.** It lets programme
+  admins admit people to ASCEND and set passwords for ASCEND logins. Before you
+  roll back past migration 0058, read "The way back" in
+  `specs/175-ascend-cycle1/quickstart.md`.
 
 ### Logs
 

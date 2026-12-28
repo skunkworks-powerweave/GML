@@ -64,6 +64,7 @@ import { FormRenderer } from "@/components/forms/FormRenderer";
 // action, same autosave pipeline; only the layout changes (one field per
 // screen, big touch targets, sticky Prev/Next, review screen at the end).
 import { MobileFormRunner } from "@/components/forms/MobileFormRunner";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -801,7 +802,7 @@ export default async function FormRunnerPage({
           <p style={{ color: "var(--ink-3)", marginTop: 4 }}>{description}</p>
         ) : null}
 
-        <div
+        <div data-tour="form-status"
           style={{
             display: "flex",
             gap: 6,
@@ -823,10 +824,7 @@ export default async function FormRunnerPage({
           {draft ? (
             <span className="chip chip-lichen">
               {t.rich("form.draftLoaded", {
-                date: new Date(draft.updatedAt).toLocaleString(intl, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }),
+                date: dateTimeIst(draft.updatedAt, intl),
                 when: (chunks) => <span className="mono">{chunks}</span>,
               })}
             </span>
@@ -839,7 +837,7 @@ export default async function FormRunnerPage({
           // filing a second one (submitFormAction); nothing used to say so.
           <p data-testid="form-already-sent" style={{ marginTop: 8, fontSize: 13, color: "var(--ink-2)" }}>
             {t("form.alreadySent", {
-              date: new Date(priorSubmittedAt).toLocaleString(intl, { dateStyle: "medium", timeStyle: "short" }),
+              date: dateTimeIst(priorSubmittedAt, intl),
             })}
           </p>
         ) : null}
@@ -911,7 +909,7 @@ export default async function FormRunnerPage({
           </div>
         ) : null}
 
-        <section
+        <section data-tour="form-body"
           className="card card-hi"
           style={{
             background: "var(--card-hi)",

@@ -5,6 +5,7 @@
     "tagline": "Goldenmile RTT LMS"
   },
   "nav": {
+    "review": "Review",
     "dashboard": "Dashboard",
     "observation": "Classroom Observation",
     "mentorship": "Mentorship",
@@ -65,7 +66,9 @@
     "expandMenu": "Expand menu",
     "training": "Training",
     "myProgrammes": "My programmes",
-    "adminProgrammes": "Programmes"
+    "adminProgrammes": "Programmes",
+    "myLearning": "My learning",
+    "workbook": "Workbook"
   },
   "navSection": {
     "programme": "Programme",
@@ -79,6 +82,12 @@
     "myTeaching": "My teaching"
   },
   "crumb": {
+    "review": "Review",
+    "workbook": "Workbook",
+    "media": "Media",
+    "cohortWorkbook": "Workbook for trainers",
+    "learn": "My learning",
+    "notes": "My notes",
     "dashboard": "Dashboard",
     "menu": "Menu",
     "observation": "Classroom Observation",
@@ -87,6 +96,7 @@
     "videos": "Video library",
     "forms": "Forms",
     "quizzes": "Quizzes",
+    "assessments": "Assessments",
     "scorm": "SCORM modules",
     "inbox": "Inbox",
     "uploads": "Uploads",
@@ -100,6 +110,7 @@
     "systemSettings": "System settings",
     "transcodeJobs": "Transcode jobs",
     "whatsappLog": "WhatsApp log",
+    "trainingSessions": "Training sessions",
     "class": "Class",
     "mentor": "Mentor",
     "mentors": "Mentors",
@@ -113,6 +124,8 @@
     "sessions": "Classroom sessions",
     "students": "Students",
     "subject": "Subject",
+    "lesson": "Lesson",
+    "reading": "Reading",
     "subjects": "Subjects",
     "teacher": "Teacher",
     "teachers": "Teachers",
@@ -151,11 +164,23 @@
     "submissions": "Assignment attempts",
     "cohorts": "Cohorts",
     "participants": "Participants",
+    "attention": "Needs attention",
+    "record": "My record",
+    "curriculum": "Curriculum",
+    "completion": "Completion",
     "reports": "Reports",
     "programmeStaff": "Programme staff",
     "material": "Session material",
     "retention": "Retention",
-    "onboarding": "Onboard participants"
+    "mel": "Monitoring & learning",
+    "survey": "Questionnaire",
+    "baseline": "Baseline",
+    "endline": "Endline",
+    "onboarding": "Onboard participants",
+    "module": "Module",
+    "approve": "Approve",
+    "report": "Question report",
+    "results": "Results"
   },
   "role": {
     "super_admin": "Super Admin",
@@ -239,14 +264,16 @@
   },
   "login": {
     "error": {
-      "missing_fields": "Enter your email and password.",
-      "invalid_credentials": "Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator.",
+      "missing_fields": "Enter your username or e-mail, and your password.",
+      "invalid_credentials": "Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator. If you have a one-time code, press “First time here? Use your code” below.",
       "inactive": "This account is not active. Contact your programme administrator.",
       "email_not_confirmed": "This email address has not been confirmed yet. Ask your programme administrator to confirm it.",
       "rate_limited": "Too many sign-in attempts. Wait a few minutes and try again.",
       "unavailable": "Sign-in is temporarily unavailable. Try again in a few minutes.",
       "link_expired": "That sign-in or reset link has expired or was already used. Request a new one, or sign in with your password.",
-      "link_invalid": "That link is not valid. Request a new one, or sign in with your password."
+      "link_invalid": "That link is not valid. Request a new one, or sign in with your password.",
+      "invalid_username": "Incorrect username or password. If you are sure both are right, call the programme team. If you have a one-time code, press “First time here? Use your code” below.",
+      "busy": "Many people are signing in right now, so your password was not checked. Try again in a moment."
     },
     "hero": "A learning system designed for the long road from Leh to Drass.",
     "intro": "Goldenmile RTT — Refresher Teacher Training — supports teachers and mentor pairings across Leh and Kargil, with WhatsApp-first video review and a paperwork system that respects how schools actually run.",
@@ -279,7 +306,10 @@
       "unavailable": "Password reset is unavailable on this deployment.",
       "unavailableHelp": "Contact your programme administrator to have your password reset manually.",
       "disabled": "Password resets are handled by your administrator on this deployment. Contact them to have your password set.",
-      "back": "← Back to sign in"
+      "back": "← Back to sign in",
+      "codeTitle": "Do you take part in ASCEND?",
+      "codeBody": "Call the programme team. They check who you are and give you a new one-time code. With it you choose a new password.",
+      "codeUse": "I have a code"
     },
     "reset": {
       "title": "Choose a new password",
@@ -325,10 +355,269 @@
         "rate_limited": "Too many requests have come from this network. Wait a while and try again.",
         "unavailable": "Requests cannot be sent right now. Try again in a few minutes."
       }
+    },
+    "busy": {
+      "title": "Many people are using the LMS right now",
+      "body": "Please wait a moment. This page tries again by itself.",
+      "again": "Try again now"
+    },
+    "identifier": "Username or e-mail",
+    "start": {
+      "link": "First time here? Use your code",
+      "title": "Use your code",
+      "intro": "The programme team gave you a username and a one-time code. Choose your own password here. Nobody else will know it.",
+      "username": "Username",
+      "usernameHint": "For example river-000. Capital letters and spaces do not matter.",
+      "code": "One-time code",
+      "submit": "Start",
+      "error": {
+        "missing_fields": "Enter your username, the code and a new password.",
+        "refused": "This username and code do not work together. If you have already chosen a password, sign in with it. Otherwise ask the programme team for a new code.",
+        "rate_limited": "Too many tries. Wait 15 minutes, then try again. Wrong tries do not end a code.",
+        "unavailable": "Nothing was changed. The sign-in service cannot do it right now. Try again in a few minutes.",
+        "weak_password": "Choose another password. This one is too easy to guess. Your code still works.",
+        "changed": "Your login was changed at the same moment, so you are not signed in. Ask the programme team."
+      },
+      "saved": "Your new password is saved. Sign in with it now.",
+      "uncertain": "We do not know whether your new password was saved. Try to sign in with it here. If that does not work, ask the programme team for a new code."
+    },
+    "renewed": {
+      "title": "Your sign-in was renewed",
+      "body": "Your sign-in was renewed on {date} by the programme team.",
+      "notYou": "If you did not ask for this, call the programme team at once.",
+      "continue": "Continue"
     }
   },
   "password": {
     "tooShort": "The password must be at least {min} characters.",
     "tooLong": "The password is too long: at most {max} characters (fewer in Hindi or Tibetan script)."
+  },
+  "confirm": {
+    "workbookPublish": {
+      "title": "Publish this version?",
+      "body": "A published version can never be changed or removed.",
+      "ok": "Publish"
+    },
+    "workbookStop": {
+      "title": "Stop this activity for the cohort?",
+      "body": "Nothing more is saved or submitted. What people have stays theirs to read.",
+      "ok": "Stop"
+    },
+    "workbookReopen": {
+      "title": "Open this activity again?",
+      "body": "The cohort can save and submit again.",
+      "ok": "Open again"
+    },
+    "workbookUse": {
+      "title": "Give the cohort the newer version?",
+      "body": "People who have not started will see it.",
+      "ok": "Use it"
+    },
+    "workbookArchive": {
+      "title": "Archive this?",
+      "body": "No new changes or releases. Cohorts that have it go on. You can restore it.",
+      "ok": "Archive"
+    },
+    "workbookRestore": {
+      "title": "Restore this?",
+      "body": "It can be changed and released again.",
+      "ok": "Restore"
+    },
+    "workbookWithdraw": {
+      "title": "Stop using this media?",
+      "body": "It is hidden everywhere at once. This cannot be undone.",
+      "ok": "Stop using it"
+    },
+    "workbookDelete": {
+      "title": "Delete this text?",
+      "body": "You cannot get it back.",
+      "ok": "Delete"
+    },
+    "cancel": "Cancel",
+    "consentVerify": {
+      "title": "Accept this consent form?",
+      "body": "The form is marked as checked and accepted. It cannot be put back to waiting.",
+      "ok": "Accept the form"
+    },
+    "consentReject": {
+      "title": "Reject this consent form?",
+      "body": "The form is marked as not accepted, with your reason. This cannot be changed back.",
+      "ok": "Reject the form"
+    },
+    "consentWithdraw": {
+      "title": "Record a withdrawal?",
+      "body": "This records that the person has withdrawn consent. Their questionnaire answers are left out of results and downloads. This cannot be undone here. If this is their ASCEND consent, they cannot take the questionnaire until they consent again.",
+      "ok": "Record withdrawal"
+    },
+    "consentErase": {
+      "title": "Erase this consent for good?",
+      "body": "The form and its personal details are deleted. If the consent was still active, it also counts as withdrawn. This cannot be undone.",
+      "ok": "Erase for good"
+    },
+    "originalsDelete": {
+      "title": "Delete these original files?",
+      "body": "The uploaded files are deleted for good. This cannot be undone. The review note goes too, and a form still waiting cannot be reviewed afterwards.",
+      "ok": "Delete files"
+    },
+    "ascendAdd": {
+      "title": "Add this person to ASCEND?",
+      "body": "They are enrolled in ASCEND and will see its tasks. You can choose No later.",
+      "ok": "Add to ASCEND"
+    },
+    "ascendWithdraw": {
+      "title": "Withdraw this person from ASCEND?",
+      "body": "Their ASCEND enrolment ends and its tasks disappear for them. Their past records are kept.",
+      "ok": "Withdraw"
+    },
+    "userRole": {
+      "title": "Change this person's role?",
+      "body": "It changes what they can see and do. If their access is reduced, they are signed out.",
+      "ok": "Change role"
+    },
+    "userDeactivate": {
+      "title": "Deactivate this account?",
+      "body": "The person is signed out and cannot sign in until you reactivate the account.",
+      "ok": "Deactivate"
+    },
+    "completionCycle": {
+      "title": "Record this cycle as completed?",
+      "body": "The completion is added to the person's record. You can revoke it later with a reason.",
+      "ok": "Record it"
+    },
+    "completionDone": {
+      "title": "Record as completed?",
+      "body": "The person is marked completed and their enrolment is closed. You can revoke it later with a reason.",
+      "ok": "Record completed"
+    },
+    "completionNot": {
+      "title": "Record as not completed?",
+      "body": "The person is marked not completed and their enrolment is closed. This page cannot undo it.",
+      "ok": "Record not completed"
+    },
+    "completionRevoke": {
+      "title": "Revoke this completion?",
+      "body": "The completion is cancelled. It stays in the history with your reason.",
+      "ok": "Revoke"
+    },
+    "completionCheck": {
+      "title": "Check completion now?",
+      "body": "Everyone in this cohort is checked against the rules. Those who meet them are recorded as completed, and their enrolment may close.",
+      "ok": "Check now"
+    },
+    "windowClose": {
+      "title": "Close this questionnaire?",
+      "body": "Participants can no longer open or send it. You can open it again.",
+      "ok": "Close it"
+    },
+    "onboard": {
+      "title": "Add these people?",
+      "body": "Accounts and enrolments are created from your file. There is no single undo.",
+      "ok": "Add people"
+    },
+    "importRows": {
+      "title": "Import these rows?",
+      "body": "Records are created or changed from your file. There is no single undo.",
+      "ok": "Import"
+    },
+    "approvalApprove": {
+      "title": "Approve this request?",
+      "body": "Your decision is final and the sender is told. Approving an account request creates a login.",
+      "ok": "Approve"
+    },
+    "approvalReject": {
+      "title": "Reject this request?",
+      "body": "Your decision is final and the sender is told.",
+      "ok": "Reject"
+    },
+    "teachBackApprove": {
+      "title": "Approve this video?",
+      "body": "The teacher is told it is approved.",
+      "ok": "Approve"
+    },
+    "cycleSignOff": {
+      "title": "Sign off this observation?",
+      "body": "This closes the observation. Its forms and scores cannot be changed afterwards.",
+      "ok": "Sign off"
+    },
+    "observationSubmit": {
+      "title": "Send this form?",
+      "body": "Check your answers first. After sending, you can change it only if it is sent back to you.",
+      "ok": "Send"
+    },
+    "pairingComplete": {
+      "title": "Complete this pairing?",
+      "body": "The mentoring pairing ends. This page cannot reopen it.",
+      "ok": "Complete pairing"
+    },
+    "lessonDelete": {
+      "title": "Delete this lesson?",
+      "body": "The lesson is removed from your plan for good.",
+      "ok": "Delete lesson"
+    },
+    "studentRemove": {
+      "title": "Remove this student?",
+      "body": "The student leaves your class list. Past marks are kept.",
+      "ok": "Remove"
+    },
+    "sendForApproval": {
+      "title": "Send for approval?",
+      "body": "After sending, you can edit it only if it is sent back to you.",
+      "ok": "Send"
+    },
+    "jobDrop": {
+      "title": "Drop this video job?",
+      "body": "The video will never be processed. It would have to be uploaded again.",
+      "ok": "Drop job"
+    },
+    "scormWithdraw": {
+      "title": "Withdraw this package?",
+      "body": "Learners can no longer open it. Their progress is kept and you can restore it.",
+      "ok": "Withdraw"
+    },
+    "transfer": {
+      "title": "Record this transfer?",
+      "body": "The teacher moves to the new school from the year you chose. To undo it you would need another transfer or a correction.",
+      "ok": "Record transfer"
+    },
+    "correctSchool": {
+      "title": "Correct the school?",
+      "body": "The current school is replaced with no history entry, and class links at other schools are removed.",
+      "ok": "Correct school"
+    },
+    "trainingObservation": {
+      "title": "Submit this observation?",
+      "body": "Submitting is final. You cannot change it afterwards.",
+      "ok": "Submit"
+    },
+    "assignmentSend": {
+      "title": "Send your work?",
+      "body": "You cannot change this attempt after sending it.",
+      "ok": "Send"
+    },
+    "consentSend": {
+      "title": "Send your signed form?",
+      "body": "The team will check it. You cannot remove it yourself after sending.",
+      "ok": "Send"
+    },
+    "quizSubmit": {
+      "title": "Send your answers?",
+      "body": "Your answers are marked and this counts as one try. You cannot change them afterwards.",
+      "ok": "Send answers"
+    },
+    "workbookLeave": {
+      "title": "Leave with unsaved text?",
+      "body": "Your last changes are not saved yet.",
+      "ok": "Leave"
+    },
+    "workbookRevert": {
+      "title": "Go back to the published question?",
+      "body": "What you changed in this item is lost.",
+      "ok": "Go back"
+    },
+    "renewSignIn": {
+      "title": "Renew this sign-in?",
+      "body": "The old password stops working at once and every device is signed out. Only the new code opens the login again.",
+      "ok": "Renew"
+    }
   }
 }

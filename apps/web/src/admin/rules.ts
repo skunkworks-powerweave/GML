@@ -14,7 +14,10 @@ import {
   gradingScales,
   learners,
   phases,
+  programmes,
   quizQuestions,
+  quizSubmissions,
+  quizVersions,
   RTT_PROGRAMME_ID,
   sessions,
   teachers,
@@ -233,4 +236,27 @@ export const quizActiveHasQuestions: Rule = async (db, row, before) => {
     .where(eq(quizQuestions.quizId, before.id))
     .limit(1);
   return q ? null : { active: { key: "validation.quizNoQuestions" } };
+};
+
+/**
+ * Programme quizzes (spec 174, D9): a tracked programme only, and the programme
+ * is fixed once the quiz has an approved version or a result, which were given
+ * for that programme. No practice on an RTT subject (lib/quizzes/versions.ts).
+ *
+ * shortcut: checked before the write, not under the quiz's row lock, so an approval at the same moment as a move
+ * can end up on the new programme; lock the row in the write if two people ever set up quizzes at once.
+ */
+export const quizScopeKept: Rule = async (db, row, before): Promise<Record<string, AdminMessage> | null> => {
+  if (before?.practice === true && row.rttSubjectId) return { rttSubjectId: { key: "validation.quizPracticeRtt" } };
+  if (before && (!("programmeId" in row) || (row.programmeId || null) === (before.programmeId || null))) return null;
+  if (typeof before?.id === "string") {
+    const [version] = await db.select({ id: quizVersions.id }).from(quizVersions).where(eq(quizVersions.quizId, before.id)).limit(1);
+    const [result] = await db.select({ id: quizSubmissions.id }).from(quizSubmissions).where(eq(quizSubmissions.quizId, before.id)).limit(1);
+    if (version || result) return { programmeId: { key: "validation.quizProgrammeFixed" } };
+  }
+  const id = row.programmeId;
+  if (typeof id !== "string" || !id) return null;
+  const [programme] = await db.select({ workflow: programmes.workflow }).from(programmes).where(eq(programmes.id, id)).limit(1);
+  // A missing programme is the foreign key's to report.
+  return !programme || programme.workflow === "tracking" ? null : { programmeId: { key: "validation.quizProgrammeTracking" } };
 };

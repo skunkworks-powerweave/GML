@@ -151,7 +151,7 @@ export default async function RepoStudentsPage({ searchParams }: PageProps) {
             </p>
           </div>
           {isSuperAdmin ? (
-            <a
+            <a data-tour="students-export"
               href={`/api/admin/learners/export${schoolFilter ? `?school=${encodeURIComponent(schoolFilter)}` : ""}`}
               className="btn btn-primary btn-sm"
               style={{ textDecoration: "none", whiteSpace: "nowrap" }}
@@ -188,7 +188,7 @@ export default async function RepoStudentsPage({ searchParams }: PageProps) {
             search submissions. The /repo/students audit log is protected
             from flooding by recordAuditDedup (one row per user × query ×
             hour) — see the dedupKey above. */}
-        <div
+        <div data-tour="students-search"
           className="card"
           style={{ padding: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -231,7 +231,7 @@ export default async function RepoStudentsPage({ searchParams }: PageProps) {
 
         {/* Scrolls rather than clips: overflow:hidden cut the right-hand
             columns off on a phone, with no way to reach them. */}
-        <div className="card" style={{ overflowX: "auto" }}>
+        <div data-tour="students-table" className="card" style={{ overflowX: "auto" }}>
           <table className="t">
             <thead>
               <tr>

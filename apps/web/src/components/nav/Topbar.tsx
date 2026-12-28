@@ -39,7 +39,7 @@ import LanguagePicker from "./LanguagePicker";
 import { SignOutButton } from "./SignOutButton";
 
 type TopbarProps = {
-  user: { name?: string | null; email?: string | null; role: RoleName; image?: string | null };
+  user: { name?: string | null; email?: string | null; role: RoleName; image?: string | null; programmes?: boolean };
   breadcrumbs?: string[];
   /** Spec 128 — unread notifications count. Defaults to 0 → bell shows no chip. */
   unreadCount?: number;
@@ -98,7 +98,7 @@ export async function Topbar({
     >
       {/* The role as an eyebrow over the trail, whose current page reads as
           the header's title (globals.css, .gml-topbar nav). */}
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1 }}>
+      <div style={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1 }}>
         <div style={{ fontSize: 11.5, lineHeight: 1.2, color: "var(--slate-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {tRole(user.role)}
         </div>
@@ -110,7 +110,7 @@ export async function Topbar({
           style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-3)", overflow: "hidden" }}
         >
           {breadcrumbs.length === 0 ? (
-            <Breadcrumbs />
+            <Breadcrumbs programmes={user.programmes === true} />
           ) : (
             breadcrumbs.map((crumb, i) => (
               <span key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -127,8 +127,8 @@ export async function Topbar({
         </nav>
       </div>
 
-      {/* Right cluster */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
+      {/* Right cluster. Its search box gives way first when the trail is long (globals.css). */}
+      <div className="gml-topbar-right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {/* Queue indicator — surfaces the job queue transcode queue depth (spec 128).
             Hidden when active/waiting/failed are all zero so the chrome stays
             quiet on idle systems. The tooltip was an English literal in every

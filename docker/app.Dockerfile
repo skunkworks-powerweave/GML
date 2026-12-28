@@ -81,6 +81,10 @@ COPY --from=builder /repo/apps/web/public ./public
 COPY --from=builder --chown=nextjs:nodejs /repo/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /repo/apps/web/.next/static ./apps/web/.next/static
 
+# The commit this image holds, shown to administrators on /admin. Last, so a new commit rebuilds no layer above.
+ARG BUILD_COMMIT
+ENV BUILD_COMMIT=$BUILD_COMMIT
+
 USER nextjs
 EXPOSE 3000
 

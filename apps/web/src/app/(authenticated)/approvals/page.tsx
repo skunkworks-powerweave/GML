@@ -23,6 +23,7 @@ import { accountRequestDetails } from "@/lib/approvals/account-requests";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { APPROVAL_STATUSES, STATUS_CHIP, grantKind, parseStatus, parseType, recordLink, requestLogins, requireDecider } from "./data";
 import { DecisionForm } from "./decision-form";
+import { dateTimeIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function ApprovalsPage({
   const tRole = await getTranslations("role");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const when = (d: Date) =>
-    d.toLocaleDateString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+    dateTimeIst(d, intl);
 
   const entries = await listApprovals(db as never, actor, { status, itemType: type });
   const accounts = await accountRequestDetails(
@@ -145,7 +146,7 @@ export default async function ApprovalsPage({
         <p style={{ fontSize: 14, color: "var(--slate)", marginTop: 6, lineHeight: 1.5 }}>{t("queue.intro")}</p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <nav aria-label={t("queue.statusNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <nav data-tour="approvals-status" aria-label={t("queue.statusNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {APPROVAL_STATUSES.map((s) => (
             <Link
               key={s}
@@ -159,7 +160,7 @@ export default async function ApprovalsPage({
           ))}
         </nav>
         {types.length > 1 ? (
-          <nav aria-label={t("queue.typeNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <nav data-tour="approvals-types" aria-label={t("queue.typeNav")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             <Link href={queueHref(status)} className="chip gml-chip-tight" aria-current={!type ? "true" : undefined} style={chip(!type)}>
               {t("queue.allTypes")}
             </Link>

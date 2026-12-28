@@ -63,10 +63,14 @@ test("only member logins are made, and an existing login's role is never changed
   assert.doesNotMatch(src, /\.update\(users\)/, "onboarding never updates an existing login");
 });
 
-test("the page and the action are for administrators, and the library checks again", () => {
+test("the page and its actions are for administrators; the library checks again, and only a super admin applies a list", () => {
   assert.match(read(`${DIR}/page.tsx`), /await requireRole\(\["programme_admin", "super_admin"\]\)/);
-  assert.match(read(`${DIR}/actions.ts`), /await requireRole\(\["programme_admin", "super_admin"\]\)/);
-  assert.match(strip(read(LIB)), /if \(!hasAnyRole\(actor\.role, ADMIN_ROLES\)\) return refused\(/);
+  const actions = strip(read(`${DIR}/actions.ts`));
+  assert.equal(actions.match(/export async function/g)?.length, actions.match(/await requireRole\(\["programme_admin", "super_admin"\]\)/g)?.length, "every action asks for the role");
+  const [check, apply] = strip(read(LIB)).split("export async function checkOnboardingFile")[1].split("export async function onboardParticipants");
+  assert.match(check, /if \(!hasAnyRole\(actor\.role, ADMIN_ROLES\)\) return result\(/);
+  assert.match(apply, /if \(!\(await onlySuperAdmin\(actor, "onboarding"/);
+  assert.match(strip(read("apps/web/src/lib/ascend/super-admin-only.ts")), /if \(actor\.role === "super_admin"\) return true;/);
   for (const f of ["page.tsx", "actions.ts", "onboarding-form.tsx"]) {
     assert.doesNotMatch(strip(read(`${DIR}/${f}`)), /\bpassword\b/i, `${f} has no password to show or send`);
   }

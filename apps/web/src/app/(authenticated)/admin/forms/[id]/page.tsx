@@ -123,6 +123,7 @@ export default async function AdminFormDetailPage({ params }: Props) {
       </header>
 
       <section
+        className="gml-form-split"
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",

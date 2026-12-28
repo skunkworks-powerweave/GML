@@ -251,14 +251,14 @@ export default async function VideoLibraryPage({
               videoDefaultQuality={sysSettings?.videoDefaultQuality ?? "480p"}
             />
             {canSeeWhatsappLog && (
-              <Link href="/admin/whatsapp-log" className="btn">{t("library.whatsappLog")}</Link>
+              <Link data-tour="videos-log" href="/admin/whatsapp-log" className="btn">{t("library.whatsappLog")}</Link>
             )}
           </div>
         </div>
       </div>
 
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <div className="card" style={{ display: "flex", padding: 10, gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="card" style={{ display: "flex", padding: 10, gap: 12, alignItems: "center", flexWrap: "wrap" }} data-tour="videos-filter">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {(
               [
@@ -324,7 +324,7 @@ export default async function VideoLibraryPage({
           // One card per row on a phone, three on a desktop. An inline
           // repeat(3, 1fr) held at every width: 104 px cards on a phone,
           // their status chips clipped.
-          <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2 md:grid-cols-3" data-tour="videos-list">
             {rows.map((v) => (
               <Link
                 key={v.id}

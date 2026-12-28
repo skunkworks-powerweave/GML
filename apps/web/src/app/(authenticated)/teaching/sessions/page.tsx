@@ -137,7 +137,7 @@ export default async function MySessionsPage() {
     <div>
       <PageHeader label={t("hub.label")} title={t("sessions.title")} intro={t("sessions.intro")} back={{ href: "/teaching", text: t("hub.title") }} />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <Card title={t("sessions.planTitle")} sub={t("sessions.planSub")}>
+        <Card id="tour-sessions-plan" title={t("sessions.planTitle")} sub={t("sessions.planSub")}>
           {links.length === 0 ? (
             <div style={{ display: "grid", gap: 10 }}>
               <Empty>{t("sessions.noClasses")}</Empty>
@@ -167,10 +167,10 @@ export default async function MySessionsPage() {
             </details>
           )}
         </Card>
-        <Card title={t("sessions.upcomingTitle", { count: upcoming.length })}>
+        <Card id="tour-sessions-upcoming" title={t("sessions.upcomingTitle", { count: upcoming.length })}>
           <SessionList t={t} rows={upcoming} fmt={(d) => fmt(d)} empty={t("sessions.upcomingEmpty")} />
         </Card>
-        <Card title={t("sessions.pastTitle", { count: past.length })}>
+        <Card id="tour-sessions-past" title={t("sessions.pastTitle", { count: past.length })}>
           <SessionList t={t} rows={past} fmt={(d) => fmt(d)} empty={t("sessions.pastEmpty")} />
         </Card>
       </div>

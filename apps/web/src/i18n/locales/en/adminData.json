@@ -127,8 +127,15 @@
       "columns": {
         "rttSessionId": "Session",
         "teacherId": "Teacher",
+        "enrolmentId": "ASCEND participant",
         "status": "Status",
         "markedAt": "Marked"
+      },
+      "help": {
+        "teacherId": "A mark of an ASCEND session is changed on the attendance sheet, not here: press Attendance sheet."
+      },
+      "actions": {
+        "sheet": "Attendance sheet"
       },
       "enum": {
         "status": {
@@ -140,7 +147,7 @@
       }
     },
     "rtt-sessions": {
-      "label": "RTT Sessions",
+      "label": "Training sessions",
       "columns": {
         "title": "Title",
         "type": "Type",
@@ -223,10 +230,15 @@
       "columns": {
         "rttModuleId": "RTT module",
         "sequence": "Seq",
-        "title": "Title"
+        "title": "Title",
+        "videoId": "Video"
       },
       "fields": {
-        "bodyMd": "Body md"
+        "bodyMd": "Body md",
+        "videoId": "Video"
+      },
+      "help": {
+        "videoId": "The id of a video uploaded at Uploads with the context \"general\" (the id is on the video's page, in its Metadata). Teachers play it on this lesson's page. Leave empty for no video."
       }
     },
     "rtt-readings": {
@@ -235,7 +247,14 @@
         "rttSubjectId": "RTT subject",
         "sequence": "Seq",
         "title": "Title",
-        "externalUrl": "Link"
+        "externalUrl": "Link",
+        "fileKey": "PDF file"
+      },
+      "fields": {
+        "fileKey": "PDF file"
+      },
+      "help": {
+        "fileKey": "Upload a PDF here, or leave it empty and give a web link below. A teacher who opens the reading sees the PDF if there is one."
       }
     },
     "observation-cycles": {
@@ -595,6 +614,7 @@
         "slug": "Address",
         "rttSubjectId": "RTT subject",
         "subjectId": "School subject",
+        "programmeId": "Programme",
         "passThreshold": "Pass mark %",
         "gradingScaleId": "Grade scale",
         "active": "Active"
@@ -605,11 +625,12 @@
       },
       "help": {
         "slug": "The quiz's web address after /quizzes/. Lowercase letters, digits and hyphens.",
-        "rttSubjectId": "An RTT subject or a school subject: one of the two.",
+        "rttSubjectId": "An RTT subject, a school subject or a programme: one of the three.",
         "gradingScaleId": "A scale for quizzes. Empty: the default quiz scale.",
         "timeLimitSeconds": "From 60 to 7200. Empty: no time limit.",
         "maxAttempts": "From 1 to 20. Empty: no limit.",
-        "active": "A quiz can go live only once it has questions (add them under Admin, Quizzes)."
+        "active": "A quiz can go live only once it has questions (add them under Admin, Quizzes).",
+        "programmeId": "A tracked programme's quiz, for its people under My programmes. Empty for a subject quiz."
       }
     },
     "approvals": {
@@ -684,12 +705,12 @@
       },
       "help": {
         "code": "A short code, e.g. ASCEND.",
-        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments and progress only."
+        "workflow": "RTT: the content-led RTT workflow. Tracking: attendance, assignments, progress and, where released, a workbook."
       },
       "enum": {
         "workflow": {
           "rtt": "RTT (content-led)",
-          "tracking": "Tracking (attendance, assignments, progress)"
+          "tracking": "Tracking (attendance, assignments, progress, workbook)"
         }
       }
     },
@@ -1125,7 +1146,7 @@
     "learnerGradeNotClass": "The student's grade ({grade}) is not the class's grade ({classGrade}). Enter {classGrade}, or leave this blank to use the class's grade.",
     "marksOverMaximum": "cannot be more than the test's maximum, {max}",
     "absentNoMarks": "leave empty for a student marked absent",
-    "quizScope": "choose an RTT subject or a school subject: one, not both",
+    "quizScope": "choose an RTT subject, a school subject or a programme: only one",
     "quizSlug": "lowercase letters, digits and hyphens only, for example reading-1",
     "quizNoQuestions": "a quiz can go live only once it has questions: add them under Admin, Quizzes first",
     "phaseNotRtt": "must be one of RTT's phases",
@@ -1180,13 +1201,22 @@
     "completionItemOneKind": "Choose exactly one of Phase, Task or Session.",
     "completionItemCohort": "This task or session is for a different cohort than the rule's cohort.",
     "completionItemRttPhase": "RTT does not record phases per enrolment",
-    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue."
+    "outlineProgrammeOnly": "Only the programme's own outlines are added and edited here. A teacher's lesson plan is written on her Teaching pages and decided in the approvals queue.",
+    "readingFileKey": "Must be a PDF uploaded with this form",
+    "lessonVideo": "Must be the id of a video an administrator uploaded with the context \"general\" (not one from WhatsApp, and not a mentorship, observation or teach-back video).",
+    "resourceFileKey": "A reading's PDF cannot be used here: upload the file again as a resource.",
+    "quizPracticeRtt": "a practice quiz cannot belong to an RTT subject",
+    "quizProgrammeFixed": "the programme cannot change once the quiz has been approved or has results",
+    "quizProgrammeTracking": "choose a tracked programme; RTT quizzes belong to an RTT subject",
+    "staffReviewsCohort": "Choose a cohort: for ASCEND, \"Reviews submissions\" is given for one cohort at a time.",
+    "ascendSuperAdminOnly": "Only a Super Admin lets somebody into ASCEND, back into it or into another cohort, and changes the login, name or number of a participant who has a login."
   },
   "notice": {
     "certificationEligibility": "{teacher} is not recorded as a government-school teacher in Ladakh (school type, place or status). The certification is saved; check eligibility."
   },
   "zod": {
     "required": "Required",
+    "number": "Enter a number.",
     "invalidType": "Expected {expected}, received {received}",
     "invalidDate": "Invalid date",
     "invalidInput": "Invalid input",
@@ -1302,13 +1332,21 @@
     "completionItemOneKind": "a requirement is exactly one of a phase, a task or a session",
     "completionItemTwice": "this rule already lists that requirement",
     "completionItemLink": "A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first.",
-    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted"
+    "enrolmentHasCompletion": "this enrolment has a completion record, so it cannot be deleted",
+    "workbookEnrolmentKept": "This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn.",
+    "workbookTask": "This task belongs to a workbook activity. Change it in the workbook.",
+    "quizNotApproved": "A programme quiz can be active only after its questions have been approved.",
+    "quizPracticeLimited": "A practice quiz has no limit on attempts and no time limit.",
+    "participantLoginFixed": "this participant has already worked with this login and keeps it. If the wrong login was linked, correct the name and data of this profile and make a new profile for the other person",
+    "participantUsernameKept": "a username stays with its participant: it never changes, and the profile is not deleted. Switch the profile off instead"
   },
   "guard": {
     "cycleUndeletable": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\" and has work recorded under it; it cannot be deleted from the grid.",
     "cycleFieldLocked": "This cycle is at stage \"{stage, select, nominated {nominated} pre_submitted {pre_submitted} observed {observed} post_submitted {post_submitted} complete {complete} other {{stage}}}\": its {field, select, teacherId {teacher} kind {kind} other {observer}} can no longer be changed.",
     "quizUndeletable": "A quiz is not deleted from the data table: that would erase every learner's attempts and results. Set Active to No to withdraw it.",
     "sessionHasVideos": "This session has {count, plural, one {# video} other {# videos}} attached, so it cannot be deleted. Move {count, plural, one {it} other {them}} to another session or remove {count, plural, one {it} other {them}} first.",
+    "lessonHasProgress": "This lesson has been marked done by {count, plural, one {# teacher} other {# teachers}}, so it cannot be deleted: that would erase their record of it. Edit the lesson instead.",
+    "readingHasProgress": "This reading has been marked done by {count, plural, one {# teacher} other {# teachers}}, so it cannot be deleted: that would erase their record of it. Edit the reading instead.",
     "programmeRttFixed": "RTT is built into the system: its code and workflow cannot be changed.",
     "programmeRttUndeletable": "RTT cannot be deleted: every existing phase and teacher record belongs to it.",
     "programmeWorkflowInUse": "This programme has {count, plural, one {# enrolment} other {# enrolments}}, so its workflow cannot be changed: they were set up under the workflow it has now.",
@@ -1323,7 +1361,8 @@
     "dutyUndeletable": "A session duty is never deleted. To remove it, edit the row and give the removal reason: the duty stays as history.",
     "dutyRemoved": "This duty was removed, so it is history and is not edited. Add a new duty if the person serves at the session again.",
     "dutyKeepsPlace": "A duty keeps its session, role and responsibility. To change one, remove this duty (give a removal reason) and add another.",
-    "assignmentHasAttempts": "{count, plural, one {Someone has attempted this task, so it is kept} other {# attempts were made at this task, so it is kept}}. Close it instead (Open off)."
+    "assignmentHasAttempts": "{count, plural, one {Someone has attempted this task, so it is kept} other {# attempts were made at this task, so it is kept}}. Close it instead (Open off).",
+    "ascendAttendanceOnSheet": "An attendance mark of an ASCEND session is changed only on the session's attendance sheet, where the reason is kept. Open the session and choose Attendance."
   },
   "references": {
     "classLabel": "{school} · Grade {grade}",
@@ -1419,7 +1458,7 @@
   },
   "quizzes": {
     "title": "Programme quizzes",
-    "intro": "Quizzes are defined as JSON — admins compose questions; teachers and mentors take them. Editing a quiz lands in the audit log.",
+    "intro": "Administrators write the questions and approve them; learners and teachers take them. Changes are recorded in the audit log.",
     "toFormsTitle": "Switch to the feedback-form registry",
     "toForms": "→ Feedback forms",
     "columns": {
@@ -1433,7 +1472,8 @@
     "empty": "No quizzes yet. Create one above, then add its questions.",
     "scope": {
       "subject": "subject",
-      "rttSubject": "rtt_subject"
+      "rttSubject": "rtt_subject",
+      "programme": "Programme"
     },
     "edit": "Edit →",
     "footer": "{count, plural, one {# quiz} other {# quizzes}} · ordered by title",
@@ -1444,18 +1484,24 @@
       "threshold": "The pass threshold must be a whole number between 1 and 100.",
       "slugTaken": "A quiz already uses the address \"{slug}\". Choose another slug.",
       "failedRetry": "That quiz could not be created. Please try again.",
-      "failed": "That quiz could not be created."
+      "failed": "That quiz could not be created.",
+      "noProgramme": "Choose a tracked programme, or an RTT subject: one, not both."
     },
     "detail": {
       "back": "← Quizzes registry",
       "eyebrow": "Quiz · {slug}",
-      "intro": "Edit the JSON below. <strong>Save</strong> validates the payload and replaces this quiz's questions with the <code>questions</code> array in a single transaction; leave the array out to change only the settings. The change is recorded in the audit log.",
+      "intro": "Write the questions, then <strong>save</strong>. Learners get the approved version; a quiz with no approved version is asked as it is saved. The pass mark, limits and whether the quiz is in use are under Advanced. Changes are recorded in the audit log.",
       "passThreshold": "Pass threshold",
       "untimed": "untimed",
       "timeLimit": "time limit: {minutes}m",
       "timeLimitSeconds": "time limit: {minutes}m {seconds}s",
       "submissions": "{count, plural, one {# submitted attempt} other {# submitted attempts}}. Each result keeps the questions exactly as that learner was asked them, so changes here apply to new attempts only. The questions cannot all be removed; set <code>active</code> to <code>false</code> to take the quiz offline.",
-      "schemaReference": "<strong>Schema reference.</strong> The payload accepts <code>title</code>, <code>passThreshold</code>,<code> active</code>, an optional <code>timeLimitSeconds</code>(<code>null</code> = untimed; otherwise an integer between 60 and 7200 = 1 min to 2 h), an optional <code>maxAttempts</code> (<code>null</code> = unlimited; otherwise a whole number from 1 to 20 — attempts each learner may submit), <code>rttSubjectId</code> (the RTT subject the quiz belongs to; it can be changed, not removed; a quiz on a curriculum subject has none, and setting one moves it to that RTT subject), and a <code>questions[]</code> array. Each question must have <code>prompt</code> (string), <code>options</code> (array of ≥ 2 strings), <code>correctIndex</code> (0-based integer into options), and an optional <code>explanation</code>."
+      "schemaReference": "<strong>Schema reference.</strong> The payload accepts <code>title</code>, <code>passThreshold</code>,<code> active</code>, an optional <code>timeLimitSeconds</code>(<code>null</code> = untimed; otherwise an integer between 60 and 7200 = 1 min to 2 h), an optional <code>maxAttempts</code> (<code>null</code> = unlimited; otherwise a whole number from 1 to 20 — attempts each learner may submit), <code>rttSubjectId</code> (the RTT subject the quiz belongs to; it can be changed, not removed; a quiz on a curriculum subject has none, and setting one moves it to that RTT subject), and a <code>questions[]</code> array. Each question must have <code>prompt</code> (string), <code>options</code> (array of ≥ 2 strings), <code>correctIndex</code> (0-based integer into options), and an optional <code>explanation</code>. Also optional: <code>practice</code> (<code>true</code> = answered one question at a time with the explanation, nothing stored), and on a question <code>correctIndexes</code> (two or more right options, all to be picked; <code>correctIndex</code> is the lowest of them) and <code>marks</code> (1 to 20, default 1). Each question carries an <code>id</code>: keep it, so that a moved question stays the same question.",
+      "next": "Approval and results",
+      "approve": "Approve",
+      "report": "Question report",
+      "results": "Results by person",
+      "advanced": "Advanced: settings and JSON"
     },
     "save": {
       "notObject": "Payload must be an object.",
@@ -1468,7 +1514,86 @@
       "timeLimit": "timeLimitSeconds must be null (untimed) or an integer between 60 (1 min) and 7200 (2 h).",
       "maxAttempts": "maxAttempts must be null (unlimited) or a whole number between 1 and 20.",
       "rttSubject": "rttSubjectId must be the id of an existing RTT subject.",
-      "notFound": "That quiz no longer exists. Reload the list of quizzes."
+      "notFound": "That quiz no longer exists. Reload the list of quizzes.",
+      "correctIndexes": "Question {n}'s correctIndexes must list two or more of its options, each once, and correctIndex must be the lowest of them.",
+      "marks": "Question {n}'s marks must be a whole number from 1 to 20.",
+      "practiceApproved": "This quiz has an approved version, which says whether it is practice. To change that, approve a new version.",
+      "practiceRtt": "A quiz of an RTT subject cannot be a practice quiz.",
+      "practiceLimited": "A practice quiz has no limit on attempts and no time limit: set maxAttempts and timeLimitSeconds to null.",
+      "notApproved": "A programme quiz can be active only after its questions have been approved.",
+      "programmeQuiz": "This quiz belongs to a programme and cannot be moved to an RTT subject here."
+    },
+    "approve": {
+      "back": "← Back to the quiz",
+      "title": "Approve: {quiz}",
+      "intro": "An approved version is what learners are asked and scored by. It cannot be changed afterwards.",
+      "check": "Check first",
+      "nothingWrong": "Nothing is wrong.",
+      "keeps": "Learners keep getting version {n} until you approve a new one.",
+      "openKeep": "{count, plural, one {# person has} other {# people have}} this quiz open. They finish with the version they started with, also if a right answer in it was wrong.",
+      "openRestart": "{count, plural, one {# person has} other {# people have}} this quiz open. After this first approval they start again with the full time, and lose the answers they have not sent.",
+      "unchanged": "Nothing was changed since version {n}.",
+      "changed": "Changed since version {n}: {count, plural, one {question} other {questions}} {numbers}.",
+      "added": "New: {count, plural, one {question} other {questions}} {numbers}.",
+      "removed": "{count, plural, one {# question was removed.} other {# questions were removed.}}",
+      "moved": "The order was changed.",
+      "passMarkChanged": "The pass mark was changed.",
+      "questions": "Questions and right answers (pass mark {percent}%)",
+      "marks": "{count, plural, one {# mark} other {# marks}}",
+      "right": "Right answer",
+      "explanation": "Explanation: {text}",
+      "practice": "Practice quiz: answers are checked one at a time and nothing is saved",
+      "note": "Note (optional, up to 500 characters)",
+      "recorded": "It will be recorded as approved by {name} on {date}.",
+      "button": "Approve as version {n}",
+      "history": "Approved versions",
+      "version": "Version {n}, approved {date} by {name}",
+      "done": "Approved as version {n}.",
+      "doneOff": "Approved as version {n}. The quiz is still switched off: switch it on under Advanced, or in the quizzes data table.",
+      "refused": {
+        "forbidden": "Only an administrator can approve a quiz.",
+        "not_found": "That quiz no longer exists.",
+        "no_questions": "Add at least one question.",
+        "not_tracking": "This quiz's programme is not a tracked programme.",
+        "practice_rtt": "A quiz of an RTT subject cannot be a practice quiz.",
+        "practice_limited": "A practice quiz has no limit on attempts and no time limit. Remove the limits first.",
+        "bad_note": "The note is too long or has characters that cannot be stored: 500 characters at most.",
+        "too_large": "The questions are larger than 1 MB. Make them shorter.",
+        "changed": "The questions changed after this page was shown. Check them again, then approve."
+      }
+    },
+    "report": {
+      "title": "Question report: {quiz}",
+      "introProgramme": "People of the programme, each counted once by their first result on the version. Administrators are left out. No names. Nothing is shown about fewer than 5 people.",
+      "introTeachers": "Teachers, each counted once by their first result on the version. Administrators are left out. No names. Nothing is shown about fewer than 5 people.",
+      "noVersion": "There is no approved version yet. Results from before the first approval are not in a report.",
+      "version": "Version",
+      "show": "Show",
+      "csv": "Download CSV",
+      "few": "Fewer than 5",
+      "people": "{count, plural, =0 {Nobody has answered this version yet.} other {# people answered this version.}}",
+      "question": "Question",
+      "right": "Right",
+      "wrong": "Most chosen wrong option",
+      "percent": "{percent}%",
+      "few_right": "Fewer than 5 right",
+      "few_wrong": "Fewer than 5 wrong",
+      "none": "No wrong option chosen",
+      "tooFew": "Fewer than 5 people have answered this version. Nothing is shown."
+    },
+    "results": {
+      "title": "Results by person: {quiz}",
+      "intro": "Participants of the programme with a result. Withdrawn people are not listed.",
+      "cohort": "Cohort",
+      "allCohorts": "All cohorts",
+      "none": "No results yet.",
+      "name": "Name",
+      "attempts": "Attempts",
+      "best": "Best score",
+      "result": "Result",
+      "last": "Last taken",
+      "passed": "Passed",
+      "notPassed": "Not passed"
     }
   },
   "scorm": {
@@ -1486,7 +1611,7 @@
     "empty": "No SCORM packages yet.",
     "active": "Active",
     "withdrawn": "Withdrawn",
-    "files": "{count} files · {size}",
+    "files": "{count, plural, one {{count} file} other {{count} files}} · {size}",
     "learners": "{count, plural, one {# learner} other {# learners}} · {finished} finished",
     "tracking": {
       "back": "← SCORM packages",
@@ -1611,7 +1736,7 @@
       "parses": "✓ parses{dirty, select, yes { · unsaved} other {}}",
       "save": "Save quiz",
       "discard": "Discard",
-      "saved": "Saved · {count} questions"
+      "saved": "Saved · {count, plural, one {{count} question} other {{count} questions}}"
     },
     "newQuiz": {
       "open": "+ New quiz",
@@ -1625,7 +1750,10 @@
       "noSubjects": "A quiz belongs to an RTT subject, and there are none yet. Create one in <link>RTT subjects</link> first.",
       "creating": "Creating…",
       "create": "Create quiz",
-      "note": "Created inactive and empty. You add questions on the next screen, then switch it on — so a half-built quiz is never served to a learner."
+      "note": "Created inactive and empty. You add questions on the next screen, then switch it on — so a half-built quiz is never served to a learner.",
+      "programme": "Programme",
+      "noProgramme": "None: an RTT subject",
+      "programmeHelp": "For the people of this programme, under My programmes. It can be switched on only after its questions are approved."
     },
     "scormUpload": {
       "tooLarge": "This file is larger than {mb} MB, the most a package can be.",
@@ -1655,6 +1783,44 @@
         "forbidden": "You cannot upload files here.",
         "unknown": "The upload did not work. Try again."
       }
+    },
+    "questionForm": {
+      "heading": "Questions",
+      "question": "Question {n}",
+      "prompt": "Question text",
+      "tick": "Tick every right answer. With more than one ticked, all of them must be picked.",
+      "right": "Right answer",
+      "option": "Option {n}",
+      "remove": "Remove",
+      "removeOptionNamed": "Remove option {n}",
+      "addOption": "Add an option",
+      "marks": "Marks (1 to 20)",
+      "explanation": "Explanation (optional)",
+      "up": "Move up",
+      "down": "Move down",
+      "upNamed": "Move question {n} up",
+      "downNamed": "Move question {n} down",
+      "removeQuestion": "Remove question",
+      "removeQuestionNamed": "Remove question {n}",
+      "addQuestion": "Add a question",
+      "save": "Save questions",
+      "saving": "Saving…",
+      "discard": "Discard changes",
+      "unsaved": "Not saved yet.",
+      "saved": "{count, plural, one {Saved: # question.} other {Saved: # questions.}}"
+    },
+    "problems": {
+      "no_questions": "Add at least one question.",
+      "few_options": "Question {n}: give at least two options.",
+      "empty_prompt": "Question {n}: the question has no text.",
+      "empty_option": "Question {n}: an option has no text.",
+      "equal_options": "Question {n}: two options say the same.",
+      "no_answer": "Question {n}: tick the right answer.",
+      "too_large": "The questions are larger than 1 MB. Make them shorter.",
+      "practice_limited": "A practice quiz has no limit on attempts and no time limit. Remove the limits first.",
+      "practice_rtt": "A quiz of an RTT subject cannot be a practice quiz.",
+      "not_tracking": "This quiz's programme is not a tracked programme.",
+      "needs_approval": "No version is approved yet, so learners cannot take it."
     }
   },
   "deleteEffects": {
@@ -1673,6 +1839,7 @@
       "quiz_attempts": "learners' quiz attempts",
       "quiz_questions": "quiz questions",
       "quiz_submissions": "learners' quiz results",
+      "quiz_versions": "approved versions of the questions",
       "teacher_postings": "teachers' posting histories"
     },
     "unlinks": {

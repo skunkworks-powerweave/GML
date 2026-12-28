@@ -48,7 +48,7 @@ export default async function TeachingHubPage() {
     <div>
       <PageHeader label={t("hub.label")} title={t("hub.title")} intro={t("hub.intro", { name: teacher.name })} />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <section style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))" }}>
+        <section data-tour="teaching-stats" style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))" }}>
           {SECTIONS.map((s) => (
             <Link key={s.key} href={s.href} className="card card-hi gml-row-link" style={{ padding: "14px 16px", color: "var(--ink)", textDecoration: "none", display: "block" }}>
               <div style={{ fontSize: 13, color: "var(--ink-3)" }}>{t(`hub.stats.${s.key}`)}</div>
@@ -63,7 +63,7 @@ export default async function TeachingHubPage() {
           </Link>
         </section>
 
-        <Card title={t("hub.returnedTitle", { count: returned.length })} sub={t("hub.returnedSub")}>
+        <Card id="tour-teaching-returned" title={t("hub.returnedTitle", { count: returned.length })} sub={t("hub.returnedSub")}>
           {returned.length === 0 ? (
             <Empty>{t("hub.returnedEmpty")}</Empty>
           ) : (
@@ -98,7 +98,7 @@ export default async function TeachingHubPage() {
           )}
         </Card>
 
-        <Card title={t("hub.pendingTitle")}>
+        <Card id="tour-teaching-pending" title={t("hub.pendingTitle")}>
           <p style={{ margin: 0, fontSize: 13 }}>{t("hub.pending", { count: counts.pending })}</p>
         </Card>
       </div>

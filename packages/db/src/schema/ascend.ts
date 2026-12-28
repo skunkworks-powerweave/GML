@@ -1,4 +1,4 @@
-// ASCEND, the education-leaders programme (spec 172, R5: AS-01; ADR-16, ADR-17; BD-3 tracking only).
+// ASCEND, the education-leaders programme (spec 172, R5: AS-01; ADR-16, ADR-17).
 //
 //   designations         a reference list of professional positions (Principal,
 //                        ZEO, ...). A description of the person, never a
@@ -9,9 +9,12 @@
 //   consent_documents    the consent form a participant gave, stored as a
 //                        private file and only ever served through
 //                        /api/documents (AS-03)
+//   ascend_sign_in_codes a one-time code that lets one participant choose the
+//                        password of the linked login, kept as a slow hash
+//                        (spec 175). Guards: _post/033
 //
-// ASCEND content stays outside the LMS (BD-3): there are no ASCEND content
-// tables. Sessions, attendance, enrolments and phases are the shared ones.
+// The workbook's content and private notes are in ./workbook.ts (BD-3b, spec
+// 174). Sessions, attendance, enrolments and phases are the shared ones.
 //
 // Where a leader works is one of three shapes (ascend_participants_institution_shape):
 // a school on the roster, a named institution (a DIET, an office), or none
@@ -63,6 +66,9 @@ export const ascendParticipants = pgTable(
     expectedRetirementYear: smallint("expected_retirement_year"),
     leadershipYears: smallint("leadership_years"),
     preferredTrainingLanguage: varchar("preferred_training_language", { length: 2 }),
+    // Spec 175: the username, such as river-482. An identifier, never a secret; it never changes and is never given again (_post/033).
+    accessId: varchar("access_id", { length: 20 }).unique("ascend_participants_access_id_uq"),
+    photoFileId: uuid("photo_file_id").unique("ascend_participants_photo_uq").references(() => files.id, { onDelete: "restrict" }),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
@@ -90,11 +96,48 @@ export const ascendParticipants = pgTable(
       AND (${t.leadershipYears} IS NULL OR ${t.leadershipYears} BETWEEN 0 AND 60)`,
     ),
     check("ascend_participants_language_check", sql`${t.preferredTrainingLanguage} IS NULL OR ${t.preferredTrainingLanguage} IN ('en', 'hi')`),
+    check("ascend_participants_access_id_check", sql`${t.accessId} ~ '^[a-z]{3,10}-[0-9]{3}$'`),
     check("ascend_participants_kind_check", sql`${t.institutionKind} IN ('school', 'institution', 'na')`),
     check(
       "ascend_participants_designation_check",
       sql`${t.designation} IS NULL OR (char_length(${t.designation}) BETWEEN 1 AND 120 AND ${t.designation} = btrim(${t.designation}))`,
     ),
+  ],
+);
+
+export const SIGN_IN_CODE_PURPOSES = ["first", "renewal"] as const;
+
+export const ascendSignInCodes = pgTable(
+  "ascend_sign_in_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    participantId: uuid("participant_id").notNull().references(() => ascendParticipants.id, { onDelete: "restrict" }),
+    // The login it was issued for: a code never opens another login that was linked later.
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    purpose: varchar("purpose", { length: 8 }).notNull(),
+    codeHash: varchar("code_hash", { length: 200 }).notNull(),
+    issuedByUserId: uuid("issued_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    issuedAt: timestamp("issued_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    // One request holds the code while the sign-in service sets the password. A code that is held cannot be cancelled.
+    reservedAt: timestamp("reserved_at", { withTimezone: true, mode: "date" }),
+    reservationId: uuid("reservation_id"),
+    // The end, one of three: the service said yes; nobody knows whether it did; somebody cancelled it.
+    usedAt: timestamp("used_at", { withTimezone: true, mode: "date" }),
+    uncertainAt: timestamp("uncertain_at", { withTimezone: true, mode: "date" }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
+    cancelledByUserId: uuid("cancelled_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    // One living code per participant.
+    uniqueIndex("ascend_sign_in_codes_living_uq")
+      .on(t.participantId)
+      .where(sql`${t.usedAt} IS NULL AND ${t.uncertainAt} IS NULL AND ${t.cancelledAt} IS NULL`),
+    index("ascend_sign_in_codes_user_idx").on(t.userId),
+    check("ascend_sign_in_codes_purpose_check", sql`${t.purpose} IN ('first', 'renewal')`),
+    check("ascend_sign_in_codes_time_check", sql`${t.expiresAt} > ${t.issuedAt}`),
+    check("ascend_sign_in_codes_reserved_check", sql`(${t.reservedAt} IS NULL) = (${t.reservationId} IS NULL)`),
+    check("ascend_sign_in_codes_end_check", sql`num_nonnulls(${t.usedAt}, ${t.uncertainAt}, ${t.cancelledAt}) <= 1 AND (${t.reservedAt} IS NOT NULL OR num_nonnulls(${t.usedAt}, ${t.uncertainAt}) = 0) AND (${t.reservedAt} IS NULL OR ${t.cancelledAt} IS NULL)`),
   ],
 );
 
@@ -105,7 +148,10 @@ export const consentDocuments = pgTable(
     participantId: uuid("participant_id").notNull().references(() => ascendParticipants.id, { onDelete: "restrict" }),
     // The programme the consent is for; NULL = not tied to one (BQ-24).
     programmeId: uuid("programme_id").references(() => programmes.id, { onDelete: "restrict" }),
-    fileId: uuid("file_id").notNull().unique().references(() => files.id, { onDelete: "restrict" }),
+    // NULL for a digital consent (source 'digital'): its evidence is ascend_consent_submissions, not a stored file.
+    fileId: uuid("file_id").unique().references(() => files.id, { onDelete: "restrict" }),
+    // upload: a signed paper form handed in as a file (AS-03); digital: the bilingual form filled in on screen (MEL).
+    source: varchar("source", { length: 16 }).notNull().default("upload"),
     status: varchar("status", { length: 16 }).notNull().default("received"),
     supersedesId: uuid("supersedes_id"),
     uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -127,6 +173,9 @@ export const consentDocuments = pgTable(
     uniqueIndex("consent_documents_current_uq")
       .on(t.participantId, sql`coalesce(${t.programmeId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
       .where(sql`${t.status} IN ('received', 'verified')`),
+    check("consent_documents_source_check", sql`${t.source} IN ('upload', 'digital')`),
+    // An upload has its file; a digital consent has none.
+    check("consent_documents_file_check", sql`(${t.source} = 'upload') = (${t.fileId} IS NOT NULL)`),
     check("consent_documents_status_check", sql`${t.status} IN ('received', 'verified', 'rejected', 'superseded', 'withdrawn', 'erased')`),
     check("consent_documents_reviewed_check", sql`${t.status} NOT IN ('verified', 'rejected') OR ${t.reviewedAt} IS NOT NULL`),
     check("consent_documents_withdrawn_check", sql`${t.status} <> 'withdrawn' OR ${t.withdrawnAt} IS NOT NULL`),

@@ -16,14 +16,19 @@
 // Review goes through the approvals queue (item type assignment_submission).
 // A task that needs no review (requires_review false: a reflection) ends at
 // submitted.
+//
+// A workbook task (one a workbook_releases row owns; spec 174) is answered in
+// the last four columns of its attempt instead of body, link and files. On any
+// other task those columns stay empty (_post/030).
 
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "./identity";
 import { cohorts, programmes } from "./programmes";
 import { programmeEnrolments } from "./enrolments";
 import { phases } from "./rtt";
 import { files } from "./videos";
+import { workbookActivityVersions } from "./workbook";
 
 export const ASSIGNMENT_KINDS = ["assignment", "reflection", "evidence_of_practice", "capstone"] as const;
 export const SUBMISSION_STATUSES = ["draft", "submitted", "approved", "changes_requested", "rejected"] as const;
@@ -74,11 +79,20 @@ export const assignmentSubmissions = pgTable(
     feedback: text("feedback"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    // Workbook tasks only: the wording she answers, her answers by block id (hers alone until she
+    // submits), one more per draft change, and the key of the request that submitted them. A key on
+    // a draft exists only inside the submitting transaction.
+    activityVersionId: uuid("activity_version_id"),
+    answers: jsonb("answers"),
+    revision: integer("revision").notNull().default(0),
+    submitKey: uuid("submit_key"),
   },
   (t) => [
     // The task and the enrolment are of the same programme.
     foreignKey({ name: "assignment_submissions_assignment_fk", columns: [t.assignmentId, t.programmeId], foreignColumns: [assignments.id, assignments.programmeId] }).onDelete("restrict"),
     foreignKey({ name: "assignment_submissions_enrolment_fk", columns: [t.enrolmentId, t.programmeId], foreignColumns: [programmeEnrolments.id, programmeEnrolments.programmeId] }).onDelete("restrict"),
+    foreignKey({ name: "assignment_submissions_version_fk", columns: [t.activityVersionId], foreignColumns: [workbookActivityVersions.id] }).onDelete("restrict"),
+    unique("assignment_submissions_submit_key_uq").on(t.submitKey),
     uniqueIndex("assignment_submissions_attempt_uq").on(t.assignmentId, t.enrolmentId, t.attempt),
     // One attempt in progress or awaiting review at a time.
     uniqueIndex("assignment_submissions_open_uq").on(t.assignmentId, t.enrolmentId).where(sql`${t.status} IN ('draft', 'submitted')`),

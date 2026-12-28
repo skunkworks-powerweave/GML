@@ -27,6 +27,7 @@ import { latestApprovals } from "@/lib/approvals";
 import { parsePage } from "@/lib/observation/list";
 import { mayReviewTeachBack } from "@/lib/rtt/teach-back";
 import { isPendingTeachBackReview, pendingTeachBackReviewWhere } from "@/lib/video/pending-review";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -361,7 +362,7 @@ export default async function TeachBackQueuePage({
       {/* Wraps: three tabs with their counts are wider than a phone. A named
           nav, like the other RTT filters, and the tab that is on says so
           (aria-current): it was shown by its fill alone (F135). */}
-      <nav aria-label={t("teachBack.filterLabel")} style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
+      <nav data-tour="teachback-filter" aria-label={t("teachBack.filterLabel")} style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
         {(
           [
             { v: undefined, l: t("common.all"), n: counts.all },
@@ -395,7 +396,7 @@ export default async function TeachBackQueuePage({
           pane were an inline "minmax(0, 2fr) minmax(0, 3fr)" at every width:
           on a phone, a ~120 px list beside a ~180 px pane whose label column
           alone is 120 px. Below 768 px the pane now sits under the list. */}
-      <section
+      <section data-tour="teachback-list"
         className={
           selected
             ? "grid grid-cols-1 items-start gap-[18px] md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
@@ -755,8 +756,8 @@ export default async function TeachBackQueuePage({
               isPendingTeachBackReview({ contextType: "teach_back", status: selected.status, reviewedAt: null }) ? (
               mayReview ? (
                 // Approve, or Request changes with the feedback she needs. One
-                // form, two submit buttons (decision=...): works with no
-                // JavaScript, and a single column at phone width.
+                // form, two submit buttons (decision=...). Approve asks first, so
+                // it waits for JavaScript. A single column at phone width.
                 <form
                   method="POST"
                   action={`/api/teach-back/${selected.id}/review`}
@@ -789,8 +790,8 @@ export default async function TeachBackQueuePage({
                     </p>
                   ) : null}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      action="teachBackApprove"
                       name="decision"
                       value="approved"
                       style={{
@@ -805,7 +806,7 @@ export default async function TeachBackQueuePage({
                       }}
                     >
                       {t("teachBack.approve")}
-                    </button>
+                    </SubmitButton>
                     <button
                       type="submit"
                       name="decision"

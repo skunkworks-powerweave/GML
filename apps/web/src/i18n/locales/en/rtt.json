@@ -17,7 +17,7 @@
     "metaTitle": "RTT phases & subjects",
     "programmeName": "RTT — Refresher Teacher Training",
     "title": "RTT phases & subjects",
-    "summary": "{phases} phases · {terms} terms · {subjects} subjects {scope, select, in {in {place}} for {for {place}} across {across {place}} other {taught across the programme}}.",
+    "summary": "{phases, plural, one {{phases} phase} other {{phases} phases}} · {terms, plural, one {{terms} term} other {{terms} terms}} · {subjects, plural, one {{subjects} subject} other {{subjects} subjects}} {scope, select, in {in {place}} for {for {place}} across {across {place}} other {taught across the programme}}.",
     "webinarsLink": "Webinars & live quizzes →",
     "selfPacedLink": "Self-paced units →",
     "progressResultsLink": "Progress & results →",
@@ -28,10 +28,16 @@
     "noPhases": "No phases have been set up yet.",
     "phaseOf": "PHASE {sequence} / {total}",
     "yourPhase": "Your phase",
-    "phaseSubjects": "{count} subjects",
-    "phaseTerms": "{count} terms",
+    "phaseSubjects": "{count, plural, one {{count} subject} other {{count} subjects}}",
+    "phaseTerms": "{count, plural, one {# term} other {# terms}}",
     "noSubjects": "no subjects yet",
-    "keptSubject": "Started at an earlier school"
+    "keptSubject": "Started at an earlier school",
+    "rollUp": "{done} of {total} lessons marked done",
+    "assignmentsLink": "My assignments",
+    "recordLink": "My record →",
+    "chipAssessments": "Quizzes passed {done} of {total}",
+    "chipScorm": "SCORM completed {done} of {total}",
+    "chipSessions": "Sessions attended {done} of {total}"
   },
   "placePicker": {
     "label": "District and zone",
@@ -43,7 +49,7 @@
     "eyebrow": "RTT · Online · Asynchronous",
     "title": "Watch & read at your own pace",
     "intro": "Pre-recorded lectures, microlearning videos, and reading guides linked from YouTube, Google Drive and Facebook. Filter by RTT subject to narrow the grid.",
-    "indexed": "{count} items indexed",
+    "indexed": "{count, plural, one {{count} item} other {{count} items}} indexed",
     "filterLabel": "Filter by RTT subject",
     "empty": "No async content yet.",
     "emptyFor": "No async content yet for <strong>{subject}</strong>.",
@@ -68,6 +74,7 @@
     "intro": "Webinars and live quizzes scheduled across the next three working weeks.",
     "introWithCount": "Webinars and live quizzes scheduled across the next three working weeks. {count, plural, one {# session} other {# sessions}} in window.",
     "empty": "No webinars scheduled. Schedule via <link>/admin/data/rtt-sessions</link>.",
+    "none": "No webinars scheduled.",
     "calendar": "3-week calendar",
     "nextUp": "Next up",
     "upcoming": "Upcoming webinars",
@@ -192,6 +199,21 @@
     "addModules": "Add them at <modules>Admin → RTT Modules</modules>, and their lessons at <lessons>Admin → RTT Lessons</lessons>.",
     "lessonsMarkedTitle": "Lessons you have marked done",
     "lessonCount": "{done}/{total} {total, plural, one {lesson} other {lessons}}",
+    "lessonMetaTitle": "Lesson",
+    "lessonPosition": "Lesson {n} of {total}",
+    "modulePosition": "Module {n}: {title}",
+    "prev": "Previous",
+    "next": "Next",
+    "backToSubject": "Back to subject",
+    "outline": "Course outline",
+    "openLesson": "Open",
+    "noBody": "This lesson has no written content yet.",
+    "lessonsDoneOf": "{done} of {total} lessons marked done by you",
+    "barLabel": "Lessons marked done in {name}",
+    "noLessonsYet": "No lessons yet",
+    "allMarked": "All lessons marked done",
+    "staffNote": "You are viewing this lesson as staff. Progress is recorded for teachers only.",
+    "lastLesson": "That was the last lesson of this subject.",
     "scormModules": "SCORM modules ({count})",
     "scormIntro": "Interactive modules. Leave one at any point and it opens where you stopped.",
     "noScorm": "No SCORM modules for this subject.",
@@ -230,7 +252,8 @@
     "teachBackChanges": "Changes requested",
     "teachBackRejected": "Not approved",
     "teachBackFeedback": "Feedback",
-    "teachBackFeedbackOn": "Feedback, {date}"
+    "teachBackFeedbackOn": "Feedback, {date}",
+    "videoTitle": "Lesson video"
   },
   "teachBack": {
     "metaTitle": "Teach-back submissions",
@@ -283,7 +306,8 @@
     "metaTitle": "Quiz",
     "gone": "That quiz is no longer available, so these answers could not be recorded.",
     "backDashboard": "← Dashboard",
-    "backQuiz": "← Quiz"
+    "backQuiz": "← Quiz",
+    "backAssessments": "← Assessments"
   },
   "history": {
     "metaTitle": "Quiz attempts",
@@ -314,7 +338,8 @@
     "takeAgainLeft": "Take quiz again ({left} left)",
     "noAttemptsLeft": "No attempts left",
     "notOpen": "Quiz not open",
-    "backToDashboard": "Back to dashboard"
+    "backToDashboard": "Back to dashboard",
+    "backToAssessments": "Back to assessments"
   },
   "result": {
     "metaTitle": "Quiz results",
@@ -336,10 +361,12 @@
     "correctAnswer": "Correct: <value>{answer}</value>",
     "viewHistory": "View history",
     "backSubject": "Back to the subject",
-    "continue": "Continue"
+    "continue": "Continue",
+    "marks": "{marks, plural, one {{marks} mark} other {{marks} marks}}"
   },
   "scorm": {
     "withdrawnTitle": "Learners cannot open it until it is re-activated at Admin → SCORM",
+    "reopen": "Open the lesson again from the app",
     "status": {
       "passed": "Passed",
       "completed": "Completed",
@@ -422,7 +449,7 @@
       "noQuestions": "No questions yet",
       "noQuestionsBody": "This quiz has no questions. Ask an admin to add some.",
       "quiz": "Quiz",
-      "questionCount": "{count} questions",
+      "questionCount": "{count, plural, one {{count} question} other {{count} questions}}",
       "multipleChoice": "multiple choice",
       "timeRemaining": "Time remaining",
       "ranOut": "The time for this attempt ran out before the page loaded, so nothing was submitted.",
@@ -440,11 +467,24 @@
         "oneMinute": "1 minute remaining.",
         "timeUp": "Time is up. Your answers are being submitted.",
         "timeUpNothingSent": "Time is up. Nothing was submitted."
-      }
+      },
+      "chooseSeveral": "Choose every right answer.",
+      "practiceNote": "Practice. Nothing is saved.",
+      "check": "Check answer",
+      "checking": "Checking…",
+      "finish": "Finish",
+      "correct": "Correct",
+      "incorrect": "Not correct",
+      "rightAnswer": "Right answer",
+      "checkFailed": "That answer could not be checked. Try again.",
+      "practiceDone": "You answered {right} of {total} correctly. Nothing is saved.",
+      "startAgain": "Start again"
     },
     "scormPlayer": {
       "unsaved": "Your progress is not saved yet. It will be sent again when you are back online, so keep this page open until then.",
       "finished": "You have finished this session. Your progress is recorded. <link>Back to the subject</link>",
+      "finishedInApp": "You have finished this session. Your progress is recorded. Close this window to go back to the app.",
+      "ended": "This lesson window has ended, so your newest progress is not saved. Close it and open the lesson again from the app.",
       "noscript": "This module needs JavaScript to run and to record your progress."
     }
   },

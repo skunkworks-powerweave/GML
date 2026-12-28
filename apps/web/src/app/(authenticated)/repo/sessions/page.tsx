@@ -208,7 +208,7 @@ export default async function RepoSessionsIndex({
 
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         {/* Filter card */}
-        <div
+        <div data-tour="sessions-filter"
           className="card card-hi"
           style={{ padding: 10, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
         >
@@ -353,7 +353,7 @@ export default async function RepoSessionsIndex({
         ) : null}
 
         {/* Table card */}
-        <div className="card card-hi" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
+        <div data-tour="sessions-list" className="card card-hi" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
           <table className="t">
             <thead>
               <tr>

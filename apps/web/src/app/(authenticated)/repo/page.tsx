@@ -183,6 +183,9 @@ export default async function RepoHomePage() {
     .orderBy(asc(sessions.scheduledDate), asc(sessions.scheduledTime))
     .limit(8);
 
+  // /repo/students answers only these roles (spec 054).
+  const listsLearners = ["teacher", "programme_admin", "super_admin"].includes(actor.role);
+
   const browse: { id: string; href?: string; label: string; n: number; icon: string }[] = [
     { id: "schools", label: t("home.browseItems.schools"), n: stats.schools, icon: "school" },
     { id: "subjects", label: t("home.browseItems.subjects"), n: stats.subjects, icon: "book" },
@@ -193,7 +196,7 @@ export default async function RepoHomePage() {
     // href is explicit: the Browse card derives its link from `id`, and the
     // learners page is served at /repo/students, so this one row 404d while
     // every other entry in the list happened to match its route name.
-    { id: "learners", href: "/repo/students", label: t("home.browseItems.learners"), n: stats.learners, icon: "users" },
+    ...(listsLearners ? [{ id: "learners", href: "/repo/students", label: t("home.browseItems.learners"), n: stats.learners, icon: "users" }] : []),
     { id: "resources", label: t("home.browseItems.resources"), n: stats.resources, icon: "file" },
   ];
 
@@ -225,7 +228,7 @@ export default async function RepoHomePage() {
           card instead of widening the page. */}
       <div className="page-body" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
         {/* 5-stat row */}
-        <section className="grid grid-cols-2 gap-[14px] md:grid-cols-5">
+        <section data-tour="repo-stats" className="grid grid-cols-2 gap-[14px] md:grid-cols-5">
           <StatCard label={t("home.stats.schools")} value={stats.schools} hint={stats.schools && !scope.own ? t("home.stats.schoolsHint") : undefined} />
           <StatCard label={t("home.stats.classes")} value={stats.classes} />
           <StatCard label={t("home.stats.subjects")} value={stats.subjects} hint={t("home.stats.subjectsHint")} />
@@ -236,7 +239,7 @@ export default async function RepoHomePage() {
         {/* 2-column body grid */}
         <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           {/* This week's sessions */}
-          <article className="card">
+          <article data-tour="repo-week" className="card">
             <div style={{ display: "flex", alignItems: "center", padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{t("home.thisWeek")}</div>
@@ -301,7 +304,7 @@ export default async function RepoHomePage() {
           </article>
 
           {/* Browse */}
-          <article className="card">
+          <article data-tour="repo-browse" className="card">
             <div style={{ display: "flex", alignItems: "center", padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{t("home.browse")}</div>
             </div>

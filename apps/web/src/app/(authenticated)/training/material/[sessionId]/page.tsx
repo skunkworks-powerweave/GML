@@ -96,7 +96,7 @@ export default async function SessionMaterialPage({ params }: { params: Promise<
           <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("material.empty")}</p>
         ) : null}
         {modules.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section data-tour="material-modules" style={{ display: "grid", gap: 6 }}>
             <h2 className="label">{t("material.modules")}</h2>
             <ol className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {modules.map((m, i) => (
@@ -130,7 +130,7 @@ export default async function SessionMaterialPage({ params }: { params: Promise<
           </section>
         ) : null}
         {readings.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section data-tour="material-readings" style={{ display: "grid", gap: 6 }}>
             <h2 className="label">{t("material.readings")}</h2>
             <ul className="card" style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {readings.map((r, i) => (

@@ -23,9 +23,14 @@
 //
 // The value is NOT exposed to the client (no NEXT_PUBLIC_ prefix), so an
 // attacker cannot enumerate which deployments have email by reading bundled JS.
+//
+// An ASCEND participant asks the programme team, who check who is asking and
+// give a new one-time code (spec 175). That works without e-mail.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { HelpNumber } from "@/components/HelpNumber";
 import { authEmailEnabled } from "@/lib/auth-email";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
 
@@ -50,6 +55,11 @@ export default async function ForgotPasswordPage() {
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 28, marginBottom: 8 }}>
           {t("forgot.title")}
         </h1>
+        <section data-testid="forgot-code" style={{ marginTop: 16, padding: "12px 14px", border: "1px solid var(--line-2)", borderRadius: "var(--r-2)", fontSize: 14, lineHeight: 1.5 }}>
+          <h2 style={{ fontSize: 15, fontWeight: 600 }}>{t("forgot.codeTitle")}</h2>
+          <p style={{ margin: "4px 0" }}>{t("forgot.codeBody")} <HelpNumber /></p>
+          <Link href="/login/start" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>{t("forgot.codeUse")}</Link>
+        </section>
         {emailEnabled ? (
           <ForgotPasswordForm />
         ) : (
@@ -86,6 +96,7 @@ export default async function ForgotPasswordPage() {
             </Link>
           </>
         )}
+        <PublicHelp page="forgot" />
       </div>
     </div>
   );

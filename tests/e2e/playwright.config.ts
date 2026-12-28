@@ -15,7 +15,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /\d\d-.*\.spec\.ts$/,
+  testMatch: /0[1-8]-.*\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

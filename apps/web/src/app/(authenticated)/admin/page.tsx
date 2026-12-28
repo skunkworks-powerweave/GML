@@ -105,7 +105,9 @@ const CHEVRON_STYLE = { color: "var(--slate-3)" } as const;
 const GROUP_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] items-start gap-4";
 
 export default async function AdminIndexPage() {
-  await requireRole(["programme_admin", "super_admin"]);
+  const session = await requireRole(["programme_admin", "super_admin"]);
+  // Gates and system settings are the super admin's; a card that would answer 403 is not shown.
+  const isSuper = session.user.role === "super_admin";
 
   const entries = Object.entries(ADMIN_ENTITIES);
 
@@ -117,6 +119,9 @@ export default async function AdminIndexPage() {
   const academicYear = settings?.academicYear ?? "2026-27";
   const t = await getTranslations("admin");
   const tData = await getTranslations("adminData");
+  // The commit this image was built from (docker/app.Dockerfile); administrators only, never on /api/health.
+  const build = process.env.BUILD_COMMIT;
+  const tBuild = await getTranslations("workbookAdmin");
   // Role names as the users page shows them, not the enum codes.
   const roleLabel = (role: string) => (t.has(`client.roles.${role}`) ? t(`client.roles.${role}`) : role);
   const groupLabel: Record<DataGroupId, string> = {
@@ -150,7 +155,17 @@ export default async function AdminIndexPage() {
         </p>
       </header>
 
-      <section className="mb-8">
+      <section data-tour="admin-curriculum" className="mb-8" data-curriculum-links>
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          {t("curriculum.title")}
+        </h2>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link href="/admin/curriculum" className="btn btn-sm">{t("curriculum.title")}</Link>
+          <Link href="/admin/curriculum/completion" className="btn btn-sm btn-ghost">{t("curriculum.completionLink")}</Link>
+        </div>
+      </section>
+
+      <section data-tour="admin-data" className="mb-8">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.data")}
         </h2>
@@ -187,7 +202,7 @@ export default async function AdminIndexPage() {
         </div>
       </section>
 
-      <section>
+      <section data-tour="admin-system">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
           {t("index.system")}
         </h2>
@@ -227,6 +242,7 @@ export default async function AdminIndexPage() {
                   </span>
                 </Link>
               </li>
+              {isSuper ? (
               <li>
                 <Link href="/admin/gates" className={ROW} style={ROW_STYLE}>
                   <span className={ICON_BOX} style={ICON_BOX_STYLE}>
@@ -243,6 +259,7 @@ export default async function AdminIndexPage() {
                   </span>
                 </Link>
               </li>
+              ) : null}
             </ul>
           </div>
 
@@ -382,6 +399,7 @@ export default async function AdminIndexPage() {
             </ul>
           </div>
 
+          {isSuper ? (
           <div className={GROUP_CARD}>
             <h3 className="label px-2 pb-1">{t("index.system")}</h3>
             <ul className="divide-y divide-[var(--paper-2)]">
@@ -403,7 +421,13 @@ export default async function AdminIndexPage() {
               </li>
             </ul>
           </div>
+          ) : null}
         </div>
+        {build ? (
+          <p data-build={build} className="mono mt-4 text-[12px]" style={SUBTITLE_STYLE}>
+            {tBuild("build", { commit: build })}
+          </p>
+        ) : null}
       </section>
     </main>
   );

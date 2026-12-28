@@ -132,7 +132,7 @@ this is only the operator-facing subset.
 | `WHATSAPP_VERIFY_TOKEN` | A random string you choose; must match what you type into the Meta dashboard during webhook setup. See "WhatsApp Business setup" below. |
 | `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_ACCESS_TOKEN` | From Meta. The access token must be a **permanent system-user token**: the dashboard's temporary one expires in 24 hours, and without a valid token videos are recorded but cannot be fetched. See "WhatsApp Business setup" below. |
 | `GML_WHATSAPP_NUMBER` | E.164 **with** the leading `+`, e.g. `+919419100001`. Shown on the upload pages as the "send your clip here" hint. |
-| `GML_HELPDESK_PHONE` | E.164 **with** the leading `+`, e.g. `+919419100001`, for the in-product Help button's WhatsApp link. Without the `+` the app rejects the value (a SEVERE line in its log) and hides that contact for everyone. |
+| `GML_HELPDESK_PHONE` | E.164 **with** the leading `+`, e.g. `+919419100001`, for the in-product Help button's WhatsApp link, and as the number to call on the *Forgot password* page, where anybody can read it. Without the `+` the app rejects the value (a SEVERE line in its log) and hides that contact for everyone. |
 | `GML_HELPDESK_EMAIL` | mailto target for the same Help button. |
 | `WORKER_CONCURRENCY` | **1.** One ffmpeg at `-preset veryfast` saturates both vCPUs; a second starves the web tier sharing the box. |
 | `TZ` | IANA zone, `Asia/Kolkata`. Pins the worker's sweeps and audit-log timestamp interpretation. |
@@ -204,9 +204,10 @@ typing the URL.
 - **`/admin/users`** — create an account, set an initial password, change a
   role, deactivate someone. This is the only way to onboard a teacher, and it
   is where a forgotten password is dealt with. Deactivating ends the user's
-  sessions on every device and bans the auth user; the access token already in
-  their browser expires on its own, which is why `README-deploy.md` section 2.2b
-  tells you to set the token lifetime to 900 seconds.
+  sessions on every device and bans the auth user; the application refuses their
+  next request. Supabase Storage alone goes on accepting an upload with the access
+  token in their browser until it expires, which is why `README-deploy.md` section
+  2.2b tells you to set the token lifetime to 900 seconds.
 - **`/admin/quizzes`** — quiz catalog and an in-browser editor for the question
   schema. Fixing a typo in a question does not invalidate existing attempts.
 - **`/admin/transcode-jobs`** — queue depth and failed jobs, with **Retry** and
@@ -340,6 +341,8 @@ one retention job a day, within the hour after 03:00 UTC (08:30 IST).
 | `notifications` | 90 days (SM-8) | the nightly retention job |
 | `rate_limits` | 24 hours after the caller's last rate-limit window started | the same nightly job |
 | `section_gate_grants` | 24 hours after the grant expired (a grant lasts at most 8 hours) — each row holds the user, the section and the client IP | the same nightly job; rotating a gate also deletes its grants |
+| `sync_mutations` | 60 days — which changes a phone sent and how each was decided, with ids and codes but no text | the same nightly job |
+| `ascend_sign_in_codes` | 90 days after a one-time code was cancelled or ran out unused; one that was used, or may have been, **forever**, as the proof that the first activation is over. Each row holds a fingerprint, never the code | the same nightly job |
 | `audit_log` | **forever** — nothing in the running system can delete it (SM-1) | only the manual archive below |
 
 **`rate_limits` holds client IP addresses.** Its keys are the sign-in link

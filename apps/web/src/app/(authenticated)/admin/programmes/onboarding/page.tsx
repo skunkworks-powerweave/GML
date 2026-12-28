@@ -1,9 +1,9 @@
-// /admin/programmes/onboarding — onboard participants from a CSV (spec 172,
-// AP-I): the file format with a sample, the cohort to enrol into (planned or
-// running cohorts of active tracking programmes), and the upload, whose
-// per-row report the form shows (lib/programmes/onboarding.ts). How a new
-// login is handed over is said here too: nobody knows its password until an
-// administrator sets one on Users. Programme admins and super admins only.
+// /admin/programmes/onboarding — a list of participants from a CSV (spec 172,
+// AP-I; spec 175): the file format with a sample, the cohort to enrol into
+// (planned or running cohorts of active tracking programmes), the check that
+// saves nothing, and for a super admin the applying of what was checked
+// (lib/programmes/onboarding.ts). How a new login is handed over is said here
+// too. Programme admins and super admins only.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const PLACES = new Set(["school", "zone", "district", "state"]);
 
 export default async function OnboardingPage() {
-  await requireRole(["programme_admin", "super_admin"]);
+  const session = await requireRole(["programme_admin", "super_admin"]);
   const t = await getTranslations("admin");
 
   const options = await db
@@ -41,7 +41,7 @@ export default async function OnboardingPage() {
   const example = (column: string) =>
     PLACES.has(column) ? t("onboarding.formTable.placeExample") : (sample.map((r) => r[column]).find((v) => v) ?? "");
   const required = (column: string) =>
-    column === "fullName" || column === "institutionKind"
+    column === "fullName" || column === "institutionKind" || column === "identityVerified"
       ? t("onboarding.formTable.yes")
       : column === "email" || column === "phone"
         ? t("onboarding.formTable.emailOrPhone")
@@ -60,13 +60,15 @@ export default async function OnboardingPage() {
           cohorts={options.map((o) => ({ id: o.id, label: `${o.programme} · ${o.cohort}` }))}
           sample={ONBOARDING_SAMPLE}
           maxRows={ONBOARDING_MAX_ROWS}
+          mayApply={session.user.role === "super_admin"}
         />
 
         <section className="card" style={{ padding: 14, display: "grid", gap: 8 }}>
           <p style={{ margin: 0, fontSize: 13 }}>{t("onboarding.format")}</p>
           <p style={{ margin: 0, fontSize: 13 }}>{t("onboarding.required")}</p>
+          <p data-testid="onboarding-verified" style={{ margin: 0, fontSize: 13 }}>{t("onboarding.verified")}</p>
           <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("onboarding.noOverwrite")}</p>
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto" }} tabIndex={0}>
             <table className="t" data-testid="onboarding-format">
               <thead>
                 <tr>
@@ -87,7 +89,7 @@ export default async function OnboardingPage() {
             </table>
           </div>
           <h2 className="label">{t("onboarding.sample")}</h2>
-          <pre data-testid="onboarding-sample" className="mono" style={{ margin: 0, fontSize: 11, overflowX: "auto", whiteSpace: "pre", padding: 10, background: "var(--card-hi)", borderRadius: "var(--r-2, 8px)" }}>
+          <pre data-testid="onboarding-sample" tabIndex={0} role="region" aria-label={t("onboarding.sample")} className="mono" style={{ margin: 0, fontSize: 11, overflowX: "auto", whiteSpace: "pre", padding: 10, background: "var(--card-hi)", borderRadius: "var(--r-2, 8px)" }}>
             {ONBOARDING_SAMPLE}
           </pre>
         </section>

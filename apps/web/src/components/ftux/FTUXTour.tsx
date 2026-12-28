@@ -31,7 +31,7 @@
 // a sheet with no ring. See captionPosition for why the caption used to be
 // unusable on a phone.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 type Role = "super_admin" | "programme_admin" | "mentor" | "observer" | "teacher" | "member";
@@ -48,6 +48,8 @@ type Step = {
    * without, for a deployment where WhatsApp cannot take a video.
    */
   whatsAppVariant?: true;
+  /** A part of one page only some people have: dropped when it is not there. */
+  optional?: true;
 };
 
 // FTUX_TOURS map — after help.jsx::FTUX_TOURS. Five steps per persona
@@ -71,6 +73,8 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
     { target: "[data-help-anchor='topbar-help']", key: "helpTap" },
   ],
   teacher: [
+    { target: "[data-tour='home-continue']", key: "homeContinue", optional: true },
+    { target: "[data-tour='home-tasks']", key: "homeTodo", optional: true },
     { target: "[data-help-anchor='nav-rtt']", key: "teacherPhase" },
     // A phone has no Observations tab: the page is under More there, and
     // querySelector takes the first match, so the desktop item wins when both
@@ -95,8 +99,13 @@ export const FTUX_TOURS: Record<Role, Step[]> = {
     { target: "[data-help-anchor='nav-tbl-all'], [data-help-anchor='nav-more']", key: "adminAudit" },
     { target: "[data-help-anchor='topbar-help']", key: "adminHelp" },
   ],
-  // spec 172: a member's menu is home and inbox; there is nothing to tour (no steps: no overlay).
-  member: [],
+  // A member's menu is home and inbox. A programme participant (ASCEND) is a
+  // member: her programme card is a step only where the page shows one.
+  member: [
+    { target: "[data-tour='home-tasks']", key: "homeTodo", optional: true },
+    { target: "[data-help-anchor='nav-inbox']", key: "memberInbox" },
+    { target: "[data-help-anchor='topbar-help']", key: "helpTap" },
+  ],
   observer: [
     { target: "[data-help-anchor='nav-observation']", key: "observerCycles" },
     { target: "[data-help-anchor='nav-teach-back']", key: "observerTeachBack" },
@@ -150,48 +159,86 @@ export function captionPosition(
   };
   if (!rect) return sheet();
   const below = rect.top + rect.height + EDGE;
-  if (below + CAPTION_HEIGHT <= vh - EDGE) {
+  // The page can be scrolled during a tour. A target that is off the screen then takes the caption nowhere: the sheet stays.
+  if (below >= EDGE && below + CAPTION_HEIGHT <= vh - EDGE) {
     return { top: below, left: clampLeft(rect.left), width, maxHeight: vh - below - EDGE };
   }
   // No room below (the ? FAB, a bottom tab): above the target, not over it.
   const top = rect.top - CAPTION_HEIGHT - EDGE;
-  if (top >= EDGE) return { top, left: clampLeft(rect.left), width, maxHeight: CAPTION_HEIGHT };
+  if (top >= EDGE && top + CAPTION_HEIGHT <= vh - EDGE) return { top, left: clampLeft(rect.left), width, maxHeight: CAPTION_HEIGHT };
   return sheet();
 }
 
-export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
+export type OverlayStep = { target: string; title: string; body: string };
+
+/** The first match that takes up space: a hidden sidebar item is not it. */
+function findTarget(selector: string): Element | null {
+  const all = document.querySelectorAll?.(selector);
+  if (all) {
+    for (const el of Array.from(all)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return el;
+    }
+    return null;
+  }
+  return document.querySelector(selector);
+}
+
+/** Whether a step has something to point at on the page as it is now. */
+export const hasTarget = (selector: string): boolean => findTarget(selector) !== null;
+
+type OverlayProps = {
+  steps: OverlayStep[];
+  index: number;
+  onIndex: (n: number) => void;
+  onSkip: () => void;
+  onDone: () => void;
+  /** A card shown instead of a step, with its own buttons (the welcome). */
+  intro?: { title: string; body: string; actions: ReactNode };
+  /** False: nothing is drawn and nothing listens (the hooks still run). */
+  active?: boolean;
+};
+
+/**
+ * The overlay every tour uses: the dimmed page, the ring round one element and
+ * the card beside it. It only reads the page. The one thing it changes is
+ * opening a closed <details> around the element it points at, and scrolling.
+ * A hook, so the first-run tour draws it in its own tree.
+ */
+function useTourOverlay({ steps, index, onIndex, onSkip, onDone, intro, active = true }: OverlayProps) {
   const t = useTranslations("home.client.tour");
-  // Memoised on `role`. The `?? []` fallback allocated a fresh array on every
-  // render, so the effect below saw a new dependency each time and re-ran
-  // continuously for any role without a configured tour.
-  const steps = useMemo(() => FTUX_TOURS[role] ?? [], [role]);
-  const [dismissed, setDismissed] = useState<boolean>(Boolean(ftuxSeenAt));
-  const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   // Measured with the rect, never read from `window` while rendering: this
   // renders on the server too (the layout mounts it for every first sign-in),
   // where there is no window, and the first client render must match that.
   const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
-  // Guard the PUT — we only want a single fire-and-forget save per
-  // skip/finish. Otherwise rapid double-clicks would emit two audit rows.
-  const savedRef = useRef(false);
+  const card = useRef<HTMLDivElement | null>(null);
+  const step = !active || intro ? undefined : steps[index];
+  const target = step?.target;
+  const lastStep = index === steps.length - 1;
 
   // Recompute the spotlight rect whenever the step changes, and on scroll +
   // resize. Pure 1:1 port of help.jsx lines 494-510, but typed.
   useEffect(() => {
-    if (dismissed) return;
-    const step = steps[i];
-    if (!step) return;
+    if (!active) return;
     const place = () => {
       setViewport({ width: window.innerWidth, height: window.innerHeight });
-      const el = document.querySelector(step.target);
+      const el = target ? findTarget(target) : null;
       if (!el) {
         setRect(null);
         return;
       }
-      const r = (el as Element).getBoundingClientRect();
+      const r = el.getBoundingClientRect();
       setRect({ left: r.left, top: r.top, width: r.width, height: r.height });
     };
+    const el = target ? findTarget(target) : null;
+    if (el) {
+      for (let d: Element | null = el.closest?.("details:not([open])") ?? null; d; d = d.parentElement?.closest("details:not([open])") ?? null) {
+        (d as HTMLDetailsElement).open = true;
+      }
+      const still = window.matchMedia?.("(prefers-reduced-motion:reduce)").matches;
+      el.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    }
     place();
     window.addEventListener("resize", place);
     // capture-phase scroll so nested scrollers also retarget the ring
@@ -200,33 +247,46 @@ export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [i, steps, dismissed]);
+  }, [target, active]);
 
-  // Persist completion to user_prefs.ftux_seen_at. Best-effort: if the PUT
-  // fails (offline, 5xx) we still hide locally so the user is never stuck on
-  // the overlay. The next login will re-arm — acceptable.
-  const finish = async () => {
-    if (savedRef.current) return;
-    savedRef.current = true;
-    setDismissed(true);
-    try {
-      await fetch("/api/user-prefs", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ftuxSeenAt: new Date().toISOString() }),
-      });
-    } catch {
-      // swallow — local dismissal is enough for this session
-    }
-  };
+  // Focus goes into the card, and back to where it was when the tour closes.
+  useEffect(() => {
+    if (!active) return;
+    const before = document.activeElement as HTMLElement | null | undefined;
+    return () => before?.focus?.();
+  }, [active]);
+  useEffect(() => {
+    card.current?.focus?.();
+  }, [index, intro, viewport]);
 
-  if (dismissed) return null;
-  if (!steps.length) return null;
-  const step = steps[i];
-  if (!step) return null;
-  const lastStep = i === steps.length - 1;
-  const title = t(`steps.${step.key}.title`);
-  const body = t(`steps.${step.key}.${!whatsapp && step.whatsAppVariant ? "bodyWithoutWhatsApp" : "body"}`);
+  // Escape leaves, the arrows move, Tab stays in the card.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onSkip();
+      } else if (!intro && e.key === "ArrowRight" && !lastStep) onIndex(index + 1);
+      else if (!intro && e.key === "ArrowLeft" && index > 0) onIndex(index - 1);
+      else if (e.key === "Tab" && card.current) {
+        const items = Array.from(card.current.querySelectorAll<HTMLElement>("button"));
+        const first = items[0];
+        const last = items[items.length - 1];
+        const at = document.activeElement;
+        if (e.shiftKey && (at === first || at === card.current)) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && at === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, index, intro, lastStep, onIndex, onSkip]);
+
+  if (!active || (!intro && !step)) return null;
 
   // Caption placement: see captionPosition. overflowY because a long Hindi or
   // Bhoti body can outgrow maxHeight; the buttons stay reachable by scrolling
@@ -236,6 +296,7 @@ export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
   const captionPos = viewport
     ? { ...captionPosition(rect, viewport.width, viewport.height), overflowY: "auto" as const }
     : { visibility: "hidden" as const };
+  const title = intro?.title ?? step!.title;
 
   return (
     <div className="ftux-root" role="dialog" aria-label={t("ariaLabel")} aria-modal="true">
@@ -275,10 +336,12 @@ export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
       )}
 
       {/* Caption card — up to 360px wide; Next / Back / Skip controls */}
-      <div className="ftux-caption" style={captionPos}>
-        <div className="label" style={{ paddingLeft: 0, paddingTop: 0 }}>
-          {t("progress", { step: i + 1, total: steps.length })}
-        </div>
+      <div className="ftux-caption" style={captionPos} ref={card} tabIndex={-1}>
+        {!intro && (
+          <div className="label" style={{ paddingLeft: 0, paddingTop: 0 }}>
+            {t("progress", { step: index + 1, total: steps.length })}
+          </div>
+        )}
         <h3
           style={{
             fontFamily: "var(--serif)",
@@ -289,38 +352,120 @@ export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
         >
           {title}
         </h3>
-        <p style={{ fontSize: 13.5, lineHeight: 1.55, color: "var(--ink-2)" }}>{body}</p>
-        <div className="ftux-dots" aria-hidden="true">
-          {steps.map((_, n) => (
-            <span key={n} className={`ftux-dot ${n === i ? "on" : ""}`} />
-          ))}
-        </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button type="button" className="btn btn-sm" onClick={finish}>
-            {t("skip")}
-          </button>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-            {i > 0 && (
-              <button type="button" className="btn btn-sm" onClick={() => setI((n) => n - 1)}>
-                {t("back")}
-              </button>
-            )}
-            {lastStep ? (
-              <button type="button" className="btn btn-primary btn-sm" onClick={finish}>
-                {t("done")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setI((n) => n + 1)}
-              >
-                {t("next")}
-              </button>
-            )}
+        <p aria-live="polite" style={{ fontSize: 13.5, lineHeight: 1.55, color: "var(--ink-2)" }}>
+          {intro?.body ?? step!.body}
+        </p>
+        {intro ? (
+          <div style={{ display: "flex", gap: 8, marginTop: 12, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            {intro.actions}
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="ftux-dots" aria-hidden="true">
+              {steps.map((_, n) => (
+                <span key={n} className={`ftux-dot ${n === index ? "on" : ""}`} />
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <button type="button" className="btn btn-sm" onClick={onSkip}>
+                {t("skip")}
+              </button>
+              <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                {index > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={() => onIndex(index - 1)}>
+                    {t("back")}
+                  </button>
+                )}
+                {lastStep ? (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={onDone}>
+                    {t("done")}
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onIndex(index + 1)}>
+                    {t("next")}
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+export function TourOverlay(props: OverlayProps) {
+  return useTourOverlay(props);
+}
+
+export function FTUXTour({ role, ftuxSeenAt, whatsapp }: FTUXTourProps) {
+  const t = useTranslations("home.client.tour");
+  // Memoised on `role`. The `?? []` fallback allocated a fresh array on every
+  // render, so the effect below saw a new dependency each time and re-ran
+  // continuously for any role without a configured tour.
+  const all = useMemo(() => FTUX_TOURS[role] ?? [], [role]);
+  const [dismissed, setDismissed] = useState<boolean>(Boolean(ftuxSeenAt));
+  // Null until "Start my tour": the welcome is shown, and nothing is pointed at.
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const [i, setI] = useState(0);
+  // Guard the PUT — we only want a single fire-and-forget save per
+  // skip/finish. Otherwise rapid double-clicks would emit two audit rows.
+  const savedRef = useRef(false);
+
+  // Persist completion to user_prefs.ftux_seen_at. Best-effort: if the PUT
+  // fails (offline, 5xx) we still hide locally so the user is never stuck on
+  // the overlay. The next login will re-arm — acceptable.
+  const finish = async () => {
+    if (savedRef.current) return;
+    savedRef.current = true;
+    setDismissed(true);
+    try {
+      await fetch("/api/user-prefs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ftuxSeenAt: new Date().toISOString() }),
+      });
+    } catch {
+      // swallow — local dismissal is enough for this session
+    }
+  };
+
+  const active = !dismissed && all.length > 0;
+  const start = () => {
+    setSteps(all.filter((s) => !s.optional || hasTarget(s.target)));
+    setI(0);
+  };
+  const shown = (steps ?? []).map((s) => ({
+    target: s.target,
+    title: t(`steps.${s.key}.title`),
+    body: t(`steps.${s.key}.${!whatsapp && s.whatsAppVariant ? "bodyWithoutWhatsApp" : "body"}`),
+  }));
+  const overlay = useTourOverlay({
+    active,
+    steps: shown,
+    index: i,
+    onIndex: setI,
+    onSkip: finish,
+    onDone: finish,
+    intro:
+      steps || !active
+        ? undefined
+        : {
+            title: t("welcome.title"),
+            body: t(`welcome.body.${role}`),
+            actions: (
+              <>
+                <button type="button" className="btn btn-sm" onClick={finish}>
+                  {t("welcome.later")}
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={start}>
+                  {t("welcome.start")}
+                </button>
+              </>
+            ),
+          },
+  });
+
+  if (dismissed) return null;
+  return overlay;
 }

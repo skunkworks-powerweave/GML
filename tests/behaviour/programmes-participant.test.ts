@@ -695,10 +695,15 @@ test("her completion block, the cohort page and the cohort CSV give one enrolmen
 
     // Dolma's completion is revoked: she is open again and the rule never records her again, so her page claims neither the date nor that all is met.
     const live = (await c.query(`SELECT id FROM enrolment_completions WHERE enrolment_id = $1 AND revoked_at IS NULL`, [w.enrol.p1])).rows[0].id as string;
-    assert.deepEqual(
-      await outcome(() => revokeCompletionAction(posted({ cohortId: r.cohort, completionId: live, reason: "Marked at the wrong session" }))),
-      { kind: "redirect", location: `/admin/programmes/cohorts/${r.cohort}?done=revoked` },
-    );
+    // It opens an ASCEND enrolment again, so it takes a super admin (spec 175, D2); a programme admin changes nothing.
+    const revoke = (who: TestUser) => {
+      signInAs(who);
+      return outcome(() => revokeCompletionAction(posted({ cohortId: r.cohort, completionId: live, reason: "Marked at the wrong session" })));
+    };
+    assert.deepEqual(await revoke(w.admin), { kind: "redirect", location: `/admin/programmes/cohorts/${r.cohort}?error=super_admin_only` });
+    assert.equal(await statusOf(w.enrol.p1), "completed");
+    const boss: TestUser = { id: await w.f.user("super_admin", "boss"), role: "super_admin" };
+    assert.deepEqual(await revoke(boss), { kind: "redirect", location: `/admin/programmes/cohorts/${r.cohort}?done=revoked` });
     assert.equal(await statusOf(w.enrol.p1), "active");
     const reopened = await agree(w, w.p1, w.person.p1, w.enrol.p1, dolma.name, "en", r);
     assert.ok(reopened.hers.includes("Required sessions attended: 2 of 2 (100%)"), reopened.hers);

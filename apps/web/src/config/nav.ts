@@ -65,6 +65,7 @@ export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
         { id: "rtt", labelKey: "rtt", icon: "mountain", href: "/rtt" },
         // The administrator's programmes: cohorts, enrolments, consent, reports (spec 172, plan E.4). Not the redesign's "programmes" item, which is observation and mentoring.
         { id: "admin-programmes", labelKey: "adminProgrammes", icon: "book", href: "/admin/programmes" },
+        { id: "admin-workbook", labelKey: "workbook", icon: "layers", href: "/admin/programmes/workbook" },
         { id: "videos", labelKey: "videos", icon: "video", href: "/videos" },
         { id: "approvals", labelKey: "approvals", icon: "check", href: "/approvals" },
         { id: "attendance", labelKey: "attendanceMarking", icon: "table", href: "/attendance" },
@@ -124,6 +125,7 @@ export const NAV_BY_ROLE: Record<RoleName, NavSection[]> = {
         { id: "rtt", labelKey: "rtt", icon: "mountain", href: "/rtt" },
         // The administrator's programmes: cohorts, enrolments, consent, reports (spec 172, plan E.4). Not the redesign's "programmes" item, which is observation and mentoring.
         { id: "admin-programmes", labelKey: "adminProgrammes", icon: "book", href: "/admin/programmes" },
+        { id: "admin-workbook", labelKey: "workbook", icon: "layers", href: "/admin/programmes/workbook" },
         { id: "videos", labelKey: "videos", icon: "video", href: "/videos" },
         { id: "approvals", labelKey: "approvals", icon: "check", href: "/approvals" },
         { id: "attendance", labelKey: "attendanceMarking", icon: "table", href: "/attendance" },
@@ -438,6 +440,11 @@ export const WORKSPACE_TABS: Partial<Record<RoleName, Record<string, WorkspaceTa
     ],
   },
   super_admin: {
+    // Workbook under Programmes (spec 174): the pages of that destination, one tap apart.
+    "admin-programmes": [
+      { id: "programmes", labelKey: "nav.adminProgrammes", href: "/admin/programmes" },
+      { id: "workbook", labelKey: "nav.workbook", href: "/admin/programmes/workbook" },
+    ],
     repo: [
       { id: "schools", labelKey: "nav.schools", href: "/repo/schools" },
       { id: "subjects", labelKey: "nav.subjects", href: "/repo/subjects" },
@@ -509,7 +516,7 @@ const prefixOf = (path: string, href: string) => {
  */
 function primaryIdFor(role: RoleName, path: string): string | undefined {
   if (!PRIMARY_NAV[role]) return undefined;
-  const items = sidebarFor(role, { training: true, programmes: true })[0]!.items;
+  const items = sidebarFor(role, EVERY)[0]!.items;
   const tabs = WORKSPACE_TABS[role] ?? {};
   let best: { id: string; len: number } | undefined;
   for (const item of items) {
@@ -568,7 +575,7 @@ export function activeNavIdFor(
   if (PRIMARY_NAV[role]) return primaryIdFor(role, path);
 
   let best: { id: string; len: number } | undefined;
-  for (const section of navFor(role, { training: true, programmes: true })) {
+  for (const section of navFor(role, EVERY)) {
     for (const item of section.items) {
       const href = item.href.split("?")[0] ?? item.href; // "/rtt/teach-back?status=..." is /rtt/teach-back
       const matches =
@@ -583,12 +590,14 @@ export function activeNavIdFor(
 export function activeTabIdFor(
   role: RoleName,
   pathname: string | null | undefined,
+  /** The tabs this login is shown: the bar leaves one out when it is full (tabsFor). */
+  ctx: NavContext = EVERY,
 ): string | undefined {
   if (!pathname) return undefined;
   const path = pathname.split("?")[0] ?? pathname;
   // The redesigned roles: the destination's own tab, else More -- every page
   // without a tab of its own is reached through More (/menu).
-  const primaryTabs = PRIMARY_TABS[role] && tabsFor(role, { training: true, programmes: true });
+  const primaryTabs = PRIMARY_TABS[role] && tabsFor(role, ctx);
   if (primaryTabs) {
     const id = primaryIdFor(role, path);
     if (id === "dashboard") return "home";
@@ -596,7 +605,7 @@ export function activeTabIdFor(
   }
 
   let best: { id: string; len: number } | undefined;
-  for (const tab of tabsFor(role, { training: true, programmes: true })) {
+  for (const tab of tabsFor(role, ctx)) {
     const href = tab.href;
     const matches = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
     if (matches && (!best || href.length > best.len)) best = { id: tab.id, len: href.length };
@@ -610,18 +619,30 @@ const TRAINING_TAB: MobileTab = { id: "training", labelKey: "training", icon: "u
 const PROGRAMMES_ITEM: NavItem = { id: "my-programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
 const PROGRAMMES_TAB: MobileTab = { id: "my-programmes", labelKey: "myProgrammes", icon: "book", href: "/programmes" };
 
+// The participant's workbook (spec 174), beside My programmes.
+const LEARNING_ITEM: NavItem = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
+const LEARNING_TAB: MobileTab = { id: "my-learning", labelKey: "myLearning", icon: "layers", href: "/programmes/learn" };
+
+// A trainer's review of ASCEND work (cycle 1).
+const REVIEW_ITEM: NavItem = { id: "review", labelKey: "review", icon: "check", href: "/programmes/review" };
+const REVIEW_TAB: MobileTab = { id: "review", labelKey: "review", icon: "check", href: "/programmes/review" };
+
 /**
  * What decides the menu besides the role (spec 172, RT-19, AS-08): a live
- * programme role adds Training; a participant record (ASCEND) adds My programmes.
+ * programme role adds Training; a participant record (ASCEND) adds My programmes;
+ * an ASCEND enrolment adds My learning; a live ASCEND reviewing role with a
+ * cohort adds the review list.
  */
-export type NavContext = { training?: boolean; programmes?: boolean };
+export type NavContext = { training?: boolean; programmes?: boolean; learning?: boolean; reviews?: boolean };
+/** Every grant: which destination a path belongs to does not depend on who asks. */
+const EVERY: NavContext = { training: true, programmes: true, learning: true, reviews: true };
 
 const extrasFor = (ctx: NavContext) =>
-  [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
+  [ctx.programmes ? PROGRAMMES_ITEM : null, ctx.learning ? LEARNING_ITEM : null, ctx.reviews ? REVIEW_ITEM : null, ctx.training ? TRAINING_ITEM : null].filter((i): i is NavItem => !!i);
 
 /**
  * The role's whole menu (/menu, and the sidebar of a role without primary
- * destinations), plus My programmes and Training at the end of its first
+ * destinations), plus My programmes, My learning, Review and Training at the end of its first
  * section for a login holding those grants. Without them it is exactly
  * NAV_BY_ROLE[role].
  */
@@ -648,6 +669,9 @@ export function sidebarFor(role: RoleName, ctx: NavContext = {}): NavSection[] {
 /** The role's phone tabs, with Training before Menu for a login with a live programme role. */
 export function tabsFor(role: RoleName, ctx: NavContext = {}): MobileTab[] {
   const base = PRIMARY_TABS[role] ?? TABS_BY_ROLE[role] ?? TABS_BY_ROLE.member;
-  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
-  return extra.length ? [...base.slice(0, -1), ...extra, base.at(-1)!] : base;
+  const extra = [ctx.programmes ? PROGRAMMES_TAB : null, ctx.learning ? LEARNING_TAB : null, ctx.reviews ? REVIEW_TAB : null, ctx.training ? TRAINING_TAB : null].filter((t): t is MobileTab => !!t);
+  if (!extra.length) return base;
+  const tabs = [...base.slice(0, -1), ...extra, base.at(-1)!];
+  // A 360px bar holds six: My programmes gives way to My learning or Review there and stays in Menu.
+  return tabs.length > 6 && (ctx.learning || ctx.reviews) ? tabs.filter((t) => t !== PROGRAMMES_TAB) : tabs;
 }

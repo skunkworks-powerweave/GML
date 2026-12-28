@@ -26,7 +26,7 @@
 // because there is only one of each.
 
 import "server-only";
-import { inArray, sql, type SQL } from "drizzle-orm";
+import { inArray, type SQL } from "drizzle-orm";
 import { notifications } from "@gml/db/schema";
 import { getSystemSettings } from "./system-settings";
 
@@ -52,7 +52,12 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "digest.weekly" },
   // Something waits on an approver, or an approver decided (lib/approvals).
   { key: "approval" },
+  // An ASCEND workbook changed for a cohort whose course is running (lib/workbook/release.ts).
+  { key: "workbook" },
 ] as const satisfies ReadonlyArray<{ key: string }>;
+
+/** About the reader's own login: shown whatever the settings say, so not offered there. Written by lib/ascend/sign-in-codes.ts. */
+const ALWAYS_SHOWN = ["sign_in"];
 
 export type NotificationKind = (typeof NOTIFICATION_CATEGORIES)[number]["key"];
 
@@ -69,7 +74,7 @@ export const NOTIFICATION_KEYS = NOTIFICATION_CATEGORIES.map((c) => c.key) as un
  * them: `null` is "the settings row is missing or the DB is unreachable", which
  * must NOT hide notifications -- a database blip should never silently empty
  * someone's inbox. `[]` is an administrator who has switched every category
- * off, which must show nothing.
+ * off, which must show nothing but ALWAYS_SHOWN.
  */
 export async function loadEnabledNotificationKinds(): Promise<string[] | null> {
   const settings = await getSystemSettings();
@@ -83,8 +88,7 @@ export async function loadEnabledNotificationKinds(): Promise<string[] | null> {
  */
 export function enabledKindsCondition(enabled: string[] | null): SQL | undefined {
   if (enabled === null) return undefined;
-  if (enabled.length === 0) return sql`false`;
-  return inArray(notifications.kind, enabled);
+  return inArray(notifications.kind, [...enabled, ...ALWAYS_SHOWN]);
 }
 
 /**

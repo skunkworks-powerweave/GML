@@ -30,6 +30,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { ConfirmButton } from "@/components/ui/ConfirmDialog";
 
 type ImportResult = {
   ok: boolean;
@@ -274,15 +275,15 @@ export function ImportCsv({
       ) : null}
 
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onImport}
+        <ConfirmButton
+          action="importRows"
+          onConfirm={onImport}
           disabled={!csv || busy}
           data-testid="import-csv-submit"
           className="rounded-md border border-teal bg-teal px-3 py-1 text-xs text-white disabled:opacity-40"
         >
           {busy ? t("importCsv.importing") : t("importCsv.submit", { count: rowCount, n: String(rowCount) })}
-        </button>
+        </ConfirmButton>
         {csv ? (
           <button
             type="button"

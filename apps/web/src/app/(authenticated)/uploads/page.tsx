@@ -459,7 +459,7 @@ export default async function UploadsPage({
 
         {device === "desktop" ? (
           <>
-            <section
+            <section data-tour="uploads-cards"
               style={{
                 display: "grid",
                 gridTemplateColumns: `repeat(${cards.length}, 1fr)`,
@@ -546,7 +546,7 @@ export default async function UploadsPage({
           </>
         ) : null}
 
-        <div className="card" style={{ padding: 22 }}>
+        <div className="card" style={{ padding: 22 }} data-tour="uploads-recent">
           <div
             style={{
               display: "flex",

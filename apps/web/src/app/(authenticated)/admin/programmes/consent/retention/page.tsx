@@ -59,7 +59,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
         </p>
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`consent.retention.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`consent.retention.error.${error}`)}</p> : null}
-        <section className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 6 }}>
+        <section data-tour="retention-summary" className="card card-hi" style={{ padding: "12px 14px", display: "grid", gap: 6 }}>
           <h2 style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{t("consent.retention.summary", { due: count("due") })}</h2>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ink-2)" }}>
             {STATES.map((s) => (
@@ -68,7 +68,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
           </ul>
         </section>
         {rows.length ? (
-          <div className="card" style={{ overflowX: "auto" }}>
+          <div data-tour="retention-table" className="card" style={{ overflowX: "auto" }}>
             <table className="t">
               <thead>
                 <tr>
@@ -100,7 +100,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
           </div>
         ) : null}
         {deletable.length ? (
-          <form action={deleteOriginalsAction} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <form data-tour="retention-delete" action={deleteOriginalsAction} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             {deletable.map((r) => (
               <input key={r.consentId} type="hidden" name="consentId" value={r.consentId} />
             ))}
@@ -108,7 +108,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
               <input type="checkbox" name="confirm" value="yes" required />
               {t("consent.retention.confirm")}
             </label>
-            <SubmitButton className="btn btn-sm">{t("consent.retention.delete", { count: deletable.length })}</SubmitButton>
+            <SubmitButton action="originalsDelete" className="btn btn-sm">{t("consent.retention.delete", { count: deletable.length })}</SubmitButton>
           </form>
         ) : null}
       </div>

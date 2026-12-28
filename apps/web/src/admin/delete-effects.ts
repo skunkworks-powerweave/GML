@@ -60,12 +60,16 @@ function schemaTables(): PgTable[] {
   return tables;
 }
 
+/** Where she was in a video, and a day-old opening of a module from her phone, are no records of study: they go without a word. */
+const QUIET = new Set(["learning_resume", "scorm_launches"]);
+
 /** The foreign keys that delete or unlink rows elsewhere when a row of `table` is deleted. */
 export function deleteEffects(table: AnyPgTable): DeleteEffect[] {
   const target = getTableName(table);
   const out: DeleteEffect[] = [];
   for (const t of schemaTables()) {
     const config = getTableConfig(t);
+    if (QUIET.has(config.name)) continue;
     for (const fk of config.foreignKeys) {
       const action = fk.onDelete;
       if (action !== "cascade" && action !== "set null") continue;

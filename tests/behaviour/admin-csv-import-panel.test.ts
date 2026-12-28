@@ -16,6 +16,16 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mount, hostElements, textOf, withAppRouter } from "./_ui.js";
 
+/** By data-testid, a plain element or a component: the Import button is one that asks first. */
+function byTestId(node: unknown, id: string): any {
+  if (Array.isArray(node)) return node.map((n) => byTestId(n, id)).find(Boolean);
+  if (!node || typeof node !== "object" || !("props" in node)) return undefined;
+  const el = node as { props: Record<string, unknown> };
+  return el.props["data-testid"] === id ? el : byTestId(el.props.children, id);
+}
+/** What the person does: click; where the button asks first, answer yes (confirm-actions.test.ts). */
+const doIt = (el: any): (() => Promise<void> | void) => el.props.onConfirm ?? el.props.onClick;
+
 test("the import panel shows the spreadsheet line the server reported", async () => {
   const { ImportCsv } = await import("../../apps/web/src/app/(authenticated)/admin/data/[entity]/import-csv.tsx");
   const realFetch = globalThis.fetch;
@@ -32,14 +42,15 @@ test("the import panel shows the spreadsheet line the server reported", async ()
   AppRouterContext._currentValue = (withAppRouter(null) as { props: { value: unknown } }).props.value;
   try {
     const m = mount(ImportCsv as (p: unknown) => unknown, { entitySlug: "schools", entityLabel: "Schools", acceptedColumns: ["name"] }, { intl: "en" });
-    const find = (id: string) => hostElements(m.tree).find((el) => el.props["data-testid"] === id)!;
+    const find = (id: string) => byTestId(m.tree, id)!;
     (find("import-csv-open").props.onClick as () => void)();
     m.rerender();
     await (find("import-csv-file").props.onChange as (e: unknown) => Promise<void>)({
       target: { files: [{ name: "s.csv", text: async () => "name\nok\nx\n" }] },
     });
     m.rerender();
-    await (find("import-csv-submit").props.onClick as () => Promise<void>)();
+    assert.equal(find("import-csv-submit").props.action, "importRows", "Import asks first");
+    await doIt(find("import-csv-submit"))();
     m.rerender();
     const text = textOf(find("import-csv-result"));
     assert.match(text, /Row 3: name: too short/, `the panel showed: ${text}`);
@@ -119,9 +130,9 @@ async function importThrough(
   AppRouterContext._currentValue = (withAppRouter(null) as { props: { value: unknown } }).props.value;
   try {
     const m = mount(ImportCsv as (p: unknown) => unknown, { entitySlug: "schools", entityLabel: "Schools", acceptedColumns: ["name"] }, { intl: "en" });
-    const find = (id: string) => hostElements(m.tree).find((el) => el.props["data-testid"] === id);
+    const find = (id: string) => byTestId(m.tree, id);
     const press = async (id: string) => {
-      await (find(id)!.props.onClick as () => Promise<void> | void)();
+      await doIt(find(id)!)();
       m.rerender();
     };
     (find("import-csv-open")!.props.onClick as () => void)();

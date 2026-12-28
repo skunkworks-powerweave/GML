@@ -119,6 +119,40 @@ function checkEmail(raw: string | undefined, varName: string): EnvCheck {
   return { present: true, value: trimmed, reason: "" };
 }
 
+/** The phone app's API (/api/app/v1) answers only when APP_API is exactly `on`; anything else is off. */
+export const appApiOn = () => process.env.APP_API === "on";
+
+const OFFLINE_DAYS = 14;
+/** How many days the phone may show what it holds without contact with the server: APP_OFFLINE_DAYS, 1 to 60. */
+export function appOfflineDays(): number {
+  const raw = process.env.APP_OFFLINE_DAYS ?? "";
+  return /^[1-9]\d?$/.test(raw) && Number(raw) <= 60 ? Number(raw) : OFFLINE_DAYS;
+}
+
+const versionOf = (raw: string | null | undefined): number[] | null => (/^\d{1,6}(\.\d{1,6}){0,2}$/.test(raw ?? "") ? raw!.split(".").map(Number) : null);
+/**
+ * Whether an app of this version is refused: older than APP_MIN_VERSION, compared number by number (0.10 is newer
+ * than 0.9), or a version nobody can read. Without the setting, or with one that is no version, nobody is.
+ */
+export function appVersionRefused(version: string | null): boolean {
+  const least = versionOf(process.env.APP_MIN_VERSION);
+  if (!least) return false;
+  const has = versionOf(version);
+  if (!has) return true;
+  for (let i = 0; i < 3; i++) if ((has[i] ?? 0) !== (least[i] ?? 0)) return (has[i] ?? 0) < (least[i] ?? 0);
+  return false;
+}
+
+/** The app API's settings that are set and mean nothing. Values are shown: none is a secret. */
+function appSettingProblems(): string[] {
+  const { APP_API: api, APP_OFFLINE_DAYS: days, APP_MIN_VERSION: least } = process.env;
+  return [
+    api && !appApiOn() ? `APP_API = ${JSON.stringify(api)} is not "on", so the app API is off` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+    days && String(appOfflineDays()) !== days ? `APP_OFFLINE_DAYS = ${JSON.stringify(days)} is not a whole number from 1 to 60, so ${OFFLINE_DAYS} is used` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+    least && !versionOf(least) ? `APP_MIN_VERSION = ${JSON.stringify(least)} is not a version like 1.2.0, so no app is refused` : "", // i18n-ignore: operator log line (assertEnv SEVERE), never shown
+  ];
+}
+
 /**
  * Rejections this process has already logged.
  *
@@ -158,6 +192,7 @@ export function assertEnv(): EnvSummary {
       summary.whatsappNumber.reason,
       summary.helpdeskPhone.reason,
       summary.helpdeskEmail.reason,
+      ...appSettingProblems(),
     ].filter((r) => r.length > 0 && !reported.has(r));
     if (failures.length > 0) {
       for (const f of failures) reported.add(f);

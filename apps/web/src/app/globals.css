@@ -137,6 +137,9 @@
 
 * { box-sizing: border-box; }
 html, body, #__next { height: 100%; }
+/* What takes the focus, or is jumped to, stops clear of the sticky header and of the phone's tab bar and help button
+   (WCAG 2.4.11). */
+html { scroll-padding: 72px 0 136px; }
 body {
   margin: 0;
   font-family: var(--sans);
@@ -160,6 +163,13 @@ input, textarea, select { font-family: inherit; }
 @layer base {
   a { color: var(--indigo); text-decoration: none; }
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  /* A field that brings no style of its own still shows where to type: Tailwind takes every edge away. */
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea {
+    padding: 6px 10px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-2);
+    background-color: var(--card-hi);
+  }
 }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 
@@ -213,6 +223,13 @@ body.a11y-reduced-motion *, body.a11y-reduced-motion ::before, body.a11y-reduced
 .btn-ghost:hover { background: var(--hairline); border-color: transparent; }
 .btn-danger { background: var(--card-hi); color: var(--error); border-color: #f3c9c4; }
 .btn-danger:hover { background: var(--error-tint); border-color: var(--error); }
+/* The "are you sure?" box (components/ui/ConfirmDialog). */
+.confirm-dialog { margin: auto; max-width: min(26rem, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-2); border-radius: var(--r-4); background: var(--card-hi); color: var(--ink); box-shadow: var(--shadow-3); font-size: 14px; line-height: 1.5; text-align: start; white-space: normal; }
+.confirm-dialog::backdrop { background: rgba(14, 22, 38, 0.45); }
+.confirm-dialog h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.confirm-dialog p { margin: 0 0 16px; color: var(--ink-2); }
+.confirm-dialog div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.confirm-dialog button { min-height: 44px; }
 .btn-sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 /* An outlined ink button that is a link: ink, not the link colour. */
 .gml-btn-ink, .gml-btn-ink:visited { color: var(--ink); }
@@ -448,6 +465,11 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
 .gml-topbar-search-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gml-topbar-search-kbd { flex: none; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2); background: #fff; color: var(--slate-3); white-space: nowrap; }
 .gml-icon-button:hover, .gml-account-pill:hover { background: var(--paper) !important; text-decoration: none; }
+/* A long trail takes room from the search box, not from its own last word. */
+.gml-topbar-right { flex: 0 100 auto; min-width: 0; }
+.gml-topbar-right > * { flex: none; }
+.gml-topbar-right > .gml-topbar-search { flex: 0 1 auto; min-width: 38px; overflow: hidden; }
+.gml-topbar nav { white-space: nowrap; }
 /* The trail's current page is the header's title, under the role eyebrow.
    Breadcrumbs sets its weight inline, hence !important. */
 .gml-topbar nav [aria-current="page"] { font-size: 15px; font-weight: 600 !important; color: var(--ink); }
@@ -590,6 +612,11 @@ html[data-nav-rail="1"] .gml-rail-toggle { justify-content: center; }
   .gml-kv dd { margin: 0 0 10px !important; }
 }
 
+/* The form editor's two columns (their columns are inline, hence !important). */
+@media (max-width: 768px) {
+  .gml-form-split { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
 /* Page shell helpers */
 .page-header { padding: 8px 32px 8px; }
 /* Page titles and card headings in the design's navy Newsreader, wherever a
@@ -652,12 +679,40 @@ table.t th {
   position: sticky;
   top: 0;
 }
+/* The name of a row is read, not scanned like a column heading. */
+table.t tbody th { font-size: inherit; text-transform: none; letter-spacing: 0; color: inherit; background: none; border-bottom-color: var(--paper-2); position: static; }
 table.t tbody tr { transition: background 0.08s ease; }
 table.t tbody tr:hover td { background: #f7f9fb; }
 table.t tbody tr:hover td:first-child { border-left: 2px solid var(--teal); padding-left: 12px; }
 table.t tbody tr td:first-child { border-left: 2px solid transparent; }
 table.t tbody tr.selected { background: var(--teal-tint-2); }
 table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-size: 0.92em; }
+/* A wide table that scrolls inside its own box: the headings stay at the top, and what names a row (its th, or the
+   columns marked data-stick) stays at the left. */
+.gml-wide { overflow-x: auto; overflow-y: auto; max-height: 75vh; scroll-padding: 110px 0 0 200px; }
+.gml-wide:has([data-stick="3"]) { scroll-padding-left: 400px; }
+.gml-wide > table.t > thead { position: sticky; top: 0; z-index: 2; }
+.gml-wide > table.t > thead th { position: static; }
+.gml-wide > table.t > tbody > tr > th[scope="row"], .gml-wide > table.t > * > tr > [data-stick] { position: sticky; left: 0; z-index: 1; background: var(--card-hi); }
+.gml-wide > table.t > thead > tr > :first-child { position: sticky; left: 0; z-index: 1; background: #f9fafb; }
+.gml-wide > table.t > thead > tr + tr > :first-child:not([data-stick]) { position: static; }
+.gml-wide > table.t > thead > tr > [data-stick] { background: #f9fafb; }
+.gml-wide [data-stick] { box-sizing: border-box; min-width: 130px; max-width: 130px; overflow-wrap: anywhere; }
+.gml-wide > table.t > * > tr > [data-stick="2"] { left: 130px; }
+.gml-wide > table.t > * > tr > [data-stick="3"] { left: 260px; }
+@media (max-width: 768px) {
+  /* Room for the numbers beside a name. */
+  .gml-wide > table.t > tbody > tr > th[scope="row"] { min-width: 128px !important; width: 128px; max-width: 128px; }
+  .gml-wide { scroll-padding-left: 136px; }
+  /* A table with a label on every cell is a list of blocks here: nothing to scroll sideways. */
+  .gml-wide:has(> .gml-labelled) { max-height: none; scroll-padding: 0; }
+  /* Out of sight as in every stacked list; the rule above for the headings of a wide table is the stronger one. */
+  .gml-wide > table.gml-labelled > thead { position: absolute; }
+  .gml-wide > table.gml-labelled > tbody > tr { padding: 12px 14px; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-label] { display: flex; justify-content: space-between; gap: 12px; position: static; min-width: 0; max-width: none; text-align: right; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-label]::before { content: attr(data-label); color: var(--slate); text-align: left; }
+  .gml-wide > table.gml-labelled > tbody > tr > td[data-none] { display: none; }
+}
 /* A cell that stays on one line on a desktop and may wrap on a phone. */
 @media (min-width: 769px) {
   .gml-nowrap-desk { white-space: nowrap; }
@@ -665,6 +720,21 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 /* Sort links in a grid's header: the header's slate, not the link colour
    (the a rule beats a Tailwind colour utility). */
 .gml-grid-head a, .gml-grid-head a:visited { color: var(--slate-2); }
+
+/* Workbook tables (WP 4.1b): a table from 720px, one card for each row below it, the same inputs. A cell's label
+   names its row and column; on the table the headers show them, so the label is for a screen reader only. */
+.wb-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.wb-table caption { text-align: start; font-weight: 600; padding-bottom: 6px; }
+.wb-table th, .wb-table td { text-align: start; vertical-align: top; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  .wb-table td > label, .wb-table .wb-narrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 719.98px) {
+  .wb-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wb-table, .wb-table caption, .wb-table tbody, .wb-table th, .wb-table td { display: block; }
+  .wb-table tbody tr { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-3); padding: 10px; margin-bottom: 10px; }
+  .wb-table th, .wb-table td { padding: 0; border: 0; }
+}
 
 /* Status dots */
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -713,7 +783,7 @@ table.t td em.dash, .empty-dash { color: var(--ink-4); font-style: italic; font-
 .stepper .step.done .num { background: var(--lichen); color: #fff; border-color: var(--lichen); }
 .stepper .step.active .num { background: var(--teal); color: #fff; border-color: var(--teal); }
 .stepper .step.active { color: var(--ink); font-weight: 600; }
-.stepper .sep { color: var(--line-2); }
+.stepper .sep { color: var(--ink-3); }
 /* The stepper as a row of cards (a teaching session's stages). Wraps to
    fewer per row, down to one, on a phone. The cards in a row share one
    height when a hint wraps. */

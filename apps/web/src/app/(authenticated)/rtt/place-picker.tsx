@@ -36,7 +36,7 @@ export async function PlacePicker({
   const district = options.find((o) => o.districtId === place?.districtId);
   const t = await getTranslations("rtt");
   return (
-    <nav aria-label={t("placePicker.label")} style={{ display: "grid", gap: 6, marginTop: 12 }}>
+    <nav data-tour="rtt-place" aria-label={t("placePicker.label")} style={{ display: "grid", gap: 6, marginTop: 12 }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <Link href={href()} {...chip(!place)} aria-current={place ? undefined : "page"}>
           {t("placePicker.whole")}

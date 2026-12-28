@@ -70,13 +70,19 @@ export default async function ClassProgressPage({
       />
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
         <RuleNote t={t} />
-        <FiguresGrid t={t} figures={figures} lowCount={students.length > 0 ? lowCount : undefined} />
+        <div data-tour="class-figures">
+          <FiguresGrid t={t} figures={figures} lowCount={students.length > 0 ? lowCount : undefined} />
+        </div>
         {students.length === 0 ? (
           <Empty>{t("progress.noStudents")}</Empty>
         ) : (
           <>
-            <SortLinks t={t} basePath={`/progress/students/${classId}`} current={order} />
-            <StudentRows t={t} students={sortStudents(students, order)} fmtDate={fmtDate} />
+            <div data-tour="class-order">
+              <SortLinks t={t} basePath={`/progress/students/${classId}`} current={order} />
+            </div>
+            <div data-tour="class-students">
+              <StudentRows t={t} students={sortStudents(students, order)} fmtDate={fmtDate} />
+            </div>
           </>
         )}
         <p style={{ ...mutedText, margin: 0 }}>{t("progress.admin.piiNote")}</p>

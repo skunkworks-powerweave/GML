@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { approvals, APPROVAL_ITEM_TYPES } from "@gml/db/schema";
+import { approvals, APPROVAL_ITEM_TYPES, notWorkbookRequest } from "@gml/db/schema";
 import type { AdminEntity } from "../types";
 
 // The approvals queue's history (migration 0043), as a READ-ONLY list with
@@ -13,6 +13,8 @@ import type { AdminEntity } from "../types";
 export const approvalsEntity: AdminEntity = {
   slug: "approvals",
   table: approvals,
+  // Requests about workbook answers are read at /approvals only: their words can quote an answer, and go when her consent does.
+  rowScope: notWorkbookRequest,
   readRoles: ["programme_admin", "super_admin"],
   mutateRoles: [],
   displayColumns: [

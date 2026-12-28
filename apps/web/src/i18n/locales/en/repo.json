@@ -156,7 +156,7 @@
     "intro": "{count, plural, one {# school} other {# schools}} across Leh and Kargil districts. Click any row to see its classes, teachers and sessions.",
     "searchLabel": "Search schools by name",
     "empty": "No schools match this filter.",
-    "cardCounts": "{teachers} teachers · {classes} classes · {sessions} sessions",
+    "cardCounts": "{teachers, plural, one {{teachers} teacher} other {{teachers} teachers}} · {classes, plural, one {{classes} class} other {{classes} classes}} · {sessions, plural, one {{sessions} session} other {{sessions} sessions}}",
     "cardCountsPlural": "{teachers, plural, one {# teacher} other {# teachers}} · {classes, plural, one {# class} other {# classes}} · {sessions, plural, one {# session} other {# sessions}}"
   },
   "teachers": {
@@ -167,7 +167,7 @@
     "allSchools": "All schools",
     "allPhases": "All phases",
     "empty": "No teachers match this filter.",
-    "cardCounts": "{sessions} sessions · {cycles} obs. cycles",
+    "cardCounts": "{sessions, plural, one {{sessions} session} other {{sessions} sessions}} · {cycles, plural, one {{cycles} obs. cycle} other {{cycles} obs. cycles}}",
     "obsCycles": "Obs. cycles"
   },
   "mentors": {
@@ -178,7 +178,7 @@
     "export": "Download CSV",
     "searchLabel": "Search mentors by name",
     "empty": "No mentors yet.",
-    "menteeCount": "{count} mentees"
+    "menteeCount": "{count, plural, one {{count} mentee} other {{count} mentees}}"
   },
   "subjects": {
     "metaTitle": "Subjects",
@@ -189,7 +189,7 @@
     "empty": "No subjects match this filter.",
     "grades": "Grades",
     "gradesRange": "Grades {min}–{max}",
-    "cardCounts": "{outlines} outlines · {sessions} sessions · {readings} readings"
+    "cardCounts": "{outlines, plural, one {{outlines} outline} other {{outlines} outlines}} · {sessions, plural, one {{sessions} session} other {{sessions} sessions}} · {readings, plural, one {{readings} reading} other {{readings} readings}}"
   },
   "outlines": {
     "metaTitle": "Course outlines",
@@ -197,8 +197,8 @@
     "intro": "Term-level units per subject × grade. Each outline holds the learning outcomes, weekly lessons and the sessions delivered against it.",
     "searchLabel": "Search outlines by name",
     "empty": "No outlines match this filter.",
-    "cardMeta": "Grade {grade} · Term {term} · {sessions} sessions",
-    "cardMetaWeeks": "Grade {grade} · Term {term} · {sessions} sessions · {weeks} weeks",
+    "cardMeta": "Grade {grade} · Term {term} · {sessions, plural, one {{sessions} session} other {{sessions} sessions}}",
+    "cardMetaWeeks": "Grade {grade} · Term {term} · {sessions, plural, one {{sessions} session} other {{sessions} sessions}} · {weeks, plural, one {{weeks} week} other {{weeks} weeks}}",
     "openColumn": "open"
   },
   "sessions": {
@@ -239,7 +239,7 @@
     "intro": "Handbooks, policy documents, lesson templates, routines and worksheets.",
     "searchLabel": "Search resources by name",
     "empty": "No reading material matches this filter.",
-    "cardMeta": "{owner} · {pages} pages"
+    "cardMeta": "{owner} · {pages, plural, one {{pages} page} other {{pages} pages}}"
   },
   "school": {
     "metaTitle": "School",
@@ -263,8 +263,8 @@
   "class": {
     "metaTitle": "Class",
     "label": "Class · {code}",
-    "summary": "{students} students across {sections, plural, =0 {# section} one {# section} other {# sections}}.",
-    "summaryTeacher": "{students} students across {sections, plural, =0 {# section} one {# section} other {# sections}}. Class teacher {teacher}.",
+    "summary": "{students, plural, one {{students} student} other {{students} students}} across {sections, plural, =0 {# section} one {# section} other {# sections}}.",
+    "summaryTeacher": "{students, plural, one {{students} student} other {{students} students}} across {sections, plural, =0 {# section} one {# section} other {# sections}}. Class teacher {teacher}.",
     "mobileTitle": "Grade {grade} · {code}",
     "subjectsTitle": "Subjects ({count})",
     "subjectsSub": "Taught at this grade",
@@ -292,7 +292,7 @@
     "back": "← Subjects",
     "label": "Repository · Subject",
     "grades": "Grades {grades}. FLN-aligned for foundational grades; SCERT framework for higher classes.",
-    "gradesCount": "Grades {grades} ({count} grades). FLN-aligned for foundational grades; SCERT framework for higher classes.",
+    "gradesCount": "Grades {grades} ({count, plural, one {{count} grade} other {{count} grades}}). FLN-aligned for foundational grades; SCERT framework for higher classes.",
     "outlinesTitle": "Course outlines ({count})",
     "outlinesSub": "By grade and term",
     "noOutlines": "No outlines yet.",
@@ -323,7 +323,7 @@
     "noSessions": "No classroom sessions delivered yet.",
     "readingSub": "Subject-tagged readings",
     "noReadings": "No readings tagged for this subject.",
-    "readingPages": "{kind} · {pages} pages"
+    "readingPages": "{kind} · {pages, plural, one {{pages} page} other {{pages} pages}}"
   },
   "session": {
     "metaTitle": "Classroom session",
@@ -338,7 +338,7 @@
     "notesTopic": "<b>Topic</b> — {topic}",
     "notesLesson": "<b>Curriculum lesson</b> — Lesson {sequence}: {title}.",
     "notesLessonWeek": "<b>Curriculum lesson</b> — Lesson {sequence}: {title} (week {week}).",
-    "notesAttendance": "<b>Attendance</b> — {attendance} learners present",
+    "notesAttendance": "<b>Attendance</b> — {attendance, plural, one {{attendance} learner} other {{attendance} learners}} present",
     "notesAttendancePending": "<b>Attendance</b> — Attendance recorded on completion.",
     "noNotes": "No lesson notes captured for this session.",
     "cycleTitle": "Linked observation cycle",

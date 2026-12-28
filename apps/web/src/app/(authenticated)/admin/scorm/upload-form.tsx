@@ -70,11 +70,11 @@ export function UploadScormForm({ subjects, maxBytes }: { subjects: Array<{ id: 
   }
 
   return (
-    <form onSubmit={onSubmit} className="card card-hi" style={{ padding: 14, display: "grid", gap: 10, maxWidth: 640 }}>
+    <form data-tour="scorm-upload" onSubmit={onSubmit} className="card card-hi" style={{ padding: 14, display: "grid", gap: 10, maxWidth: 640, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div style={{ fontWeight: 600, fontSize: 13 }}>{t("scormUpload.heading")}</div>
-      <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+      <label style={{ display: "grid", gap: 4, fontSize: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
         {t("scormUpload.subject")}
-        <select name="rttSubjectId" required defaultValue="">
+        <select name="rttSubjectId" required defaultValue="" style={{ width: "100%", minWidth: 0 }}>
           <option value="" disabled>
             {t("scormUpload.chooseSubject")}
           </option>
@@ -85,11 +85,11 @@ export function UploadScormForm({ subjects, maxBytes }: { subjects: Array<{ id: 
           ))}
         </select>
       </label>
-      <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+      <label style={{ display: "grid", gap: 4, fontSize: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
         {t("scormUpload.file", { mb: maxBytes / 1024 / 1024 })}
         <input type="file" name="file" accept=".zip,application/zip" required />
       </label>
-      <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+      <label style={{ display: "grid", gap: 4, fontSize: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
         {t("scormUpload.titleLabel")}
         <input type="text" name="title" maxLength={240} />
       </label>

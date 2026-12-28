@@ -28,6 +28,7 @@
 
 import type { CSSProperties } from "react";
 import { useTranslations } from "next-intl";
+import { toIstDate } from "@/admin/dates";
 
 export type MobileCardColumn = {
   key: string;
@@ -63,7 +64,7 @@ const DEFAULT_KV_COUNT = 3;
 function formatCell(col: MobileCardColumn, value: unknown, yesNo: (v: boolean) => string): string {
   if (col.format) return col.format(value);
   if (value === null || value === undefined || value === "") return "—";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) return toIstDate(value);
   if (typeof value === "boolean") return yesNo(value);
   if (typeof value === "object") {
     try {

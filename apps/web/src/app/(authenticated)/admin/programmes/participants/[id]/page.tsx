@@ -2,7 +2,8 @@
 // her profile, the login she signs in with (or the form that links one),
 // her enrolments and the state of her consent form in each programme, with the
 // form that uploads a paper consent for her (FLOW-6: no login, no way to send
-// one herself). Programme admins and super admins only. PERSONAL DATA: opening it is an audited read
+// one herself). Her username and the one-time code that opens her login are
+// here too (spec 175). Programme admins and super admins only. PERSONAL DATA: opening it is an audited read
 // (`ascend_participants.view`, as the data table's is). The consent file is not
 // served here; the consent page opens it, through /api/documents/[id].
 
@@ -28,13 +29,18 @@ import { ConsentUpload } from "@/app/(authenticated)/programmes/consent-upload";
 import { REF_OPTION_LIMIT } from "@/admin/references";
 import { SubmitButton } from "@/components/SubmitButton";
 import { INTL_LOCALE, type Locale } from "@/i18n/config";
+import { signInCodeOf } from "@/lib/ascend/sign-in-codes";
 import { recordAudit } from "@/lib/audit";
+import { photoOn } from "@/lib/documents";
 import { requireRole } from "@/lib/guards";
 import { uuidOrNotFound } from "@/lib/ids";
+import { currentConsent } from "@/lib/mel/survey";
 import { completionStatus } from "@/lib/programmes/completion";
 import { consents } from "@/lib/programmes/progress";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { linkLoginAction } from "./actions";
+import { removePhotoAction } from "./photo-actions";
+import { SignInCode } from "./SignInCode";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const DONE = new Set(["linked"]);
-const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed"]);
+const ERRORS = new Set(["invalid", "already_linked", "bad_login", "login_taken", "failed", "super_admin_only"]);
 
 const labelText: React.CSSProperties = { fontSize: 11, color: "var(--ink-2)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em" };
 const field: React.CSSProperties = {
@@ -72,18 +78,22 @@ export default async function AscendParticipantPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ done?: string; error?: string }>;
 }) {
-  await requireRole(["programme_admin", "super_admin"]);
+  const { user: me } = await requireRole(["programme_admin", "super_admin"]);
   const id = uuidOrNotFound((await params).id);
   const sp = await searchParams;
   const t = await getTranslations("admin");
   const tl = await getTranslations("adminData");
+  const tc = await getTranslations("programmes.client.signInCode");
+  const tp = await getTranslations("programmes.staffPhoto");
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString(intl, { dateStyle: "medium", timeZone: PROGRAMME_TIME_ZONE });
 
   const [p] = await db
     .select({
       userId: ascendParticipants.userId,
+      username: ascendParticipants.accessId,
       fullName: ascendParticipants.fullName,
+      photoFileId: ascendParticipants.photoFileId,
       hindiName: ascendParticipants.hindiName,
       phone: ascendParticipants.phone,
       institutionKind: ascendParticipants.institutionKind,
@@ -142,7 +152,7 @@ export default async function AscendParticipantPage({
       .innerJoin(programmes, eq(programmes.id, programmeEnrolments.programmeId))
       .where(eq(programmeEnrolments.ascendParticipantId, id))
       .orderBy(desc(programmeEnrolments.enrolledOn), asc(programmes.name)),
-    p.userId
+    p.userId || me.role !== "super_admin"
       ? []
       : db
           .select({ id: users.id, name: users.name, email: users.email })
@@ -197,6 +207,12 @@ export default async function AscendParticipantPage({
   const consentIn = (programmeId: string) => consentOf.get(`${id}:${programmeId}`)?.state ?? "none";
   // An upload is offered where there is no valid form: none, or a rejected one.
   const uploadable = enrolled.filter((e) => ["none", "rejected"].includes(consentIn(e.id)));
+  // Her photo, while photos are switched on and her consent stands: the rule of the address that serves it (lib/documents.ts).
+  const photo = p.photoFileId && photoOn() && (await currentConsent(db, id, false)) ? `/api/documents/${p.photoFileId}` : null;
+  // The code that opens her login: which kind this administrator may give now, and how the last one stands.
+  const signIn = p.userId ? await signInCodeOf(id) : null;
+  const may = signIn?.may === "renewal" && me.role !== "super_admin" ? null : (signIn?.may ?? null);
+  const when = (d: Date) => d.toLocaleString(intl, { dateStyle: "medium", timeStyle: "short", timeZone: PROGRAMME_TIME_ZONE });
   const consentChip = (state: string) => <span className="chip">{state === "none" ? t("ascendParticipant.consent.none") : t(`consent.status.${state}`)}</span>;
 
   return (
@@ -215,8 +231,17 @@ export default async function AscendParticipantPage({
         {done ? <p role="status" style={{ margin: 0, fontSize: 12, color: "var(--lichen)" }}>{t(`ascendParticipant.done.${done}`)}</p> : null}
         {error ? <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--rust)" }}>{t(`ascendParticipant.error.${error}`)}</p> : null}
 
-        <section className="card" data-section="profile" style={{ padding: 14 }}>
+        <section data-tour="participant-profile" className="card" data-section="profile" style={{ padding: 14 }}>
           <h2 className="label">{t("ascendParticipant.profile")}</h2>
+          {photo ? (
+            <form action={removePhotoAction} data-photo style={{ marginTop: 8, display: "grid", gap: 8, justifyItems: "start" }}>
+              {/* Behind a sign-in: next/image would keep a copy of it. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo} alt={tp("alt", { name: p.fullName })} width={120} style={{ height: "auto", borderRadius: "var(--r-2)" }} />
+              <input type="hidden" name="participantId" value={id} />
+              <SubmitButton className="btn btn-sm">{tp("remove")}</SubmitButton>
+            </form>
+          ) : null}
           <dl style={{ margin: "8px 0 0" }}>
             <Row label={tCol("phone")}>{p.phone ? <span className="mono" style={{ fontSize: 12 }}>{p.phone}</span> : null}</Row>
             <Row label={tCol("institutionKind")}>{tl(`entities.ascend-participants.enum.institutionKind.${p.institutionKind}`)}</Row>
@@ -234,13 +259,14 @@ export default async function AscendParticipantPage({
           </dl>
         </section>
 
-        <section className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="participant-login" className="card" data-section="login" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.login.title")}</h2>
           {p.userId ? (
             <>
               <dl style={{ margin: 0 }}>
                 <Row label={t("ascendParticipant.login.name")}>{p.loginName || null}</Row>
                 <Row label={t("ascendParticipant.login.email")}>{p.loginEmail}</Row>
+                <Row label={tc("username")}>{p.username ? <span className="mono">{p.username}</span> : may ? tc("usernameLater") : null}</Row>
               </dl>
               {/* The link was valid when made; the account may have been closed or re-roled since. */}
               <p style={{ margin: 0, display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="login-problems">
@@ -248,18 +274,27 @@ export default async function AscendParticipantPage({
                 {p.loginActive === false ? <span className="chip">{t("ascendParticipant.login.problem.inactive")}</span> : null}
                 {p.loginRole && !ASCEND_LOGIN_ROLES.includes(p.loginRole) ? <span className="chip">{t("ascendParticipant.login.problem.wrongRole")}</span> : null}
               </p>
-              {/* A login made by onboarding has no password anyone knows until one is set at handover (AP-I). */}
+              {/* A login made by onboarding has no password anyone knows until she chooses one with a code. A login that gets no
+                  code (a teacher's) is handed over with a password set on Users (AP-I). */}
               {p.loginLastSeenAt === null ? (
                 <p style={{ margin: 0, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }} data-testid="login-never-signed-in">
                   <span className="chip">{t("ascendParticipant.login.neverSignedIn")}</span>
-                  <Link href="/admin/users" style={{ fontSize: 12 }}>{t("ascendParticipant.login.setPassword")}</Link>
+                  {!signIn || signIn.why === "not_simple" ? <Link href="/admin/users" style={{ fontSize: 12 }}>{t("ascendParticipant.login.setPassword")}</Link> : null}
                 </p>
               ) : null}
+              <div data-section="sign-in-code" data-state={signIn?.code?.state} style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+                <h3 style={{ fontWeight: 500, fontSize: 13 }}>{tc("title")}</h3>
+                {signIn?.code ? <p style={{ margin: 0, fontSize: 13 }}>{tc(`state.${signIn.code.state}`, { date: when(signIn.code.at) })}</p> : null}
+                {may ? null : <p style={{ margin: 0, fontSize: 13 }}>{tc(`why.${signIn?.why ?? "unknown"}`)}</p>}
+                <SignInCode participantId={id} may={may} mayCancel={signIn?.code?.state === "open" && (me.role === "super_admin" || signIn.code.issuedBy === me.id)} />
+              </div>
             </>
           ) : (
             <>
               <p style={{ margin: 0, fontSize: 13 }}>{t("ascendParticipant.login.none")}</p>
-              {logins.length ? (
+              {me.role !== "super_admin" ? (
+                <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.error.super_admin_only")}</p>
+              ) : logins.length ? (
                 <form action={linkLoginAction} style={{ display: "grid", gap: 8 }}>
                   <p style={{ margin: 0, fontSize: 12, color: "var(--ink-3)" }}>{t("ascendParticipant.login.help")}</p>
                   <input type="hidden" name="participantId" value={id} />
@@ -290,7 +325,7 @@ export default async function AscendParticipantPage({
           )}
         </section>
 
-        <section className="card" data-section="enrolments">
+        <section data-tour="participant-enrolments" className="card" data-section="enrolments">
           <h2 className="label" style={{ padding: "12px 14px 0" }}>{t("ascendParticipant.enrolments.title")}</h2>
           {enrolments.length ? (
             <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
@@ -314,7 +349,7 @@ export default async function AscendParticipantPage({
           )}
         </section>
 
-        <section className="card" data-section="consent" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="participant-consent" className="card" data-section="consent" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{t("ascendParticipant.consent.title")}</h2>
           {enrolled.length ? (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>

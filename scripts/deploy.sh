@@ -482,6 +482,9 @@ restore_current() {
 }
 
 log "building images"
+# The commit the app image holds (docker-compose.yml build arg); "-dirty" says the tree had local changes.
+BUILD_COMMIT="$(git describe --always --dirty --abbrev=12 2>/dev/null || true)"
+export BUILD_COMMIT
 # Compose writes straight into gml-lms-<svc>:current, because docker-compose.yml
 # now names that tag explicitly on each service.
 #

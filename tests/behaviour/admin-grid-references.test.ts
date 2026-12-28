@@ -263,6 +263,6 @@ test("pickers are loaded only for the fields the page shows or edits", { skip },
     // markedByUserId is neither a form field nor a column: its picker was up
     // to 1,000 accounts' names and addresses, queried and shipped to the
     // browser on every page load for nothing.
-    assert.deepEqual(Object.keys(options).sort(), ["rttSessionId", "teacherId"]);
+    assert.deepEqual(Object.keys(options).sort(), ["enrolmentId", "rttSessionId", "teacherId"]);
   });
 });

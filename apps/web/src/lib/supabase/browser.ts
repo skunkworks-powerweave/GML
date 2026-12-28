@@ -28,6 +28,7 @@ import {
 } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { boundSessionCookie } from "@/lib/supabase/cookies";
+import { RENEWAL, renewal, type Renewal } from "@/lib/supabase/renewal";
 
 /**
  * Config is PASSED IN, not read from process.env.
@@ -64,23 +65,27 @@ export type SupabaseBrowserConfig = { url: string; anonKey: string };
  * write here. Secure follows the page: an http page (local development) could
  * not set a Secure cookie at all.
  */
-const sessionCookies: CookieMethodsBrowser = {
+const sessionCookies = (r: Renewal): CookieMethodsBrowser => ({
   getAll: () => parseCookieHeader(document.cookie),
   setAll: (toSet) => {
+    if (r.busy) return;
     const secure = window.location.protocol === "https:";
     for (const { name, value, options } of toSet) {
       document.cookie = serializeCookieHeader(name, value, boundSessionCookie(options, secure));
     }
   },
-};
+});
 
-let cached: { key: string; client: SupabaseClient } | null = null;
+let cached: { key: string; client: SupabaseClient; renewal: Renewal } | null = null;
 
 export function supabaseBrowser(config: SupabaseBrowserConfig): SupabaseClient {
   const cacheKey = `${config.url}|${config.anonKey}`;
-  if (cached && cached.key === cacheKey) return cached.client;
-  const client = createBrowserClient(config.url, config.anonKey, { cookies: sessionCookies });
-  cached = { key: cacheKey, client };
+  // A client that met a busy service remembers the refusal for a minute, so it is replaced.
+  if (cached && cached.key === cacheKey && !cached.renewal.busy) return cached.client;
+  void cached?.client.auth.dispose();
+  const r = renewal([0, ...RENEWAL.waitsMs]);
+  const client = createBrowserClient(config.url, config.anonKey, { isSingleton: false, global: { fetch: r.fetch }, cookies: sessionCookies(r) });
+  cached = { key: cacheKey, client, renewal: r };
   return client;
 }
 

@@ -24,7 +24,10 @@ import {
 } from "@/lib/chrome-counts";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { activeNavIdFor, activeTabIdFor } from "@/config/nav";
+import { db } from "@gml/db";
 import { actorIsParticipant, actorTrainingContext } from "@/lib/guards";
+import { enrolmentStatuses } from "@/lib/workbook/access";
+import { reviewingCohorts } from "@/lib/workbook/review";
 
 // Spec 088 — every authenticated route renders the AntiDownloadGuard alongside
 // the shell. The guard is a 'use client' island that attaches global keydown
@@ -121,7 +124,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   // them in this layout AND from any descendant server component yields one
   // DB / Redis round-trip per request. All loaders fail-closed (empty/0) so
   // the chrome stays readable when the data source is down.
-  const [navCounts, unreadCount, queueDepth, trainingCtx, programmes] = await Promise.all([
+  const [navCounts, unreadCount, queueDepth, trainingCtx, programmes, learning, reviews] = await Promise.all([
     loadNavCounts(user.id, user.role),
     loadUnreadNotifications(user.id),
     loadQueueDepth(user.role),
@@ -129,6 +132,10 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     actorTrainingContext(user.id).catch(() => null),
     // A participant record adds My programmes (AS-08).
     actorIsParticipant(user.id).catch(() => false),
+    // An ASCEND enrolment adds My learning (spec 174).
+    enrolmentStatuses(db, user.id).then((s) => s.length > 0, () => false),
+    // A live ASCEND reviewing role with a cohort adds Review (cycle 1).
+    reviewingCohorts(db as never, user.id).then((c) => c.length > 0, () => false),
   ]);
   const training = (trainingCtx?.staffIds.length ?? 0) > 0;
 
@@ -157,17 +164,17 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
 
   const content = device === "mobile" ? (
     <MobileShell
-      user={{ ...user, training, programmes }}
+      user={{ ...user, training, programmes, learning, reviews }}
       navCounts={navCounts}
       unreadCount={unreadCount}
-      activeTab={activeTabIdFor(user.role, pathname)}
+      activeTab={activeTabIdFor(user.role, pathname, { training, programmes, learning, reviews })}
       navLocked={navLocked}
     >
       {children}
     </MobileShell>
   ) : (
     <DesktopShell
-      user={{ ...user, training, rtt: trainingCtx?.rtt ?? false, programmes }}
+      user={{ ...user, training, rtt: trainingCtx?.rtt ?? false, programmes, learning, reviews }}
       navCounts={navCounts}
       unreadCount={unreadCount}
       queueDepth={queueDepth}

@@ -15,6 +15,8 @@ import { changePasswordAction, type ChangePasswordState } from "./actions";
 /** Long enough to read "Password changed", in Hindi or Bhoti too, before the dashboard opens. */
 export const CONTINUE_AFTER_MS = 3000;
 
+// A full load on purpose: the new password has a new session cookie, and every layout must see it.
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination
 const goToDashboard = () => window.location.assign("/dashboard");
 
 /**

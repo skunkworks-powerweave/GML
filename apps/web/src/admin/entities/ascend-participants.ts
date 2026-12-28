@@ -3,10 +3,11 @@ import { eq } from "drizzle-orm";
 import { ascendParticipants, districts, INSTITUTION_KINDS, schools, TRAINING_LANGUAGES, zones } from "@gml/db/schema";
 import type { RoleName } from "@gml/shared/auth/roles";
 import { toIstDate } from "../dates";
+import { touches } from "../rules";
 import type { AdminDb, AdminEntity, AdminMessage } from "../types";
 
-// An ASCEND leader's profile (migration 0048; spec 172 AS-01..AS-04, BD-3:
-// tracking only, no ASCEND content). PERSONAL DATA: reading the grid is audited
+// An ASCEND leader's profile (migration 0048; spec 172 AS-01..AS-04).
+// PERSONAL DATA: reading the grid is audited
 // (`ascend_participants.view`, piiAudited) and an update's audit row names the
 // fields that changed, never their values. A COMPLIANCE RECORD too: every grid
 // and CSV write is audited inside its own transaction (auditInTransaction).
@@ -103,6 +104,19 @@ async function placeIsComplete(db: AdminDb, row: Record<string, unknown>): Promi
   return null;
 }
 
+/**
+ * What opens ASCEND for somebody (spec 175, D2): a login that is linked, exchanged or removed, a profile that is switched
+ * on again, and the name or number of a participant who has a login. That number is the one that is called before a
+ * sign-in is renewed. Switching a profile off stays with both administrators.
+ */
+function opensAscend(row: Record<string, unknown>, before?: Record<string, unknown>): Record<string, string> {
+  const ways: Record<string, string> = {};
+  if (touches(["userId"], row, before) && (row.userId || before?.userId)) ways.userId = "participant_login";
+  if (before && !before.active && row.active) ways.active = "participant_active";
+  if (before?.userId) for (const field of ["fullName", "phone"]) if (touches([field], row, before)) ways[field] = "participant_identity";
+  return ways;
+}
+
 export const ascendParticipantsEntity: AdminEntity = {
   slug: "ascend-participants",
   // The prefix of its view / bulk_import / bulk_export audit actions (docs/audit-actions.md).
@@ -192,6 +206,7 @@ export const ascendParticipantsEntity: AdminEntity = {
   writeStamp: ({ op }) => (op === "update" ? { updatedAt: new Date(), designationId: null } : {}),
   fillIn: placeFromMostSpecific,
   validate: placeIsComplete,
+  superAdminOnly: opensAscend,
   // A roster re-uploaded after a partial import (csv.ts); the phone tells two leaders of one name apart.
   duplicateKey: ["fullName", "phone"],
   // Her page: profile, login (linked there too), enrolments, consent (AS-06).

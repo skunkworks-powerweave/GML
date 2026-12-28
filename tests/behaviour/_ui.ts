@@ -375,6 +375,7 @@ export function mount<P>(
       return ["actionState" in opts ? (opts.actionState as S) : initial, () => undefined, false];
     },
     useOptimistic<S>(v: S) { cursor++; return [v, () => undefined]; },
+    useHostTransitionStatus() { cursor++; return { pending: false }; }, // useFormStatus
     useDebugValue() {},
   };
   // A component that calls useTranslations() needs next-intl's context:

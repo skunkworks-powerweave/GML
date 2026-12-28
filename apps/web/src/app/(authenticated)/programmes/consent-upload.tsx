@@ -16,6 +16,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { SubmitButton } from "@/components/SubmitButton";
 
 /** The refusals /api/documents answers with their own words. */
 const KNOWN_ERRORS = ["too_large", "unsupported", "truncated", "no_file", "conflict", "storage", "rate_limited"] as const;
@@ -110,9 +111,10 @@ export function ConsentUpload({
       </label>
       {file ? <div style={{ fontSize: 12, color: "var(--ink-3)", overflowWrap: "anywhere" }}>{t("selected", { name: file.name })}</div> : null}
       <div>
-        <button type="submit" className="btn" disabled={status.kind === "busy"}>
+        {/* Only her own sending is asked about: an admin's upload is verified or rejected afterwards. */}
+        <SubmitButton action={programmes || !file ? undefined : "consentSend"} className="btn" disabled={status.kind === "busy"}>
           {status.kind === "busy" ? t("sending") : t("submit")}
-        </button>
+        </SubmitButton>
       </div>
       {status.kind === "error" ? (
         <div role="alert" style={{ fontSize: 13, color: "var(--rust)" }}>

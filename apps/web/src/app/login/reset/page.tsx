@@ -10,6 +10,7 @@
 // POSTed it to /api/auth/reset-password. Both are gone -- see reset/actions.ts
 // for what was wrong with that endpoint.
 
+import { PublicHelp } from "@/components/tour/PublicHelp";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -85,6 +86,7 @@ export default async function ResetPasswordPage() {
             </Link>
           </>
         )}
+        <PublicHelp page="reset" />
       </div>
     </div>
   );

@@ -54,7 +54,7 @@ test("F43: /rtt neither lists, counts nor links an inactive subject for a teache
     assert.ok(hrefs(t).includes(`/rtt/subject/${live}`), "a live one is");
     assert.ok(!hrefs(t).includes(`/quizzes/${quiz.slug}`), "its quizzes are not open assessments");
     // The phase card for this world's phase counts only what is listed.
-    const card = text(t).match(new RegExp(`P ${w.T}`.slice(0, 24) + "\\s+(\\d+) subjects"));
+    const card = text(t).match(new RegExp(`P ${w.T}`.slice(0, 24) + "\\s+(\\d+) subjects?\\b"));
     assert.ok(card, "the world's phase card");
     assert.equal(card[1], "1", "the phase card counts the live subject only");
 

@@ -41,19 +41,20 @@
 //    unreachable.
 
 import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { db } from "@gml/db";
-import { boundedError, PermanentJobError, type QueueTx, type ReapedJob } from "@gml/db/queue";
-import { files, transcodeJobs, videoSubmissions } from "@gml/db/schema";
+import { boundedError, enqueue, PermanentJobError, type QueueTx, type ReapedJob } from "@gml/db/queue";
+import { files, learningMedia, transcodeJobs, videoSubmissions } from "@gml/db/schema";
 import { BUCKETS, hlsPrefix, hlsMasterPlaylistKey, posterKey } from "@gml/shared/storage/buckets";
-import { putObject, getObjectStream } from "@gml/shared/storage/client";
+import { putObject, getObjectStream, removeObjects } from "@gml/shared/storage/client";
 import {
   commandFailure,
   commandTimedOut,
@@ -61,6 +62,7 @@ import {
   hlsEncodeArgs,
   ladderFor,
   missingAudioMap,
+  offlineEncodeArgs,
   parseProbe,
   posterArgs,
   probeArgs,
@@ -71,6 +73,7 @@ import {
   variantFirstSegment,
   type Probe,
 } from "./encode.js";
+import { notifyVideoReady } from "./notify-ready.js";
 import type { TranscodeJobInput } from "./index.js";
 
 /**
@@ -78,7 +81,7 @@ import type { TranscodeJobInput } from "./index.js";
  * listing -- is aborted when the signal is: a shutdown must not wait on a
  * Storage that has stopped answering (see transcode480p).
  */
-function supabase(signal?: AbortSignal) {
+export function supabase(signal?: AbortSignal) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) {
@@ -438,6 +441,10 @@ export async function transcode480p(
       .set({ status: "succeeded", endedAt: new Date() })
       .where(eq(transcodeJobs.id, jobRowId));
 
+    // Tell the uploader. After everything that matters is written, and it never throws: a bell that
+    // cannot be written must not fail, retry or un-ready a video that plays.
+    await notifyVideoReady(videoSubmissionId);
+
     console.log(
       `[transcode] ${videoSubmissionId} ready — ${ladderFor(probe).map((r) => r.name).join("/")}, ` +
         `${outFiles.filter((f) => f.endsWith(".ts")).length} segments, ` +
@@ -656,4 +663,122 @@ export async function removeDerivedOutput(videoSubmissionId: string): Promise<vo
   await db
     .delete(files)
     .where(sql`${files.bucket} = ${BUCKETS.videosHls} AND ${files.objectKey} LIKE ${prefix + "/%"}`);
+}
+
+// ── the copy a phone keeps (spec 174, plan F11) ─────────────────────────────
+
+/** A rights record that may be kept on a phone and has no file for it yet. */
+const wantsOfflineCopy = and(
+  eq(learningMedia.kind, "video"),
+  eq(learningMedia.rightsStatus, "approved"),
+  eq(learningMedia.offlineAllowed, true),
+  isNull(learningMedia.offlineFileId),
+);
+
+/** Those records, with the original each one is made from. */
+const offlineSources = () =>
+  db
+    .select({ id: learningMedia.id, updatedAt: learningMedia.updatedAt, bucket: files.bucket, key: files.objectKey })
+    .from(learningMedia)
+    .innerJoin(videoSubmissions, eq(videoSubmissions.id, learningMedia.videoSubmissionId))
+    .innerJoin(files, and(eq(files.id, videoSubmissions.fileId), eq(files.status, "stored"), isNull(files.deletedAt)));
+
+/**
+ * One job for each state of a record that wants a copy. A video that cannot be
+ * copied ends in the dead jobs and is not tried every minute: the record's
+ * updated_at is in the key, so a change of the record asks again (and so does
+ * the pruning of dead jobs, a month later).
+ */
+export async function queueOfflineCopies(): Promise<number> {
+  let queued = 0;
+  for (const m of await offlineSources().where(wantsOfflineCopy)) {
+    const { deduped } = await enqueue(db, {
+      queue: "transcode",
+      name: "offline_copy",
+      payload: { mediaId: m.id },
+      dedupeKey: `offline:${m.id}:${m.updatedAt.toISOString()}`,
+      once: true,
+    });
+    if (!deduped) queued += 1;
+  }
+  return queued;
+}
+
+/**
+ * Make the 360p MP4 of one video, store it with its size and checksum and name
+ * it on the rights record. A record that no longer wants one is left alone,
+ * also when it stopped wanting it while the copy was being made.
+ */
+export async function makeOfflineCopy({ mediaId }: { mediaId: string }, opts: { signal?: AbortSignal } = {}): Promise<void> {
+  const { signal } = opts;
+  const [source] = await offlineSources().where(and(eq(learningMedia.id, mediaId), wantsOfflineCopy));
+  if (!source) return;
+  const sb = supabase(signal);
+  const workDir = await mkdtemp(join(tmpdir(), SCRATCH_PREFIX));
+  try {
+    const input = join(workDir, "input");
+    const output = join(workDir, "offline.mp4");
+    const original = await getObjectStream(sb, BUCKETS.videosOriginal, source.key, { signal });
+    await pipeline(Readable.fromWeb(original.body as never), createWriteStream(input), { signal });
+    const probe = await ffprobe(input, signal);
+    if (probe.unreadable) throw new PermanentJobError(`This file could not be read as a video (${probe.unreadable}).`);
+    if (probe.hasVideo === false) throw new PermanentJobError("This file has no picture, so it is not a video.");
+    await runFfmpeg(offlineEncodeArgs(input, output, probe), signal, deadline(encodeDeadlineMs(probe.durationSec)));
+    const problem = renditionProblem(await run("ffprobe", renditionProbeArgs(output), signal, deadline(PROBE_DEADLINE_MS)));
+    if (problem) throw new Error(`offline copy: ${problem}`);
+
+    // shortcut: the whole MP4 is in memory for the upload (about 100 MB for half an hour); upload it in pieces when
+    // videos of hours are kept offline.
+    const body = await readFile(output);
+    const sha256 = createHash("sha256").update(body).digest("hex");
+    // A name is used once: what removes an unnamed copy can never take a newer one with it.
+    const key = `offline/${mediaId}/${sha256}-${randomUUID()}.mp4`;
+    // The row comes before the object, so that a copy cut off half way is found and removed.
+    const [file] = await db
+      .insert(files)
+      .values({ bucket: BUCKETS.videosOriginal, objectKey: key, mimeType: "video/mp4", kind: "video_offline", status: "uploading" })
+      .returning({ id: files.id });
+    await putObject(sb, BUCKETS.videosOriginal, key, body, "video/mp4");
+
+    await db.transaction(async (tx) => {
+      // Locked: a withdrawal made meanwhile is waited for and then seen.
+      const [wanted] = await tx.select({ id: learningMedia.id }).from(learningMedia).where(and(eq(learningMedia.id, mediaId), wantsOfflineCopy)).for("update");
+      if (!wanted) {
+        // It stopped wanting one while this was made, or a run beside this one was first: what was made goes.
+        await removeObjects(sb, BUCKETS.videosOriginal, [key]);
+        await tx.delete(files).where(eq(files.id, file!.id));
+        return;
+      }
+      await tx.update(files).set({ status: "stored", sizeBytes: body.length, checksumSha256: sha256 }).where(eq(files.id, file!.id));
+      await tx.update(learningMedia).set({ offlineFileId: file!.id, updatedAt: sql`clock_timestamp()` }).where(eq(learningMedia.id, mediaId));
+      console.log(`[transcode] offline copy of media ${mediaId}: ${Math.round(body.length / 1024)} KiB`);
+    });
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * Copies that no record names: let go by a withdrawal, or cut off while they were made. Only rows older than a day: a
+ * younger one may be on its way to its record, and an old one never gets one (a name is used once). The object goes
+ * before the row is marked, so that a removal that failed is tried again.
+ */
+export async function removeUnnamedCopies(): Promise<number> {
+  const unnamed = await db
+    .select({ id: files.id, key: files.objectKey })
+    .from(files)
+    .where(
+      and(
+        eq(files.kind, "video_offline"),
+        eq(files.bucket, BUCKETS.videosOriginal),
+        isNull(files.deletedAt),
+        sql`${files.createdAt} < now() - interval '1 day'`,
+        notExists(db.select({ id: learningMedia.id }).from(learningMedia).where(eq(learningMedia.offlineFileId, files.id))),
+      ),
+    )
+    .limit(100);
+  if (!unnamed.length) return 0;
+  await removeObjects(supabase(), BUCKETS.videosOriginal, unnamed.map((f) => f.key));
+  await db.update(files).set({ deletedAt: new Date() }).where(inArray(files.id, unnamed.map((f) => f.id)));
+  return unnamed.length;
 }

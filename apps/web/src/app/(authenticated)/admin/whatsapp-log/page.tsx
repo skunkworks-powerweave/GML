@@ -37,6 +37,7 @@ import { recordAudit } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 import { whatsappHealth } from "@/lib/health";
 import { resendTranscodeAction, retryWhatsAppFetchAction } from "./actions";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -291,6 +292,7 @@ export default async function WhatsappIngestLogPage({
       ) : null}
 
       <form
+        data-tour="whatsapp-filters"
         method="get"
         className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4 text-sm"
       >
@@ -337,7 +339,7 @@ export default async function WhatsappIngestLogPage({
         )}
       </form>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="whatsapp-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>
@@ -373,7 +375,7 @@ export default async function WhatsappIngestLogPage({
                 return (
                   <tr key={r.id} className="border-t border-neutral-100">
                     <td className="px-3 py-2 text-xs">
-                      {r.createdAt?.toISOString().slice(0, 19).replace("T", " ") ?? "—"}
+                      {stampIst(r.createdAt, true)}
                     </td>
                     <td className="px-3 py-2 text-xs font-mono">{phone}</td>
                     <td className="px-3 py-2 text-xs" title={caption}>

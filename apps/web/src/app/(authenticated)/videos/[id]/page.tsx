@@ -13,6 +13,7 @@ import { signPosterUrls } from "@/lib/video/storage";
 import { contextTypeLabel, isVideoProcessing, sourceLabel, statusLabel, type VideoTranslate } from "@/lib/video/labels";
 import { RefreshWhileProcessing } from "@/components/video/RefreshWhileProcessing";
 import { ExternalEmbed } from "@/components/video/ExternalEmbed";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
   const t = await getTranslations("video");
   const intl = INTL_LOCALE[normalizeLocale(await getLocale())];
   const viewer = session.user.name ?? session.user.email ?? t("detail.viewer");
-  const watermark = `${viewer} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const watermark = `${viewer} · ${stampIst(new Date())}`;
 
   const statusChipKind =
     video.status === "ready"
@@ -128,7 +129,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
           away entirely. */}
       <div className="page-body grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <SectionCard title={t("detail.player")} sub={t("detail.playerSub")}>
-          <div style={{ padding: 14, position: "relative" }}>
+          <div style={{ padding: 14, position: "relative" }} data-tour="video-player">
             {video.source === "external_link" && video.externalUrl ? (
               <ExternalEmbed url={video.externalUrl} watermark={watermark} />
             ) : playerSrc ? (
@@ -157,7 +158,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
                       : t("detail.state.none")}
               </div>
             )}
-            <p
+            <p data-tour="video-notice"
               style={{
                 marginTop: 12,
                 fontSize: 12,
@@ -175,7 +176,7 @@ export default async function VideoPlayerPage({ params }: { params: Promise<{ id
         </SectionCard>
 
         <SectionCard title={t("detail.metadata")}>
-          <div style={{ padding: "0 14px 10px", fontSize: 12 }}>
+          <div style={{ padding: "0 14px 10px", fontSize: 12 }} data-tour="video-details">
             <KVRow label={t("detail.field.videoId")}>
               <span className="mono" style={{ fontSize: 11 }}>{id}</span>
             </KVRow>

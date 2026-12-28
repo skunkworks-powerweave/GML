@@ -28,13 +28,16 @@
 // which is what makes a demoted administrator's still-unexpired token worth
 // testing. Admin endpoints require the secret key as the bearer.
 //
-// Sessions can live as rows in `auth.sessions` of the test's own database (the
-// `sessionTable` option), because that is where GoTrue keeps them: a row the
-// APP deletes over its own connection is then a revoked session here too.
+// Sessions live as rows in `auth.sessions` of the test database (over the
+// `sessionTable` connection, or one of its own), because that is where GoTrue
+// keeps them: auth() asks there whether a session still stands, and a row the
+// APP deletes over its own connection is a revoked session here too. Without
+// DATABASE_URL they are kept in memory only.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
+import { Client } from "pg";
 
 export const ANON_KEY = "fake-publishable-key";
 export const SECRET_KEY = "fake-secret-key";
@@ -70,7 +73,7 @@ type Options = {
   hook?: (userId: string) => Promise<HookResult> | HookResult;
   /** Seconds until an access token expires. */
   accessTokenTtl?: number;
-  /** Keep sessions as rows in `auth.sessions` of this database (see header). */
+  /** The connection to keep the sessions over (see header). Default: one of its own to DATABASE_URL. */
   sessionTable?: Queryable;
   /**
    * Security.UpdatePasswordRequireCurrentPassword, the project setting
@@ -81,6 +84,12 @@ type Options = {
    */
   requireCurrentPassword?: boolean;
 };
+
+/**
+ * How one request goes wrong. `status` 0: the connection breaks, with no answer. `acted`: only after the request was
+ * carried out, as when the answer is lost on the way back.
+ */
+export type Fault = { status: number; code?: string; message?: string; acted?: boolean };
 
 /** Session.IsRecovery() in GoTrue: the amr methods its current-password check exempts. */
 const RECOVERY_AMR = new Set(["otp", "magiclink", "recovery"]);
@@ -110,6 +119,25 @@ export async function ensureAuthSessionsTable(c: Queryable): Promise<void> {
   await tolerate(
     "CREATE TABLE IF NOT EXISTS auth.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL, created_at timestamptz DEFAULT now())",
   );
+}
+
+/**
+ * The stand-in for Supabase's table of logins, with what the app reads there: is the address confirmed, was the login ever
+ * used. Resolves to what takes it away again. seed-bootstrap.test.ts makes and drops one of its own, so each holds this
+ * lock while it has one.
+ */
+export const AUTH_USERS_LOCK = "SELECT pg_advisory_lock(hashtext('tests:auth.users'))";
+export async function authUsersTable(): Promise<() => Promise<void>> {
+  const c = new Client({ connectionString: process.env.DATABASE_URL });
+  await c.connect();
+  await c.query(AUTH_USERS_LOCK);
+  await ensureAuthSessionsTable(c);
+  const there = (await c.query("SELECT to_regclass('auth.users') AS rel")).rows[0].rel !== null;
+  if (!there) await c.query("CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz)");
+  return async () => {
+    if (!there) await c.query("DROP TABLE auth.users");
+    await c.end();
+  };
 }
 
 /**
@@ -148,6 +176,7 @@ export async function fakeGoTrue(options: Options = {}) {
 
   const users = new Map<string, FakeUser>();
   const sessions = new Map<string, FakeSession>();
+  const minted: string[] = [];
   const seen: Seen[] = [];
   /**
    * Emailed token hashes, by the users column GoTrue keeps them in: a recovery
@@ -159,10 +188,16 @@ export async function fakeGoTrue(options: Options = {}) {
   /** When set, every request except the JWKS is answered with this status (an outage). */
   let outage: number | null = null;
   /** When set, a request it returns an error for is answered with that error instead (one failing call). */
-  let fault: ((r: Seen) => { status: number; code: string; message: string } | null) | null = null;
+  let fault: ((r: Seen) => Fault | null | Promise<Fault | null>) | null = null;
   let ttl = options.accessTokenTtl ?? 900;
   let requireCurrentPassword = options.requireCurrentPassword ?? false;
-  const table = options.sessionTable;
+  let own: Client | null = null;
+  if (!options.sessionTable && process.env.DATABASE_URL) {
+    own = new Client({ connectionString: process.env.DATABASE_URL });
+    await own.connect();
+    await ensureAuthSessionsTable(own);
+  }
+  const table = options.sessionTable ?? own;
   const hook = options.hook ?? (() => ({ role: "teacher" }));
   let url = "";
 
@@ -209,6 +244,7 @@ export async function fakeGoTrue(options: Options = {}) {
       amr: [{ method, timestamp: Math.floor(Date.now() / 1000) - ageSeconds }],
     };
     sessions.set(s.id, s);
+    minted.push(s.id);
     if (table) await table.query("INSERT INTO auth.sessions (id, user_id) VALUES ($1, $2)", [s.id, userId]);
     return s;
   }
@@ -317,8 +353,14 @@ export async function fakeGoTrue(options: Options = {}) {
 
     if (path === "/.well-known/jwks.json") return send(res, 200, { keys: [jwk] });
     if (outage !== null) return fail(res, outage, "unexpected_failure", "service unavailable");
-    const injected = fault?.(request);
-    if (injected) return fail(res, injected.status, injected.code, injected.message);
+    const injected = await fault?.(request);
+    if (!injected) return act(req, full, path, bearer, body, res);
+    if (injected.acted) await act(req, full, path, bearer, body, { writeHead: () => undefined, end: () => undefined } as unknown as ServerResponse);
+    if (injected.status === 0) return void res.destroy();
+    return fail(res, injected.status, injected.code ?? "unexpected_failure", injected.message ?? "service unavailable");
+  }
+
+  async function act(req: IncomingMessage, full: URL, path: string, bearer: string | null, body: Record<string, unknown>, res: ServerResponse) {
     if (path === "/settings" && req.method === "GET") return send(res, 200, settings);
 
     // ── admin API ──────────────────────────────────────────────────────────
@@ -558,11 +600,14 @@ export async function fakeGoTrue(options: Options = {}) {
           else process.env[k] = saved[i];
         });
     },
-    close: () =>
-      new Promise<void>((ok) => {
+    async close() {
+      await own?.query("DELETE FROM auth.sessions WHERE id = ANY($1::uuid[])", [minted]);
+      await own?.end();
+      await new Promise<void>((ok) => {
         server.closeAllConnections();
         server.close(() => ok());
-      }),
+      });
+    },
   };
 }
 

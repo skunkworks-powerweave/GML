@@ -33,6 +33,7 @@ import { loginAction, type LoginState } from "./actions";
 import type { LoginShellProps } from "./shell-props";
 import { EmailLinkForm } from "./email-link-form";
 import { LoginError } from "./login-error";
+import { useSent } from "./use-sent";
 import { LOCALE_LABELS } from "@/i18n/config";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -43,11 +44,24 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 // element below applies `minHeight: 44` via this const).
 const TOUCH_TARGET = 44; // minHeight: 44 — Apple HIG / Material Design floor
 
+const belowForm: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minHeight: TOUCH_TARGET,
+  marginTop: 12,
+  fontSize: 14,
+  color: "var(--ink-2)",
+  textDecoration: "underline",
+};
+
 export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) {
   const [state, formAction, pending] = useActionState<LoginState | undefined, FormData>(
     loginAction,
     {},
   );
+  const [sent, keep] = useSent();
+  const kept = state?.error === "busy" ? sent : null; // nobody looked at it: pressing again is all there is to do
   const [mode, setMode] = useState<"password" | "magic">("password");
   const tAction = useTranslations("action");
   const tLanguage = useTranslations("language");
@@ -199,6 +213,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
         {mode === "password" || !emailEnabled ? (
           <form
             action={formAction}
+            onSubmit={keep}
             style={{ display: "flex", flexDirection: "column", gap: 14 }}
           >
             <input type="hidden" name="from" value={from} />
@@ -212,13 +227,17 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
                   letterSpacing: "0.05em",
                 }}
               >
-                {t("email")}
+                {t("identifier")}
               </span>
               <input
                 data-testid="mobile-email"
                 name="email"
-                type="email"
-                autoComplete="email"
+                defaultValue={kept?.email}
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 inputMode="email"
                 required
                 style={{
@@ -248,6 +267,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
               <input
                 data-testid="mobile-password"
                 name="password"
+                defaultValue={kept?.password}
                 type="password"
                 autoComplete="current-password"
                 required
@@ -301,22 +321,13 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
           <EmailLinkForm />
         )}
 
-        {/* Someone without a login asks for one; a programme admin decides
-            it on /approvals. A full-width touch target, like the form's. */}
-        <Link
-          href="/request-account"
-          data-testid="mobile-request-account"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: TOUCH_TARGET,
-            marginTop: 12,
-            fontSize: 14,
-            color: "var(--ink-2)",
-            textDecoration: "underline",
-          }}
-        >
+        {/* An ASCEND participant with a one-time code (spec 175); and someone
+            without a login, who asks for one: a programme admin decides it on
+            /approvals. Full-width touch targets, like the form's. */}
+        <Link href="/login/start" data-testid="mobile-start-link" style={belowForm}>
+          {t("start.link")}
+        </Link>
+        <Link href="/request-account" data-testid="mobile-request-account" style={belowForm}>
           {t("requestAccount.link")}
         </Link>
 

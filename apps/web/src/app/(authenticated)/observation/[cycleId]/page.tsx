@@ -40,6 +40,9 @@ import { lookupOwn } from "@/lib/lookup";
 import { MobileDetailFrame } from "@/components/shells";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { latestApprovals } from "@/lib/approvals";
+import { cycleTimelines } from "@/lib/observation/timeline";
+import { timelineItems } from "@/lib/observation/timeline-words";
+import { CycleTimeline } from "@/components/observation/CycleTimeline";
 import { cycleScoreSummary, rubricFor } from "@/lib/observation/rubric";
 import { RubricFields, RubricScores } from "./Rubric";
 import {
@@ -51,6 +54,7 @@ import {
   saveScoresAction,
   addNoteAction,
 } from "./actions";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +135,8 @@ export default async function CycleDetailPage({
   const scoreSummary = await cycleScoreSummary(db, cycle);
   // The sign-off request's latest state and the approver's comment.
   const signOff = (await latestApprovals(db, "observation_signoff", [cycleId])).get(cycleId) ?? null;
+  // Who did each step and when, no more: the access check above already covers this cycle.
+  const timeline = (await cycleTimelines(db, [cycleId])).get(cycleId)?.events ?? [];
 
   // invalid_score names the criterion only when it is one of this rubric's:
   // never the raw parameter.
@@ -258,7 +264,7 @@ export default async function CycleDetailPage({
     canSignOff && !ownSignOff ? (
       <form action={signOffCycleAction}>
         <input type="hidden" name="cycleId" value={cycleId} />
-        <SubmitButton className="btn btn-primary btn-sm">
+        <SubmitButton action="cycleSignOff" className="btn btn-primary btn-sm">
           {t("cycle.signOff")}
         </SubmitButton>
       </form>
@@ -367,7 +373,7 @@ export default async function CycleDetailPage({
                   style={{ fontSize: 13 }}
                 />
                 <div>
-                  <SubmitButton className="btn btn-primary btn-sm">{t("cycle.signOff")}</SubmitButton>
+                  <SubmitButton action="cycleSignOff" className="btn btn-primary btn-sm">{t("cycle.signOff")}</SubmitButton>
                 </div>
               </form>
               <form action={sendBackCycleAction} style={{ display: "grid", gap: 8 }}>
@@ -395,7 +401,7 @@ export default async function CycleDetailPage({
       ) : null}
 
       {/* Cycle Flow Diagram */}
-      <section style={{ marginBottom: 24 }}>
+      <section data-tour="cycle-steps" style={{ marginBottom: 24 }}>
         <div className="card card-hi" style={{ padding: 14 }}>
           {/* flex-wrap: five steps in one row are ~500 px, so on a phone
               "Post-form" and "Complete" sat off screen. */}
@@ -418,12 +424,22 @@ export default async function CycleDetailPage({
         </div>
       </section>
 
+      <section className="card" style={{ padding: 16, marginBottom: 18 }} aria-labelledby="cycle-timeline-h" data-cycle-timeline>
+        <h2 id="cycle-timeline-h" className="serif" style={{ fontSize: 16, marginBottom: 10 }}>{t("timeline.title")}</h2>
+        <CycleTimeline
+          items={timelineItems(timeline, (k, v) => t(k, v), (d) => d.toLocaleDateString(intl, { dateStyle: "medium" }))}
+          label={t("timeline.label", { code: cycle.code })}
+          expandAll={t("timeline.expandAll")}
+          collapseAll={t("timeline.collapseAll")}
+        />
+      </section>
+
       {/* One column below 768 px, two beside each other above it. This was an
           inline "1fr 1fr", which holds at every width: on a phone the pre-form
           textarea was 96 px wide and the Evidence card, with the upload tray
           teachers use from their phones, was pushed off screen. */}
       <section className="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <article className="card card-hi" style={{ padding: 16 }}>
+        <article data-tour="cycle-forms" className="card card-hi" style={{ padding: 16 }}>
           <div className="label" style={{ marginBottom: 6 }}>{t("cycle.formsLabel", { count: forms.length })}</div>
           <h2 className="serif" style={{ fontSize: 16, marginBottom: 12 }}>{t("cycle.formsTitle")}</h2>
           <SubmittedForms forms={forms} />
@@ -433,7 +449,7 @@ export default async function CycleDetailPage({
             <form action={submitPreFormAction} style={{ marginTop: 12, display: "grid", gap: 8 }}>
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="pre" drafts={drafts} t={t} />
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitPre")}
               </SubmitButton>
             </form>
@@ -445,7 +461,7 @@ export default async function CycleDetailPage({
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="observer" drafts={drafts} t={t} />
               {rubric ? <RubricFields rubric={rubric} drafts={drafts} t={t} /> : null}
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitObserver")}
               </SubmitButton>
             </form>
@@ -456,14 +472,14 @@ export default async function CycleDetailPage({
             <form action={submitPostFormAction} style={{ marginTop: 12, display: "grid", gap: 8 }}>
               <input type="hidden" name="cycleId" value={cycleId} />
               <StageFields kind="post" drafts={drafts} t={t} />
-              <SubmitButton className="btn btn-primary btn-sm">
+              <SubmitButton action="observationSubmit" className="btn btn-primary btn-sm">
                 {t("cycle.submitPost")}
               </SubmitButton>
             </form>
           ) : null}
         </article>
 
-        <article className="card card-hi" style={{ padding: 16 }}>
+        <article data-tour="cycle-video" className="card card-hi" style={{ padding: 16 }}>
           <div className="label" style={{ marginBottom: 6 }}>{t("cycle.evidenceLabel", { count: evidence.length })}</div>
           <h2 className="serif" style={{ fontSize: 16, marginBottom: 12 }}>{t("cycle.evidenceTitle")}</h2>
           {evidence.length === 0 ? (
@@ -566,7 +582,7 @@ export default async function CycleDetailPage({
           record of an observer's judgement about a named teacher's lesson, so
           the fix is to make the UI honest about that rather than to make the
           action destructive. */}
-      <section className="card card-hi" style={{ marginTop: 18, padding: 16 }}>
+      <section data-tour="cycle-notes" className="card card-hi" style={{ marginTop: 18, padding: 16 }}>
         <div className="label" style={{ marginBottom: 6 }}>{t("cycle.remarkLabel")}</div>
         {/* "Notes", not "Mentor notes": observers and administrators write
             here too, and each entry now names its author and role. */}
@@ -588,7 +604,7 @@ export default async function CycleDetailPage({
                         author: (chunks) => <strong style={{ color: "var(--ink)" }}>{chunks}</strong>,
                       })
                     : t("cycle.earlierNote")}
-                  {n.at ? <span className="mono">{` · ${n.at} UTC`}</span> : null}
+                  {n.at ? <span className="mono">{` · ${stampIst(`${n.at.replace(" ", "T")}Z`)}`}</span> : null}
                 </div>
                 {/* pre-wrap keeps the line breaks inside the note. */}
                 <p

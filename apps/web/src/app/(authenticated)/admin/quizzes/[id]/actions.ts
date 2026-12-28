@@ -7,18 +7,24 @@
 // A refusal carries a code (`error`) and a sentence in the user's language
 // (`message`, adminData.quizzes.save); the payload's key names in it are code.
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { quizzes, quizQuestions, quizSubmissions, rttSubjects } from "@gml/db/schema";
+import { quizzes, quizQuestions, quizSubmissions, quizVersions, rttSubjects } from "@gml/db/schema";
 import { isUuid } from "@/lib/ids";
 import { requireRole } from "@/lib/guards";
 import { recordAudit } from "@/lib/audit";
 
 type IncomingQuestion = {
+  /** The question it is, so that it keeps its id when moved. Null: a new one. No question carrying the key: by position. */
+  id?: string | null;
   prompt: string;
   options: string[];
   correctIndex: number;
+  /** Several right answers: two or more of the options, correctIndex the first of them. Absent or null: one. */
+  correctIndexes?: number[] | null;
+  /** From 1 to 20; absent: 1. */
+  marks?: number;
   explanation?: string | null;
 };
 
@@ -42,6 +48,8 @@ type IncomingPayload = {
   // is accepted only where there is none to clear (see below).
   rttSubjectId?: string | null;
   active?: boolean;
+  // Practice: no tries counted and no clock, and nothing stored (spec 174, D9). Changed by approving once there is a version.
+  practice?: boolean;
   questions?: IncomingQuestion[];
 };
 
@@ -117,6 +125,23 @@ export async function saveQuizSchema(
         error: "invalid_correct_index",
         message: t("quizzes.save.correctIndex", { n: i + 1, max: q.options.length - 1 }),
       };
+    }
+    const several: unknown = q.correctIndexes;
+    const options = q.options.length;
+    if (
+      several != null &&
+      !(
+        Array.isArray(several) &&
+        several.length >= 2 &&
+        new Set(several).size === several.length &&
+        several.every((n) => Number.isInteger(n) && n >= 0 && n < options) &&
+        Math.min(...(several as number[])) === q.correctIndex
+      )
+    ) {
+      return { ok: false, error: "invalid_correct_indexes", message: t("quizzes.save.correctIndexes", { n: i + 1 }) };
+    }
+    if (q.marks != null && !(Number.isInteger(q.marks) && q.marks >= 1 && q.marks <= 20)) {
+      return { ok: false, error: "invalid_marks", message: t("quizzes.save.marks", { n: i + 1 }) };
     }
   }
 
@@ -210,6 +235,10 @@ export async function saveQuizSchema(
   if (parsed.rttSubjectId === null && existing.rttSubjectId === null) {
     // Nothing to change.
   } else if (parsed.rttSubjectId !== undefined) {
+    // A programme quiz stays its programme's; the data table moves one that is not approved yet.
+    if (existing.programmeId) {
+      return { ok: false, error: "programme_quiz", message: t("quizzes.save.programmeQuiz") };
+    }
     const [subject] = isUuid(parsed.rttSubjectId)
       ? await db
           .select({ id: rttSubjects.id })
@@ -231,8 +260,24 @@ export async function saveQuizSchema(
   if (typeof parsed.active === "boolean") {
     updateSet.active = parsed.active;
   }
+  if (typeof parsed.practice === "boolean") {
+    updateSet.practice = parsed.practice;
+  }
 
-  const questionCount = await db.transaction(async (tx) => {
+  let practice = false; // what the quiz is after this save, for the audit row
+  const saved = await db.transaction(async (tx) => {
+    // The row lock an approval takes too (lib/quizzes/versions.ts): what is checked here cannot change under it.
+    const [held] = await tx.select().from(quizzes).where(eq(quizzes.id, quizId)).for("no key update"); // i18n-ignore: a Postgres lock strength, never shown
+    if (!held) return "not_found" as const;
+    const [version] = await tx.select({ id: quizVersions.id }).from(quizVersions).where(eq(quizVersions.quizId, quizId)).limit(1);
+    const next = { ...held, ...updateSet };
+    // The newest version says whether it is practice.
+    if (version && next.practice !== held.practice) return "practice_approved" as const;
+    if (next.practice && next.rttSubjectId) return "practice_rtt" as const;
+    if (next.practice && (next.maxAttempts != null || next.timeLimitSeconds != null)) return "practice_limited" as const;
+    if (updateSet.active && held.programmeId && !version) return "not_approved" as const;
+    practice = next.practice;
+
     await tx.update(quizzes).set(updateSet).where(eq(quizzes.id, quizId));
 
     // Settings only: report the questions the quiz still has.
@@ -244,7 +289,7 @@ export async function saveQuizSchema(
       return kept?.n ?? 0;
     }
 
-    // UPDATE IN PLACE BY SEQUENCE. NOT delete-all-then-insert.
+    // UPDATE IN PLACE. NOT delete-all-then-insert.
     //
     // The previous "replace-all questions strategy: simpler than diffing, fine
     // at v1 scale" was not fine at any scale, because the rows it discarded
@@ -255,46 +300,66 @@ export async function saveQuizSchema(
     // The learner's score stays correct (it is stored), but the per-question
     // review can no longer resolve what was asked.
     //
-    // Keying on `sequence` keeps the row -- and therefore the id -- stable for
-    // questions that still exist at the same position. Only genuinely new
-    // positions are inserted and only genuinely removed tail positions are
-    // deleted.
+    // A question that says which row it is (`id`: the form, and the export)
+    // keeps that row wherever it moves, so a report can join it. A payload in
+    // which none does is matched by `sequence`, as before. Either way only new
+    // questions are inserted and only removed ones are deleted.
     //
-    // Reordering, inserting or rewording still rewrites these rows by
-    // position, so they are not history. History is the question snapshot
-    // each submission now carries (migration 0030): the result page reads
-    // what the learner was asked from there, not from these rows.
+    // Rewording still rewrites a row, so the rows are not history. History is
+    // the question snapshot each submission now carries (migration 0030): the
+    // result page reads what the learner was asked from there, not from these
+    // rows.
     const existing = await tx
       .select({ id: quizQuestions.id, sequence: quizQuestions.sequence })
       .from(quizQuestions)
       .where(eq(quizQuestions.quizId, quizId));
-    const idBySequence = new Map(existing.map((r) => [r.sequence, r.id]));
+    const named = incoming.some((q) => "id" in q);
+    const claimed = new Set<string>();
+    const rowIds = incoming.map((q, i) => {
+      const row = existing.find((r) => (named ? r.id === q.id : r.sequence === i + 1));
+      if (!row || claimed.has(row.id)) return undefined;
+      claimed.add(row.id);
+      return row.id;
+    });
+
+    const removed = existing.filter((r) => !claimed.has(r.id)).map((r) => r.id);
+    if (removed.length) await tx.delete(quizQuestions).where(and(eq(quizQuestions.quizId, quizId), inArray(quizQuestions.id, removed)));
+    // Out of the way first: (quiz_id, sequence) is unique and checked row by row.
+    await tx.update(quizQuestions).set({ sequence: sql`-${quizQuestions.sequence}` }).where(eq(quizQuestions.quizId, quizId));
 
     for (let i = 0; i < incoming.length; i++) {
       const q = incoming[i]!;
       const sequence = i + 1;
       const values = {
+        sequence,
         prompt: q.prompt.trim(),
         options: q.options.map((o) => String(o)),
         correctIndex: q.correctIndex,
+        // Written together with correct_index: a save without them is one right answer and one mark.
+        correctIndexes: q.correctIndexes ? [...q.correctIndexes].sort((a, b) => a - b) : null,
+        marks: q.marks ?? 1,
         explanation: q.explanation ?? null,
       };
-      const existingId = idBySequence.get(sequence);
-      if (existingId) {
-        await tx.update(quizQuestions).set(values).where(eq(quizQuestions.id, existingId));
+      const rowId = rowIds[i];
+      if (rowId) {
+        await tx.update(quizQuestions).set(values).where(eq(quizQuestions.id, rowId));
       } else {
-        await tx.insert(quizQuestions).values({ quizId, sequence, ...values });
+        await tx.insert(quizQuestions).values({ quizId, ...values });
       }
-    }
-
-    // Questions removed from the end of the quiz.
-    if (existing.length > incoming.length) {
-      await tx
-        .delete(quizQuestions)
-        .where(and(eq(quizQuestions.quizId, quizId), gt(quizQuestions.sequence, incoming.length)));
     }
     return incoming.length;
   });
+  if (typeof saved === "string") {
+    const said = {
+      not_found: "quizzes.save.notFound",
+      practice_approved: "quizzes.save.practiceApproved",
+      practice_rtt: "quizzes.save.practiceRtt",
+      practice_limited: "quizzes.save.practiceLimited",
+      not_approved: "quizzes.save.notApproved",
+    } as const;
+    return { ok: false, error: saved, message: t(said[saved]) };
+  }
+  const questionCount = saved;
 
   void recordAudit({
     action: "quiz.schema.update",
@@ -315,6 +380,7 @@ export async function saveQuizSchema(
       maxAttempts: updateSet.maxAttempts,
       rttSubjectId: updateSet.rttSubjectId,
       active: updateSet.active,
+      practice,
     },
   });
 

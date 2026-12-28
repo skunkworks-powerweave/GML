@@ -32,7 +32,8 @@
 // auth.users is Supabase's; a plain Postgres (CI, the local test databases) has
 // none. The bootstrap reads it by schema-qualified name, so a minimal stand-in
 // (id, email) is created for the duration of a test when it is absent, and
-// dropped afterwards. Nothing else in this repository reads auth.users.
+// dropped afterwards. The tests of the one-time codes have one too, so whoever
+// has one holds AUTH_USERS_LOCK.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,7 +47,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { DATABASE_URL, needsDatabase, tag, withRlsProbeLock } from "./_harness.js";
-import { fakeGoTrue } from "./_fake_gotrue.ts";
+import { AUTH_USERS_LOCK, fakeGoTrue } from "./_fake_gotrue.ts";
 
 const skip = needsDatabase();
 
@@ -73,6 +74,7 @@ async function withSeedWorld(tables: string[], body: (w: SeedWorld) => Promise<v
   const schema = tag("seedw").replace(/-/g, "_");
   const admin = new pg.Client({ connectionString: DATABASE_URL, connectionTimeoutMillis: 5000 });
   await admin.connect();
+  await admin.query(AUTH_USERS_LOCK); // until admin.end() below
   const q = async <R,>(sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows as R[];
 
   const [{ ns, rel }] = await q<{ ns: string | null; rel: string | null }>(

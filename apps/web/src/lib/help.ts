@@ -106,6 +106,8 @@ export const HELP: Readonly<Record<string, HelpEntry>> = Object.freeze({
   upload: { related: ["whatsapp_ingest", "transcoding", "video"], seeAlso: ["/uploads"] },
   navigation: { related: ["password", "confidentiality"] },
   password: { related: ["section_gate", "navigation"] },
+  // The same question of an ASCEND participant, who signs in with a username and has no sign-in link.
+  password_code: { related: ["navigation"] },
 
   // ── Auth / security ────────────────────────────────────────────────────────
   section_gate: { related: ["audit", "password", "admin"] },
@@ -155,6 +157,12 @@ export const HELP_GROUPS: ReadonlyArray<{ id: string; keys: readonly string[] }>
   { id: "video", keys: ["whatsapp_ingest", "hls", "transcoding", "watermark"] },
   { id: "safe", keys: ["section_gate", "audit", "confidentiality", "attendance"] },
 ]);
+
+/**
+ * All that a participant (role member) is offered. The other topics are the teachers' and mentors' programme:
+ * lesson videos, WhatsApp, observation, the section gate.
+ */
+export const MEMBER_HELP_GROUPS: typeof HELP_GROUPS = Object.freeze([{ id: "start", keys: ["navigation", "password_code"] }]);
 
 /** Every slug in the dictionary — drives the search input. */
 export const HELP_KEYS: readonly string[] = Object.freeze(Object.keys(HELP));

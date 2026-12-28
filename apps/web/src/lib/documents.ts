@@ -8,8 +8,12 @@
 //              a trainer sees at most that one exists); she hands one in only
 //              while her profile is active. An attempt's evidence is seen by
 //              its participant, the admins and the trainers who review it
-//              (spec 172, AP-E; lib/programmes/review.ts). Anyone else gets
-//              the same answer as for a document that does not exist.
+//              (spec 172, AP-E; lib/programmes/review.ts). On a workbook
+//              attempt staff see them only once it is sent and while her
+//              consent stands (spec 174). Anyone else gets the same answer as
+//              for a document that does not exist.
+//              A participant's photo (spec 175, lib/ascend/photo.ts) is seen by
+//              her and, while her consent stands, the admins.
 //   what       the type is SNIFFED from the bytes (PDF, JPEG, PNG) and stored
 //              as sniffed; a body cut short by the proxy's 10 MiB buffer is
 //              caught by each format's end marker. An HTML page renamed .pdf
@@ -20,12 +24,16 @@
 
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@gml/db";
-import { ascendParticipants, assignmentSubmissionFiles, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
+import { ASCEND_PROGRAMME_ID, ascendParticipants, assignmentSubmissionFiles, assignmentSubmissions, consentDocuments, files, programmeEnrolments } from "@gml/db/schema";
 import { ADMIN_ROLES, hasAnyRole, type RoleName } from "@gml/shared/auth/roles";
+import { isWorkbookTask } from "@/admin/entities/assignments";
 import { ownAttempt } from "@/lib/assignments";
 import { recordAuditTx } from "@/lib/audit";
+import { notWithdrawnSince } from "@/lib/mel/consent-rule";
+import { currentConsent } from "@/lib/mel/survey";
+import { openEnrolment } from "@/lib/programmes/participant";
 import { mayReviewSubmission } from "@/lib/programmes/review";
 import { BUCKETS, storage } from "@/lib/video/storage";
 
@@ -56,6 +64,58 @@ export function sniffDocument(bytes: Uint8Array): { type: DocumentType } | { ref
   if (!type) return { refused: "unsupported" };
   return tailHas(bytes, end) ? { type } : { refused: "truncated" };
 }
+
+/**
+ * Whether EXIF at `at` (a TIFF block) names a place: a GPS directory with a latitude or a longitude. A camera with
+ * location off may still write the directory, with its version alone.
+ */
+function tiffLocated(b: Buffer, at: number): boolean {
+  const order = b.toString("latin1", at, at + 2);
+  if (order !== "II" && order !== "MM") return false;
+  const le = order === "II";
+  const u16 = (o: number) => (o + 2 <= b.length ? (le ? b.readUInt16LE(o) : b.readUInt16BE(o)) : 0);
+  const u32 = (o: number) => (o + 4 <= b.length ? (le ? b.readUInt32LE(o) : b.readUInt32BE(o)) : 0);
+  /** The entries of the directory at `o`, as [tag, offset of the value]. */
+  const entries = (o: number) => Array.from({ length: Math.min(u16(o), 500) }, (_, i) => [u16(o + 2 + 12 * i), o + 10 + 12 * i] as const);
+  return entries(at + u32(at + 4)).some(([tag, value]) => tag === 0x8825 && entries(at + u32(value)).some(([g]) => g >= 1 && g <= 4));
+}
+
+/** Where a photo was taken, in its EXIF (JPEG and PNG) or in the text a JPEG or PNG carries (XMP). */
+function hasLocation(bytes: Uint8Array): boolean {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // shortcut: compressed metadata (a PNG's zTXt, a compressed iTXt) is not opened; the browser has drawn the photo again before this.
+  if (b.includes("GPSLatitude")) return true;
+  for (const [marker, skip] of [["Exif\0\0", 6], ["eXIf", 4]] as const) {
+    for (let at = b.indexOf(marker, 0, "latin1"); at >= 0; at = b.indexOf(marker, at + 1, "latin1")) {
+      if (tiffLocated(b, at + skip)) return true;
+    }
+  }
+  return false;
+}
+
+/** For a file handed into the workbook: sniffDocument, and a photo that still says where it was taken is refused (plan E6). */
+export function sniffUpload(bytes: Uint8Array): { type: DocumentType } | { refused: DocumentRefusal | "location" } {
+  const sniffed = sniffDocument(bytes);
+  if ("refused" in sniffed || sniffed.type === "application/pdf") return sniffed;
+  return hasLocation(bytes) ? { refused: "location" } : sniffed;
+}
+
+/** The last part of an object's key: nothing of the name she gave it. */
+export const objectName = (type: DocumentType) => `${randomUUID()}.${EXTENSION[type]}`;
+
+/** The `files` row of a document just put in the `documents` bucket. */
+export const documentRow = (key: string, type: DocumentType, bytes: Uint8Array, filename: string | null, ownerUserId: string) => ({
+  bucket: BUCKETS.documents,
+  objectKey: key,
+  mimeType: type,
+  sizeBytes: bytes.byteLength,
+  checksumSha256: createHash("sha256").update(bytes).digest("hex"),
+  originalFilename: filename?.slice(0, 200) ?? null,
+  kind: "attachment" as const,
+  status: "stored" as const,
+  ownerUserId,
+  verifiedAt: new Date(),
+});
 
 export type Actor = { id: string; role: RoleName };
 
@@ -126,8 +186,8 @@ export async function storeConsent(input: {
         .from(ascendParticipants)
         .where(eq(ascendParticipants.id, input.participantId))
         .for("key share"); // i18n-ignore: a Postgres lock strength, never shown
-      const [current] = await tx
-        .select({ id: consentDocuments.id })
+      const currents = await tx
+        .select({ id: consentDocuments.id, programmeId: consentDocuments.programmeId, inForce: sql<boolean>`${notWithdrawnSince("consent_documents")}` })
         .from(consentDocuments)
         .where(
           and(
@@ -138,7 +198,11 @@ export async function storeConsent(input: {
           ),
         )
         .for("update");
-      if (current && !admin) return { ok: false as const, error: "conflict" as const };
+      // A withdrawal ends an ASCEND or general consent for good (lib/mel/consent-rule.ts): such a row no longer blocks her own
+      // new hand-in. It still holds the one-current-consent slot, so the new form supersedes it below. Other programmes: all in force.
+      const mayEnd = (input.programmeId ?? null) === null || input.programmeId === ASCEND_PROGRAMME_ID;
+      if (!admin && currents.some((r) => !mayEnd || r.inForce)) return { ok: false as const, error: "conflict" as const };
+      const current = currents.find((r) => r.programmeId === (input.programmeId ?? null));
       const [file] = await tx
         .insert(files)
         .values({
@@ -200,7 +264,13 @@ export type OpenResult =
 
 type Resolved = { entityType: string; entityId: string; key: string; type: string; erased: boolean; name: string; metadata: Record<string, unknown> };
 
-/** What `fileId` is -- a consent form or an attempt's evidence -- if `actor` may see it. */
+/** Photos of participants are off until GML has approved the notice (spec 175). */
+export const photoOn = () => process.env.ASCEND_PHOTO === "on";
+/** A photo is taken in only while the participant takes part and the consent stands. It may be removed at any time. */
+export const mayAddPhoto = async (participantId: string) =>
+  photoOn() && Boolean(await openEnrolment(db, participantId)) && Boolean(await currentConsent(db, participantId, false));
+
+/** What `fileId` is -- a consent form, an attempt's evidence or a participant's photo -- if `actor` may see it. */
 async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved | null> {
   const [consent] = await db
     .select({
@@ -229,22 +299,23 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
     };
   }
   const [evidence] = await db
-    .select({ submissionId: assignmentSubmissionFiles.submissionId, key: files.objectKey, type: files.mimeType })
+    .select({
+      submissionId: assignmentSubmissionFiles.submissionId,
+      key: files.objectKey,
+      type: files.mimeType,
+      status: assignmentSubmissions.status,
+      /** Set on a workbook attempt only (_post/030). */
+      versionId: assignmentSubmissions.activityVersionId,
+      participantId: programmeEnrolments.ascendParticipantId,
+    })
     .from(assignmentSubmissionFiles)
     .innerJoin(files, eq(files.id, assignmentSubmissionFiles.fileId))
+    .innerJoin(assignmentSubmissions, eq(assignmentSubmissions.id, assignmentSubmissionFiles.submissionId))
+    .innerJoin(programmeEnrolments, eq(programmeEnrolments.id, assignmentSubmissions.enrolmentId))
     .where(and(eq(assignmentSubmissionFiles.fileId, fileId), eq(files.bucket, BUCKETS.documents), isNull(files.deletedAt)))
     .limit(1);
-  // An attempt's evidence: its participant, the admins, and the trainers who may review it (AP-E).
-  if (
-    !evidence ||
-    !(
-      hasAnyRole(actor.role, ADMIN_ROLES) ||
-      (await ownAttempt(db, actor.id, evidence.submissionId)) ||
-      (await mayReviewSubmission(db, actor.id, evidence.submissionId))
-    )
-  ) {
-    return null;
-  }
+  if (!evidence) return photoOn() ? resolvePhoto(actor, fileId) : null;
+  if (!(await maySeeEvidence(actor, evidence))) return null;
   return {
     entityType: "assignment_submission",
     entityId: evidence.submissionId,
@@ -256,9 +327,33 @@ async function resolveDocument(actor: Actor, fileId: string): Promise<Resolved |
   };
 }
 
+/** The photo a participant has now: hers, and the admins' while her consent stands. One she replaced or removed is nobody's. */
+async function resolvePhoto(actor: Actor, fileId: string): Promise<Resolved | null> {
+  const [p] = await db
+    .select({ id: ascendParticipants.id, userId: ascendParticipants.userId, active: ascendParticipants.active, key: files.objectKey, type: files.mimeType })
+    .from(ascendParticipants)
+    .innerJoin(files, eq(files.id, ascendParticipants.photoFileId))
+    .where(eq(ascendParticipants.photoFileId, fileId));
+  if (!p) return null;
+  const mine = p.userId === actor.id && p.active;
+  if (!mine && !(hasAnyRole(actor.role, ADMIN_ROLES) && (await currentConsent(db, p.id, false)))) return null;
+  return { entityType: "ascend_participant", entityId: p.id, key: p.key, type: p.type, erased: false, name: "photo", metadata: { fileId } };
+}
+
 /**
- * Serve the document `fileId` to `actor`, or say why not. A consent form or
- * an attempt's evidence; anything else, and anything `actor` may not see, is
+ * An attempt's evidence: its participant, the admins, and the trainers who may review it (AP-E). A workbook draft is
+ * hers alone, and staff see what she sent only while her consent stands, as on the submission page.
+ */
+async function maySeeEvidence(actor: Actor, e: { submissionId: string; status: string; versionId: string | null; participantId: string | null }) {
+  if (await ownAttempt(db, actor.id, e.submissionId)) return true;
+  if (!hasAnyRole(actor.role, ADMIN_ROLES) && !(await mayReviewSubmission(db, actor.id, e.submissionId))) return false;
+  if (!e.versionId) return true;
+  return e.status !== "draft" && (await currentConsent(db, e.participantId!, false)) !== null;
+}
+
+/**
+ * Serve the document `fileId` to `actor`, or say why not. A consent form, an
+ * attempt's evidence or a participant's photo; anything else, and anything `actor` may not see, is
  * 404. An erased consent, or one whose original was deleted after retention,
  * is 410 to those who could see it.
  */
@@ -292,12 +387,13 @@ export async function storeAssignmentFile(input: { actor: Actor; submissionId: s
 > {
   const attempt = await ownAttempt(db, input.actor.id, input.submissionId);
   if (!attempt) return { ok: false, error: "not_found" };
-  if (attempt.status !== "draft" || !attempt.enrolmentOpen) return { ok: false, error: "not_draft" };
+  // A workbook attempt takes its files through its upload box (lib/workbook/files.ts).
+  if (attempt.status !== "draft" || !attempt.enrolmentOpen || (await isWorkbookTask(db, attempt.assignmentId))) return { ok: false, error: "not_draft" };
   if (attempt.files >= ATTEMPT_MAX_FILES) return { ok: false, error: "too_many" };
   const sniffed = sniffDocument(input.bytes);
   if ("refused" in sniffed) return { ok: false, error: sniffed.refused };
 
-  const key = `assignment/${input.submissionId}/${randomUUID()}.${EXTENSION[sniffed.type]}`;
+  const key = `assignment/${input.submissionId}/${objectName(sniffed.type)}`;
   try {
     await storage.put(BUCKETS.documents, key, input.bytes, sniffed.type);
   } catch (err) {
@@ -306,21 +402,7 @@ export async function storeAssignmentFile(input: { actor: Actor; submissionId: s
   }
   try {
     return await db.transaction(async (tx) => {
-      const [file] = await tx
-        .insert(files)
-        .values({
-          bucket: BUCKETS.documents,
-          objectKey: key,
-          mimeType: sniffed.type,
-          sizeBytes: input.bytes.byteLength,
-          checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
-          originalFilename: input.filename?.slice(0, 200) ?? null,
-          kind: "attachment",
-          status: "stored",
-          ownerUserId: input.actor.id,
-          verifiedAt: new Date(),
-        })
-        .returning({ id: files.id });
+      const [file] = await tx.insert(files).values(documentRow(key, sniffed.type, input.bytes, input.filename, input.actor.id)).returning({ id: files.id });
       // _post/021 refuses this unless the attempt is still a draft.
       await tx.insert(assignmentSubmissionFiles).values({ submissionId: input.submissionId, fileId: file!.id });
       await recordAuditTx(tx, {
@@ -376,6 +458,7 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
         status: consentDocuments.status,
         originalDeletedAt: consentDocuments.originalDeletedAt,
         fileId: consentDocuments.fileId,
+        source: consentDocuments.source,
         participantId: consentDocuments.participantId,
         participantUserId: ascendParticipants.userId,
       })
@@ -394,14 +477,20 @@ export async function changeConsent(actor: Actor, consentId: string, change: Con
         status: change,
         updatedAt: now,
         ...(reviewed ? { reviewedAt: now, reviewedByUserId: actor.id, reviewNote: note?.trim().slice(0, 240) || null } : {}),
-        ...(change === "withdrawn" ? { withdrawnAt: now } : {}),
+        // The database's clock, as created_at uses, so "withdrawn after she consented" never compares two machines (lib/mel/consent-rule.ts).
+        // Erasing a received or verified consent ends it the same way a withdrawal does; erasing a rejected or superseded form does not.
+        ...(change === "withdrawn" || (change === "erased" && ["received", "verified"].includes(c.status)) ? { withdrawnAt: sql`now()` } : {}),
         ...(change === "erased" ? { erasedAt: now, erasedByUserId: actor.id } : {}),
       })
       .where(eq(consentDocuments.id, consentId));
     let key: string | null = null;
     if (change === "erased") {
-      const [f] = await tx.update(files).set({ deletedAt: now }).where(eq(files.id, c.fileId)).returning({ key: files.objectKey });
-      key = f?.key ?? null;
+      // An upload has a stored form to delete. A digital consent has none: its evidence is redacted by the
+      // database in this same statement (_post/029 consent_document_digital_rules), personal data never goes to audit.
+      if (c.source === "upload" && c.fileId) {
+        const [f] = await tx.update(files).set({ deletedAt: now }).where(eq(files.id, c.fileId)).returning({ key: files.objectKey });
+        key = f?.key ?? null;
+      }
     }
     await recordAuditTx(tx, {
       action: `consent.${change}`,

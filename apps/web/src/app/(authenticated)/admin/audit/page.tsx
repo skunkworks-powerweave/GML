@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { desc, gte, lt, sql } from "drizzle-orm";
 import { db } from "@gml/db";
@@ -8,6 +7,7 @@ import { AUDIT_EXPORT_ROW_CAP } from "@/admin/audit-export";
 import { recentAuditActions } from "@/admin/audit-lookups";
 import { istDayRange } from "@/admin/dates";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -184,7 +184,7 @@ export default async function AuditViewer({
         </p>
       ) : null}
 
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4 text-sm">
+      <form data-tour="audit-filters" method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4 text-sm">
         <label className="flex flex-col gap-1">
           <span className="text-xs text-neutral-500">{t("audit.filters.action")}</span>
           <select name="action" defaultValue={sp.action ?? ""} className="rounded-md border border-neutral-300 px-2 py-1">
@@ -216,17 +216,18 @@ export default async function AuditViewer({
             {t("audit.exportTooLarge", { cap: AUDIT_EXPORT_ROW_CAP.toLocaleString(intl) })}
           </span>
         ) : (
-          <Link
+          // A plain link: a prefetch would download, and audit, the export.
+          <a
             href={exportHref}
             download
             className="ml-auto rounded-md border border-neutral-300 px-3 py-1.5 text-sm text-neutral-900 hover:bg-neutral-50"
           >
             {t("audit.exportCsv")}
-          </Link>
+          </a>
         )}
       </form>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="audit-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>
@@ -248,7 +249,7 @@ export default async function AuditViewer({
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="border-t border-neutral-100">
-                  <td className="px-3 py-2 text-xs">{r.createdAt?.toISOString().slice(0, 19).replace("T", " ")}</td>
+                  <td className="px-3 py-2 text-xs">{stampIst(r.createdAt, true)}</td>
                   <td className="px-3 py-2 text-xs">
                     {r.userId ? (
                       // A person's events are one click away; this is also the

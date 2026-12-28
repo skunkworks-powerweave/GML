@@ -50,6 +50,9 @@ export function isSecureOrigin(appUrl: string | undefined, forwardedProto: strin
   return (forwardedProto ?? "").split(",")[0]!.trim().toLowerCase() === "https";
 }
 
+/** Is this a session cookie (whole or a chunk of one)? Not the code verifier of an email link that is still on its way. */
+export const isSessionCookie = (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
+
 /** cookieOptions for createServerClient. The Max-Age there is ignored; see header. */
 export function sessionCookieOptions(secure: boolean): CookieOptions {
   return { path: "/", sameSite: "lax", secure, httpOnly: false };

@@ -113,11 +113,12 @@ test("every check, composite key and multi-column or partial unique key of 0047 
     }
     assert.deepEqual(unmapped, [], "rules with no sentence of their own");
 
-    // Mapped names that exist as constraints or indexes (the triggers' names are raised, not catalogued).
+    // Mapped names that exist as constraints, indexes or triggers.
     const missing: string[] = [];
     // (The postings' rule names are raised by a trigger of _post/018, not catalogued.)
     for (const name of Object.keys(CONSTRAINT_MESSAGES).filter((n) => !n.startsWith("teacher_postings_"))) {
-      const hit = (await c.query(`SELECT 1 FROM pg_constraint WHERE conname = $1 UNION ALL SELECT 1 FROM pg_class WHERE relname = $1 AND relkind = 'i'`, [name])).rowCount;
+      const hit = (await c.query(`SELECT 1 FROM pg_constraint WHERE conname = $1 UNION ALL SELECT 1 FROM pg_class WHERE relname = $1 AND relkind = 'i'
+                                    UNION ALL SELECT 1 FROM pg_trigger WHERE tgname = $1`, [name])).rowCount; // _post/033 raises its triggers' own names
       if (!hit) missing.push(name);
     }
     assert.deepEqual(missing, [], "mapped names that exist nowhere");

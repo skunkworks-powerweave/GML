@@ -45,6 +45,8 @@ import { recordAudit } from "@/lib/audit";
 import { lookupOwn } from "@/lib/lookup";
 import { retryTranscodeJobAction, dropTranscodeJobAction } from "./actions";
 import { loadSubmissionStates, verbsFor } from "./state";
+import { SubmitButton } from "@/components/SubmitButton";
+import { stampIst } from "@/lib/ist";
 
 export const dynamic = "force-dynamic";
 
@@ -369,7 +371,7 @@ export default async function TranscodeJobsAdminPage({
                       {j.attempts}/{j.maxAttempts}
                     </td>
                     <td className="py-1 pr-3">
-                      {j.completedAt?.toISOString().slice(0, 19).replace("T", " ") ?? "—"}
+                      {stampIst(j.completedAt, true)}
                     </td>
                     <td className="py-1" title={err}>
                       {tail}
@@ -407,7 +409,7 @@ export default async function TranscodeJobsAdminPage({
         })}
       </nav>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="jobs-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>
@@ -462,7 +464,7 @@ export default async function TranscodeJobsAdminPage({
                     </td>
                     <td className="px-3 py-2 text-xs font-mono">{attempts}</td>
                     <td className="px-3 py-2 text-xs">
-                      {updated?.toISOString().slice(0, 19).replace("T", " ") ?? "—"}
+                      {stampIst(updated, true)}
                     </td>
                     <td className="px-3 py-2 text-xs">
                       <div className="flex flex-wrap gap-1">
@@ -481,13 +483,13 @@ export default async function TranscodeJobsAdminPage({
                         {canDrop ? (
                           <form action={dropTranscodeJobAction}>
                             <input type="hidden" name="jobId" value={r.jobId} />
-                            <button
-                              type="submit"
+                            <SubmitButton
+                              action="jobDrop"
                               className="rounded-md border border-rust px-2 py-1 text-xs text-rust hover:bg-neutral-50"
                               data-testid="dlq-drop-button"
                             >
                               {t("transcodeJobs.drop")}
-                            </button>
+                            </SubmitButton>
                           </form>
                         ) : null}
                         {!canRetry && !canDrop ? (

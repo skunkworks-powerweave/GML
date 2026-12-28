@@ -25,6 +25,10 @@ type BottomTabsProps = {
   training?: boolean;
   /** A participant record: the tabs add My programmes. */
   programmes?: boolean;
+  /** An ASCEND enrolment: the tabs add My learning. */
+  learning?: boolean;
+  /** A live ASCEND reviewing role: the tabs add Review. */
+  reviews?: boolean;
   activeTab?: string;
   /** Spec 128 — live count badges keyed by nav id (see chrome-counts). */
   counts?: NavCounts;
@@ -81,9 +85,9 @@ const TAB_BADGE: Record<string, (c: NavCounts, unread: number) => number | undef
   approvals: (c) => c.approvals,
 };
 
-export async function BottomTabs({ role, training = false, programmes = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
+export async function BottomTabs({ role, training = false, programmes = false, learning = false, reviews = false, activeTab, counts, unreadCount = 0, locked = false }: BottomTabsProps) {
   const primary = Boolean(PRIMARY_TABS[role]);
-  const tabs = tabsFor(role, { training, programmes });
+  const tabs = tabsFor(role, { training, programmes, learning, reviews });
   const tNav = await getTranslations("nav");
   const t = await getTranslations("home");
   // Label size per script. Latin is 11px on the design's five tabs and stays

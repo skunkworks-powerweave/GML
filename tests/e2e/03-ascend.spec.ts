@@ -13,7 +13,7 @@
 // The steps run in order and share the demo data: run on a fresh
 // `bash scripts/demo/up.sh --reset --no-app`.
 import { expect, test, type Page } from "@playwright/test";
-import { fetchHref, figure, istToday, openSheet, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut } from "./support";
+import { fetchHref, figure, istToday, openSheet, outcomeOf, parseCsv, pdfFile, pngFile, signIn, signOut, pressAndConfirm } from "./support";
 
 
 const WEBINAR_1 = "Webinar 1: Leading learning";
@@ -97,13 +97,13 @@ test.describe.serial("ASCEND journey", () => {
 
     // A page renamed .pdf is refused by what is in the file, not by its name.
     await consent.getByLabel("Choose a file").setInputFiles({ name: "fake.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html>not a pdf</html>") });
-    await consent.getByRole("button", { name: "Send", exact: true }).click();
+    await pressAndConfirm(consent.getByRole("button", { name: "Send", exact: true }));
     await expect(consent.getByRole("alert")).toHaveText("That file type is not accepted. Send a PDF, JPEG or PNG.");
     await expect(consent).toHaveAttribute("data-consent", "none");
 
     await consent.getByLabel("Choose a file").setInputFiles(pdfFile("tashi-consent.pdf", "Tashi Palmo consent"));
     await expect(consent).toContainText("Selected: tashi-consent.pdf");
-    await consent.getByRole("button", { name: "Send", exact: true }).click();
+    await pressAndConfirm(consent.getByRole("button", { name: "Send", exact: true }));
     await expect(consent).toHaveAttribute("data-consent", "received");
     await expect(consent).toContainText("Received. An administrator will check it.");
     // She cannot replace a form that has been received.
@@ -137,7 +137,7 @@ test.describe.serial("ASCEND journey", () => {
     expect(file.body.toString("latin1")).toContain("Tashi Palmo consent");
 
     // Rejecting needs a reason; verifying does not.
-    await row.getByRole("button", { name: "Verify" }).click();
+    await pressAndConfirm(row.getByRole("button", { name: "Verify" }));
     await expect(page.getByRole("status").filter({ hasText: "Verified." })).toBeVisible();
     await expect(page.getByText("Nothing is waiting.")).toBeVisible();
     const reviewed = page.locator("section", { has: page.getByRole("heading", { name: "Reviewed" }) });
@@ -159,7 +159,7 @@ test.describe.serial("ASCEND journey", () => {
     await expect(page.getByText(/Share your school or zone improvement plan for this term/)).toBeVisible();
 
     // Sending an empty draft is refused in words.
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await pressAndConfirm(page.getByRole("button", { name: "Send", exact: true }));
     await expect(page.getByRole("alert").filter({ hasText: "This attempt cannot be sent right now. Add an answer, a link or a file and try again." })).toBeVisible();
 
     // Evidence: an image, stored and listed.
@@ -191,7 +191,7 @@ test.describe.serial("ASCEND journey", () => {
     await expect(todayCard(page).getByRole("link", { name: `Finish and send your task: ${PLAN}` })).toBeVisible();
     await todayCard(page).getByRole("link", { name: `Finish and send your task: ${PLAN}` }).click();
 
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await pressAndConfirm(page.getByRole("button", { name: "Send", exact: true }));
     await expect(page.getByRole("status").filter({ hasText: "Your attempt was sent." })).toBeVisible();
     // The attempt is read-only now: the words, the link and the file, no form.
     await expect(page.locator(".chip[data-status=submitted]")).toHaveText("Submitted");
@@ -313,7 +313,7 @@ test.describe.serial("ASCEND journey", () => {
 
     const revised = "Goal: daily read-aloud in every Nyoma school. Each month the zone resource person runs a 10-minute fluency check and I record the average in a shared sheet.";
     await page.getByLabel("Your answer").fill(revised);
-    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await pressAndConfirm(page.getByRole("button", { name: "Send", exact: true }));
     await expect(page.getByRole("status").filter({ hasText: "Your attempt was sent." })).toBeVisible();
     await expect(page.locator(".chip[data-status=submitted]")).toHaveText("Submitted");
     await expect(page.getByText(revised)).toBeVisible();
@@ -326,7 +326,7 @@ test.describe.serial("ASCEND journey", () => {
     await expect(queueEntry(page, `${PLAN} · #1`)).toHaveCount(0);
     const entry = queueEntry(page, `${PLAN} · #2`);
     await expect(entry).toContainText("Tashi Palmo");
-    await entry.getByRole("button", { name: "Approve" }).click();
+    await pressAndConfirm(entry.getByRole("button", { name: "Approve" }));
     await expect(page.getByTestId("approval-count")).toHaveText("0 requests");
 
     await page.goto("/approvals?status=approved&type=assignment_submission");
@@ -435,7 +435,7 @@ test.describe.serial("ASCEND journey", () => {
     const file = await fetchHref(page, row.getByRole("link", { name: "Open the form" }));
     expect(file.status).toBe(200);
     expect(file.body.toString("latin1")).toContain("Phuntsog Wangyal paper consent");
-    await row.getByRole("button", { name: "Verify" }).click();
+    await pressAndConfirm(row.getByRole("button", { name: "Verify" }));
     await expect(page.getByRole("status").filter({ hasText: "Verified." })).toBeVisible();
 
     await page.goto(`/admin/programmes/cohorts/${await cohortId(page)}`);
@@ -486,12 +486,12 @@ test.describe.serial("ASCEND journey", () => {
     await row.getByRole("button", { name: "Record as completed" }).click();
     expect(await reason.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
     await reason.fill("   ");
-    await row.getByRole("button", { name: "Record as completed" }).click();
+    await pressAndConfirm(row.getByRole("button", { name: "Record as completed" }));
     await expect(page.getByRole("alert").filter({ hasText: "Write the reason for this outcome." })).toBeVisible();
     await expect(page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).locator(".chip").first()).toHaveText("Active");
 
     await page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByLabel("Reason (required for either outcome)").fill(REASON);
-    await page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByRole("button", { name: "Record as completed" }).click();
+    await pressAndConfirm(page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" }).getByRole("button", { name: "Record as completed" }));
     await expect(page.getByRole("status").filter({ hasText: "Recorded as completed." })).toBeVisible();
     const done = page.locator("li[data-enrolment-id]").filter({ hasText: "Tashi Palmo" });
     await expect(done.locator(".chip").first()).toHaveText("Completed");

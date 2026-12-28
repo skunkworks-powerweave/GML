@@ -43,9 +43,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { HELP, HELP_GROUPS, helpFor, searchHelp, type HelpText } from "@/lib/help";
+import { HELP, HELP_GROUPS, MEMBER_HELP_GROUPS, helpFor, searchHelp, type HelpText } from "@/lib/help";
 import { Icon } from "@/components/nav/Icon";
 import { useHelpEntries } from "./useHelpEntries";
+import { HelpActions } from "@/components/tour/HelpActions";
+import { PageTour } from "@/components/tour/PageTour";
 
 /**
  * Custom DOM event the rest of the app can dispatch to open the panel on a
@@ -112,16 +114,17 @@ type GuideTab = "page" | "topics" | "walkthroughs" | "helpdesk";
 const GUIDE_TABS: readonly GuideTab[] = ["page", "topics", "walkthroughs", "helpdesk"];
 
 /**
- * The viewer's walkthrough set. The shells carry the signed-in role as
+ * The viewer's walkthrough set, or "member" for a participant. The shells carry the signed-in role as
  * data-viewer-role (the sidebar already shows it); a role without a set
  * (mentor, observer) gets none.
  */
-function viewerGroup(): "teacher" | "admin" | null {
+type ViewerGroup = "teacher" | "admin" | "member" | null;
+function viewerGroup(): ViewerGroup {
   // Optional calls: a minimal document (tests, an embedded webview) may have
   // no querySelector, and opening the Guide must not depend on it.
   if (typeof document === "undefined") return null;
   const role = document.querySelector?.("[data-viewer-role]")?.getAttribute("data-viewer-role");
-  return role === "teacher" ? "teacher" : role === "super_admin" || role === "programme_admin" ? "admin" : null;
+  return role === "teacher" ? "teacher" : role === "super_admin" || role === "programme_admin" ? "admin" : role === "member" ? "member" : null;
 }
 
 function isUsableWhatsappContact(phone: string | null | undefined): boolean {
@@ -137,9 +140,15 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const tAction = useTranslations("action");
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<GuideTab>(initialTopic ? "topics" : "page");
-  const [group, setGroup] = useState<"teacher" | "admin" | null>(null);
+  const [group, setGroup] = useState<ViewerGroup>(null);
+  const groups = group === "member" ? MEMBER_HELP_GROUPS : HELP_GROUPS;
   // Fetched the first time the panel opens; null until then.
   const entries = useHelpEntries(open);
+  /** A participant is led to nothing outside her own topics, nobody else to the one about her code, and nobody to an article this deployment leaves out (entries.ts). */
+  const offered = useCallback(
+    (k: string) => (!entries || k in entries) && (group === "member" ? MEMBER_HELP_GROUPS.some((g) => g.keys.includes(k)) : k !== "password_code"),
+    [group, entries],
+  );
   const [topic, setTopic] = useState<string | null>(initialTopic);
   const [query, setQuery] = useState("");
   const [ticketState, setTicketState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -219,8 +228,8 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   const entry = topic ? helpFor(topic) : null;
   const words = topic && entry && entries ? textOf(topic) : null;
   const results = useMemo(
-    () => (entries && query.trim().length > 0 ? searchHelp(query, textOf) : []),
-    [entries, query, textOf],
+    () => (entries && query.trim().length > 0 ? searchHelp(query, textOf).filter((r) => offered(r.key)) : []),
+    [entries, query, textOf, offered],
   );
 
   const handleJump = useCallback((k: string | null) => {
@@ -233,11 +242,13 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
   // This page: the topics whose see-also route is the page behind the panel;
   // where none is, the "Getting started" group.
   const pageTopics = useMemo(() => {
+    const start = [...(groups.find((g) => g.id === "start")?.keys ?? [])];
+    if (groups === MEMBER_HELP_GROUPS) return start;
     const matched = Object.entries(HELP)
       .filter(([, e]) => e.seeAlso?.some((r) => pageSlug === r || pageSlug.startsWith(`${r}/`)))
       .map(([k]) => k);
-    return matched.length > 0 ? matched : [...(HELP_GROUPS.find((g) => g.id === "start")?.keys ?? [])];
-  }, [pageSlug]);
+    return matched.length > 0 ? matched : start;
+  }, [pageSlug, groups]);
 
   /** Left/Right/Home/End move between the tabs (the ARIA tabs pattern). */
   const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -274,7 +285,14 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     }
   }, [pageSlug, topic]);
 
-  if (!open) return null;
+  // Outside the panel: a page tour starts after the panel has closed.
+  if (!open) {
+    return (
+      <>
+        <PageTour />
+      </>
+    );
+  }
 
   const contextHint = words
     ? t("panel.contactTopic", { title: words.title, page: pageSlug })
@@ -295,7 +313,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
     <HumanHelpCard waHref={waHref} mailHref={mailHref} onSendTicket={onSendTicket} ticketState={ticketState} />
   );
   const topicRow = (k: string, attrName: "data-help-row" | "data-help-page-row") =>
-    HELP[k] ? (
+    HELP[k] && offered(k) ? (
       <button
         key={k}
         type="button"
@@ -320,10 +338,11 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
       </button>
     ) : null;
   const eyebrow = { fontSize: 11.5, color: "var(--slate-2)", textTransform: "uppercase" as const, letterSpacing: "0.1em", fontWeight: 600 };
-  const walks = group ? WALKTHROUGHS[group] : [];
+  const walks = group && group !== "member" ? WALKTHROUGHS[group] : [];
 
   return (
     <>
+      <PageTour />
       <div
         data-help-backdrop
         onClick={() => setOpen(false)}
@@ -380,6 +399,8 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
             {t("panel.close")}
           </button>
         </header>
+
+        <HelpActions onClose={() => setOpen(false)} />
 
         <div role="tablist" aria-label={tg("tabsLabel")} className="gml-guide-tabs">
           {GUIDE_TABS.map((id) => (
@@ -493,12 +514,12 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
                     <p style={{ fontSize: 14, color: "var(--ink-2)", marginTop: 10, lineHeight: 1.65 }}>{words.long}</p>
                   ) : null}
 
-                  {entry.related && entry.related.length > 0 ? (
+                  {entry.related?.some(offered) ? (
                     <>
                       <div style={{ ...eyebrow, marginTop: 16, marginBottom: 6 }}>{t("panel.related")}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                         {entry.related.map((rk) =>
-                          helpFor(rk) ? (
+                          helpFor(rk) && offered(rk) ? (
                             <button
                               key={rk}
                               type="button"
@@ -529,7 +550,7 @@ export function HelpPanel({ contact, initialTopic = null }: HelpPanelProps) {
                         no page renders one (HelpTip has no call sites). */}
                     {t("panel.intro")}
                   </p>
-                  {HELP_GROUPS.map((g) => (
+                  {groups.map((g) => (
                     <div key={g.id} style={{ marginTop: 16 }}>
                       <div style={{ ...eyebrow, marginBottom: 4 }}>{t(`groups.${g.id}`)}</div>
                       <div style={{ border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>

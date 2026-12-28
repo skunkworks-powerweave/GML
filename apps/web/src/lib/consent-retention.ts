@@ -62,7 +62,10 @@ export function originalDeletionEnabled(): boolean {
   return process.env.CONSENT_ORIGINAL_DELETION === "enabled";
 }
 
-/** Every original still stored, with its state on `today` (IST, "YYYY-MM-DD"): due first. */
+/**
+ * Every original still stored, with its state on `today` (IST, "YYYY-MM-DD"): due first. Uploaded
+ * forms only: a digital consent (MEL) has no stored file, and its retention is a separate decision (R-05).
+ */
 export async function consentRetention(db: DbOrTx, today: string, filter?: { consentIds?: string[] }): Promise<RetentionRow[]> {
   if (filter?.consentIds && !filter.consentIds.length) return [];
   const only = filter?.consentIds ? sql`AND c.id IN ${filter.consentIds}` : sql``;
@@ -85,7 +88,7 @@ export async function consentRetention(db: DbOrTx, today: string, filter?: { con
               FROM programme_enrolments e
              WHERE e.ascend_participant_id = c.participant_id
                AND (c.programme_id IS NULL OR e.programme_id = c.programme_id)) x
-         WHERE c.status <> 'erased' AND c.original_deleted_at IS NULL ${only}
+         WHERE c.status <> 'erased' AND c.original_deleted_at IS NULL AND c.source = 'upload' ${only}
          ORDER BY state, delete_after, ap.full_name, c.created_at`,
   );
   return (rows as Record<string, unknown>[]).map((r) => ({

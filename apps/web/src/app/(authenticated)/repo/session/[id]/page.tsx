@@ -198,7 +198,7 @@ export default async function RepoSessionPage({
       <div className="page-body grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Left col: notes + linked cycle */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("session.notesTitle")}>
+          <SectionCard tour="session-notes" title={t("session.notesTitle")}>
             <div
               style={{
                 padding: "8px 18px 16px",
@@ -243,7 +243,7 @@ export default async function RepoSessionPage({
           </SectionCard>
 
           {s.observed && cycle ? (
-            <SectionCard
+            <SectionCard tour="session-cycle"
               title={t("session.cycleTitle")}
               sub={t("session.cycleSub")}
             >
@@ -267,7 +267,7 @@ export default async function RepoSessionPage({
 
         {/* Right col: KV details */}
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <SectionCard title={t("common.details")}>
+          <SectionCard tour="session-details" title={t("common.details")}>
             <div style={{ padding: "0 14px 8px" }}>
               <KVRow label={t("session.sessionId")}>
                 <span className="mono" style={{ fontSize: 12 }}>{s.id}</span>
@@ -339,13 +339,15 @@ function SectionCard({
   title,
   sub,
   children,
+  tour,
 }: {
   title: string;
   sub?: string;
   children: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <div className="card card-hi" style={{ overflow: "hidden" }}>
+    <div data-tour={tour} className="card card-hi" style={{ overflow: "hidden" }}>
       <header
         style={{
           padding: "12px 16px",

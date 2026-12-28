@@ -12,14 +12,12 @@
 
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
-import { users } from "@gml/db/schema";
 import { auth } from "@/auth";
 import { uuidOrNotFound } from "@/lib/ids";
-import { cmiStudentName } from "@/lib/scorm/cmi";
-import { launchState, packageForViewer } from "@/lib/scorm/store";
+import { playerStart } from "@/lib/scorm/serve";
+import { packageForViewer } from "@/lib/scorm/store";
 import { ScormPlayer } from "./player";
 
 export const dynamic = "force-dynamic";
@@ -33,20 +31,13 @@ export default async function ScormLaunchPage({ params }: { params: Promise<{ id
   const pkg = await packageForViewer(db, viewer, id);
   if (!pkg) notFound();
   const t = await getTranslations("rtt");
-  const [state, [me]] = await Promise.all([
-    launchState(db, viewer.id, pkg.id),
-    db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, viewer.id)).limit(1),
-  ]);
-
-  // Each path segment encoded (a file may be "my lesson.html"), then the
-  // manifest's own ?query / #fragment as the manifest wrote it.
-  const src = `/api/scorm/content/${pkg.id}/${pkg.launchPath.split("/").map(encodeURIComponent).join("/")}${pkg.launchQuery}`;
+  const { src, init } = await playerStart(viewer.id, pkg, `/api/scorm/content/${pkg.id}`);
   const backHref = `/rtt/subject/${pkg.rttSubjectId}`;
 
   return (
     <div>
       <header style={{ marginBottom: 12 }}>
-        <Link href={backHref} className="btn btn-sm btn-ghost">
+        <Link href={backHref} className="btn btn-sm btn-ghost" data-tour="activity-back">
           ← {pkg.subjectName}
         </Link>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
@@ -64,13 +55,7 @@ export default async function ScormLaunchPage({ params }: { params: Promise<{ id
         src={src}
         title={pkg.title}
         backHref={backHref}
-        init={{
-          ...state,
-          studentId: viewer.id,
-          studentName: cmiStudentName(me?.name ?? null, me?.email ?? null),
-          launchData: pkg.launchData,
-          masteryScore: pkg.masteryScore,
-        }}
+        init={init}
       />
     </div>
   );

@@ -36,7 +36,7 @@
     "signInFirst": "Sign in first.",
     "unknownSection": "Unknown section.",
     "enterPassword": "Enter a password.",
-    "tooManyAttempts": "Too many attempts. Try again in {minutes} minutes.",
+    "tooManyAttempts": "Too many attempts. Try again in {minutes, plural, one {{minutes} minute} other {{minutes} minutes}}.",
     "serviceUnavailable": "Service temporarily unavailable.",
     "notConfigured": "Section not configured. Contact admin.",
     "wrongPassword": "Wrong password."
@@ -53,7 +53,7 @@
     "notificationsLink": "Notifications →",
     "stats": {
       "activePairings": "Active pairings",
-      "mentorsHint": "{count} mentors",
+      "mentorsHint": "{count, plural, one {{count} mentor} other {{count} mentors}}",
       "cyclesInFlight": "Cycles in flight",
       "thisTerm": "this term",
       "recentUploads": "Recent uploads (24h)",
@@ -96,6 +96,7 @@
       "signOffCycle": "Sign off cycle {code}",
       "reviewTeachBack": "Review pending teach-back video",
       "meetingToday": "Mentor meeting scheduled today",
+      "menteesAttention": "{count, plural, one {# of your mentees needs a word} other {# of your mentees need a word}}",
       "submitQuarterlyForms": "Submit {count, plural, one {# quarterly form} other {# quarterly forms}} for your mentees",
       "reviewUploads": "Review {count, plural, one {# recent upload} other {# recent uploads}} (24h)",
       "cyclesWaitingObserver": "{count, plural, one {# cycle} other {# cycles}} waiting on observer form",
@@ -111,7 +112,8 @@
       "taskStart": "Start your task: {title}",
       "taskDraft": "Finish and send your task: {title}",
       "taskChanges": "Changes were requested on your task: {title}",
-      "nextSession": "Next session: {title}, {date}"
+      "nextSession": "Next session: {title}, {date}",
+      "optional": "Optional: {text}"
     },
     "programmes": {
       "title": "Programmes",
@@ -142,8 +144,28 @@
       "label": "Quick actions",
       "markAttendance": "Mark attendance"
     },
+    "learning": {
+      "record": "My record",
+      "sessionsHeading": "Coming up in the next 14 days",
+      "noSessions": "No sessions are scheduled in the next 14 days.",
+      "feedbackHeading": "Recent feedback",
+      "noFeedback": "No feedback yet. When your work is reviewed it appears here.",
+      "open": "Open",
+      "status": {
+        "approved": "Approved",
+        "changes_requested": "Changes requested",
+        "rejected": "Not approved"
+      }
+    },
     "continue": {
-      "label": "Continue learning"
+      "label": "Continue learning",
+      "nextLesson": "Next lesson",
+      "nextReading": "Next reading",
+      "nextQuiz": "Next quiz",
+      "nextScorm": "Next SCORM module",
+      "inSubject": "in {subject}",
+      "allDone": "All available activities are done",
+      "allDoneHint": "Nothing is left to open in your current subjects. New material appears here when it is added."
     }
   },
   "inbox": {
@@ -171,6 +193,10 @@
     "rowUnread": "{subject} (unread)",
     "rowUnreadMarkRead": "{subject} (unread, mark read)",
     "entity": {
+      "workbook_release": "Workbook",
+      "workbook_open": "Workbook",
+      "workbook_due": "Workbook",
+      "rtt_session": "Session",
       "cycle": "Observation cycle",
       "observation_cycle": "Observation cycle",
       "video": "Video",
@@ -187,6 +213,8 @@
       "observation_signoff": "Observation sign-off"
     },
     "kind": {
+      "signIn": "Sign-in",
+      "workbook": "Workbook",
       "helpdeskTicket": "Help request",
       "cycleAssigned": "Cycle assigned",
       "cycleComplete": "Cycle complete",
@@ -245,7 +273,7 @@
   },
   "client": {
     "signOut": {
-      "discardUnsaved": "Some form answers on this device have not been saved yet. Signing out discards them. Sign out anyway?"
+      "discardUnsaved": "Some answers on this device have not been saved yet. They may belong to somebody else who used it. Signing out deletes them. Sign out anyway?"
     },
     "languagePicker": {
       "saveFailed": "Couldn't save language preference. Try again.",
@@ -335,6 +363,31 @@
         "observerTeachBack": {
           "title": "Teach-back reviews",
           "body": "Teachers record themselves teaching an RTT lesson. Watch each one, then approve it or ask for changes."
+        },
+        "homeContinue": {
+          "title": "Continue learning",
+          "body": "This card names your next unfinished lesson. Select Continue to open it."
+        },
+        "homeTodo": {
+          "title": "Your tasks",
+          "body": "Your open tasks are listed here. Select one to go straight to it."
+        },
+        "memberInbox": {
+          "title": "Messages",
+          "body": "Notices about your programme arrive in the Inbox."
+        }
+      },
+      "welcome": {
+        "title": "Welcome to Golden Mile Learning!",
+        "start": "Start my tour",
+        "later": "Maybe later",
+        "body": {
+          "teacher": "This short tour shows where your learning, your tasks and your help are. It takes about a minute.",
+          "mentor": "This short tour shows where your mentees, observations and help are. It takes about a minute.",
+          "observer": "This short tour shows where observations, videos and help are. It takes about a minute.",
+          "programme_admin": "This short tour shows where to manage content, people and reports. It takes about a minute.",
+          "super_admin": "This short tour shows where to manage people, schools and the system. It takes about a minute.",
+          "member": "This short tour shows where your programme, your messages and your help are. It takes about a minute."
         }
       }
     },
@@ -421,6 +474,66 @@
       "note": "This signs you out on other devices.",
       "continuing": "Opening your dashboard…",
       "goToDashboard": "Go to your dashboard"
+    }
+  },
+  "record": {
+    "metaTitle": "My record",
+    "title": "My record",
+    "intro": "Your learning, training, mentoring and observation in one place. Only you see this page.",
+    "seen": "Others can see parts of it: your mentor (with the Mentorship password) sees how many lessons you have marked done and when you last learned, and programme administrators see progress across the programme.",
+    "empty": "There is nothing to show yet. Your record fills in as you learn and take part.",
+    "learning": {
+      "title": "Learning",
+      "none": "No RTT subjects yet.",
+      "summary": "{done} of {total} lessons marked done by you, across {subjects, plural, one {# subject} other {# subjects}}.",
+      "barLabel": "Lessons marked done in {subject}",
+      "lessons": "{done} of {total} lessons marked done by you",
+      "readings": "Readings marked done {done} of {total}",
+      "quizzes": "Quizzes passed {done} of {total}",
+      "modules": "SCORM completed {done} of {total}",
+      "sessions": "Sessions attended {present} of {marked}",
+      "open": "Open subject"
+    },
+    "quizzes": {
+      "title": "Quizzes you have taken",
+      "none": "You have not taken a quiz yet.",
+      "passed": "Passed",
+      "notPassed": "Not passed yet",
+      "attempts": "{count, plural, one {# attempt} other {# attempts}}, latest {date}"
+    },
+    "programmes": {
+      "title": "Programmes",
+      "none": "You are not enrolled in a programme.",
+      "sessions": "Sessions attended {attended} of {held} held",
+      "open": "Open My programmes"
+    },
+    "assignments": {
+      "title": "Work you handed in",
+      "none": "No assignments handed in yet."
+    },
+    "mentorship": {
+      "title": "Mentorship",
+      "locked": "Mentorship is behind its section password.",
+      "unlock": "Unlock Mentorship",
+      "none": "You have no active mentor.",
+      "mentor": "{mentor}, your mentor since {date}",
+      "meetings": "{count, plural, =0 {No meetings held yet} one {# meeting held} other {# meetings held}}",
+      "latest": "Latest meeting {date}"
+    },
+    "observation": {
+      "title": "Classroom observation",
+      "locked": "Classroom observation is behind its section password.",
+      "unlock": "Unlock Observation",
+      "none": "No observation cycles yet.",
+      "open": "Open cycle"
+    },
+    "workbook": {
+      "title": "Workbook activities you finished",
+      "version": "Version {version}",
+      "done": "Done {date}"
+    },
+    "assessments": {
+      "title": "ASCEND assessments"
     }
   }
 }

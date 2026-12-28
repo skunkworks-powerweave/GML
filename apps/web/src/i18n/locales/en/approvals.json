@@ -47,6 +47,7 @@
     "back": "← Approvals",
     "request": "Request",
     "decision": "Decision",
+    "withheld": "You can decide when this person's consent is valid again.",
     "history": "History",
     "historyIntro": "Every time this was sent for approval, oldest first.",
     "sentOn": "Sent on",

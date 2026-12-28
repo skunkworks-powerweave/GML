@@ -76,6 +76,7 @@ export function FormSchemaEditor({ formId, initialSchema, initialVersion }: Edit
 
   return (
     <div
+      data-tour="form-editor"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",
@@ -255,6 +256,7 @@ export function FormSchemaPreview({ initialSchema }: PreviewProps) {
 
   return (
     <div
+      data-tour="form-preview"
       style={{
         background: "var(--card-hi)",
         border: "1px solid var(--line)",
@@ -468,7 +470,7 @@ function ItemLine({ it }: { it: ItemShape }) {
         {kindLabel}
         {scale ? ` · 1-${scale}` : ""}
       </span>
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div>{typeof it.label === "string" ? it.label : t("formEditor.noLabel")}</div>
         {Array.isArray(it.options) && it.options.length > 0 ? (
           <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -481,6 +483,8 @@ function ItemLine({ it }: { it: ItemShape }) {
           fontSize: 10,
           fontFamily: "var(--mono)",
           color: "var(--ink-4)",
+          minWidth: 0,
+          overflowWrap: "anywhere",
         }}
       >
         {typeof it.id === "string" ? it.id : ""}

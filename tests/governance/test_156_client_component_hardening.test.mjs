@@ -161,7 +161,7 @@ test("spec 156 — UploadProgress declares errorMessage on UploadState", () => {
   );
 });
 
-test("spec 156 — the tus-load-failed path still tells the user to fall back to WhatsApp", () => {
+test("spec 156 — the tus-load-failed path still tells the user what to do next", () => {
   // INVERTED. This required the literal WhatsApp-fallback string to appear at
   // least TWICE inside UploadProgress.tsx -- once for the `else` branch when
   // the dynamic import resolved to nothing, once for the outer `catch`.
@@ -181,19 +181,23 @@ test("spec 156 — the tus-load-failed path still tells the user to fall back to
   // pins that UploadProgress surfaces it rather than swallowing it.
   //
   // The module reports a code; the words are in the bundle, in the user's
-  // language (video.client.upload.error.library_unavailable), in every one of
-  // which WhatsApp is named.
+  // language (video.client.upload.error.library_unavailable). It named WhatsApp
+  // until the audit of 27 December 2026: a deployment without WhatsApp sent the
+  // teacher to a number that does not exist. The next step it names now works
+  // everywhere; where WhatsApp is connected, the page offers it with its own card.
   const shared = read("apps/web/src/lib/video/tus-upload.ts");
-  for (const locale of ["en", "hi", "bo"]) {
+  for (const [locale, nextStep] of [["en", /Reload the page and try again/], ["hi", /पृष्ठ फिर से लोड करें/], ["bo", /ཤོག་ངོས་བསྐྱར་དུ་ཁ་ཕྱེ/]]) {
+    const words = message("video.client.upload.error.library_unavailable", locale);
     assert.match(
-      message("video.client.upload.error.library_unavailable", locale),
-      /WhatsApp/,
-      "the tus-import failure must still name WhatsApp as the fallback -- on a corrupted " +
-        "bundle or an offline-cached page a field mentor needs to be told what to do next, " +
+      words,
+      nextStep,
+      "the tus-import failure must name the next step -- on a corrupted bundle or an " +
+        "offline-cached page a field mentor needs to be told what to do next, " +
         "not shown a row that silently failed",
     );
+    assert.doesNotMatch(words, /WhatsApp/, "WhatsApp may not be connected on this deployment");
   }
-  assert.equal(message("video.client.upload.error.library_unavailable"), "Upload library unavailable. Please send the video over WhatsApp instead.");
+  assert.equal(message("video.client.upload.error.library_unavailable"), "The upload could not start. Reload the page and try again.");
   // It must be routed out through onError, not logged and dropped. That is the
   // property the original's occurrence-count was really enforcing.
   assert.match(

@@ -64,7 +64,7 @@ import { getDeviceType } from "@/lib/device";
 import { MobileEntityCardList } from "@/admin/components/MobileEntityCardList";
 import { importLinkFields, referenceLabels, referenceOptions, withCurrentValues, type RefContext } from "@/admin/references";
 import { exportRolesFor, inScope } from "@/admin/access";
-import { CONSTRAINT_MESSAGES } from "@/admin/db-errors";
+import { CONSTRAINT_MESSAGES, TRIGGER_RULES } from "@/admin/db-errors";
 import { istDayRange, toIstDate, toIstDateTime } from "@/admin/dates";
 import { dateInputType, enumOptions } from "@/admin/zod-shape";
 import { adminMessage, columnLabel, entityLabel, enumLabel, fieldLabel, rowFormText, type Translate } from "@/admin/labels";
@@ -522,7 +522,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
     const v = row[col.key];
     if (col.format) return col.format(v);
     if (v === null || v === undefined) return "—";
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v instanceof Date) return toIstDate(v);
     if (typeof v === "object") return JSON.stringify(v);
     if (typeof v === "boolean") return yesNo(v);
     return String(v);
@@ -590,7 +590,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
   // own (actions.ts gridErrorQuery): a phase a completion rule lists, an
   // enrolment with a completion record. The sentence is admin/db-errors.ts's,
   // so only a constraint mapped there says anything.
-  const refusedKey = rawError === "refused" ? lookupOwn(CONSTRAINT_MESSAGES, sp.constraint) : undefined;
+  const refusedKey = rawError === "refused" ? (lookupOwn(CONSTRAINT_MESSAGES, sp.constraint) ?? lookupOwn(TRIGGER_RULES, sp.constraint)?.fallback) : undefined;
   // `locked` names the row a guard refused to delete (actions.ts
   // gridErrorQuery); the sentence -- why a signed-off cycle cannot be deleted
   // -- is the entity guard's own, asked again here. Nothing typed into the
@@ -653,7 +653,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           <p className="text-xs uppercase tracking-wide text-neutral-500">
             {t.rich("grid.crumb", {
               link: (chunks) => (
-                <Link href="/admin" className="hover:underline">
+                <Link href="/admin" className="underline">
                   {chunks}
                 </Link>
               ),
@@ -757,7 +757,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           )}
         </section>
       ) : canMutate ? (
-        <section className="mb-8 rounded-lg border border-neutral-200 bg-white p-4">
+        <section data-tour="data-add" className="mb-8 rounded-lg border border-neutral-200 bg-white p-4">
           {/* "Add new" (adminData.grid.addNew) */}
           <h2 className="mb-3 text-sm font-medium text-neutral-700">{t("grid.addNew")}</h2>
           <RowForm entitySlug={slug} mode="create" options={refOptions} text={formText} />
@@ -774,7 +774,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
 
       {/* Spec 114: column-filter toolbar. URL-driven (`?filter[<col>]=<value>`).
           Mirrors admin.jsx::AdminTable toolbar (lines 111-114). */}
-      <section className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
+      <section data-tour="data-filters" className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
         {Object.keys(skippedFilters).length > 0 ? (
           <p
             role="status"
@@ -881,7 +881,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
 
       {device === "mobile" ? (
         <>
-          <section className="mb-4">
+          <section data-tour="data-rows" className="mb-4">
             <MobileEntityCardList
               entitySlug={slug}
               entityLabel={title}
@@ -903,7 +903,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               {pageNum > 1 ? (
                 <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
               ) : (
-                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
+                <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.prev")}</span>
               )}
             </div>
             <div>{t("grid.page", { page: pageNum })}</div>
@@ -911,7 +911,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
               {rows.length === PAGE_SIZE ? (
                 <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
               ) : (
-                <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
+                <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.next")}</span>
               )}
             </div>
           </nav>
@@ -919,6 +919,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       ) : null}
 
       <section
+        data-tour="data-rows"
         className="rounded-lg border border-neutral-200 bg-white"
         style={device === "mobile" ? { display: "none" } : undefined}
         aria-hidden={device === "mobile"}
@@ -1030,14 +1031,14 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             {pageNum > 1 ? (
               <Link href={buildPageHref(pageNum - 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.prev")}</Link>
             ) : (
-              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.prev")}</span>
+              <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.prev")}</span>
             )}
           </div>
           <div>
             {rows.length === PAGE_SIZE ? (
               <Link href={buildPageHref(pageNum + 1)} className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 hover:border-neutral-400">{t("grid.next")}</Link>
             ) : (
-              <span className="inline-flex h-[34px] items-center rounded-md border border-neutral-300 bg-white px-3 text-[13px] font-semibold text-neutral-800 opacity-40">{t("grid.next")}</span>
+              <span aria-disabled="true" className="inline-flex h-[34px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-500">{t("grid.next")}</span>
             )}
           </div>
         </nav>

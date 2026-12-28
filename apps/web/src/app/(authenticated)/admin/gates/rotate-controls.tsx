@@ -137,7 +137,7 @@ export function RotateControls({ slug, label, recipients }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={handleRotate} className="inline">
+      <form data-tour="gate-rotate" onSubmit={handleRotate} className="inline">
         <button
           type="submit"
           disabled={pending}

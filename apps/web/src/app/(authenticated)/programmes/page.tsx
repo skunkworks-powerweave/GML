@@ -4,7 +4,8 @@
 // each, where she stands on the completion rule that applies to it (the
 // database's figures, as the cohort page and its CSV read them: no method, no
 // revoke), her sessions with her own attendance mark, and her consent form.
-// Tracking only (BD-3): no course content is shown or hosted here.
+// The workbook has its own pages under /programmes/learn (BD-3b, spec 174); one
+// card here leads to the next activity.
 //
 // Whose data: the signed-in login's own ascend_participants row, found by
 // user_id. Nothing in the URL or a form names a participant, so there is no id
@@ -23,13 +24,19 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { db } from "@gml/db";
 import { ASCEND_PROGRAMME_ID, consentDocuments } from "@gml/db/schema";
+import { CONSENT_CHROME } from "@gml/shared/mel/consent-form-chrome";
 import { auth } from "@/auth";
+import { Stepper } from "@/components/ui/Stepper";
 import { INTL_LOCALE, loadMessages, type Locale } from "@/i18n/config";
+import { participantTasks } from "@/lib/mel/tasks";
 import { PROGRAMME_TIME_ZONE } from "@/lib/rtt/attendance";
 import { completionStatus } from "@/lib/programmes/completion";
 import { myParticipant, participantSessions } from "@/lib/programmes/participant";
+import { ascendJourney, type JourneyStep } from "@/lib/programmes/journey";
 import { consentFor, participantProgress } from "@/lib/programmes/progress";
 import { ConsentUpload } from "./consent-upload";
+import { AssessmentsCard } from "./AssessmentsCard";
+import { WorkbookCard } from "./WorkbookCard";
 
 export const dynamic = "force-dynamic";
 
@@ -52,10 +59,14 @@ export default async function ProgrammesPage() {
   const consentForm = (loadMessages("en").programmes as unknown as { client: { consent: AbstractIntlMessages } }).client.consent;
   const intl = INTL_LOCALE[(await getLocale()) as Locale];
   const now = new Date();
-  const [enrolments, sessions, consent] = await Promise.all([
+  const tm = await getTranslations("mel");
+  // The consent row is English whatever the page's language, like the consent block below it (AP-K).
+  const tme = await getTranslations({ locale: "en", namespace: "mel" });
+  const [enrolments, sessions, consent, tasks] = await Promise.all([
     participantProgress(db, me.id, now),
     participantSessions(db, me.id),
     consentFor(db, me.id, ASCEND_PROGRAMME_ID),
+    participantTasks(db, session.user.id),
   ]);
   // One clock for the figures and the rules' (the cohort page's too).
   const completion = await completionStatus(db, enrolments.map((e) => e.enrolmentId), now);
@@ -147,7 +158,7 @@ export default async function ProgrammesPage() {
           ) : null}
           {rule?.phases.required ? <div>{t("completion.phases", { done: rule.phases.done, required: rule.phases.required })}</div> : null}
           {rule?.tasks.required ? <div>{t("completion.tasks", { done: rule.tasks.done, required: rule.tasks.required })}</div> : null}
-          {missing.length ? <div style={{ color: "var(--saffron)" }}>{t("completion.outstanding", { items: missing.join(", ") })}</div> : null}
+          {missing.length ? <div style={{ color: "var(--amber-text)" }}>{t("completion.outstanding", { items: missing.join(", ") })}</div> : null}
           {rule?.met && !rule.completion && !closed && open && !rule.ownAdmin && !rule.revokedBefore ? <div>{t("completion.met")}</div> : null}
           {closed ? <div style={{ color: "var(--lichen)" }}>{t("completion.completedOn", { date: day(closed.completedOn) })}</div> : null}
           {named.map((r) => (
@@ -156,6 +167,30 @@ export default async function ProgrammesPage() {
         </div>
       </div>
     );
+  };
+
+  // Her ASCEND journey, from the records above: shown only while she has (or had) an ASCEND enrolment.
+  const ascendEnrolment =
+    enrolments.find((e) => e.programmeId === ASCEND_PROGRAMME_ID && (e.status === "active" || e.status === "paused")) ??
+    enrolments.find((e) => e.programmeId === ASCEND_PROGRAMME_ID && e.status !== "withdrawn");
+  const journey =
+    tasks && ascendEnrolment
+      ? ascendJourney({ enrolmentStatus: ascendEnrolment.status, tasks, phaseStatuses: ascendEnrolment.phases.map((p) => p.status) })
+      : null;
+  const journeyLabel = (k: JourneyStep["key"]) =>
+    k === "consent" ? (
+      <span lang="en">{tme("tasks.consent")}</span>
+    ) : k === "baseline" || k === "endline" ? (
+      tm(`tasks.${k}`)
+    ) : (
+      t(`journey.${k}`)
+    );
+  const journeyHint = (step: JourneyStep) => {
+    const h = step.hint;
+    if (!h) return undefined;
+    if ("task" in h) return step.key === "consent" ? <span lang="en">{tme(`tasks.state.${h.task}`)}</span> : tm(`tasks.state.${h.task}`);
+    if ("phases" in h) return t("journey.phasesDone", h.phases);
+    return t(`journey.status.${h.status}`);
   };
 
   const stat = (label: string, value: number) => (
@@ -172,7 +207,7 @@ export default async function ProgrammesPage() {
       <div className="page-header">
         <h1 style={{ fontFamily: "var(--serif)", fontSize: 26 }}>{t("title")}</h1>
         <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>{t("intro")}</p>
-        <p style={{ marginTop: 8 }}>
+        <p data-tour="prog-links" style={{ marginTop: 8 }}>
           <Link href="/programmes/profile" className="btn btn-sm">
             {t("profileLink")}
           </Link>{" "}
@@ -182,9 +217,42 @@ export default async function ProgrammesPage() {
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {/* Called, not rendered: this page has no component that waits inside it, and stays drawable in one go. */}
+        {await WorkbookCard({ userId: session.user.id })}
+        {await AssessmentsCard({ userId: session.user.id })}
+        {journey ? (
+          <section data-tour="prog-journey" className="card" data-journey style={{ padding: 14, display: "grid", gap: 10 }}>
+            <h2 className="label">{t("journey.heading")}</h2>
+            <Stepper label={t("journey.label")} steps={journey.map((st) => ({ label: journeyLabel(st.key), state: st.state, hint: journeyHint(st) }))} />
+          </section>
+        ) : null}
+        {tasks ? (
+          <section data-tour="prog-tasks" className="card" data-mel-tasks style={{ padding: 14, display: "grid", gap: 8 }}>
+            <h2 className="label">{tm("tasks.heading")}</h2>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+              {tasks.map((k) => {
+                const tt = k.key === "consent" ? tme : tm;
+                return (
+                  <li key={k.key} data-task={k.key} data-state={k.state} lang={k.key === "consent" ? "en" : undefined} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
+                      <span style={{ fontWeight: 500, fontSize: 13 }}>{tt(`tasks.${k.key}`)}</span>
+                      <span className="chip">{tt(`tasks.state.${k.state}`)}</span>
+                    </span>
+                    {/* A plain link: the pages it opens are dynamic and audited, so no prefetch. */}
+                    {k.action ? (
+                      <a href={k.href} className="btn btn-sm">
+                        {tt(`tasks.action.${k.action}`)}
+                      </a>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
         {enrolments.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("noEnrolments")}</p> : null}
         {enrolments.map((e) => (
-          <section key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
+          <section data-tour="prog-enrolment" key={e.enrolmentId} className="card" data-enrolment-id={e.enrolmentId} style={{ padding: 14, display: "grid", gap: 10 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
               <h2 style={{ fontWeight: 500, fontSize: 15 }}>
                 {e.programmeName} · {e.cohortLabel}
@@ -224,7 +292,7 @@ export default async function ProgrammesPage() {
         ))}
 
         {/* English whatever the page's language (AP-K), the upload form's words too. */}
-        <section className="card" data-consent={consent.state} lang="en" style={{ padding: 14, display: "grid", gap: 8 }}>
+        <section data-tour="prog-consent" className="card" data-consent={consent.state} lang="en" style={{ padding: 14, display: "grid", gap: 8 }}>
           <h2 className="label">{te("consent.title")}</h2>
           <p style={{ fontSize: 13 }}>{te(`consent.${consent.state}`)}</p>
           {consent.state === "rejected" && consent.reviewNote ? <p style={{ fontSize: 13 }}>{te("consent.reason", { note: consent.reviewNote })}</p> : null}
@@ -240,10 +308,18 @@ export default async function ProgrammesPage() {
             <a href={`/api/documents/${consent.fileId}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}>
               {te("consent.view")}
             </a>
+          ) : consent.source === "digital" ? (
+            // A digital consent has no file: her own record is read on its page (also audited, so also not prefetched).
+            <a href="/programmes/consent" style={{ fontSize: 13 }} data-digital-record>
+              {CONSENT_CHROME.viewRecord.en} / {CONSENT_CHROME.viewRecord.hi}
+            </a>
           ) : null}
           {/* storeConsent files only for a programme she is enrolled in (SEC-4): without an ASCEND enrolment the post would be a 404. */}
           {(consent.state === "none" || consent.state === "rejected") && enrolments.some((e) => e.programmeId === ASCEND_PROGRAMME_ID) ? (
             <div style={{ display: "grid", gap: 6 }}>
+              <a href="/programmes/consent" className="btn" data-digital-consent style={{ justifySelf: "start" }}>
+                {CONSENT_CHROME.fillOnline.en} / {CONSENT_CHROME.fillOnline.hi}
+              </a>
               <h3 style={{ fontWeight: 500, fontSize: 13 }}>{te("consent.uploadTitle")}</h3>
               <p style={{ fontSize: 12, color: "var(--ink-3)" }}>{te("consent.uploadHelp")}</p>
               <NextIntlClientProvider locale="en" messages={{ programmes: { client: { consent: consentForm } } }}>
@@ -255,13 +331,13 @@ export default async function ProgrammesPage() {
 
         {sessions.length === 0 ? <p style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("sessions.none")}</p> : null}
         {upcoming.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section style={{ display: "grid", gap: 6 }} data-tour="prog-sessions">
             <h2 className="label">{t("sessions.upcoming")}</h2>
             {sessionList(upcoming, false)}
           </section>
         ) : null}
         {earlier.length ? (
-          <section style={{ display: "grid", gap: 6 }}>
+          <section style={{ display: "grid", gap: 6 }} data-tour="prog-sessions">
             <h2 className="label">{t("sessions.earlier")}</h2>
             {sessionList(earlier, true)}
           </section>

@@ -91,7 +91,7 @@
   "uploads": {
     "label": "My uploads",
     "title": "Submit a lesson video",
-    "intro": "Send it over WhatsApp or upload it here — whichever works on your network today.",
+    "intro": "Upload your video here.",
     "source": {
       "whatsapp": "WhatsApp",
       "direct": "Web",
@@ -149,7 +149,7 @@
       "title": "My recent uploads",
       "count": "{count, plural, one {# video} other {# videos}} · most recent first",
       "empty": "You haven't uploaded anything yet.",
-      "emptyHint": "Use one of the options above — WhatsApp is the fastest on a flaky connection.",
+      "emptyHint": "Use one of the options above.",
       "col": {
         "file": "File",
         "source": "Source",
@@ -211,7 +211,7 @@
     "notConfigured": "Uploads are not configured on this deployment. Please contact your administrator.",
     "locked": "Unlock that section first: enter its password, then send the video again.",
     "empty": "That file looks empty.",
-    "tooLarge": "That file is larger than the {mb} MB limit. Send it over WhatsApp instead.",
+    "tooLarge": "That file is larger than the {mb} MB limit. Please choose a shorter video.",
     "complete": {
       "storage_unavailable": "Storage did not answer. Your video is uploaded; try confirming it again.",
       "object_missing": "We could not find the uploaded file. Please try again.",
@@ -224,13 +224,13 @@
     "upload": {
       "error": {
         "not_configured": "Uploads are not configured on this deployment.",
-        "library_unavailable": "Upload library unavailable. Please send the video over WhatsApp instead.",
+        "library_unavailable": "The upload could not start. Reload the page and try again.",
         "signed_out": "Your session has expired. Please sign in again.",
         "connection_dropped": "The connection dropped. Reconnect and choose the same file to resume.",
-        "too_large": "That file is too large. Send it over WhatsApp instead.",
-        "refused": "The server refused this upload. Send the video over WhatsApp for now, and tell your programme admin.",
+        "too_large": "That file is too large. Please choose a shorter video.",
+        "refused": "The server refused this upload. Please tell your programme admin.",
         "session_expired": "Your session expired during the upload. Sign in again and retry.",
-        "failed": "Upload failed. Please try again, or send the video over WhatsApp."
+        "failed": "Upload failed. Please try again."
       },
       "unconfirmed": "Your video is uploaded, but we could not confirm it with the server. Check your connection and tap Retry; it will not upload again.",
       "notConfirmed": "Upload could not be confirmed.",

@@ -316,6 +316,8 @@ Suggested order: `programmes` first (what a participant reads: the completion bl
 | `dbError.completionItemTwice` | this rule already lists that requirement |
 | `dbError.completionItemLink` | A requirement must be a phase, task or session of the rule's programme, and one listed in a completion rule cannot be deleted. Remove it from the rule first. |
 | `dbError.enrolmentHasCompletion` | this enrolment has a completion record, so it cannot be deleted |
+| `dbError.workbookEnrolmentKept` | This enrolment has workbook records, so it is kept. To end it, set its status to withdrawn. |
+| `dbError.workbookTask` | This task belongs to a workbook activity. Change it in the workbook. |
 | `guard.enrolmentRttActiveTeacher` | An active teacher always has an RTT enrolment, so this one cannot be deleted. Withdraw it instead, or deactivate the teacher. |
 | `guard.enrolmentRttClosedKept` | An active teacher always keeps an RTT enrolment, so a closed one of hers is deleted only while she has an open one. Set another of her RTT enrolments to active first, or deactivate the teacher. |
 | `guard.staffRoleUndeletable` | A programme role is a record of who served and is not deleted. To end it, use Revoke beside it, with a reason. |
@@ -453,3 +455,633 @@ The Hindi and Bhoti values were drafted again with the English. They are draft-u
 | `mentorship` | `list.meetings` | {count, plural, one {# meeting} other {# meetings}} |
 | `repo` | `teacher.meetings` | {count, plural, one {# meeting} other {# meetings}} |
 | `repo` | `mentor.meetings` | {count, plural, one {# meeting} other {# meetings}} |
+
+## Strings added for the ASCEND workbook participant pages (WP 2.1, 23 December 2026)
+
+The participant pages of the interactive workbook (/programmes/learn and /programmes/notes) add the new namespace `workbook` and 5 keys in the chrome files, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `meta.home` | My learning |
+| `workbook` | `meta.notes` | My notes |
+| `workbook` | `home.title` | My learning |
+| `workbook` | `home.intro` | Your activities, module by module. |
+| `workbook` | `home.notes` | My notes |
+| `workbook` | `home.back` | Back to My learning |
+| `workbook` | `home.empty` | No activities yet |
+| `workbook` | `home.emptyBody` | Activities appear here when your cohort is given them. |
+| `workbook` | `home.count` | {done} of {required} required done |
+| `workbook` | `home.exemptCount` | {count} exempt |
+| `workbook` | `home.earlier` | Earlier programme: {cohort} |
+| `workbook` | `home.added` | {count, plural, one {# activity was added on {date}} other {# activities were added on {date}}} |
+| `workbook` | `activity.required` | Required |
+| `workbook` | `activity.optional` | Optional |
+| `workbook` | `activity.minutes` | About {minutes} minutes |
+| `workbook` | `activity.due` | Due {date} |
+| `workbook` | `activity.opens` | Opens {date} |
+| `workbook` | `activity.parts` | {finished} of {total} parts done |
+| `workbook` | `activity.reason` | Reason: {reason} |
+| `workbook` | `activity.next` | Do this next |
+| `workbook` | `state.not_open` | Not open yet |
+| `workbook` | `state.not_started` | Not started |
+| `workbook` | `state.in_progress` | In progress |
+| `workbook` | `state.ready` | Ready to submit |
+| `workbook` | `state.submitted` | Submitted |
+| `workbook` | `state.waiting` | Waiting for review |
+| `workbook` | `state.changes_requested` | Changes requested |
+| `workbook` | `state.done` | Done |
+| `workbook` | `state.exempt` | Exempt |
+| `workbook` | `state.rejected` | Not accepted |
+| `workbook` | `state.closed` | Closed |
+| `workbook` | `page.notOpen` | This activity opens on {date}. |
+| `workbook` | `page.startHelp` | You can stop and come back at any time. |
+| `workbook` | `page.start` | Start |
+| `workbook` | `page.revise` | Revise |
+| `workbook` | `page.stopped` | This activity was stopped. You can read it, but you cannot change your answers. |
+| `workbook` | `page.completed` | Your programme is complete. You can read this and change your notes, but not your answers. |
+| `workbook` | `page.own` | You are no longer in this programme. You can read what you wrote here. The rest of the activity is closed. |
+| `workbook` | `page.ownEmpty` | You did not write anything here. |
+| `workbook` | `page.submitted` | Submission received, {date}. Your answers are final. |
+| `workbook` | `page.waiting` | Submission received, {date}. It is waiting for review. |
+| `workbook` | `page.rejected` | Your work was not accepted. You cannot send it again. |
+| `workbook` | `page.changes` | Your reviewer asks for changes. Press Revise to change your answers and submit them again. |
+| `workbook` | `page.exempt` | You are not required to do this activity. |
+| `workbook` | `page.feedback` | Words from your reviewer |
+| `workbook` | `page.english` | This activity is shown in English. |
+| `workbook` | `move.offer` | A newer version of this activity is available. You can stay on yours, or move your answers to it. |
+| `workbook` | `move.preview` | See what would move |
+| `workbook` | `move.fits` | These answers move to the new version |
+| `workbook` | `move.left` | These do not fit. They are kept under My notes. |
+| `workbook` | `move.earlier` | An earlier question |
+| `workbook` | `move.none` | Nothing |
+| `workbook` | `move.apply` | Move my answers |
+| `workbook` | `move.keep` | Keep my version |
+| `workbook` | `errors.not_found` | This activity can no longer be opened. |
+| `workbook` | `errors.not_open` | This activity is not open yet. |
+| `workbook` | `errors.closed` | This activity is closed to changes. |
+| `workbook` | `errors.enrolment_closed` | Your place in this programme has ended. |
+| `workbook` | `errors.already_submitted` | You have already submitted this. |
+| `workbook` | `errors.version_unknown` | The activity was changed. Look again and try once more. |
+| `workbook` | `errors.revision_conflict` | Something changed in another place. Look again and try once more. |
+| `workbook` | `errors.failed` | That did not work. Please try again. |
+| `workbook` | `notes.title` | My notes |
+| `workbook` | `notes.empty` | You have not written any notes yet |
+| `workbook` | `notes.other` | Other activities |
+| `workbook` | `notes.savedCopies` | Saved copies |
+| `workbook` | `notes.savedCopyHelp` | Text that did not become your answer is kept here. |
+| `workbook` | `notes.open` | Open the activity |
+| `workbook` | `notes.reason.draft_conflict` | Changed in two places |
+| `workbook` | `notes.reason.note_conflict` | Changed in two places |
+| `workbook` | `notes.reason.second_submission` | Typed after you had submitted |
+| `workbook` | `notes.reason.hidden_answer` | Answer to a question that was hidden |
+| `workbook` | `notes.reason.version_move` | From another version of the activity |
+| `workbook` | `client.partOf` | Part {current} of {total} |
+| `workbook` | `client.back` | Back |
+| `workbook` | `client.next` | Next |
+| `workbook` | `client.leave` | Save and leave |
+| `workbook` | `client.backLink` | Back to My learning |
+| `workbook` | `client.checkTitle` | Check and submit |
+| `workbook` | `client.saved` | Saved |
+| `workbook` | `client.saving` | Saving |
+| `workbook` | `client.waiting` | Not saved yet, we will try again |
+| `workbook` | `client.conflict` | You changed this in two places |
+| `workbook` | `client.fix` | Not saved: please correct the text marked below |
+| `workbook` | `client.stopped` | Not saved |
+| `workbook` | `client.signedOut` | Your sign-in ended. Keep this page open and sign in again; your text is saved after that. |
+| `workbook` | `client.ifSignedOut` | Your text is not saved yet. Keep this page open; it is sent again by itself. If you were signed out: |
+| `workbook` | `client.signIn` | Sign in again (opens a new tab) |
+| `workbook` | `client.closed` | This activity is closed to changes. What is on this screen may not be saved. Copy it to keep it. |
+| `workbook` | `client.alreadySubmitted` | You have already submitted this. If you wrote something newer, it is kept under My notes. |
+| `workbook` | `client.versionChanged` | The activity was changed. Your text stays on this screen. |
+| `workbook` | `client.reload` | Load the activity again |
+| `workbook` | `client.gone` | This activity can no longer be opened. Copy your text to keep it. |
+| `workbook` | `client.failed` | This could not be saved. Copy your text to keep it. |
+| `workbook` | `client.unsent` | Text that is not saved |
+| `workbook` | `client.copy` | Copy |
+| `workbook` | `client.deviceTitle` | Typed on this device and not saved |
+| `workbook` | `client.deviceRemove` | Remove from this device |
+| `workbook` | `client.here` | Written here |
+| `workbook` | `client.there` | Saved elsewhere |
+| `workbook` | `client.keepHere` | Keep this one |
+| `workbook` | `client.keepThere` | Keep the other |
+| `workbook` | `client.keepBoth` | Keep both |
+| `workbook` | `client.empty` | (empty) |
+| `workbook` | `client.private` | Only you can see this. GML staff have no screen, report or download that shows it. |
+| `workbook` | `client.shared` | GML can read this after you submit. Until then, no GML screen, report or download shows it. |
+| `workbook` | `client.required` | Required |
+| `workbook` | `client.counter` | {count} of {max} characters |
+| `workbook` | `client.tooLong` | This is too long. Shorten it so that it can be saved. |
+| `workbook` | `client.chooseOne` | Choose one. |
+| `workbook` | `client.chooseMany` | Choose one or more. |
+| `workbook` | `client.chooseUpTo` | Choose up to {max}. |
+| `workbook` | `client.unavailable` | This item is no longer available. |
+| `workbook` | `client.withdrawn` | This item is no longer available (withdrawn {date}). |
+| `workbook` | `client.notAnswered` | Not answered yet |
+| `workbook` | `client.answerIt` | Answer: {question} |
+| `workbook` | `client.hidden` | These answers will not be sent, because their question is now hidden. They are kept under My notes. |
+| `workbook` | `client.readers` | These people can read your submitted answers: GML programme administrators and GML super administrators. |
+| `workbook` | `client.readersReview` | These people can read your submitted answers: GML programme administrators and GML super administrators, and the trainers who review for your cohort. |
+| `workbook` | `client.readersShare` | The consent form you signed says GML may also share your work with the Department of School Education and the DIETs. Your private notes and unfinished answers are not included. |
+| `workbook` | `client.consent` | Your consent form is needed before you can submit. |
+| `workbook` | `client.consentLink` | Go to the consent form |
+| `workbook` | `client.submit` | Submit |
+| `workbook` | `client.submitting` | Submitting |
+| `workbook` | `client.submitHelp` | After you submit, you cannot change your answers. |
+| `workbook` | `client.problems` | Please check these first |
+| `workbook` | `client.problemRequired` | {question}: not answered |
+| `workbook` | `client.problemOther` | {question}: please check this answer |
+| `workbook` | `client.problemEmpty` | Write or choose at least one answer. |
+| `workbook` | `client.notSent` | Not sent. Please try again. |
+| `workbook` | `client.changedElsewhere` | Your answers changed in another place. Check them and submit again. |
+| `workbook` | `client.markDone` | Mark as done |
+| `workbook` | `client.unfinished` | Finish these parts first |
+| `workbook` | `client.delete` | Delete |
+| `workbook` | `client.deleteFailed` | Not deleted. Check your connection and read the text again, then try once more. |
+| (chrome) | `crumb.learn` | My learning |
+| (chrome) | `crumb.notes` | My notes |
+| (chrome) | `confirm.workbookDelete.title` | Delete this text? |
+| (chrome) | `confirm.workbookDelete.body` | You cannot get it back. |
+| (chrome) | `confirm.workbookDelete.ok` | Delete |
+| `workbook` | `module.outcomes` | Learning outcomes |
+| `workbook` | `module.activities` | Activities |
+| `workbook` | `module.before` | Before the session |
+| `workbook` | `module.in` | In the session |
+| `workbook` | `module.after` | After the session |
+| `workbook` | `page.doneOn` | You marked this as done on {date}. |
+| `workbook` | `page.nextActivity` | Next activity |
+| `workbook` | `notes.goneChoice` | a choice that no longer exists |
+
+## Strings added for the ASCEND workbook administrator pages (WP 2.3, 23 December 2026)
+
+The administrator pages of the interactive workbook (/admin/programmes/workbook), the submitted answers on the two review pages, the trainer reading page and the participant notices add the namespace `workbookAdmin` and keys in the chrome files, in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft with the same ICU arguments as the English, **draft-unreviewed for Tashi** (AP-K): origin `claude-draft`, `hi_status` and `bo_status` `draft-unreviewed`. None of these keys is a row of the redesign register.
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbookAdmin` | `meta.home` | Workbook |
+| `workbookAdmin` | `meta.activity` | Workbook activity |
+| `workbookAdmin` | `meta.media` | Workbook media |
+| `workbookAdmin` | `meta.progress` | Workbook progress |
+| `workbookAdmin` | `meta.trainer` | Workbook for trainers |
+| `workbookAdmin` | `done.saved` | Saved |
+| `workbookAdmin` | `done.unchanged` | Nothing to change |
+| `workbookAdmin` | `done.published` | Published |
+| `workbookAdmin` | `done.released` | Released to the cohort |
+| `workbookAdmin` | `done.updated` | Release changed |
+| `workbookAdmin` | `done.stopped` | Stopped |
+| `workbookAdmin` | `done.reopened` | Opened again |
+| `workbookAdmin` | `done.moved` | The cohort now has the newer version |
+| `workbookAdmin` | `done.exempted` | Exempted |
+| `workbookAdmin` | `done.unexempted` | Exemption removed |
+| `workbookAdmin` | `done.archived` | Archived |
+| `workbookAdmin` | `done.restored` | Restored |
+| `workbookAdmin` | `error.forbidden` | You may not do this. |
+| `workbookAdmin` | `error.invalid` | Please check what you entered. |
+| `workbookAdmin` | `error.not_found` | This record was not found. |
+| `workbookAdmin` | `error.conflict` | Somebody changed the draft. Look at it again. |
+| `workbookAdmin` | `error.code_taken` | This code is already in use. |
+| `workbookAdmin` | `error.released` | This has been released, so its code and wording stay. |
+| `workbookAdmin` | `error.archived` | This is archived. Restore it first. |
+| `workbookAdmin` | `error.too_large` | This is too large. |
+| `workbookAdmin` | `error.problems` | Correct the listed problems first. |
+| `workbookAdmin` | `error.no_draft` | There is no draft to publish. |
+| `workbookAdmin` | `error.reason_required` | Write a reason. |
+| `workbookAdmin` | `error.version_unknown` | This version is not published. |
+| `workbookAdmin` | `error.bad_cohort` | Choose an ASCEND cohort. |
+| `workbookAdmin` | `error.already_released` | This cohort already has this activity. Change the release below. |
+| `workbookAdmin` | `error.has_questions` | This version asks questions, so it is finished by submitting. |
+| `workbookAdmin` | `error.no_questions` | This version asks no questions, so there is nothing to submit. |
+| `workbookAdmin` | `error.opened` | The opening date has passed and stays. |
+| `workbookAdmin` | `error.fixed` | This cannot change once the cohort has the activity open. |
+| `workbookAdmin` | `error.due_before_open` | The due date is before the opening. |
+| `workbookAdmin` | `error.in_use` | A completion rule uses this task. |
+| `workbookAdmin` | `error.own` | You cannot exempt your own work. |
+| `workbookAdmin` | `error.already_done` | This person has already done the activity. |
+| `workbookAdmin` | `error.enrolment_closed` | This person's enrolment has ended. |
+| `workbookAdmin` | `error.withdrawn` | This media was withdrawn. That is final. |
+| `workbookAdmin` | `error.not_approved` | Approve the rights first. |
+| `workbookAdmin` | `error.media_not_approved` | These media have no approved rights: {names} |
+| `workbookAdmin` | `error.wrong_kind` | This is for a different kind of media. |
+| `workbookAdmin` | `error.bad_source` | This video or file cannot be used. |
+| `workbookAdmin` | `error.already_recorded` | This already has a rights record. |
+| `workbookAdmin` | `error.bad_captions` | These captions could not be read. Use the WebVTT format. |
+| `workbookAdmin` | `error.bad_times` | Check the times. They must be in order and inside the video. |
+| `workbookAdmin` | `error.html` | Use plain text, without HTML. |
+| `workbookAdmin` | `error.failed` | That did not work. Please try again. |
+| `workbookAdmin` | `home.title` | Workbook |
+| `workbookAdmin` | `home.intro` | Modules, activities and the cohorts that have them. |
+| `workbookAdmin` | `home.back` | Back to Programmes |
+| `workbookAdmin` | `home.media` | Media |
+| `workbookAdmin` | `home.progress` | Progress |
+| `workbookAdmin` | `home.empty` | No modules yet |
+| `workbookAdmin` | `home.emptyBody` | Content is brought in with the content loader. |
+| `workbookAdmin` | `home.noActivities` | No activities in this module. |
+| `workbookAdmin` | `home.draft` | Draft of version {n} |
+| `workbookAdmin` | `home.published` | Published: version {n} |
+| `workbookAdmin` | `home.noVersion` | No content yet |
+| `workbookAdmin` | `home.archived` | Archived |
+| `workbookAdmin` | `home.noCohorts` | Not released to any cohort |
+| `workbookAdmin` | `home.cohort` | {cohort}: version {n} |
+| `workbookAdmin` | `home.cohortStopped` | {cohort}: version {n}, stopped |
+| `workbookAdmin` | `home.archive` | Archive module |
+| `workbookAdmin` | `home.restore` | Restore module |
+| `workbookAdmin` | `activity.back` | Back to Workbook |
+| `workbookAdmin` | `activity.draft` | Draft of version {n}, not published |
+| `workbookAdmin` | `activity.published` | Published version {n} |
+| `workbookAdmin` | `activity.preview` | Preview, as a participant sees it |
+| `workbookAdmin` | `activity.previewHelp` | Nothing you press here is saved. |
+| `workbookAdmin` | `activity.desktop` | Computer width |
+| `workbookAdmin` | `activity.phone` | Phone width |
+| `workbookAdmin` | `activity.noPreview` | There is no content that can be shown yet. |
+| `workbookAdmin` | `activity.questions` | Questions and choices |
+| `workbookAdmin` | `activity.chooseOne` | Choose one |
+| `workbookAdmin` | `activity.chooseMany` | Choose one or more |
+| `workbookAdmin` | `activity.written` | Written answer |
+| `workbookAdmin` | `activity.conditional` | Shown only after a matching answer |
+| `workbookAdmin` | `activity.problems` | Problems to correct before publishing |
+| `workbookAdmin` | `activity.noProblems` | No problems found. |
+| `workbookAdmin` | `activity.atBlock` | Part {part}, item {block} |
+| `workbookAdmin` | `activity.atPart` | Part {part} |
+| `workbookAdmin` | `activity.publish` | Publish |
+| `workbookAdmin` | `activity.publishNote` | Short note on this version |
+| `workbookAdmin` | `activity.publishHelp` | Publishing changes nothing for any cohort. |
+| `workbookAdmin` | `activity.history` | Versions |
+| `workbookAdmin` | `activity.noHistory` | Nothing has been published yet. |
+| `workbookAdmin` | `activity.versionLine` | Version {n}, published {date} |
+| `workbookAdmin` | `activity.by` | By {name} |
+| `workbookAdmin` | `activity.compare` | Compare wording with the version before |
+| `workbookAdmin` | `activity.compareTitle` | Wording changes from version {from} to version {to} |
+| `workbookAdmin` | `activity.noChanges` | The wording is the same. |
+| `workbookAdmin` | `activity.where` | Place |
+| `workbookAdmin` | `activity.before` | Before |
+| `workbookAdmin` | `activity.after` | After |
+| `workbookAdmin` | `activity.archive` | Archive activity |
+| `workbookAdmin` | `activity.restore` | Restore activity |
+| `workbookAdmin` | `activity.minutesNow` | About {minutes} minutes. This is shown as it is now, also on running releases. |
+| `workbookAdmin` | `release.heading` | Releases to cohorts |
+| `workbookAdmin` | `release.none` | No cohort has this activity. |
+| `workbookAdmin` | `release.new` | Release to a cohort |
+| `workbookAdmin` | `release.notYet` | Publish a version before releasing it. |
+| `workbookAdmin` | `release.cohort` | Cohort |
+| `workbookAdmin` | `release.version` | Version |
+| `workbookAdmin` | `release.opens` | Opens |
+| `workbookAdmin` | `release.opensHelp` | India time. Leave empty to open now. |
+| `workbookAdmin` | `release.due` | Due date |
+| `workbookAdmin` | `release.required` | Required or optional |
+| `workbookAdmin` | `release.isRequired` | Required |
+| `workbookAdmin` | `release.isOptional` | Optional |
+| `workbookAdmin` | `release.finish` | How it finishes |
+| `workbookAdmin` | `release.finishConfirm` | The participant marks it as done |
+| `workbookAdmin` | `release.finishSubmit` | Submitted, without review |
+| `workbookAdmin` | `release.finishApprove` | Submitted, with review by a person |
+| `workbookAdmin` | `release.continue` | Continue |
+| `workbookAdmin` | `release.confirmTitle` | Check before releasing |
+| `workbookAdmin` | `release.people` | {count, plural, one {# person will receive it.} other {# people will receive it.}} |
+| `workbookAdmin` | `release.peopleHave` | {count, plural, one {# person in the cohort} other {# people in the cohort}} |
+| `workbookAdmin` | `release.reason` | Reason |
+| `workbookAdmin` | `release.reasonHelp` | Participants will read this reason. |
+| `workbookAdmin` | `release.reasonRunning` | This cohort has already started, so a reason is needed. |
+| `workbookAdmin` | `release.reasonChange` | Needed when required or optional changes. Participants will read this reason. |
+| `workbookAdmin` | `release.send` | Release |
+| `workbookAdmin` | `release.cancel` | Cancel |
+| `workbookAdmin` | `release.line` | Version {n}. {people, plural, one {# person} other {# people}}. |
+| `workbookAdmin` | `release.opensOn` | Opens {date} |
+| `workbookAdmin` | `release.openedOn` | Opened {date} |
+| `workbookAdmin` | `release.dueOn` | Due {date} |
+| `workbookAdmin` | `release.stoppedOn` | Stopped {date} |
+| `workbookAdmin` | `release.change` | Change this release |
+| `workbookAdmin` | `release.save` | Save changes |
+| `workbookAdmin` | `release.stop` | Stop |
+| `workbookAdmin` | `release.reopen` | Open again |
+| `workbookAdmin` | `release.use` | Use version {n} for this cohort |
+| `workbookAdmin` | `release.useIntro` | People who have not started will see the new version. |
+| `workbookAdmin` | `release.useNotStarted` | Not started: {count} |
+| `workbookAdmin` | `release.useStarted` | Started, they keep their version: {count} |
+| `workbookAdmin` | `release.useSubmitted` | Submitted, they keep their version: {count} |
+| `workbookAdmin` | `release.useNote` | People who are exempt count as not started. Completed people are in no count. |
+| `workbookAdmin` | `media.title` | Media |
+| `workbookAdmin` | `media.back` | Back to Workbook |
+| `workbookAdmin` | `media.intro` | Each video, file, text or link has a rights record. |
+| `workbookAdmin` | `media.empty` | No media yet |
+| `workbookAdmin` | `media.name` | Title |
+| `workbookAdmin` | `media.kind` | Kind |
+| `workbookAdmin` | `media.rights` | Rights |
+| `workbookAdmin` | `media.offlineColumn` | Offline on phones |
+| `workbookAdmin` | `media.usedBy` | {count, plural, one {Used by # version} other {Used by # versions}} |
+| `workbookAdmin` | `media.kindVideo` | Video |
+| `workbookAdmin` | `media.kindFile` | File |
+| `workbookAdmin` | `media.kindText` | Text |
+| `workbookAdmin` | `media.kindLink` | Link |
+| `workbookAdmin` | `media.pending` | Waiting for approval |
+| `workbookAdmin` | `media.approved` | Approved |
+| `workbookAdmin` | `media.withdrawnState` | Withdrawn |
+| `workbookAdmin` | `media.yes` | Allowed |
+| `workbookAdmin` | `media.no` | Not allowed |
+| `workbookAdmin` | `media.open` | Open record: {title} |
+| `workbookAdmin` | `media.add` | Add a rights record |
+| `workbookAdmin` | `media.video` | Video (for the kind Video) |
+| `workbookAdmin` | `media.file` | File (for the kind File) |
+| `workbookAdmin` | `media.none` | None |
+| `workbookAdmin` | `media.attribution` | Source and credit |
+| `workbookAdmin` | `media.licence` | Licence or permission |
+| `workbookAdmin` | `media.note` | Note on rights (staff only) |
+| `workbookAdmin` | `media.addButton` | Add record |
+| `workbookAdmin` | `media.approve` | Approve rights |
+| `workbookAdmin` | `media.allowOffline` | Allow keeping it on phones |
+| `workbookAdmin` | `media.stopOffline` | Do not allow keeping it on phones |
+| `workbookAdmin` | `media.language` | Language |
+| `workbookAdmin` | `media.captions` | Captions |
+| `workbookAdmin` | `media.captionsNow` | {count, plural, one {# line saved} other {# lines saved}} |
+| `workbookAdmin` | `media.captionsFile` | WebVTT file |
+| `workbookAdmin` | `media.captionsText` | Or paste the WebVTT text |
+| `workbookAdmin` | `media.removeCaptions` | Remove this language's captions |
+| `workbookAdmin` | `media.saveCaptions` | Save captions |
+| `workbookAdmin` | `media.chapters` | Chapters |
+| `workbookAdmin` | `media.chaptersHelp` | One chapter on each line: time, then the title. For example 1:30 The title. Add Hindi and Bhoti titles after a \| sign. |
+| `workbookAdmin` | `media.saveChapters` | Save chapters |
+| `workbookAdmin` | `media.transcript` | Transcript |
+| `workbookAdmin` | `media.saveTranscript` | Save transcript |
+| `workbookAdmin` | `media.withdraw` | Stop using this |
+| `workbookAdmin` | `media.withdrawHelp` | It is hidden at once everywhere in the workbook. This cannot be undone. An RTT lesson that uses the same video still shows it. |
+| `workbookAdmin` | `media.withdrawnOn` | Withdrawn {date}. Reason: {reason} |
+| `workbookAdmin` | `progress.title` | Workbook progress |
+| `workbookAdmin` | `progress.back` | Back to Workbook |
+| `workbookAdmin` | `progress.intro` | One state for each person and activity. These figures are not mixed with monitoring and learning figures. |
+| `workbookAdmin` | `progress.cohort` | Cohort |
+| `workbookAdmin` | `progress.module` | Module |
+| `workbookAdmin` | `progress.district` | District |
+| `workbookAdmin` | `progress.zone` | Zone |
+| `workbookAdmin` | `progress.all` | All |
+| `workbookAdmin` | `progress.show` | Show |
+| `workbookAdmin` | `progress.reset` | Clear filters |
+| `workbookAdmin` | `progress.enrolments` | Enrolments |
+| `workbookAdmin` | `progress.people` | People |
+| `workbookAdmin` | `progress.withdrawn` | Withdrawn enrolments (not in the table) |
+| `workbookAdmin` | `progress.completedEnrolments` | Completed enrolments (in the table) |
+| `workbookAdmin` | `progress.table` | By activity |
+| `workbookAdmin` | `progress.empty` | Nothing released yet |
+| `workbookAdmin` | `progress.activity` | Activity |
+| `workbookAdmin` | `progress.assigned` | Assigned |
+| `workbookAdmin` | `progress.availableNow` | Available now |
+| `workbookAdmin` | `progress.submitted` | Submitted |
+| `workbookAdmin` | `progress.approved` | Approved |
+| `workbookAdmin` | `progress.completed` | Completed |
+| `workbookAdmin` | `progress.overdue` | Overdue |
+| `workbookAdmin` | `progress.of` | {n} of {of} |
+| `workbookAdmin` | `progress.total` | All activities |
+| `workbookAdmin` | `progress.modules` | Modules |
+| `workbookAdmin` | `progress.moduleDone` | {code} {title}: {completed} of {of} enrolments have completed every required activity |
+| `workbookAdmin` | `progress.list` | Each person |
+| `workbookAdmin` | `progress.showing` | The first {shown} of {total} rows are listed. The CSV has all of them. |
+| `workbookAdmin` | `progress.person` | Participant |
+| `workbookAdmin` | `progress.place` | District and zone |
+| `workbookAdmin` | `progress.status` | Enrolment |
+| `workbookAdmin` | `progress.stateColumn` | State |
+| `workbookAdmin` | `progress.work` | Submitted work |
+| `workbookAdmin` | `progress.view` | Open |
+| `workbookAdmin` | `progress.actions` | Exemption |
+| `workbookAdmin` | `progress.exempt` | Exempt |
+| `workbookAdmin` | `progress.exemptReason` | Reason (this person can read it) |
+| `workbookAdmin` | `progress.removeExempt` | Remove exemption |
+| `workbookAdmin` | `progress.export` | Download CSV |
+| `workbookAdmin` | `progress.exportNote` | The file has names. Each download is recorded. |
+| `workbookAdmin` | `state.exempt` | Exempt |
+| `workbookAdmin` | `state.completed` | Completed |
+| `workbookAdmin` | `state.pending_review` | Pending review |
+| `workbookAdmin` | `state.changes_requested` | Changes requested |
+| `workbookAdmin` | `state.rejected` | Rejected |
+| `workbookAdmin` | `state.started` | Started |
+| `workbookAdmin` | `state.scheduled` | Scheduled for later |
+| `workbookAdmin` | `state.not_started` | Not started |
+| `workbookAdmin` | `styles.title` | Self-described styles |
+| `workbookAdmin` | `styles.note` | What people said about themselves. |
+| `workbookAdmin` | `styles.rules` | The whole cohort only, as answered by the due date. Nothing is shown about fewer than 5 people, or when everyone chose the same. No names and no download. |
+| `workbookAdmin` | `styles.pick` | Choose a cohort above to see this. |
+| `workbookAdmin` | `styles.activity` | Activity |
+| `workbookAdmin` | `styles.noneToPick` | This cohort has no activity with answers to submit. |
+| `workbookAdmin` | `styles.no_release` | This cohort has no answers for that activity. |
+| `workbookAdmin` | `styles.no_due_date` | No summary: the activity has no due date for this cohort. |
+| `workbookAdmin` | `styles.not_yet` | Shown after the due date, {date}. |
+| `workbookAdmin` | `styles.due_changed` | Hidden: the due date was changed after it had passed. |
+| `workbookAdmin` | `styles.withdrawal` | Hidden: somebody's enrolment or consent changed after the due date. |
+| `workbookAdmin` | `styles.nothing` | Nothing to show: fewer than 5 answers, or everyone chose the same. |
+| `workbookAdmin` | `styles.version` | Version {n} |
+| `workbookAdmin` | `styles.choice` | Choice |
+| `workbookAdmin` | `styles.people` | People |
+| `workbookAdmin` | `styles.few` | Fewer than 5 |
+| `workbookAdmin` | `styles.held` | Not shown |
+| `workbookAdmin` | `trainer.title` | Workbook for trainers |
+| `workbookAdmin` | `trainer.intro` | The published activities your cohorts have been given. No participant work is shown. |
+| `workbookAdmin` | `trainer.empty` | No activity has opened for your cohorts yet. |
+| `workbookAdmin` | `trainer.back` | Back to the list |
+| `workbookAdmin` | `answers.heading` | Answers |
+| `workbookAdmin` | `answers.none` | Not answered |
+| `workbookAdmin` | `answers.version` | These are the questions of the version that was answered. |
+| `workbookAdmin` | `participantNotice.added` | Added to your workbook: {title} |
+| `workbookAdmin` | `participantNotice.required` | Now required: {title} |
+| `workbookAdmin` | `participantNotice.optional` | Now optional: {title} |
+| `workbookAdmin` | `participantNotice.reason` | Reason: {reason} |
+| `workbookAdmin` | `problem.bad_id` | An id is not valid |
+| `workbookAdmin` | `problem.empty` | Something is empty |
+| `workbookAdmin` | `problem.unknown_key` | There is a field that is not known |
+| `workbookAdmin` | `problem.unknown_type` | There is a kind of item that is not known |
+| `workbookAdmin` | `problem.bad_schema` | The format number is wrong |
+| `workbookAdmin` | `problem.wrong_type` | A value has the wrong form |
+| `workbookAdmin` | `problem.missing` | Something needed is missing |
+| `workbookAdmin` | `problem.too_many` | There are too many parts or items |
+| `workbookAdmin` | `problem.duplicate_id` | The same id is used twice |
+| `workbookAdmin` | `problem.bad_show_if` | A condition points at something that is not there |
+| `workbookAdmin` | `problem.bad_max` | The highest number of choices is wrong |
+| `workbookAdmin` | `problem.out_of_range` | A number is out of range |
+| `workbookAdmin` | `problem.missing_en` | English text is missing |
+| `workbookAdmin` | `problem.empty_choice` | A question has no choices |
+| `workbookAdmin` | `problem.media_absent` | The media record is not there |
+| `workbookAdmin` | `problem.media_not_approved` | The media rights are not approved |
+| `workbookAdmin` | `problem.media_wrong_kind` | The media is of the wrong kind |
+| `workbookAdmin` | `problem.changed_question` | A question changed its kind or choices. Give it a new id. |
+| `workbookAdmin` | `problem.other` | There is a problem here |
+| (chrome) | `crumb.workbook` | Workbook |
+| (chrome) | `crumb.media` | Media |
+| (chrome) | `crumb.cohortWorkbook` | Workbook for trainers |
+| (chrome) | `confirm.workbookPublish.title` | Publish this version? |
+| (chrome) | `confirm.workbookPublish.body` | A published version can never be changed or removed. |
+| (chrome) | `confirm.workbookPublish.ok` | Publish |
+| (chrome) | `confirm.workbookStop.title` | Stop this activity for the cohort? |
+| (chrome) | `confirm.workbookStop.body` | Nothing more is saved or submitted. What people have stays theirs to read. |
+| (chrome) | `confirm.workbookStop.ok` | Stop |
+| (chrome) | `confirm.workbookReopen.title` | Open this activity again? |
+| (chrome) | `confirm.workbookReopen.body` | The cohort can save and submit again. |
+| (chrome) | `confirm.workbookReopen.ok` | Open again |
+| (chrome) | `confirm.workbookUse.title` | Give the cohort the newer version? |
+| (chrome) | `confirm.workbookUse.body` | People who have not started will see it. |
+| (chrome) | `confirm.workbookUse.ok` | Use it |
+| (chrome) | `confirm.workbookArchive.title` | Archive this? |
+| (chrome) | `confirm.workbookArchive.body` | No new changes or releases. Cohorts that have it go on. You can restore it. |
+| (chrome) | `confirm.workbookArchive.ok` | Archive |
+| (chrome) | `confirm.workbookRestore.title` | Restore this? |
+| (chrome) | `confirm.workbookRestore.body` | It can be changed and released again. |
+| (chrome) | `confirm.workbookRestore.ok` | Restore |
+| (chrome) | `confirm.workbookWithdraw.title` | Stop using this media? |
+| (chrome) | `confirm.workbookWithdraw.body` | It is hidden everywhere at once. This cannot be undone. |
+| (chrome) | `confirm.workbookWithdraw.ok` | Stop using it |
+| `admin` | `systemSettings.notifications.kinds.workbook.label` | Workbook |
+| `admin` | `systemSettings.notifications.kinds.workbook.hint` | Participants are told when an activity is added to a course that is running, or when it becomes required or optional |
+| `home` | `inbox.kind.workbook` | Workbook |
+| `home` | `inbox.entity.workbook_release` | Workbook |
+
+## Strings added for the ASCEND workbook video (WP 2.2, 23 December 2026)
+
+The video block of the activity player. 7 keys added to `workbook.client` in en, hi and bo; `client.videoSoon` (WP 2.1) is removed. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `client.transcript` | Transcript |
+| `workbook` | `client.readInstead` | Read instead |
+| `workbook` | `client.captions` | Captions |
+| `workbook` | `client.captionsOff` | Off |
+| `workbook` | `client.chapters` | Chapters |
+| `workbook` | `client.demoMedia` | DEMO, not approved content |
+| `workbook` | `client.previewMark` | Preview |
+
+## Strings added for the ASCEND workbook menu, Home card and My record (WP 2.4, 23 December 2026)
+
+11 keys added in en, hi and bo. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| (chrome) | `nav.myLearning` | My learning |
+| (chrome) | `nav.workbook` | Workbook |
+| `home` | `dashboard.todos.optional` | Optional: {text} |
+| `home` | `record.workbook.title` | Workbook activities you finished |
+| `home` | `record.workbook.version` | Version {version} |
+| `home` | `record.workbook.done` | Done {date} |
+| `programmes` | `workbookCard.continue` | Continue |
+| `programmes` | `workbookCard.done` | All released activities done |
+| `programmes` | `workbookCard.waiting` | Nothing to do just now |
+| `programmes` | `workbookCard.open` | Open workbook |
+| `programmes` | `workbookCard.empty` | Your workbook will appear here when it opens |
+
+## Page tours for the ASCEND workbook (WP 2.5, 23 December 2026)
+
+Nine tours added in `apps/web/src/lib/tour/defs/` (not the locale files, so there are no message keys). The English is final. Every Hindi and Bhoti heading and explanation is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+| Tour id | Page | Steps |
+|---|---|---|
+| `learn` | `/programmes/learn` | 5 |
+| `learn-module` | `/programmes/learn/[module]` | 5 |
+| `learn-activity` | `/programmes/learn/[module]/[activity]` | 7 |
+| `learn-notes` | `/programmes/notes` | 5 |
+| `cohort-workbook` | `/programmes/cohort-workbook` | 4 |
+| `admin-workbook` | `/admin/programmes/workbook` | 5 |
+| `admin-workbook-activity` | `/admin/programmes/workbook/[activityId]` | 5 |
+| `admin-workbook-media` | `/admin/programmes/workbook/media` | 5 |
+| `admin-workbook-progress` | `/admin/programmes/workbook/progress` | 6 |
+
+## Strings changed after the privacy review (WP 2.6, 23 December 2026)
+
+Wording made exactly true: 11 values above rewritten in en, hi and bo, 4 keys added. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| `workbook` | `client.submitHelpReview` | After you submit, you can change your answers only if a reviewer asks for changes. |
+| `workbook` | `client.videoRecorded` | GML keeps a record of when you play this video. |
+| `workbookAdmin` | `progress.noConsent` | Consent withdrawn |
+| `workbookAdmin` | `answers.withheld` | This person's consent no longer stands, so the answers are not shown. |
+
+## Strings added for the username, the one-time code and a busy sign-in service (spec 175, P3, 25 December 2026)
+
+61 keys added in en, hi and bo, and `login.error.missing_fields` rewritten: it now names the username too. The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K).
+
+### Added keys
+
+| Namespace | Key | English |
+|---|---|---|
+| (chrome) | `login.error.invalid_username` | Incorrect username or password. If you are sure both are right, call the programme team. |
+| (chrome) | `login.error.busy` | Many people are signing in right now, so your password was not checked. Try again in a moment. |
+| (chrome) | `login.forgot.codeTitle` | Do you take part in ASCEND? |
+| (chrome) | `login.forgot.codeBody` | Call the programme team. They check who you are and give you a new one-time code. With it you choose a new password. |
+| (chrome) | `login.forgot.codeUse` | I have a code |
+| (chrome) | `login.busy.title` | Many people are using the LMS right now |
+| (chrome) | `login.busy.body` | Please wait a moment. This page tries again by itself. |
+| (chrome) | `login.busy.again` | Try again now |
+| (chrome) | `login.identifier` | Username or e-mail |
+| (chrome) | `login.start.link` | First time here? Use your code |
+| (chrome) | `login.start.title` | Use your code |
+| (chrome) | `login.start.intro` | The programme team gave you a username and a one-time code. Choose your own password here. Nobody else will know it. |
+| (chrome) | `login.start.username` | Username |
+| (chrome) | `login.start.usernameHint` | For example river-000. Capital letters and spaces do not matter. |
+| (chrome) | `login.start.code` | One-time code |
+| (chrome) | `login.start.submit` | Start |
+| (chrome) | `login.start.error.missing_fields` | Enter your username, the code and a new password. |
+| (chrome) | `login.start.error.refused` | This username and code do not work together. If you have already chosen a password, sign in with it. Otherwise ask the programme team for a new code. |
+| (chrome) | `login.start.error.rate_limited` | Too many tries. Wait 15 minutes, then try again. Wrong tries do not end a code. |
+| (chrome) | `login.start.error.unavailable` | Nothing was changed. The sign-in service cannot do it right now. Try again in a few minutes. |
+| (chrome) | `login.start.error.weak_password` | Choose another password. This one is too easy to guess. Your code still works. |
+| (chrome) | `login.start.error.changed` | Your login was changed at the same moment, so you are not signed in. Ask the programme team. |
+| (chrome) | `login.start.saved` | Your new password is saved. Sign in with it now. |
+| (chrome) | `login.start.uncertain` | We do not know whether your new password was saved. Try to sign in with it here. If that does not work, ask the programme team for a new code. |
+| (chrome) | `login.renewed.title` | Your sign-in was renewed |
+| (chrome) | `login.renewed.body` | Your sign-in was renewed on {date} by the programme team. |
+| (chrome) | `login.renewed.notYou` | If you did not ask for this, call the programme team at once. |
+| (chrome) | `login.renewed.continue` | Continue |
+| (chrome) | `confirm.renewSignIn.title` | Renew this sign-in? |
+| (chrome) | `confirm.renewSignIn.body` | The old password stops working at once and every device is signed out. Only the new code opens the login again. |
+| (chrome) | `confirm.renewSignIn.ok` | Renew |
+| `programmes` | `client.signInCode.title` | One-time code |
+| `programmes` | `client.signInCode.username` | Username |
+| `programmes` | `client.signInCode.usernameLater` | Comes with the first code |
+| `programmes` | `client.signInCode.state.open` | A code is open until {date}. |
+| `programmes` | `client.signInCode.state.in_use` | The code is being used right now. |
+| `programmes` | `client.signInCode.state.expired` | The last code ran out on {date}. |
+| `programmes` | `client.signInCode.state.used` | The last code was used on {date}. |
+| `programmes` | `client.signInCode.state.uncertain` | A code was used on {date}. Nobody knows whether the new password was saved. |
+| `programmes` | `client.signInCode.state.cancelled` | The last code was cancelled on {date}. |
+| `programmes` | `client.signInCode.why.no_login` | No login is linked to this participant. |
+| `programmes` | `client.signInCode.why.not_simple` | This login has another role too, so it gets no code. Super Admin sets its password on the Users page. |
+| `programmes` | `client.signInCode.why.inactive` | This login or this participant is switched off. |
+| `programmes` | `client.signInCode.why.unconfirmed` | The e-mail address of this login is not confirmed. |
+| `programmes` | `client.signInCode.why.used` | This login has been used. Only Super Admin can renew it. |
+| `programmes` | `client.signInCode.why.left` | This participant has left the programme. Only Super Admin can renew the login. |
+| `programmes` | `client.signInCode.why.unknown` | The records of the sign-in service cannot be read right now. Load this page again in a few minutes. |
+| `programmes` | `client.signInCode.why.forbidden` | Only Super Admin, or whoever gave the code, can do this. |
+| `programmes` | `client.signInCode.why.in_use` | The code is being used right now. Try again in two minutes. |
+| `programmes` | `client.signInCode.why.none` | There is no open code. |
+| `programmes` | `client.signInCode.why.unavailable` | That did not work, because a service did not answer. Try again in a few minutes. |
+| `programmes` | `client.signInCode.why.unfinished` | There is no new code, because the sign-in service did not answer clearly. The old password may still work. Press the button again. |
+| `programmes` | `client.signInCode.help.first` | The participant uses the code on the sign-in page to choose a password. It works once, within 72 hours. You see it only once. A new code ends the old one. |
+| `programmes` | `client.signInCode.help.renewal` | For a lost phone or a forgotten password. First make sure who is asking. The old password stops working at once and every device is signed out, even before the new code is used. |
+| `programmes` | `client.signInCode.give.first` | Give a one-time code |
+| `programmes` | `client.signInCode.give.renewal` | Renew this sign-in |
+| `programmes` | `client.signInCode.cancel` | Cancel the code |
+| `programmes` | `client.signInCode.cancelled` | The code was cancelled. |
+| `programmes` | `client.signInCode.given` | Write this down now, for this person only. It is shown only once. |
+| `programmes` | `client.signInCode.code` | Code |
+| `programmes` | `client.signInCode.until` | Works until {date} |
+
+## Strings changed after the owner's UAT of Cycle 1 (26 December 2026)
+
+The English is final. Every Hindi and Bhoti value is a machine draft, **draft-unreviewed for Tashi** (AP-K). Where a key stands in an earlier table, this English replaces it.
+
+| File | Key | Kind | English |
+|---|---|---|---|
+| (chrome) | `login.error.invalid_credentials` | changed | Incorrect email or password. If you are sure both are right, your account may have been deactivated: contact your programme administrator. If you have a one-time code, press “First time here? Use your code” below. |
+| (chrome) | `login.error.invalid_username` | changed | Incorrect username or password. If you are sure both are right, call the programme team. If you have a one-time code, press “First time here? Use your code” below. |
+| `admin` | `report.col.tasks` | changed | Tasks that count for the certificate |
+| `admin` | `report.noTasks` | new | None set |
+| `admin` | `report.taskNote` | new | Workbook tasks never count for the certificate, so they are not in this table. You find them under <link>Workbook, Progress</link>. |
+| `help` | `client.tourMenu.who` | new | Who does what (PDF) |
+| `help` | `client.tourMenu.trainer` | new | Guide for trainers (PDF) |
+| `help` | `client.tourMenu.ascend` | new | Guide for ASCEND participants (PDF) |
+| `help` | `entries.password_code.title` | new | Forgot your password or username? |
+| `help` | `entries.password_code.short` | new | Call the programme team. You get a new one-time code, or a new password. |
+| `help` | `entries.password_code.long` | new | Nobody at GML can see your password. Call the programme team. They check that it is really you and give you a new one-time code. On the sign-in page press “First time here? Use your code”. Type your username and the code, and choose a new password. A code works once, and for three days. If you never had a code, for example as a trainer, they give you a new password instead. Your answers and notes stay as they are. |
+| `workbookAdmin` | `review.readTasks` | new | Read the tasks and films |

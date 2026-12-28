@@ -53,7 +53,7 @@ for (const key of KEYS) {
 
 test("a wrong password is refused and nobody is signed in", async ({ page }) => {
   await page.goto("/login");
-  await page.locator('input[type="email"]').fill(account("tashi").email);
+  await page.locator('input[name="email"]').fill(account("tashi").email);
   await page.locator('input[type="password"]').fill("not-her-password");
   await page.locator('button[type="submit"]').click();
   // Wait for the answer: navigating while the sign-in is in flight would abort it, and pass for any password.

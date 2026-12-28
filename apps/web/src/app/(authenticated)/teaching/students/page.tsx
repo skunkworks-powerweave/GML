@@ -127,7 +127,7 @@ export default async function MyStudentsPage() {
                               <input type="hidden" name="learnerId" value={s.id} />
                               <p style={{ ...mutedText, margin: 0 }}>{t("students.removeHint")}</p>
                               <div>
-                                <SubmitButton className="btn btn-sm btn-danger">{t("students.remove")}</SubmitButton>
+                                <SubmitButton action="studentRemove" className="btn btn-sm btn-danger">{t("students.remove")}</SubmitButton>
                               </div>
                             </ActionForm>
                           </div>
@@ -136,7 +136,7 @@ export default async function MyStudentsPage() {
                     ))}
                   </ul>
                 )}
-                <details>
+                <details data-tour="students-add">
                   <summary className="btn btn-sm" style={{ listStyle: "none", cursor: "pointer", display: "inline-flex" }}>
                     {t("students.add")}
                   </summary>
@@ -160,7 +160,7 @@ export default async function MyStudentsPage() {
           </div>
           {groups.length > 0 ? (
             <div style={{ flex: "1 1 300px", minWidth: 0 }}>
-              <Card title={t("students.csvTitle")}>
+              <Card id="tour-students-csv" title={t("students.csvTitle")}>
                 <p style={{ ...mutedText, margin: 0 }}>{t("students.csvIntro")}</p>
                 <p style={{ ...mutedText, margin: 0 }}>
                   {t("students.csvClasses", { classes: groups.map(({ link }) => classLabel(t, link.grade, link.section)).join(", ") })}

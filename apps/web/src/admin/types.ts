@@ -164,6 +164,12 @@ export type AdminEntity<TTable extends AnyPgTable = AnyPgTable> = {
     actor?: { id: string },
   ) => Promise<Record<string, AdminMessage> | null>;
   /**
+   * What a write does that only a Super Admin may do, although the table has other writers (ASCEND: spec 175, D2):
+   * field -> a fixed word for the audit list, {} for everything else. Asked with `validate` on every grid and CSV
+   * write; a refusal is recorded (lib/ascend/super-admin-only.ts).
+   */
+  superAdminOnly?: (row: Record<string, unknown>, before?: Record<string, unknown>) => Record<string, string>;
+  /**
    * After a successful grid save: sentences that warn without refusing (AP-F
    * eligibility), shown under the form's success line. A failed read is logged
    * and dropped, never a failed save. Not run by CSV.

@@ -175,7 +175,7 @@ export default async function RepoTeachersIndexPage({
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
-        <form
+        <form data-tour="teachers-filter"
           method="GET"
           action="/repo/teachers"
           className="card"
@@ -275,7 +275,7 @@ export default async function RepoTeachersIndexPage({
             })}
           />
         ) : null}
-        <div className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
+        <div data-tour="teachers-list" className="card" style={device === "mobile" ? { display: "none" } : undefined} aria-hidden={device === "mobile"}>
           {rows.length === 0 ? (
             <div
               style={{

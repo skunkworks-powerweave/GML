@@ -60,9 +60,11 @@ replaces it the way Rotate does and prints the new password.
 access-token hook then refuses to mint tokens), their sessions end on every
 device, and the auth user is banned so the correct password no longer works.
 
-**Residual exposure is the access token already in their browser**, which cannot
-be revoked and expires on its own. That is why the token lifetime should be
-900 s (README-deploy.md §2.2b). Know the bound rather than assuming it is zero.
+The application refuses their next request: it asks every time whether the session
+still exists. **Residual exposure is Supabase Storage**, which accepts an upload
+with the access token already in their browser until that token expires. That is why
+the token lifetime should be 900 s (README-deploy.md §2.2b). Know the bound rather
+than assuming it is zero.
 
 ## Someone has forgotten their password
 
@@ -262,6 +264,8 @@ Two copies can outlive that, and both need a person:
 2. **The disaster-recovery mirror.** `scripts/backup.sh` mirrors every bucket with `rclone copy`, which never deletes, so the DR bucket still holds the form under `storage/documents/<key>`. Delete that object from the DR bucket as well, and note the date in the request that asked for the erasure. Database dumps keep the consent row (which holds no form content), not the file.
 
 Whether withdrawal must lead to erasure is not decided yet (BQ-24: needs legal review under the DPDP Act 2023). Nothing is erased automatically. How long an original is kept is the retention target below, which stays switched off until it is approved.
+
+**A digital consent (ASCEND MEL).** A consent filled in on screen has no stored file, so there is no object to remove and no DR-bucket copy (steps 1 and 2 above do not apply). Erasing it, from the same page, sets the consent row to `erased` and, in the same statement, the database redacts the evidence row `ascend_consent_submissions` (the Part A answers, the acknowledgements, the signer name and the place become empty; `redacted_at` is set; the form version, the date and the method stay). What outlives it is the database dump and any restored copy: treat a dump taken before the erasure as holding the evidence until it ages out of the backup window, and note the date in the request that asked for the erasure. The participant's submitted questionnaires are not deleted by this; they stop counting in the MEL dashboard averages, the baseline and endline comparison and both CSV exports as soon as she has no received or verified consent (a retention rule for them is a release item, R-05 in the MEL decisions).
 
 ## Consent form retention (spec 172, AP-G)
 

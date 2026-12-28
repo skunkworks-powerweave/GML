@@ -17,7 +17,7 @@
     "metaTitle": "RTT चरण और विषय",
     "programmeName": "RTT — रिफ़्रेशर शिक्षक प्रशिक्षण",
     "title": "RTT चरण और विषय",
-    "summary": "{phases} चरण · {terms} टर्म · {subjects} विषय {scope, select, in {{place} में} for {{place} के लिए} across {पूरे {place} में} other {पूरे कार्यक्रम में पढ़ाए जाते हैं}}।",
+    "summary": "{phases, plural, other {{phases}}} चरण · {terms, plural, other {{terms}}} टर्म · {subjects, plural, other {{subjects}}} विषय {scope, select, in {{place} में} for {{place} के लिए} across {पूरे {place} में} other {पूरे कार्यक्रम में पढ़ाए जाते हैं}}।",
     "webinarsLink": "वेबिनार और लाइव क्विज़ →",
     "selfPacedLink": "स्व-गति इकाइयाँ →",
     "progressResultsLink": "प्रगति और परिणाम →",
@@ -28,10 +28,16 @@
     "noPhases": "अभी तक कोई चरण नहीं बनाया गया है।",
     "phaseOf": "चरण {sequence} / {total}",
     "yourPhase": "आपका चरण",
-    "phaseSubjects": "{count} विषय",
-    "phaseTerms": "{count} टर्म",
+    "phaseSubjects": "{count, plural, other {{count}}} विषय",
+    "phaseTerms": "{count, plural, one {# टर्म} other {# टर्म}}",
     "noSubjects": "अभी कोई विषय नहीं",
-    "keptSubject": "पहले के विद्यालय में शुरू किया"
+    "keptSubject": "पहले के विद्यालय में शुरू किया",
+    "rollUp": "{total} में से {done} पाठ पूरे चिह्नित",
+    "assignmentsLink": "मेरे कार्य",
+    "recordLink": "मेरा रिकॉर्ड →",
+    "chipAssessments": "क्विज़ उत्तीर्ण {total} में से {done}",
+    "chipScorm": "SCORM पूर्ण {total} में से {done}",
+    "chipSessions": "उपस्थित सत्र {total} में से {done}"
   },
   "placePicker": {
     "label": "ज़िला और ज़ोन",
@@ -43,7 +49,7 @@
     "eyebrow": "RTT · ऑनलाइन · असमकालिक",
     "title": "अपनी गति से देखें और पढ़ें",
     "intro": "YouTube, Google Drive और Facebook से जुड़े पहले से रिकॉर्ड किए गए व्याख्यान, माइक्रोलर्निंग वीडियो और पठन गाइड। सूची छोटी करने के लिए RTT विषय से फ़िल्टर करें।",
-    "indexed": "{count} सामग्री सूचीबद्ध",
+    "indexed": "{count, plural, other {{count}}} सामग्री सूचीबद्ध",
     "filterLabel": "RTT विषय से फ़िल्टर करें",
     "empty": "अभी कोई असमकालिक सामग्री नहीं है।",
     "emptyFor": "<strong>{subject}</strong> के लिए अभी कोई असमकालिक सामग्री नहीं है।",
@@ -68,6 +74,7 @@
     "intro": "अगले तीन कार्य-सप्ताहों में निर्धारित वेबिनार और लाइव क्विज़।",
     "introWithCount": "अगले तीन कार्य-सप्ताहों में निर्धारित वेबिनार और लाइव क्विज़। इस अवधि में {count, plural, one {# सत्र} other {# सत्र}}।",
     "empty": "कोई वेबिनार निर्धारित नहीं है। <link>/admin/data/rtt-sessions</link> से निर्धारित करें।",
+    "none": "कोई वेबिनार निर्धारित नहीं है।",
     "calendar": "3-सप्ताह कैलेंडर",
     "nextUp": "आगे",
     "upcoming": "आगामी वेबिनार",
@@ -192,6 +199,21 @@
     "addModules": "इन्हें <modules>एडमिन → RTT मॉड्यूल</modules> पर, और इनके पाठ <lessons>एडमिन → RTT पाठ</lessons> पर जोड़ें।",
     "lessonsMarkedTitle": "आपके द्वारा पूर्ण चिह्नित पाठ",
     "lessonCount": "{done}/{total} {total, plural, one {पाठ} other {पाठ}}",
+    "lessonMetaTitle": "पाठ",
+    "lessonPosition": "पाठ {n} / {total}",
+    "modulePosition": "मॉड्यूल {n}: {title}",
+    "prev": "पिछला",
+    "next": "अगला",
+    "backToSubject": "विषय पर वापस जाएँ",
+    "outline": "पाठ्यक्रम रूपरेखा",
+    "openLesson": "खोलें",
+    "noBody": "इस पाठ में अभी कोई लिखित सामग्री नहीं है।",
+    "lessonsDoneOf": "आपने {total} में से {done} पाठ पूरे चिह्नित किए",
+    "barLabel": "{name} में पूरे चिह्नित पाठ",
+    "noLessonsYet": "अभी कोई पाठ नहीं",
+    "allMarked": "सभी पाठ पूरे चिह्नित",
+    "staffNote": "आप इस पाठ को स्टाफ के रूप में देख रहे हैं। प्रगति केवल शिक्षकों के लिए दर्ज होती है।",
+    "lastLesson": "यह इस विषय का अंतिम पाठ था।",
     "scormModules": "SCORM मॉड्यूल ({count})",
     "scormIntro": "इंटरैक्टिव मॉड्यूल। इन्हें कभी भी छोड़ें, ये वहीं से खुलेंगे जहाँ आपने छोड़ा था।",
     "noScorm": "इस विषय के लिए कोई SCORM मॉड्यूल नहीं।",
@@ -230,7 +252,8 @@
     "teachBackChanges": "बदलाव माँगे गए",
     "teachBackRejected": "स्वीकृत नहीं",
     "teachBackFeedback": "फ़ीडबैक",
-    "teachBackFeedbackOn": "फ़ीडबैक, {date}"
+    "teachBackFeedbackOn": "फ़ीडबैक, {date}",
+    "videoTitle": "पाठ का वीडियो"
   },
   "teachBack": {
     "metaTitle": "टीच-बैक प्रस्तुतियाँ",
@@ -283,7 +306,8 @@
     "metaTitle": "क्विज़",
     "gone": "वह क्विज़ अब उपलब्ध नहीं है, इसलिए ये उत्तर दर्ज नहीं हो सके।",
     "backDashboard": "← डैशबोर्ड",
-    "backQuiz": "← क्विज़"
+    "backQuiz": "← क्विज़",
+    "backAssessments": "← आकलन"
   },
   "history": {
     "metaTitle": "क्विज़ प्रयास",
@@ -314,7 +338,8 @@
     "takeAgainLeft": "क्विज़ फिर से दें ({left} शेष)",
     "noAttemptsLeft": "कोई प्रयास शेष नहीं",
     "notOpen": "क्विज़ खुली नहीं",
-    "backToDashboard": "डैशबोर्ड पर वापस"
+    "backToDashboard": "डैशबोर्ड पर वापस",
+    "backToAssessments": "आकलन पर वापस"
   },
   "result": {
     "metaTitle": "क्विज़ परिणाम",
@@ -336,10 +361,12 @@
     "correctAnswer": "सही: <value>{answer}</value>",
     "viewHistory": "इतिहास देखें",
     "backSubject": "विषय पर वापस",
-    "continue": "आगे बढ़ें"
+    "continue": "आगे बढ़ें",
+    "marks": "{marks, plural, other {{marks}}} अंक"
   },
   "scorm": {
     "withdrawnTitle": "एडमिन → SCORM पर फिर से सक्रिय किए जाने तक शिक्षार्थी इसे नहीं खोल सकते",
+    "reopen": "पाठ को ऐप से फिर खोलें",
     "status": {
       "passed": "उत्तीर्ण",
       "completed": "पूर्ण",
@@ -422,7 +449,7 @@
       "noQuestions": "अभी कोई प्रश्न नहीं",
       "noQuestionsBody": "इस क्विज़ में कोई प्रश्न नहीं है। कुछ जोड़ने के लिए किसी एडमिन से कहें।",
       "quiz": "क्विज़",
-      "questionCount": "{count} प्रश्न",
+      "questionCount": "{count, plural, other {{count}}} प्रश्न",
       "multipleChoice": "बहुविकल्पीय",
       "timeRemaining": "शेष समय",
       "ranOut": "पृष्ठ लोड होने से पहले इस प्रयास का समय समाप्त हो गया, इसलिए कुछ भी जमा नहीं किया गया।",
@@ -440,11 +467,24 @@
         "oneMinute": "1 मिनट शेष।",
         "timeUp": "समय समाप्त। आपके उत्तर जमा किए जा रहे हैं।",
         "timeUpNothingSent": "समय समाप्त। कुछ भी जमा नहीं किया गया।"
-      }
+      },
+      "chooseSeveral": "हर सही उत्तर चुनें।",
+      "practiceNote": "अभ्यास। कुछ भी सहेजा नहीं जाता।",
+      "check": "उत्तर जाँचें",
+      "checking": "जाँच हो रही है…",
+      "finish": "समाप्त",
+      "correct": "सही",
+      "incorrect": "सही नहीं",
+      "rightAnswer": "सही उत्तर",
+      "checkFailed": "उत्तर जाँचा नहीं जा सका। फिर कोशिश करें।",
+      "practiceDone": "आपने {total} में से {right} सही उत्तर दिए। कुछ भी सहेजा नहीं जाता।",
+      "startAgain": "फिर से शुरू करें"
     },
     "scormPlayer": {
       "unsaved": "आपकी प्रगति अभी सहेजी नहीं गई है। ऑनलाइन वापस आने पर इसे फिर से भेजा जाएगा, इसलिए तब तक यह पृष्ठ खुला रखें।",
       "finished": "आपने यह सत्र पूरा कर लिया है। आपकी प्रगति दर्ज हो गई है। <link>विषय पर वापस जाएँ</link>",
+      "finishedInApp": "आपने यह सत्र पूरा कर लिया है। आपकी प्रगति दर्ज हो गई है। ऐप पर वापस जाने के लिए यह विंडो बंद करें।",
+      "ended": "यह पाठ विंडो समाप्त हो गई है, इसलिए आपकी नई प्रगति सहेजी नहीं गई। इसे बंद करें और ऐप से पाठ फिर खोलें।",
       "noscript": "इस मॉड्यूल को चलाने और आपकी प्रगति दर्ज करने के लिए JavaScript आवश्यक है।"
     }
   },

@@ -45,6 +45,10 @@ const CRUMB_KEY: Record<string, string> = {
   videos: "videos",
   forms: "forms",
   quizzes: "quizzes",
+  approve: "approve",
+  report: "report",
+  results: "results",
+  assessments: "assessments",
   scorm: "scorm",
   inbox: "inbox",
   menu: "menu",
@@ -61,6 +65,8 @@ const CRUMB_KEY: Record<string, string> = {
   "system-settings": "systemSettings",
   "transcode-jobs": "transcodeJobs",
   "whatsapp-log": "whatsappLog",
+  // The one table whose name is not its address: it holds the days of ASCEND too.
+  "rtt-sessions": "trainingSessions",
 
   // repo/* and rtt/*
   class: "class",
@@ -76,6 +82,8 @@ const CRUMB_KEY: Record<string, string> = {
   sessions: "sessions",
   students: "students",
   subject: "subject",
+  lesson: "lesson",
+  reading: "reading",
   subjects: "subjects",
   teacher: "teacher",
   teachers: "teachers",
@@ -98,16 +106,35 @@ const CRUMB_KEY: Record<string, string> = {
   material: "material",
   consent: "consent",
   retention: "retention",
+  // ASCEND monitoring, evaluation and learning (MEL): the dashboard, the participant's questionnaire
+  mel: "mel",
+  survey: "survey",
+  baseline: "baseline",
+  endline: "endline",
   onboarding: "onboarding",
   cohorts: "cohorts",
   participants: "participants",
   reports: "reports",
+  // the administrator's curriculum tree and its module completion report
+  curriculum: "curriculum",
+  attention: "attention",
+  record: "record",
+  completion: "completion",
   submissions: "submissions",
   programmes: "programmes",
   // a participant's own view (spec 172, AS-08)
   profile: "profile",
   // a participant's own tasks and attempts (spec 172, AS-11)
   assignments: "assignments",
+  // her ASCEND workbook (spec 174)
+  workbook: "workbook",
+  media: "media",
+  "cohort-workbook": "cohortWorkbook",
+  // a trainer's review list
+  review: "review",
+  module: "module",
+  learn: "learn",
+  notes: "notes",
   observe: "observe",
   teaching: "teaching",
   classes: "classes",
@@ -145,6 +172,9 @@ export const ROUTABLE: readonly string[] = [
   // A certification's revoke form (spec 172, RT-15); /admin/certifications itself is not a page.
   "/admin/certifications/[id]/revoke",
   "/admin/programme-staff/[id]/revoke",
+  // The curriculum tree and its module completion report.
+  "/admin/curriculum",
+  "/admin/curriculum/completion",
   "/admin/data/[entity]",
   "/admin/forms",
   "/admin/forms/[id]",
@@ -155,6 +185,10 @@ export const ROUTABLE: readonly string[] = [
   "/admin/grading/scales/[id]",
   "/admin/quizzes",
   "/admin/quizzes/[id]",
+  // Approval, question report and results by person (spec 174, D9).
+  "/admin/quizzes/[id]/approve",
+  "/admin/quizzes/[id]/report",
+  "/admin/quizzes/[id]/results",
   "/admin/scorm",
   "/admin/scorm/[id]",
   "/admin/system-settings",
@@ -178,18 +212,47 @@ export const ROUTABLE: readonly string[] = [
   "/admin/programmes/consent",
   // When each original consent form is due for deletion (spec 172, AP-G).
   "/admin/programmes/consent/retention",
+  // One digital consent, read by an administrator (MEL).
+  "/admin/programmes/consent/[id]",
+  // ASCEND monitoring, evaluation and learning dashboard (MEL).
+  "/admin/programmes/mel",
+  "/admin/programmes/mel/quizzes",
   // Participants onboarded from a CSV (spec 172, AP-I).
   "/admin/programmes/onboarding",
   "/admin/programmes/cohorts/[id]",
   "/admin/programmes/participants/[id]",
   "/admin/programmes/reports",
   "/admin/programmes/submissions/[id]",
+  // The ASCEND workbook for its administrators (spec 174).
+  "/admin/programmes/workbook",
+  "/admin/programmes/workbook/[activityId]",
+  "/admin/programmes/workbook/media",
+  "/admin/programmes/workbook/module/[moduleId]",
+  "/admin/programmes/workbook/progress",
   // An ASCEND participant's own progress and profile (spec 172, AS-08).
   "/programmes",
   "/programmes/profile",
+  // Her digital consent form and her baseline / endline questionnaire (MEL).
+  "/programmes/consent",
+  "/programmes/survey/[kind]",
+  // Her programme's quizzes (spec 174, D9).
+  "/programmes/assessments",
+  "/programmes/assessments/[slug]",
+  "/programmes/assessments/[slug]/history",
+  "/programmes/assessments/[slug]/result/[submissionId]",
   // Her tasks and one attempt at a task (spec 172, AS-11).
   "/programmes/assignments",
   "/programmes/assignments/[submissionId]",
+  // Her workbook activities and private notes (spec 174).
+  // The activities a trainer may read; answers "not found" unless the switch is on (spec 174, approval C).
+  "/programmes/cohort-workbook",
+  "/programmes/learn",
+  "/programmes/learn/[module]",
+  "/programmes/learn/[module]/[activity]",
+  "/programmes/notes",
+  // A trainer's review of her cohort's work and one person's task (cycle 1).
+  "/programmes/review",
+  "/programmes/review/[enrolment]/[activity]",
   "/dashboard",
   "/forms",
   "/forms/[slug]",
@@ -197,6 +260,10 @@ export const ROUTABLE: readonly string[] = [
   "/inbox",
   "/menu",
   "/mentorship",
+  // A mentor's mentees needing attention (learning activity, her own mentees only).
+  "/mentorship/attention",
+  // My record: the signed-in person's own learning, mentoring and observation.
+  "/record",
   "/mentorship/[pairingId]",
   "/mentorship/[pairingId]/responses",
   "/observation",
@@ -232,6 +299,8 @@ export const ROUTABLE: readonly string[] = [
   "/rtt/online/synchronous",
   "/rtt/progress",
   "/rtt/subject/[id]",
+  "/rtt/subject/[id]/lesson/[lessonId]",
+  "/rtt/subject/[id]/reading/[readingId]",
   "/rtt/teach-back",
   "/scorm/[id]",
   "/settings",
@@ -272,7 +341,7 @@ type Crumb = { label: string; href: string | null };
  * The trail for `pathname`. `t` reads the `crumb` namespace -- the
  * component's useTranslations("crumb") -- so the function itself stays pure.
  */
-export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb[] {
+export function buildCrumbs(pathname: string, t: (key: string) => string, programmes = true): Crumb[] {
   const segments = pathname.split("/").filter(Boolean);
   const out: Crumb[] = [];
 
@@ -282,7 +351,8 @@ export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb
     // Linked only if that path is a page (ROUTABLE): `/repo/teacher` and
     // `/admin/users` look alike in a URL but only one of them is a page, and
     // linking blind manufactures 404s in the chrome.
-    const link = isPage(href) ? href : null;
+    // My programmes answers participants only; a teacher with set tasks has none.
+    const link = isPage(href) && (programmes || href !== "/programmes") ? href : null;
 
     // An id is not a name. The raw uuid is noise, and dropping it silently
     // would make /repo/teacher/<id> read as though it were the teacher LIST.
@@ -302,12 +372,12 @@ export function buildCrumbs(pathname: string, t: (key: string) => string): Crumb
   return out;
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ programmes = false }: { programmes?: boolean }) {
   const pathname = usePathname() ?? "";
   // Under the authenticated layout's NextIntlClientProvider, whose messages
   // already include this namespace: no extra payload.
   const t = useTranslations("crumb");
-  const crumbs = buildCrumbs(pathname, t);
+  const crumbs = buildCrumbs(pathname, t, programmes);
 
   if (crumbs.length === 0) {
     return <span style={{ color: "var(--ink-3)" }}>—</span>;

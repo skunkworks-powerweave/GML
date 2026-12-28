@@ -60,6 +60,7 @@ const EXPECTED: ReadonlyArray<readonly [prefix: string, allow: readonly string[]
   ["/attendance", SIGNED_IN],
   ["/training", SIGNED_IN],
   ["/programmes", SIGNED_IN],
+  ["/record", SIGNED_IN],
 ];
 
 const ROLES_UNDER_TEST = ["member", "teacher", "observer", "mentor", "programme_admin", "super_admin"];
