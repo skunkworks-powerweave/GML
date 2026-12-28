@@ -31,7 +31,7 @@ export default async function WorkbookAdminPage({ searchParams }: { searchParams
   const t = await getTranslations("workbookAdmin");
   const locale = await getLocale();
   // Titles are content: shown in English here unless the whole activity's language was reviewed.
-  const { say } = contentText(locale);
+  const { say, plain } = contentText(locale);
   const modules = await workbookTree(db);
   const live = modules.filter((m) => !m.archived);
   const order = (i: number, by: -1 | 1, name: string) => (
@@ -74,13 +74,13 @@ export default async function WorkbookAdminPage({ searchParams }: { searchParams
                 {m.code} {say(m.title)} {m.archived ? <StatusChip>{t("home.archived")}</StatusChip> : null}
               </h2>
               <div style={ROW}>
-                <Link href={`${BASE}/module/${m.id}`} className="btn btn-sm" style={CONTROL} aria-label={t("home.editModuleNamed", { name: `${m.code} ${say(m.title)}` })}>
+                <Link href={`${BASE}/module/${m.id}`} className="btn btn-sm" style={CONTROL} aria-label={t("home.editModuleNamed", { name: `${m.code} ${plain(m.title)}` })}>
                   {t("home.editModule")}
                 </Link>
                 {!m.archived && live.length > 1 ? (
                   <>
-                    {order(live.indexOf(m), -1, `${m.code} ${say(m.title)}`)}
-                    {order(live.indexOf(m), 1, `${m.code} ${say(m.title)}`)}
+                    {order(live.indexOf(m), -1, `${m.code} ${plain(m.title)}`)}
+                    {order(live.indexOf(m), 1, `${m.code} ${plain(m.title)}`)}
                   </>
                 ) : null}
                 <form action={archiveModuleAction}>

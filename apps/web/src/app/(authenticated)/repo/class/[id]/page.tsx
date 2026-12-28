@@ -387,7 +387,7 @@ function SectionCard({
       </header>
       {/* Scrolls sideways inside the card: a table wider than a phone was
           otherwise cut off by the card's overflow:hidden. */}
-      <div style={{ overflowX: "auto" }}>{children}</div>
+      <div style={{ overflowX: "auto" }} tabIndex={0}>{children}</div>
     </div>
   );
 }

@@ -100,7 +100,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           });
 
   const body = (
-    <main>
+    <div>
       <div className="page-header">
         <Link href="/teaching/marks" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, marginLeft: -8 }}>
           {t("marks.back")}
@@ -170,7 +170,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               <p style={{ margin: 0, fontSize: 13 }} data-testid="assessment-summary">
                 {summaryLine}
               </p>
-              <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+              <div className="card" style={{ padding: 0, overflowX: "auto" }} tabIndex={0}>
                 <table className="t" data-testid="assessment-marks">
                   <thead>
                     <tr>
@@ -294,7 +294,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           </>
         ) : null}
       </div>
-    </main>
+    </div>
   );
 
   return (await getDeviceType()) === "mobile" ? (

@@ -450,13 +450,27 @@ const ADMIN = {
       {
         id: "around", t: "Find your way around ASCEND",
         when: "You want to do anything for ASCEND.",
-        do: ["Press **Programmes** in the menu. The four links at the top lead to consent forms, reports, new participants and monitoring. (1)", "Press the name of a group to see its people. (2)", "Press **Workbook** in the menu for the tasks and the progress."],
+        do: ["Press **Programmes** in the menu. The links at the top lead to consent forms, reports, groups, new participants and monitoring. (1)", "Press the name of a group to see its people. (2)", "Press **Workbook** in the menu for the tasks and the progress."],
         see: "All groups with the number of people. A group is called **cohort** on the screen.",
         no: [["I can't find **All tables**", "Go down in the menu. Or press **All tables** on your **Dashboard**. It has every list of the platform."]],
         shots: ["g-a-menu"],
       },
     ]],
     ["Bring people in", [
+      {
+        id: "cohort", t: "Make a group",
+        when: "A new district or a new round starts. A group is called **cohort** on the screen. You need it before you add people.",
+        do: [
+          "**Programmes**, then **Make or change a cohort**.",
+          "Choose the programme **ASCEND**. (1)",
+          "Type a short **Code**, for example LEH-1, and the **Name** that people shall see. (2)",
+          "Choose the first and the last day, if you know them. Leave the status on **running**.",
+          "Press **Add row**. (3)",
+        ],
+        see: "The group in the table below, and under **Programmes**.",
+        no: [["It says the code exists already", "Every group needs its own code. Take another one."], ["The name is wrong", "Move the table to the right, press **Edit**, change it and press **Save changes**."]],
+        shots: ["g-a-cohort"],
+      },
       {
         id: "check", t: "Check a list of new people",
         when: "You have a list from a district. Nobody gets in by this step.",
@@ -682,7 +696,7 @@ const ADMIN = {
       {
         id: "quiz", t: "Change a quiz",
         when: "A question has a mistake.",
-        do: ["Press **All tables**, then **Quizzes** (not **Quizzes (settings)**).", "Press **Edit** beside the quiz. (2) **+ New quiz** starts a new one. (1)", "Change the question. Press **Save questions**.", "Press **Approve**. Read the page: it says what is new, and if somebody has the quiz open now.", "Press **Approve as version …**."],
+        do: ["Press **All tables**, then **Quizzes** (not **Quizzes (settings)**).", "Press **Edit** beside the quiz. (2) **+ New quiz** starts a new one. (1)", "Change the question. Press **Save questions**.", "Press **Approve**. Read the page: it says what is new, and if somebody has the quiz open now.", "Press **Approve as version …**.", "A new quiz is still switched off. Go back to the quiz and press **Switch on**."],
         see: "“Approved as version …”. From now on teachers get the new text. Old results keep the old question.",
         no: [["I am not sure", "Press **Discard changes**."], ["Teachers still see the old text", "It is saved, but not approved. Press **Approve**."]],
         shots: ["p-quizzes"],

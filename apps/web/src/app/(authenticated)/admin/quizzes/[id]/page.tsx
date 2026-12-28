@@ -16,10 +16,15 @@ import { quizzes, quizQuestions, quizSubmissions } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { changesSince } from "@/lib/quizzes/checks";
 import { newestVersion, rowQuestions } from "@/lib/quizzes/versions";
+import { SubmitButton } from "@/components/SubmitButton";
+import { switchQuizAction } from "./actions";
 import { QuizSchemaEditor } from "./parts";
 import { QuestionForm } from "./question-form";
 import { changesText } from "./changes-text";
 import { quizGradingScale } from "./grading-scale";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("quizzes");
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +96,7 @@ export default async function AdminQuizDetailPage({ params }: Props) {
   const gradingScale = await quizGradingScale(row.id, row.gradingScaleId);
 
   return (
-    <main style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 28px" }}>
+    <div style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 28px" }}>
       <header style={{ marginBottom: 18 }}>
         <Link
           href="/admin/quizzes"
@@ -215,6 +220,15 @@ export default async function AdminQuizDetailPage({ params }: Props) {
           <Link href={`/admin/quizzes/${row.id}/approve`} className="btn" style={{ minHeight: 44 }}>
             {t("quizzes.detail.approve")}
           </Link>
+          {row.active || (questions.length > 0 && (newest || !row.programmeId)) ? (
+            <form action={switchQuizAction}>
+              <input type="hidden" name="quizId" value={row.id} />
+              <input type="hidden" name="active" value={row.active ? "no" : "yes"} />
+              <SubmitButton className="btn" style={{ minHeight: 44 }}>
+                {t(row.active ? "quizzes.detail.switchOff" : "quizzes.detail.switchOn")}
+              </SubmitButton>
+            </form>
+          ) : null}
           <Link href={`/admin/quizzes/${row.id}/report`} className="btn" style={{ minHeight: 44 }}>
             {t("quizzes.detail.report")}
           </Link>
@@ -252,6 +266,6 @@ export default async function AdminQuizDetailPage({ params }: Props) {
           })}
         </aside>
       </section>
-    </main>
+    </div>
   );
 }

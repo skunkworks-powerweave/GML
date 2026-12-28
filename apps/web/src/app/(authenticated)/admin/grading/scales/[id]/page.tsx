@@ -46,7 +46,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
   const kind = t(`kinds.${scale.appliesTo}`);
 
   const body = (
-    <main>
+    <div>
       <div className="page-header">
         <Link href="/admin/grading" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, marginLeft: -8 }}>
           {t("scale.back")}
@@ -143,7 +143,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 
   return (await getDeviceType()) === "mobile" ? (

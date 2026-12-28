@@ -15,6 +15,9 @@ import { requireRole } from "@/lib/guards";
 import { isUuid } from "@/lib/ids";
 import { dateTimeIst } from "@/lib/ist";
 import { cohortResult } from "@/lib/quizzes/report";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("results");
 
 export const dynamic = "force-dynamic";
 

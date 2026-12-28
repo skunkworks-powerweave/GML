@@ -115,9 +115,9 @@
       "session": "Session",
       "date": "Date"
     },
-    "lessonsDone": "{done}/{total} lessons",
-    "readingsDone": "{done}/{total} readings",
-    "quizzesPassed": "{passed}/{total} quizzes passed",
+    "lessonsDone": "{done}/{total} {total, plural, one {lesson} other {lessons}}",
+    "readingsDone": "{done}/{total} {total, plural, one {reading} other {readings}}",
+    "quizzesPassed": "{passed}/{total} {total, plural, one {quiz} other {quizzes}} passed",
     "noModulesTitle": "This subject has no SCORM modules",
     "modulesCompleted": "{done}/{total} modules completed",
     "noAttendanceTitle": "No attendance has been taken for you in this subject yet",

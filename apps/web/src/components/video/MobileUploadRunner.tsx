@@ -445,9 +445,9 @@ export function MobileUploadRunner({
       {step === "choose" ? (
         <>
           <div style={{ marginBottom: 18 }}>
-            <h1 style={{ fontFamily: "var(--serif)", fontSize: 24, margin: 0 }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 24, margin: 0 }}>
               {t("mobile.chooseTitle")}
-            </h1>
+            </h2>
             <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 6 }}>
               {t("mobile.chooseIntro")}
             </p>
@@ -556,9 +556,9 @@ export function MobileUploadRunner({
       {step === "preview" && file ? (
         <>
           <div style={{ marginBottom: 14 }}>
-            <h1 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
               {t("mobile.previewTitle")}
-            </h1>
+            </h2>
             <p style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 4 }}>
               {t("mobile.previewIntro")}
             </p>
@@ -684,9 +684,9 @@ export function MobileUploadRunner({
       {step === "uploading" && file ? (
         <>
           <div style={{ marginBottom: 18 }}>
-            <h1 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
               {t("mobile.uploadingTitle")}
-            </h1>
+            </h2>
             <p
               style={{
                 color: "var(--ink-3)",
@@ -844,9 +844,9 @@ export function MobileUploadRunner({
       {step === "failed" ? (
         <>
           <div style={{ marginBottom: 18 }}>
-            <h1 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
+            <h2 style={{ fontFamily: "var(--serif)", fontSize: 22, margin: 0 }}>
               {t("mobile.failedTitle")}
-            </h1>
+            </h2>
             <p style={{ color: "var(--rust)", fontSize: 13, marginTop: 6 }}>
               {errorMsg
                 ? "text" in errorMsg

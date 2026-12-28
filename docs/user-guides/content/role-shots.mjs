@@ -130,6 +130,7 @@ export function roleShots({ main, tour, text, inMain, helpers }) {
     wide("t-tasks", "trainerleh", "/programmes/cohort-workbook", ["h1", `${tour("trainer-cohort")} li >> nth=6`], [`${tour("trainer-cohort")} a >> nth=0`], { maxH: 460 }),
     // ── Programme Admin, ASCEND ──
     wide("a-menu", "progadmin", "/admin/programmes", ["h1", tour("programmes-list")], [tour("programmes-links"), link(L)], { maxH: 420 }),
+    wide("a-cohort", "progadmin", "/admin/data/cohorts", ["h1", tour("data-add")], [`${tour("data-add")} select >> nth=0`, `${tour("data-add")} input[name=label]`, (p) => p.locator(tour("data-add")).getByRole("button", { name: "Add row" })], { maxH: 620 }),
     wide("a-check", "progadmin", "/admin/programmes/onboarding", ["h1", tour("onboarding-upload")], ["select[name=cohortId]", "input[name=file]", button("Check only")], { maxH: 560 }),
     wide("a-checked", "progadmin", checked, ["[data-testid=onboarding-check]"], ["[data-testid=onboarding-fingerprint]", "[data-testid=onboarding-check] tbody td:nth-child(4)"], { maxH: 620 }),
     wide("a-person", "progadmin", cohort, ["h1", (p) => p.locator(tour("cohort-people")).locator("li").nth(2)], [`${tour("cohort-people")} a[href^='/admin/programmes/participants/'] >> nth=0`], { maxH: 460 }),

@@ -8,6 +8,9 @@ import { recentAuditActions } from "@/admin/audit-lookups";
 import { istDayRange } from "@/admin/dates";
 import { INTL_LOCALE, normalizeLocale } from "@/i18n/config";
 import { stampIst } from "@/lib/ist";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("audit");
 
 export const dynamic = "force-dynamic";
 
@@ -163,7 +166,7 @@ export default async function AuditViewer({
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
       <header>
         <h1 className="text-2xl font-semibold">{t("audit.title")}</h1>
         <p className="text-sm text-neutral-500">
@@ -227,7 +230,7 @@ export default async function AuditViewer({
         )}
       </form>
 
-      <div data-tour="audit-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-tour="audit-table" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white" tabIndex={0}>
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>
@@ -283,6 +286,6 @@ export default async function AuditViewer({
           ) : null}
         </div>
       </nav>
-    </main>
+    </div>
   );
 }

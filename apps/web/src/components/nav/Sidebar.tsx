@@ -144,7 +144,6 @@ export async function Sidebar({ role, training = false, rtt = false, programmes 
               padding: "0 6px",
               borderRadius: 5,
               background: "rgba(217, 154, 71, 0.18)",
-              color: "#f0c88f",
               fontSize: 10,
               fontWeight: 700,
               letterSpacing: "0.06em",

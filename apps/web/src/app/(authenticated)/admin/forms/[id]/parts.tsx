@@ -118,6 +118,7 @@ export function FormSchemaEditor({ formId, initialSchema, initialVersion }: Edit
         </div>
       </div>
       <textarea
+        aria-label={t("formEditor.heading")}
         value={text}
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}

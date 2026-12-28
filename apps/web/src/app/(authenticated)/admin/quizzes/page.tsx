@@ -13,6 +13,9 @@ import { db } from "@gml/db";
 import { phases, programmes, quizzes, quizQuestions, rttSubjects, terms } from "@gml/db/schema";
 import { requireRole } from "@/lib/guards";
 import { NewQuizForm } from "./new-quiz-form";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("quizzes");
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +66,7 @@ export default async function AdminQuizzesIndexPage() {
     .orderBy(asc(programmes.name));
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <div className="label">{t("common.formsAndQuizzes")}</div>
         <div
@@ -217,6 +220,6 @@ export default async function AdminQuizzesIndexPage() {
           {t("quizzes.footer", { count: rows.length })}
         </p>
       </div>
-    </main>
+    </div>
   );
 }

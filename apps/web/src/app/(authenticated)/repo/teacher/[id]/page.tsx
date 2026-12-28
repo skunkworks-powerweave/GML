@@ -52,16 +52,16 @@ const SUBJECT_COLOR: Record<string, { chip: string }> = {
 
 const SESSION_STATUS_COLOR: Record<string, string> = {
   planned: "var(--ink-3)",
-  in_progress: "var(--saffron)",
+  in_progress: "var(--amber-text)",
   complete: "var(--lichen)",
   cancelled: "var(--rust)",
 };
 
 const CYCLE_STATUS_COLOR: Record<string, string> = {
   nominated: "var(--ink-3)",
-  pre_submitted: "var(--saffron)",
+  pre_submitted: "var(--amber-text)",
   observed: "var(--indigo)",
-  post_submitted: "var(--saffron)",
+  post_submitted: "var(--amber-text)",
   complete: "var(--lichen)",
 };
 
@@ -307,7 +307,7 @@ export default async function RepoTeacherDetailPage({
               {t("common.noSessionsYet")}
             </p>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t">
                 <thead>
                   <tr>

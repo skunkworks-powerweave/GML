@@ -67,7 +67,7 @@ export default function RouteError({
         </Link>
       </div>
       {error.digest ? (
-        <p className="text-xs text-neutral-400">
+        <p className="text-xs text-neutral-600">
           {t.rich("reference", {
             digest: error.digest,
             code: (chunks) => <code data-testid="error-digest">{chunks}</code>,

@@ -280,7 +280,7 @@ export default async function RttOnlineAsynchronousPage({
             <div style={{ fontSize: 11, color: "var(--ink-4)" }}>
               {t.rich("async.emptyHint", {
                 link: (chunks) => (
-                  <Link href="/admin/data/resources" style={{ color: "var(--indigo)" }}>
+                  <Link href="/admin/data/resources" style={{ textDecoration: "underline" }}>
                     {chunks}
                   </Link>
                 ),

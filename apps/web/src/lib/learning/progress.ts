@@ -103,7 +103,7 @@ export type NextActivity = {
 
 /**
  * The next thing `viewer` can do; "done" when she is shown subjects and nothing
- * is left in them; null when she is shown none (or is not a learner: staff
+ * is left in them; null when she is shown none, or none of them holds anything yet (or is not a learner: staff
  * have no progress to continue).
  *
  * Subjects are tried the one she touched last first (her latest tick, quiz
@@ -145,14 +145,17 @@ export async function nextActivity(db: Db, viewer: Actor): Promise<NextActivity 
   const lastTouched = [...last.entries()].filter(([id]) => subjects.some((s) => s.id === id)).sort((a, b) => b[1] - a[1])[0]?.[0];
   const ordered = [...subjects].sort((a, b) => Number(b.id === lastTouched) - Number(a.id === lastTouched));
 
+  let any = false;
   for (const s of ordered) {
     const found = await nextInSubject(db, viewer, s);
-    if (found) return found;
+    if (found && found !== "done") return found;
+    any ||= found === "done";
   }
-  return "done";
+  return any ? "done" : null;
 }
 
-async function nextInSubject(db: Db, viewer: Actor, s: { id: string; name: string }): Promise<NextActivity | null> {
+/** "done": it holds something and none of it is left to do. null: it holds nothing yet. */
+async function nextInSubject(db: Db, viewer: Actor, s: { id: string; name: string }): Promise<NextActivity | "done" | null> {
   const base = { subjectId: s.id, subjectName: s.name };
   const lessons = await subjectLessons(db, s.id);
   const readings = await db
@@ -166,11 +169,13 @@ async function nextInSubject(db: Db, viewer: Actor, s: { id: string; name: strin
   if (lesson) return { ...base, kind: "lesson", title: lesson.title, href: `/rtt/subject/${s.id}/lesson/${lesson.id}` };
   const reading = readings.find((r) => !done.readings.has(r.id));
   if (reading) return { ...base, kind: "reading", title: reading.title, href: `/rtt/subject/${s.id}#readings` };
-  const quiz = (await listSubjectAssessments(db, s.id, viewer.id)).find((q) => !q.passed && !q.spent);
+  const quizzes = await listSubjectAssessments(db, s.id, viewer.id);
+  const quiz = quizzes.find((q) => !q.passed && !q.spent);
   if (quiz) return { ...base, kind: "quiz", title: quiz.title, href: `/quizzes/${quiz.slug}` };
-  const pkg = (await subjectPackages(db, viewer, s.id)).find(
-    (p) => p.active && p.lessonStatus !== "passed" && p.lessonStatus !== "completed",
+  const packages = (await subjectPackages(db, viewer, s.id)).filter((p) => p.active);
+  const pkg = packages.find(
+    (p) => p.lessonStatus !== "passed" && p.lessonStatus !== "completed",
   );
   if (pkg) return { ...base, kind: "scorm", title: pkg.title, href: `/scorm/${pkg.id}` };
-  return null;
+  return lessons.length || readings.length || quizzes.length || packages.length ? "done" : null;
 }

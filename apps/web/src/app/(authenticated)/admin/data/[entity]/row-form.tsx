@@ -238,7 +238,7 @@ export function RowForm({
         </p>
       ) : state?.ok ? (
         <>
-          <p className="col-span-full text-xs text-emerald-700">{successLabel}</p>
+          <p role="status" className="col-span-full text-xs text-emerald-700">{successLabel}</p>
           {state.notices?.length ? (
             <ul role="status" className="col-span-full list-disc pl-4 text-xs text-amber-800">
               {state.notices.map((notice) => (

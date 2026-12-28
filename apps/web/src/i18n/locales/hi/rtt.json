@@ -115,9 +115,9 @@
       "session": "सत्र",
       "date": "तारीख़"
     },
-    "lessonsDone": "{done}/{total} पाठ",
-    "readingsDone": "{done}/{total} पठन",
-    "quizzesPassed": "{passed}/{total} क्विज़ उत्तीर्ण",
+    "lessonsDone": "{done}/{total} {total, plural, other {पाठ}}",
+    "readingsDone": "{done}/{total} {total, plural, other {पठन}}",
+    "quizzesPassed": "{passed}/{total} {total, plural, other {क्विज़}} उत्तीर्ण",
     "noModulesTitle": "इस विषय में कोई SCORM मॉड्यूल नहीं है",
     "modulesCompleted": "{done}/{total} मॉड्यूल पूर्ण",
     "noAttendanceTitle": "इस विषय में अभी तक आपकी उपस्थिति दर्ज नहीं हुई है",

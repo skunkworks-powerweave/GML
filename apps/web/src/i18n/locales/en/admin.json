@@ -3,7 +3,7 @@
     "eyebrow": "Admin · {year}",
     "intro": "No-code data management. Every change is logged to the audit trail.",
     "data": "Data",
-    "entityMeta": "Slug: {slug} · roles: {roles}",
+    "entityMeta": "For: {roles}",
     "system": "System",
     "groups": {
       "geography": "Geography",
@@ -745,6 +745,8 @@
     "indexTitle": "Programmes and cohorts",
     "metaTitle": "Cohort",
     "back": "← Programmes and cohorts",
+    "makeLink": "Make or change a cohort",
+    "none": "There is no planned or running cohort yet. Make one first; participants are added to a cohort.",
     "consentWaiting": "{count, plural, =0 {No consent form is waiting for review} one {# consent form is waiting for review} other {# consent forms are waiting for review}}",
     "cohortStatus": {
       "planned": "Planned",

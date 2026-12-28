@@ -55,7 +55,7 @@ const blocksOf = (definition: unknown) => list(isObj(definition) ? definition.pa
 
 /**
  * The definition with its media names replaced by ids, and without the blocks whose name has none.
- * `emptied` are the parts this would leave with nothing in them.
+ * `emptied` are the parts this would leave with nothing in them; "parts" when only words would be left of the whole task.
  */
 function withMedia(definition: unknown, ids: Record<string, string>) {
   const leftOut: { block: string; name: string }[] = [];
@@ -73,7 +73,9 @@ function withMedia(definition: unknown, ids: Record<string, string>) {
     if (part.blocks.length && !blocks.length) emptied.push(`parts.${i}`);
     return { ...part, blocks };
   });
-  return { definition: { ...definition, parts }, leftOut, emptied };
+  const left = { ...definition, parts };
+  if (leftOut.length && !emptied.length && blocksOf(left).every((b) => isObj(b) && b.type === "text")) emptied.push("parts"); // i18n-ignore: a place in the file, for the load report
+  return { definition: left, leftOut, emptied };
 }
 
 const labelled = (title: Activity["title"], label: string) => Object.fromEntries(Object.entries(title).map(([locale, words]) => [locale, `${words} (${label})`])) as Activity["title"];

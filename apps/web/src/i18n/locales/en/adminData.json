@@ -234,7 +234,7 @@
         "videoId": "Video"
       },
       "fields": {
-        "bodyMd": "Body md",
+        "bodyMd": "Lesson text",
         "videoId": "Video"
       },
       "help": {
@@ -1218,14 +1218,14 @@
     "required": "Required",
     "number": "Enter a number.",
     "invalidType": "Expected {expected}, received {received}",
-    "invalidDate": "Invalid date",
+    "invalidDate": "Choose a date",
     "invalidInput": "Invalid input",
     "invalidEnum": "Invalid enum value. Expected {options}, received ''{received}''",
     "invalidString": {
       "uuid": "Invalid uuid",
       "url": "Invalid url",
       "email": "Invalid email",
-      "date": "Invalid date",
+      "date": "Choose a date",
       "datetime": "Invalid datetime",
       "regex": "Invalid"
     },
@@ -1490,15 +1490,17 @@
     "detail": {
       "back": "← Quizzes registry",
       "eyebrow": "Quiz · {slug}",
-      "intro": "Write the questions, then <strong>save</strong>. Learners get the approved version; a quiz with no approved version is asked as it is saved. The pass mark, limits and whether the quiz is in use are under Advanced. Changes are recorded in the audit log.",
+      "intro": "Write the questions, then <strong>save</strong>. Learners get the approved version; a quiz with no approved version is asked as it is saved. Learners see the quiz once you press Switch on. The pass mark and limits are under Advanced. Changes are recorded in the audit log.",
       "passThreshold": "Pass threshold",
       "untimed": "untimed",
       "timeLimit": "time limit: {minutes}m",
       "timeLimitSeconds": "time limit: {minutes}m {seconds}s",
-      "submissions": "{count, plural, one {# submitted attempt} other {# submitted attempts}}. Each result keeps the questions exactly as that learner was asked them, so changes here apply to new attempts only. The questions cannot all be removed; set <code>active</code> to <code>false</code> to take the quiz offline.",
+      "submissions": "{count, plural, one {# submitted attempt} other {# submitted attempts}}. Each result keeps the questions exactly as that learner was asked them, so changes here apply to new attempts only. The questions cannot all be removed; press Switch off to take the quiz away.",
       "schemaReference": "<strong>Schema reference.</strong> The payload accepts <code>title</code>, <code>passThreshold</code>,<code> active</code>, an optional <code>timeLimitSeconds</code>(<code>null</code> = untimed; otherwise an integer between 60 and 7200 = 1 min to 2 h), an optional <code>maxAttempts</code> (<code>null</code> = unlimited; otherwise a whole number from 1 to 20 — attempts each learner may submit), <code>rttSubjectId</code> (the RTT subject the quiz belongs to; it can be changed, not removed; a quiz on a curriculum subject has none, and setting one moves it to that RTT subject), and a <code>questions[]</code> array. Each question must have <code>prompt</code> (string), <code>options</code> (array of ≥ 2 strings), <code>correctIndex</code> (0-based integer into options), and an optional <code>explanation</code>. Also optional: <code>practice</code> (<code>true</code> = answered one question at a time with the explanation, nothing stored), and on a question <code>correctIndexes</code> (two or more right options, all to be picked; <code>correctIndex</code> is the lowest of them) and <code>marks</code> (1 to 20, default 1). Each question carries an <code>id</code>: keep it, so that a moved question stays the same question.",
       "next": "Approval and results",
       "approve": "Approve",
+      "switchOn": "Switch on",
+      "switchOff": "Switch off",
       "report": "Question report",
       "results": "Results by person",
       "advanced": "Advanced: settings and JSON"
@@ -1549,7 +1551,7 @@
       "history": "Approved versions",
       "version": "Version {n}, approved {date} by {name}",
       "done": "Approved as version {n}.",
-      "doneOff": "Approved as version {n}. The quiz is still switched off: switch it on under Advanced, or in the quizzes data table.",
+      "doneOff": "Approved as version {n}. The quiz is still switched off: go back to the quiz and press Switch on.",
       "refused": {
         "forbidden": "Only an administrator can approve a quiz.",
         "not_found": "That quiz no longer exists.",

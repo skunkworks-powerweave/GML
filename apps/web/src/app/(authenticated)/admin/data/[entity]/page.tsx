@@ -47,6 +47,7 @@
 // grid.*), the entity's title, column headers and enum values
 // (adminData.entities.<slug>, admin/labels.ts). Row values are data.
 
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -248,6 +249,11 @@ function buildColumnFilter(
 
 /** The delete refusals the grid names by `?error=`; any other code is "unknown". */
 const GRID_ERRORS = ["still_referenced", "duplicate", "delete_failed"] as const;
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const entity = lookupOwn(ADMIN_ENTITIES, (await params).entity);
+  return entity ? { title: entityLabel((await getTranslations("adminData")) as unknown as Translate, entity) } : {};
+}
 
 export default async function AdminGridPage({ params, searchParams }: PageProps) {
   const { entity: slug } = await params;
@@ -638,7 +644,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
       ));
 
   return (
-    <main className="page-body">
+    <div className="page-body">
       {gridError ? (
         <div
           role="alert"
@@ -686,7 +692,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             >{t("grid.exportCsv")}</a>
           ) : (
             <span
-              className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 text-[13.5px] font-semibold text-neutral-400"
+              className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 text-[13.5px] font-semibold text-neutral-500"
               title={t("grid.exportLocked")}
             >{t("grid.exportCsv")}</span>
           )}
@@ -928,7 +934,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
           {/* Spec 157: sticky bulk-action toolbar — only visible when ≥1 row is
               selected, and only to a role that may delete. */}
           {canMutate ? <BulkDeleteToolbar entitySlug={slug} warning={deleteText ?? undefined} /> : null}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
           <table className="min-w-full text-sm">
             <thead className="gml-grid-head border-b border-neutral-200 bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
               <tr>
@@ -1044,6 +1050,6 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
         </nav>
         </BulkSelectionProvider>
       </section>
-    </main>
+    </div>
   );
 }

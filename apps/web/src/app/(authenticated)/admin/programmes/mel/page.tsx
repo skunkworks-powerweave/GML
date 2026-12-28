@@ -214,7 +214,9 @@ export default async function MelDashboardPage({ searchParams }: { searchParams:
           <h2 style={h2}>{t("dashboard.availability.heading")}</h2>
           <p style={note}>{t("dashboard.availability.note")}</p>
           {windows.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 13 }}>{t("dashboard.availability.empty")}</p>
+            <p style={{ margin: 0, fontSize: 13 }}>
+              {t("dashboard.availability.empty")} <Link href="/admin/data/cohorts">{ta("cohort.makeLink")}</Link>
+            </p>
           ) : (
             <div style={{ display: "grid", gap: 10 }}>
               {windows.map((w) => (

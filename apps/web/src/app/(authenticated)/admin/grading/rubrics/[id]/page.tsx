@@ -46,7 +46,7 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
   }
 
   const body = (
-    <main>
+    <div>
       <div className="page-header">
         <Link href="/admin/grading" className="btn btn-sm btn-ghost" style={{ marginBottom: 6, marginLeft: -8 }}>
           {t("rubric.back")}
@@ -153,7 +153,7 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 
   return (await getDeviceType()) === "mobile" ? (

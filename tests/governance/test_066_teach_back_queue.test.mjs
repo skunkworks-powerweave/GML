@@ -71,7 +71,9 @@ test("spec 066 — three filter pills (All / Pending review / Reviewed)", () => 
 test("spec 066 — status chip colour mapping uses CSS variables (saffron + lichen)", () => {
   const src = read(PAGE_PATH);
   assert.match(src, /var\(--saffron-soft\)/);
-  assert.match(src, /var\(--saffron\)/);
+  // The words on the saffron chip are in --amber-text: --saffron on --saffron-soft is 2.2:1 and WCAG AA needs 4.5:1.
+  assert.match(src, /var\(--amber-text\)/);
+  assert.doesNotMatch(src, /ink: "var\(--saffron\)"/);
   assert.match(src, /var\(--lichen-soft\)/);
   assert.match(src, /var\(--lichen\)/);
   // and the two pill keys

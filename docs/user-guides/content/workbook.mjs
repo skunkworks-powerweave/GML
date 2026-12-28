@@ -138,7 +138,7 @@ const ADMIN = [
       "Write each question and its options. Tick the right answer. If you tick more than one, all of them must be picked.",
       "Set the **Marks** and, if you like, an **Explanation**. Press **Save questions**.",
       "Press **Approve**, read the list of changes and the right answers, then press **Approve as version 1**.",
-      "Switch it on: open **Advanced: settings and JSON**, or **Active** in the quizzes data table.",
+      "Go back to the quiz and press **Switch on**.",
     ],
     see: ["Participants find it under **My programmes** > **Open assessments**.", "If you change a question later, people keep getting the approved version until you approve the next one."],
     warn: "Tick **Practice quiz** when you approve if it is only for learning. Nothing is saved then, so there is no result to look at.",

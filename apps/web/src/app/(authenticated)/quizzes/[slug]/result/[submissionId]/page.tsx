@@ -117,7 +117,7 @@ export default async function QuizResultPage({
   const skippedCount = totalCount - answeredCount;
 
   return (
-    <main>
+    <div>
       <div className="page-header">
         <QuizLink
           quiz={quiz}
@@ -376,6 +376,6 @@ export default async function QuizResultPage({
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -57,11 +57,13 @@ export default async function ProgrammesIndexPage() {
         <p data-tour="programmes-links" style={{ fontSize: 13, marginTop: 4, display: "flex", gap: 12, flexWrap: "wrap" }}>
           <Link href="/admin/programmes/consent">{t("cohort.consentWaiting", { count: waiting })}</Link>
           <Link href="/admin/programmes/reports">{t("report.title")}</Link>
+          <Link href="/admin/data/cohorts">{t("cohort.makeLink")}</Link>
           <Link href="/admin/programmes/onboarding">{t("programmes.onboardLink")}</Link>
           <Link href="/admin/programmes/mel">{tm("dashboard.link")}</Link>
         </p>
       </div>
       <div className="page-body" style={{ display: "grid", gap: 16 }}>
+        {rows.length === 0 ? <p style={{ margin: 0, fontSize: 13 }}>{t("cohort.none")}</p> : null}
         {[...byProgramme.values()].map((p) => (
           <section data-tour="programmes-list" key={p.name} className="card">
             <h2 style={{ fontWeight: 600, fontSize: 14, margin: 0, padding: "12px 14px" }}>{p.name}</h2>

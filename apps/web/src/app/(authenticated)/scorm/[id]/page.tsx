@@ -19,6 +19,9 @@ import { uuidOrNotFound } from "@/lib/ids";
 import { playerStart } from "@/lib/scorm/serve";
 import { packageForViewer } from "@/lib/scorm/store";
 import { ScormPlayer } from "./player";
+import { tabName } from "@/lib/tab-name";
+
+export const generateMetadata = tabName("scorm");
 
 export const dynamic = "force-dynamic";
 

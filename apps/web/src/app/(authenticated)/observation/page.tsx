@@ -209,7 +209,7 @@ export default async function ObservationListPage({
                   }}
                 >
                   {t(`list.statusTabs.${v}`)}
-                  <span style={{ opacity: 0.6, marginLeft: 4 }}>{statusCount(v)}</span>
+                  <span style={{ fontWeight: 400, marginLeft: 4 }}>{statusCount(v)}</span>
                 </Link>
               );
             })}
@@ -233,7 +233,7 @@ export default async function ObservationListPage({
                   }}
                 >
                   {t(`list.kindTabs.${v}`)}
-                  <span style={{ opacity: 0.6, marginLeft: 4 }}>{kindCount(v)}</span>
+                  <span style={{ fontWeight: 400, marginLeft: 4 }}>{kindCount(v)}</span>
                 </Link>
               );
             })}
@@ -251,7 +251,7 @@ export default async function ObservationListPage({
               ) : null}
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t">
                 <thead>
                   <tr>

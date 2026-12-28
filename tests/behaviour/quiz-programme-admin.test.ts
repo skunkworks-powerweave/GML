@@ -7,7 +7,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import type { Client } from "pg";
-import { closeAppDb, signIn } from "./_server-actions.js";
+import { closeAppDb, outcome, signIn } from "./_server-actions.js";
 import { decodeEntities, h, renderSync, withAppRouter } from "./_ui.js";
 import { connect, needsDatabase, withClient } from "./_harness.js";
 import { form } from "./_admin-fixture.js";
@@ -221,5 +221,33 @@ test("a quiz is made for a tracked programme, and listed as a programme quiz", {
     const list = decodeEntities(renderSync(withAppRouter(await Index())));
     const listed = list.split("<tr").find((r) => r.includes(`>${w.t}-made<`));
     assert.ok(listed && />Programme</.test(listed), "the Scope column says Programme");
+  });
+});
+
+test("Switch on and Switch off on the quiz's page, offered only when the quiz may be on", { skip }, async () => {
+  await withWorld(async (w) => {
+    const { switchQuizAction } = await import(`${APP}/quizzes/[id]/actions.ts`);
+    const { default: Editor } = await import(`${APP}/quizzes/[id]/page.tsx`);
+    const shown = async (id: string) => {
+      const html = decodeEntities(renderSync(withAppRouter(await Editor({ params: Promise.resolve({ id }) }))));
+      return [html.includes(">Switch on<"), html.includes(">Switch off<")];
+    };
+    const { id } = await w.quiz({ programme_id: ASCEND });
+    const press = async (active: string) => outcome(() => switchQuizAction(form({ quizId: id, active })));
+    assert.deepEqual(await shown(id), [false, false], "not approved: no button");
+    await press("yes");
+    assert.equal((await w.row(id)).active, false, "and pressing it anyway changes nothing");
+
+    assert.equal((await approve(w.admin, id)).kind, "approved");
+    assert.deepEqual(await shown(id), [true, false]);
+    await press("yes");
+    assert.equal((await w.row(id)).active, true);
+    assert.deepEqual(await shown(id), [false, true]);
+    await press("no");
+    assert.equal((await w.row(id)).active, false);
+
+    signIn({ id: w.admin, role: "teacher" });
+    await press("yes");
+    assert.equal((await w.row(id)).active, false, "nobody but an administrator");
   });
 });

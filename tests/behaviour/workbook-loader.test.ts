@@ -235,8 +235,12 @@ test("named media: a part left empty, or a block that hangs on the one left out,
     hangs.parts[1]!.blocks.push({ id: "more", type: "text", body: { en: "Invented" }, showIf: { block: "video-1", is: ["yes"] } });
     k.file("A2", 2, { definition: hangs });
 
+    // A task that is only a film and a sentence about it: without the film there is nothing to do.
+    const filmPage = { ...definition(), parts: [{ id: "watch", title: { en: "Watch" }, blocks: [{ id: "film", type: "video", mediaId: "@invented-film", title: { en: "Invented film" } }, { id: "info", type: "text", body: { en: "Invented" } }] }] };
+    k.file("A3", 3, { definition: filmPage });
+
     const r = await load(x, k.dir);
-    assert.deepEqual(codes(r).sort(), ["A1.json part_empty_without_media", "A2.json bad_show_if"]);
+    assert.deepEqual(codes(r).sort(), ["A1.json part_empty_without_media", "A2.json bad_show_if", "A3.json part_empty_without_media"]);
     assert.equal((await stored(c, k.code)).length, 0);
   });
 });
