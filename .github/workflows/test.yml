@@ -176,6 +176,9 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://gml:gml@127.0.0.1:5432/gml_ci?sslmode=disable
+      # The one table whose existing row this release changes on purpose: the ASCEND workbook adds its
+      # notification kind to system_settings.notifications_enabled. Remove this line once the release is on main.
+      UPGRADE_ALLOW_CHANGED: system_settings
     steps:
       - uses: actions/checkout@v7
         with:
