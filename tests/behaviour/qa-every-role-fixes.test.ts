@@ -85,3 +85,9 @@ test("tab names come from the words of the trail, in the reader's language", asy
     assert.equal((await tabName("quizzes")()).title, loadMessages(locale).crumb.quizzes);
   }
 });
+
+test("on a phone the bar with the page's name is not a second heading", () => {
+  const source = readFileSync(join(SRC_DIR, "components", "shells", "MobileDetailFrame.tsx"), "utf8");
+  assert.doesNotMatch(source, /^\s*<h1\b/m);
+  assert.match(source, /<div\s+data-testid="mobile-detail-title"/);
+});

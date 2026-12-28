@@ -220,7 +220,7 @@ export default async function QuizHistoryPage({ params, searchParams, assessment
           <div
             data-testid="quiz-history-table"
             className="card card-hi"
-            style={{ padding: 0, overflowX: "auto" }}
+            style={{ padding: 0, overflowX: "auto" }} tabIndex={0}
           >
             <table className="t" aria-label={t("history.tableLabel")}>
               <thead>

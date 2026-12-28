@@ -45,7 +45,6 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
   const problems = scale.bands.length ? scaleProblems(scale.bands) : null;
   const kind = t(`kinds.${scale.appliesTo}`);
 
-  const phone = (await getDeviceType()) === "mobile";
   const body = (
     <div>
       <div className="page-header">
@@ -53,7 +52,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
           {t("scale.back")}
         </Link>
         <div className="label">{t("scale.eyebrow", { kind })}</div>
-        {phone ? null : <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{scale.name}</h1>}
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{scale.name}</h1>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           {scale.isDefault ? <span className="chip chip-lichen">{t("scale.isDefault", { kind })}</span> : null}
           <span className={scale.active ? "chip" : "chip chip-rust"}>{scale.active ? t("admin.active") : t("admin.inactive")}</span>
@@ -147,7 +146,7 @@ export default async function GradingScalePage({ params }: { params: Promise<{ i
     </div>
   );
 
-  return phone ? (
+  return (await getDeviceType()) === "mobile" ? (
     <MobileDetailFrame title={scale.name} backHref="/admin/grading">
       {body}
     </MobileDetailFrame>

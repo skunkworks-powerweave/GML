@@ -590,7 +590,7 @@ export default async function UploadsPage({
               </div>
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t gml-uploads-table">
                 <thead>
                   <tr>

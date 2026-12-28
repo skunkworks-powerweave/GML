@@ -125,8 +125,9 @@ export async function MobileDetailFrame({
         </Link>
 
         {/* Title — centered, truncates to ellipsis. The font is the chrome
-            serif so it matches the desktop page headers. */}
-        <h1
+            serif so it matches the desktop page headers. Not a heading: the
+            page below has its own <h1>, with the whole name. */}
+        <div
           data-testid="mobile-detail-title"
           style={{
             fontFamily: "var(--serif)",
@@ -142,7 +143,7 @@ export async function MobileDetailFrame({
           title={title}
         >
           {title}
-        </h1>
+        </div>
 
         {/* Right slot — always rendered as a 44x44 cell so the title stays
             centered visually even when no rightAction is present. */}

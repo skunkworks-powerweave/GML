@@ -251,7 +251,7 @@ export default async function ObservationListPage({
               ) : null}
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t">
                 <thead>
                   <tr>

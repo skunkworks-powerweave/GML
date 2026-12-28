@@ -184,7 +184,7 @@ export default async function TeacherPostingsPage({
         </p>
       ) : null}
 
-      <section data-tour="posting-history" className="card card-hi" style={{ overflowX: "auto" }}>
+      <section data-tour="posting-history" className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0}>
         <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)", fontWeight: 600, fontSize: 13 }}>
           {t("historyTitle")}
         </div>

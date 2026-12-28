@@ -78,7 +78,7 @@ export default async function ScormTrackingPage({ params }: { params: Promise<{ 
       </div>
 
       <div className="page-body">
-        <div data-tour="scorm-learners" className="card card-hi" style={{ overflowX: "auto" }}>
+        <div data-tour="scorm-learners" className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0}>
           <table className="t">
             <thead>
               <tr>

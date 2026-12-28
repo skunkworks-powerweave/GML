@@ -94,7 +94,7 @@ export default async function RttProgressPage({
           {mine.length === 0 ? (
             <p style={{ color: "var(--ink-3)" }}>{t("progress.noSubjects")}</p>
           ) : (
-            <div className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-table">
+            <div className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0} data-tour="progress-table">
               <table className="t">
                 <thead>
                   <tr>
@@ -215,7 +215,7 @@ export default async function RttProgressPage({
           </button>
         </form>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-quiz">
+        <section className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0} data-tour="progress-quiz">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.quizResults")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -261,7 +261,7 @@ export default async function RttProgressPage({
           {results.more ? <More t={t} /> : null}
         </section>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-activity">
+        <section className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0} data-tour="progress-activity">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.scormModules")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>
@@ -309,7 +309,7 @@ export default async function RttProgressPage({
           {modules.more ? <More t={t} /> : null}
         </section>
 
-        <section className="card card-hi" style={{ overflowX: "auto" }} data-tour="progress-attendance">
+        <section className="card card-hi" style={{ overflowX: "auto" }} tabIndex={0} data-tour="progress-attendance">
           <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ fontWeight: 600, fontSize: 13 }}>{t("progress.attendance")}</div>
             <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>

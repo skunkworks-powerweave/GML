@@ -107,7 +107,7 @@ export default async function RepoClassLearnersPage({ params }: { params: Promis
               {t("learners.empty")}
             </p>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t">
                 <thead>
                   <tr>

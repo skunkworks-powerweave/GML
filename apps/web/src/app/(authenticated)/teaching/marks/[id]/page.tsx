@@ -170,7 +170,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               <p style={{ margin: 0, fontSize: 13 }} data-testid="assessment-summary">
                 {summaryLine}
               </p>
-              <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+              <div className="card" style={{ padding: 0, overflowX: "auto" }} tabIndex={0}>
                 <table className="t" data-testid="assessment-marks">
                   <thead>
                     <tr>

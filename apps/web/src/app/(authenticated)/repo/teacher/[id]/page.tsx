@@ -307,7 +307,7 @@ export default async function RepoTeacherDetailPage({
               {t("common.noSessionsYet")}
             </p>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto" }} tabIndex={0}>
               <table className="t">
                 <thead>
                   <tr>

@@ -231,7 +231,7 @@ export default async function RepoStudentsPage({ searchParams }: PageProps) {
 
         {/* Scrolls rather than clips: overflow:hidden cut the right-hand
             columns off on a phone, with no way to reach them. */}
-        <div data-tour="students-table" className="card" style={{ overflowX: "auto" }}>
+        <div data-tour="students-table" className="card" style={{ overflowX: "auto" }} tabIndex={0}>
           <table className="t">
             <thead>
               <tr>

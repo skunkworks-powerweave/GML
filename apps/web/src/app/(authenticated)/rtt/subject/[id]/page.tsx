@@ -599,7 +599,7 @@ export default async function RttSubjectPage({
             ) : (
               // Scrolls sideways inside the card: six columns are wider than a
               // phone, and with no scroll box the table widened the page.
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto" }} tabIndex={0}>
                 <table className="t">
                   <thead>
                     <tr>

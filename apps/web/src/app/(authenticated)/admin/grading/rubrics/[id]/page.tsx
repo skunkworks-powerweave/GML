@@ -45,7 +45,6 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
     scales.push({ id: rubric.gradingScaleId, name: rubric.scaleName, isDefault: false });
   }
 
-  const phone = (await getDeviceType()) === "mobile";
   const body = (
     <div>
       <div className="page-header">
@@ -53,7 +52,7 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
           {t("rubric.back")}
         </Link>
         <div className="label">{t("rubric.eyebrow")}</div>
-        {phone ? null : <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{rubric.name}</h1>}
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, marginTop: 4 }}>{rubric.name}</h1>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           {rubric.isDefault ? <span className="chip chip-lichen">{t("rubric.isDefault")}</span> : null}
           <span className={rubric.active ? "chip" : "chip chip-rust"}>{rubric.active ? t("admin.active") : t("admin.inactive")}</span>
@@ -157,7 +156,7 @@ export default async function GradingRubricPage({ params }: { params: Promise<{ 
     </div>
   );
 
-  return phone ? (
+  return (await getDeviceType()) === "mobile" ? (
     <MobileDetailFrame title={rubric.name} backHref="/admin/grading">
       {body}
     </MobileDetailFrame>
