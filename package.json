@@ -23,7 +23,7 @@
     "migrate": "pnpm --filter @gml/db migrate",
     "seed:all": "pnpm --filter @gml/db seed:all",
     "session-start": "node scripts/session_start.mjs",
-    "test:behaviour": "node --import tsx --test tests/behaviour/*.test.ts"
+    "test:behaviour": "node --import tsx --test --test-concurrency=1 tests/behaviour/*.test.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.2",

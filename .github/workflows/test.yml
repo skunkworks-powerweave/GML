@@ -91,6 +91,13 @@ jobs:
     name: behavioural tests (real Postgres)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # The files share one database, and side by side they see each other's rows: an administrator one test
+    # deletes is the approver another is writing to. So each part has its own Postgres and runs its files
+    # one after the other (--test-concurrency=1 in package.json). Together the parts are the whole suite.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     # A REAL DATABASE. The governance suite reads source files and regex-matches
     # their text; not one of its assertions can observe a runtime behaviour. This
     # job is where things are actually executed.
@@ -152,6 +159,7 @@ jobs:
         run: pnpm test:behaviour
         env:
           GML_REQUIRE_FFMPEG: "1"
+          NODE_OPTIONS: --test-shard=${{ matrix.part }}/4
 
   upgrade:
     name: upgrade a populated database (spec 172)
