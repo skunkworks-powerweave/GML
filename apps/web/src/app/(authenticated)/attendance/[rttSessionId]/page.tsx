@@ -43,7 +43,7 @@ const SESSION_TYPES = new Set(["synchronous", "asynchronous", "webinar", "quiz",
 /** A chosen status's colour, as the other RTT pages show it. */
 const CHOSEN: Record<string, { bg: string; ink: string }> = {
   present: { bg: "var(--lichen-soft)", ink: "var(--lichen)" },
-  late: { bg: "var(--saffron-soft)", ink: "var(--saffron)" },
+  late: { bg: "var(--saffron-soft)", ink: "var(--amber-text)" },
   absent: { bg: "var(--rust-soft)", ink: "var(--rust)" },
   excused: { bg: "var(--paper-2)", ink: "var(--ink-2)" },
 };

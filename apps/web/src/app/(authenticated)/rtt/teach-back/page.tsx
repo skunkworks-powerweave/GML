@@ -60,7 +60,7 @@ const REVIEW_ERRORS = new Set(["feedback_required", "already_reviewed", "not_all
 // fell through to neutral grey and a reviewed clip looked exactly like one
 // still owed a review -- on the All tab, where the dashboard to-do lands.
 const STATUS_CHIP: Record<"review_pending" | "reviewed" | "changes", { bg: string; ink: string }> = {
-  review_pending: { bg: "var(--saffron-soft)", ink: "var(--saffron)" },
+  review_pending: { bg: "var(--saffron-soft)", ink: "var(--amber-text)" },
   reviewed: { bg: "var(--lichen-soft)", ink: "var(--lichen)" },
   changes: { bg: "var(--rust-soft)", ink: "var(--rust)" },
 };

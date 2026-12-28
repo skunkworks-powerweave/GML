@@ -189,7 +189,7 @@ export default async function MentorshipListPage({
                 }}
               >
                 {t(`list.tabs.${v}`)}
-                <span style={{ opacity: 0.6, marginLeft: 4 }}>{statusCount(v)}</span>
+                <span style={{ fontWeight: 400, marginLeft: 4 }}>{statusCount(v)}</span>
               </Link>
             );
           })}

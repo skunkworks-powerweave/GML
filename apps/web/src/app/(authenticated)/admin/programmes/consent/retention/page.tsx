@@ -68,7 +68,7 @@ export default async function ConsentRetentionPage({ searchParams }: { searchPar
           </ul>
         </section>
         {rows.length ? (
-          <div data-tour="retention-table" className="card" style={{ overflowX: "auto" }}>
+          <div data-tour="retention-table" className="card" style={{ overflowX: "auto" }} tabIndex={0}>
             <table className="t">
               <thead>
                 <tr>

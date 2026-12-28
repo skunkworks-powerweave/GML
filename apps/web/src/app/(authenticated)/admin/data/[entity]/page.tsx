@@ -692,7 +692,7 @@ export default async function AdminGridPage({ params, searchParams }: PageProps)
             >{t("grid.exportCsv")}</a>
           ) : (
             <span
-              className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 text-[13.5px] font-semibold text-neutral-400"
+              className="inline-flex h-[38px] items-center whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-3 text-[13.5px] font-semibold text-neutral-500"
               title={t("grid.exportLocked")}
             >{t("grid.exportCsv")}</span>
           )}

@@ -400,7 +400,7 @@ input[type="checkbox"] { accent-color: var(--teal); }
 .gml-sidebar a:not([aria-current="page"]):hover { background: rgba(255, 255, 255, 0.08) !important; }
 .gml-sidebar a:hover { text-decoration: none; }
 .gml-nav-gate { color: #f0c88f; }
-.gml-sidebar [aria-current="page"] .gml-nav-gate { color: #7a4a08; }
+.gml-sidebar [aria-current="page"] .gml-nav-gate { color: var(--amber-text); }
 /* An icon keeps its size when a long label wraps beside it. */
 .gml-sidebar svg, .gml-topbar svg, .m-bottomnav svg { flex: none; }
 .gml-sidebar a:focus-visible, .gml-sidebar button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }

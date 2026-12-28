@@ -50,7 +50,7 @@ type SyncSessionRow = {
 // Each pill's label is rtt.sync.type.<type>.
 const TYPE_PILL: Record<string, { bg: string; ink: string; type: string }> = {
   webinar: { bg: "var(--indigo-soft)", ink: "var(--indigo)", type: "webinar" },
-  quiz: { bg: "var(--saffron-soft)", ink: "var(--saffron)", type: "quiz" },
+  quiz: { bg: "var(--saffron-soft)", ink: "var(--amber-text)", type: "quiz" },
   synchronous: { bg: "var(--lichen-soft)", ink: "var(--lichen)", type: "synchronous" },
 };
 
