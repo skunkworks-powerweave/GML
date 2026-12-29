@@ -91,3 +91,10 @@ test("on a phone the bar with the page's name is not a second heading", () => {
   assert.doesNotMatch(source, /^\s*<h1\b/m);
   assert.match(source, /<div\s+data-testid="mobile-detail-title"/);
 });
+
+test("no page writes a colour that a phone from before 2023 does not know", () => {
+  // globals.css gets its fallback from the build; a style attribute does not. The sign-in header was white on white there.
+  const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const f = join(dir, n); return statSync(f).isDirectory() ? files(f) : /\.tsx?$/.test(n) ? [f] : []; });
+  const wrong = files(SRC_DIR).filter((f) => /\b(?:oklch|oklab|lch|lab|color-mix)\([\d.a-z]/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(wrong, []);
+});

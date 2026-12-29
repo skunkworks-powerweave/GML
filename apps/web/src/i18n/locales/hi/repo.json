@@ -384,7 +384,7 @@
     "postingsTitle": "पदस्थापन का इतिहास",
     "managePostings": "पदस्थापन प्रबंधित करें",
     "present": "वर्तमान",
-    "yearsToConfirm": "वर्ष पुष्टि होने बाकी",
+    "yearsToConfirm": "वर्षों की पुष्टि होनी बाकी",
     "participationTitle": "कार्यक्रम",
     "enrolledIn": "{programme} · {cohort}",
     "cycleCompleted": "{rule}: {date} को पूर्ण",
@@ -393,7 +393,7 @@
     "enrolmentStatus": {
       "active": "सक्रिय",
       "paused": "रोका गया",
-      "withdrawn": "वापस लिया",
+      "withdrawn": "नाम वापस लिया",
       "completed": "पूर्ण",
       "not_completed": "अपूर्ण"
     },
@@ -432,11 +432,11 @@
   "resource": {
     "metaTitle": "पठन",
     "back": "← पठन सामग्री",
-    "summary": "{hasPages, select, yes {{pages} पृष्ठ · } other {}}{hasOwner, select, yes {{owner} द्वारा संचालित · } other {}}अंतिम अद्यतन <mono>{updated}</mono>।",
+    "summary": "{hasPages, select, yes {{pages} पृष्ठ · } other {}}{hasOwner, select, yes {{owner} की देखरेख में · } other {}}अंतिम अद्यतन <mono>{updated}</mono>।",
     "viewPdf": "PDF देखें",
     "external": "बाहरी लिंक खोलें",
     "aboutTitle": "इस दस्तावेज़ के बारे में",
-    "about": "{kind}{hasOwner, select, yes {, {owner} द्वारा संचालित} other {}}। शिक्षक इसका उपयोग पाठ की तैयारी में करते हैं और यह {count, plural, one {# विषय} other {# विषयों}} से टैग है।",
+    "about": "{kind}{hasOwner, select, yes {, {owner} की देखरेख में} other {}}। शिक्षक इसका उपयोग पाठ की तैयारी में करते हैं और यह {count, plural, one {# विषय} other {# विषयों}} से जुड़ा है।",
     "previewNote": "पूरे दस्तावेज़ का पूर्वावलोकन ऊपर दिए गए बटनों से ब्राउज़र के भीतर के व्यूअर में खुलता है।",
     "tags": "टैग"
   },
@@ -454,7 +454,7 @@
     "draft": "ड्राफ़्ट",
     "pending": "स्वीकृति लंबित",
     "approved": "स्वीकृत",
-    "changes_requested": "बदलाव ज़रूरी",
+    "changes_requested": "बदलाव माँगे गए",
     "rejected": "स्वीकृत नहीं"
   },
   "client": {

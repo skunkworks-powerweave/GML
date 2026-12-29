@@ -156,8 +156,8 @@ test("spec 136 — MobileLogin renders the brand hero with the mountain SVG", ()
   // Saffron→indigo gradient (the brand colour stack from the JSX hero).
   assert.match(
     src,
-    /oklch\(0\.32 0\.08 268\)/,
-    "MobileLogin hero must use the indigo top oklch from the prototype",
+    /#21305b/,
+    "MobileLogin hero must use the indigo top of the prototype, as hex: phones before 2023 do not know oklch()",
   );
 });
 

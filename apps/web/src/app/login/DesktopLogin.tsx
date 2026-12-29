@@ -42,7 +42,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
         className="login-brand"
         style={{
           position: "relative",
-          background: "linear-gradient(180deg, oklch(0.32 0.08 268) 0%, oklch(0.22 0.07 268) 100%)",
+          background: "linear-gradient(180deg, #21305b 0%, #0d173b 100%)",
           color: "var(--paper)",
           padding: 48,
           display: "flex",
@@ -65,7 +65,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
               fontSize: 13,
               letterSpacing: "-0.02em",
               fontWeight: 700,
-              color: "oklch(0.18 0.05 268)",
+              color: "#081027",
             }}
             aria-hidden
           >
@@ -84,27 +84,27 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
         >
           <defs>
             <linearGradient id="login-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="oklch(0.42 0.10 268)" />
-              <stop offset="100%" stopColor="oklch(0.22 0.07 268)" />
+              <stop offset="0%" stopColor="#364983" />
+              <stop offset="100%" stopColor="#0d173b" />
             </linearGradient>
           </defs>
           <rect width="600" height="600" fill="url(#login-sky)" />
-          <circle cx="460" cy="120" r="42" fill="oklch(0.92 0.04 60)" opacity="0.55" />
+          <circle cx="460" cy="120" r="42" fill="#f9dfcb" opacity="0.55" />
           <path
             d="M0 420 L80 320 L160 380 L260 240 L360 360 L460 280 L600 350 L600 600 L0 600 Z"
-            fill="oklch(0.16 0.04 268)"
+            fill="#060c1e"
             opacity="0.85"
           />
           <path
             d="M0 480 L100 410 L220 460 L340 380 L460 460 L580 410 L600 440 L600 600 L0 600 Z"
-            fill="oklch(0.10 0.03 268)"
+            fill="#01030c"
           />
           {/* Prayer-flag accent atop the tallest peak (from prototype) */}
           <path
             d="M260 240 L240 290 L280 290 Z M260 240 L270 270 L295 280"
-            stroke="oklch(0.85 0.02 268)"
+            stroke="#c8cedb"
             strokeWidth="2"
-            fill="oklch(0.85 0.02 268)"
+            fill="#c8cedb"
             opacity="0.7"
           />
         </svg>
@@ -120,7 +120,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
           >
             {t("hero")}
           </div>
-          <p style={{ marginTop: 18, fontSize: 14, lineHeight: 1.55, color: "oklch(0.85 0.03 60)", maxWidth: 420 }}>
+          <p style={{ marginTop: 18, fontSize: 14, lineHeight: 1.55, color: "#ddcabb", maxWidth: 420 }}>
             {t("intro")}
           </p>
           <div
@@ -130,7 +130,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
               gap: 32,
               fontFamily: "var(--mono)",
               fontSize: 11,
-              color: "oklch(0.82 0.02 60)",
+              color: "#cec1b8",
             }}
           >
             <Stat n="500+" label={t("stats.teachers")} />
@@ -147,7 +147,7 @@ export function DesktopLogin({ from, emailEnabled, linkError }: LoginShellProps)
             marginTop: 28,
             fontSize: 11,
             fontFamily: "var(--mono)",
-            color: "oklch(0.75 0.02 60)",
+            color: "#b8aba2",
           }}
         >
           {t("confidential")}

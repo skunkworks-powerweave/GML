@@ -94,7 +94,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
         data-testid="mobile-login-hero"
         style={{
           background:
-            "linear-gradient(180deg, oklch(0.32 0.08 268) 0%, oklch(0.22 0.07 268) 100%)",
+            "linear-gradient(180deg, #21305b 0%, #0d173b 100%)",
           color: "var(--paper)",
           padding: "32px 22px 28px",
           position: "relative",
@@ -109,16 +109,16 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
           aria-hidden
         >
           {/* Sun / moon disc (matches the prototype circle) */}
-          <circle cx="320" cy="48" r="22" fill="oklch(0.92 0.04 60)" opacity="0.55" />
+          <circle cx="320" cy="48" r="22" fill="#f9dfcb" opacity="0.55" />
           {/* Front ridge silhouette */}
           <path
             d="M0 150 L60 110 L120 138 L190 80 L260 130 L330 100 L412 134 L412 220 L0 220 Z"
-            fill="oklch(0.16 0.04 268)"
+            fill="#060c1e"
           />
           {/* Foreground ridge silhouette */}
           <path
             d="M0 180 L70 150 L160 170 L240 138 L320 170 L412 150 L412 220 L0 220 Z"
-            fill="oklch(0.10 0.03 268)"
+            fill="#01030c"
           />
         </svg>
 
@@ -136,7 +136,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
                 fontFamily: "var(--serif)",
                 fontSize: 14,
                 fontWeight: 700,
-                color: "oklch(0.18 0.05 268)",
+                color: "#081027",
               }}
               aria-hidden
             >
@@ -157,7 +157,7 @@ export function MobileLogin({ from, emailEnabled, linkError }: LoginShellProps) 
           >
             {tAction("welcomeBack")}
           </div>
-          <div style={{ fontSize: 12, color: "oklch(0.85 0.03 60)", marginTop: 8, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 12, color: "#ddcabb", marginTop: 8, lineHeight: 1.45 }}>
             {t("mobileTagline")}
           </div>
         </div>

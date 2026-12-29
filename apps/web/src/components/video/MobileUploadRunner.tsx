@@ -519,7 +519,7 @@ export function MobileUploadRunner({
                 padding: 14,
                 borderRadius: 12,
                 background: "var(--lichen-soft)",
-                border: "1px solid oklch(0.82 0.06 145)",
+                border: "1px solid #adcfad",
               }}
             >
               <div style={{ fontWeight: 600, fontSize: 14 }}>
@@ -755,7 +755,7 @@ export function MobileUploadRunner({
                 padding: 14,
                 borderRadius: 12,
                 background: "var(--lichen-soft)",
-                border: "1px solid oklch(0.82 0.06 145)",
+                border: "1px solid #adcfad",
               }}
             >
               <div style={{ fontSize: 13, fontWeight: 500 }}>

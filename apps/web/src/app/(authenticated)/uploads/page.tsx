@@ -417,7 +417,7 @@ export default async function UploadsPage({
               padding: 14,
               borderRadius: 12,
               background: "var(--lichen-soft)",
-              border: "1px solid oklch(0.82 0.06 145)",
+              border: "1px solid #adcfad",
             }}
           >
             <div style={{ fontWeight: 600, fontSize: 14 }}>{t("uploads.slowLink.title")}</div>

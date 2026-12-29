@@ -101,7 +101,7 @@ export default async function SettingsPage() {
             data-testid="password-required-banner"
             style={{
               background: "var(--saffron-soft)",
-              border: "1px solid oklch(0.82 0.08 60)",
+              border: "1px solid var(--amber)",
               borderRadius: "var(--r-2)",
               padding: 14,
               marginBottom: 18,
